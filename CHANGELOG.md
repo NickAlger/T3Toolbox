@@ -717,6 +717,14 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **Fits of a uniform T3 whose masks stand apart: `(x, masks), stats = newton_cg(ut3.MANIFOLD, batch, (x, masks))`.** `newton_cg`, `gradient_descent`, `mc_sgd`, `adam`, `local_model`,
+  `plan_within`, `measured_plan` and `augmented_start` take the geometries of `t3toolbox.uniform` and the pair of the arrays and the masks, and return pairs. With `use_jit=True` the masks are data of the
+  compiled programs: a fit at other ranks in arrays of the same widths compiles nothing. In the backend, `UT3ManifoldGeometryOps(shape)` and `UT3CorewiseGeometryOps(shape)`, whose
+  points are `(cores, masks)`.
+- **`t3toolbox.uniform`: `resize`, `continuation_ranks`**, for growing ranks inside fixed widths, and the augmented frames `augmented_base_point`, `base_point_at_augmented_frame`,
+  `tangent_align_augmented`, `aligned_augmented_frame`. In the backend `ut3_resized` and `ut3_continuation_ranks`; `ufv_aligned_augmented_frame` with masks on jax compiles one loop for every
+  set of ranks.
+- **`t3toolbox.experimental.rank_continuation.fit_with_rank_continuation`**: rank continuation on the uniform layer, from the proposal of ranks to the choice of the level.
 - **`UniformTuckerTensorTrain.widened(n=, r=)` and `narrowed(n=, r=)`**, and `ut3_narrowed` beside `ut3_widened` in the backend: the same uniform T3 at larger or
   smaller padded widths. `narrowed` drops trailing padding, and raises if a real slot would be lost.
 - **`sampling_variables` can split its samples over several devices**: with `mesh=mesh`, a `jax.sharding.Mesh`, the first axis of the

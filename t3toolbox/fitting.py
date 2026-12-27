@@ -1367,6 +1367,9 @@ def check_given_base_point(
     pair, uniform = isinstance(x, tuple), not isinstance(x, t3.TuckerTensorTrain)
     if pair:
         _matched_frame_masks(*frame, who)
+        if safety.checks_active(*frame[0].supercores):   # on the host: on jax each small step of the check would be compiled
+            frame, x = ((arrays.to_numpy(), type(masks)(*common.tree_to_numpy(masks.data))) for arrays, masks in (frame, x))
+            centers = common.tree_to_numpy(tuple(centers))
     data = frame_data_of(frame)
     if uniform:
         (_, _, left, right), (_, bonds) = data[5], (x[1] if pair else x.masks).data

@@ -198,9 +198,10 @@ Nothing jits unless asked. `use_jit=True` on the loops, or on `augmented_start`,
 - **ragged**: the host loop calls a memoized jitted step. A level compiles two to four step programs (the oversampled
   `('D', 'U', 'L', 'R')`, the truncating `('D', 'U', 'L', 'R')`, `('D', 'L')` and `('U', 'R')`), about 2 s each at
   d = 4, and nothing recompiles across passes. The projection runs eagerly;
-- **uniform**: the WHOLE loop -- the start, every pass, the projections, the compaction -- is one program, compiled once
+- **uniform**: the WHOLE loop -- every pass with its projection -- is one program, compiled once
   per structure: about 9 s at d = 6 and at d = 24 (first call), then 0.02–0.08 s. `tol` and the hint's arrays are
-  traced, so new values do not recompile. A custom `project` must then be traceable and the same function object
+  traced, so new values do not recompile. Neither do new ranks at the same widths where the masks stand apart from the
+  arrays (`t3toolbox.uniform`), and so are data. The random start is made on the host. A custom `project` must then be traceable and the same function object
   from call to call (module-level, or a bound method such as `MANIFOLD.project_ambient`). The library's projections
   and `augmented_start`'s misfit gradient are.
 

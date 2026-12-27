@@ -880,7 +880,7 @@ def ut3_continuation_ranks(
     ((2, 3, 3), (1, 2, 3, 1)) ((2, 3, 3), (1, 2, 3, 1))
     """
     match_types(ut3_continuation_ranks, locals())
-    masks = host_masks(masks, 'ut3_continuation_ranks')
+    masks, cores = host_masks(masks, 'ut3_continuation_ranks'), tree_to_numpy(tuple(cores))
 
     def spectra(max_tucker_ranks=None, max_tt_ranks=None):
         _, (tucker_mask, tt_mask), ss_tucker, ss_tt = ut3svd(cores, shape, masks, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, sharing=sharing)

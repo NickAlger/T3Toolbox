@@ -208,9 +208,31 @@ start, movements, seconds = augmented_start(MANIFOLD, batch, x, new_tucker, new_
 x, stats = newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point=start)
 ```
 
+## With the masks apart from the arrays
+
+The uniform T3s of `t3toolbox.uniform` hold their masks beside the arrays, so ranks can change while the arrays keep
+their widths. There `continuation_ranks` and `resize` are functions of `(x, masks)`, and `augmented_start` and `newton_cg`
+take the pair:
+
+```python
+>>> import t3toolbox.uniform as ut3
+>>> x, masks = ut3.from_t3(X, n=6, r=5)                                  # room for larger ranks
+>>> print(ut3.continuation_ranks(x, masks) == X.continuation_ranks())
+True
+>>> y, y_masks = ut3.resize(x, masks, *ut3.continuation_ranks(x, masks))
+>>> print(y_masks.tucker_ranks, y.tt_supercore.shape == x.tt_supercore.shape)
+[3 4 3] True
+
+```
+
+With `use_jit=True` every level whose ranks fit the widths runs the programs of the first ones. The whole loop, with
+the widths raised where needed and the level chosen by validation, is
+`t3toolbox.experimental.rank_continuation.fit_with_rank_continuation`. It is experimental: how many alignment passes to
+take and how wide to pad are still being learned.
+
 ## On the uniform layer
 
-**Rank continuation is a ragged-layer activity, deliberately.** There is no uniform `resize` or
+**With the classes that hold their masks, rank continuation is a ragged-layer activity, deliberately.** They have no `resize` or
 `continuation_ranks`, and that is not an oversight: continuation *changes* the ranks, while a uniform
 object's whole point is a fixed padded shape with the masks held loop-invariant. A uniform T3 is also
 inherently a stack, and `continuation_ranks` already refuses a stacked ragged point for the same reason

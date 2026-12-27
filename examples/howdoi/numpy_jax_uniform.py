@@ -43,3 +43,20 @@ double_and_round(t3t.UniformTuckerTensorTrain.stack((2.0 * ux, ux3)))
 print(len(traces) == n)  # new values: no recompile
 double_and_round(t3t.UniformTuckerTensorTrain.stack((ux3, ux)))
 print(len(traces) == n + 1)  # the ranks assigned the other way: compiled again
+
+# --- One program for every set of ranks ---
+
+import t3toolbox.uniform as ut3
+
+traces = []
+
+@jax.jit
+def round_to_2(x, masks):
+    traces.append(1)
+    y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=2, max_tt_ranks=2)
+    return y, y_masks
+
+for ranks in (((3, 5, 2), (1, 3, 2, 1)), ((2, 4, 4), (1, 2, 3, 1))):
+    x4, masks4 = ut3.randn((10, 11, 12), *ranks)
+    y4, y4_masks = round_to_2(x4.widened(n=5, r=3), masks4.widened(n=5, r=3))
+    print(y4_masks.tucker_ranks, len(traces))

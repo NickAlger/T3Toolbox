@@ -354,6 +354,36 @@ True
 True
 ```
 
+### One program for every set of ranks
+
+With the masks apart from the arrays, as in `t3toolbox.uniform`, they are an argument like the arrays are, and new
+ranks at the same padded sizes do not recompile:
+
+```python
+import t3toolbox.uniform as ut3
+
+traces = []
+
+@jax.jit
+def round_to_2(x, masks):
+    traces.append(1)
+    y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=2, max_tt_ranks=2)
+    return y, y_masks
+
+for ranks in (((3, 5, 2), (1, 3, 2, 1)), ((2, 4, 4), (1, 2, 3, 1))):
+    x4, masks4 = ut3.randn((10, 11, 12), *ranks)
+    y4, y4_masks = round_to_2(x4.widened(n=5, r=3), masks4.widened(n=5, r=3))
+    print(y4_masks.tucker_ranks, len(traces))
+```
+
+```text
+[2 2 2] 1
+[2 2 2] 1
+```
+
+[`newton_cg`](#t3toolbox.optimizers.newton_cg) with `use_jit=True` and the pair `(x, masks)` for its start works this
+way: the fits of a rank continuation share their programs as long as the ranks fit the padded sizes.
+
 ## Tangent vectors under jit
 
 Complete program: [numpy_jax_tangent.py](../../examples/howdoi/numpy_jax_tangent.py)

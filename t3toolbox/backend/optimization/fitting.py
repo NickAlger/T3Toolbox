@@ -2095,7 +2095,11 @@ def augmented_start(
             legs = x_old[3][1][0], x_old[3][1][-1]
             old_frame, frame_masks = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), use_jax, legs)
         else:
-            old_frame, frame_masks, old_centers = ufv_conversions.ut3_orthogonal_representations(x_old[:2], *x_old[2:])
+            compiled = bool(use_jit) and tree_contains_jax(x_old[3])          # with the masks as data, the program that newton_cg runs too
+            (*old_frame, _, frame_masks), old_centers = bgeo._member(
+                bgeo.UT3ManifoldGeometryOps(tuple(int(N_) for N_ in x_old[2])), compiled, 'base_point',
+                (tree_to_jax(tuple(x_old[:2])) if compiled else tuple(x_old[:2]), x_old[3]))
+            old_frame = tuple(old_frame)
             old_masks = ufv_masking.ufv_coordinate_masks(frame_masks)
         widths = ufv_masking.ufv_frame_widths(N, n, r)
         shape = x_old[2]
