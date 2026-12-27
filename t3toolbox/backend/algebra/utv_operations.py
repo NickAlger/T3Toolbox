@@ -506,8 +506,8 @@ def utv_retract(
     shifted = ufv_masking.ufv_apply_coordinates_masks(
         _add_point_coordinates(centers, coordinates), shape,
         ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, s['C'], s['K'] + s['C']))
+    doubled_masks = utv_to_ut3_masks(frame_masks, s['K'], None if shared_data is None else shared_data.groups)     # refuses tied modes at different slots
     doubled = utv_to_ut3(masked_frame, shifted, shared_data)
-    doubled_masks = utv_to_ut3_masks(frame_masks, s['K'], None if shared_data is None else shared_data.groups)
     ss, n_K = s['K'] + s['C'], len(s['K'])            # K + C, the stack of the shifted UT3
 
     down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_masks

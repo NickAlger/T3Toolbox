@@ -18,9 +18,12 @@ from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 from t3toolbox.backend.base.type_patterns import real_masks
 
 
+FRAME = ('down_tucker_supercore', 'up_tt_supercore', 'left_tt_supercore', 'right_tt_supercore')
+
+
 def as_object(data, frame=None):
     """The object that raw data is, told by its layout: ``(tucker_cores, tt_cores)``; ``(tucker_supercore, tt_supercore, shape)``, every other slot real;
-    ``(tucker_supercore, tt_supercore, shape, masks)``; a T3's two masks alone, the zero T3 on them, or a frame's four, the zero frame, with modes as large as the Tucker width; a frame's four stores, with ``shape`` and masks if uniform; or, given the ``frame``'s data, coordinates at it. An
+    ``(tucker_supercore, tt_supercore, shape, masks)``; a T3's two masks alone, the zero T3 on them, or a frame's four, the zero frame, with modes as large as the Tucker width; a frame's four stores, if uniform with ``shape`` and masks, or alone, every slot real; or, given the ``frame``'s data, coordinates at it. An
     object as it is."""
     if not isinstance(data, (tuple, list)):
         return data
@@ -41,6 +44,10 @@ def as_object(data, frame=None):
         (nD, nU, rL, rR), C = (m.shape[-1] for m in data), data[0].shape[:-1]
         stores = [np.zeros(C + core) for core in ((nD, nD), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))]
         return ubv.UT3Frame(*stores, (nD,) * len(data[0]), ubv.UT3FrameMasks(*data))
+    if len(data) == 4 and getattr(data[3], 'dtype', None) is not None:         # a uniform frame without masks: every slot is real
+        (nD, N), (rL, nU, rR), C, d = data[0].shape[-2:], data[1].shape[-3:], data[0].shape[1:-2], len(data[0])
+        return ubv.UT3Frame(*data, (N,) * d, ubv.UT3FrameMasks(*(np.ones((n_edges,) + C + (n,), dtype=bool) for n_edges, n in (
+            (d, nD), (d, nU), (d + 1, rL), (d + 1, rR)))))
     if len(data) == 4:
         return ut3.UniformTuckerTensorTrain(*data[:3], ut3.UT3Masks(*data[3]))
     if len(data) == 6:
@@ -49,15 +56,19 @@ def as_object(data, frame=None):
 
 
 def with_its_masks(x, pattern, call, shape=None):
-    """The raw T3 ``(tucker_supercore, tt_supercore)`` as the property of its signature means it: with the masks that ``real=`` in its ``pattern``
+    """The raw T3 ``(tucker_supercore, tt_supercore)``, or the raw uniform frame, as the property of its signature means it: with the masks that ``real=`` in its ``pattern``
     names, found in the ``call``, the pairs of a pattern and a value (``type_patterns.real_masks``). ``x`` as it is where ``real=`` names none,
-    or where it is not such a pair. Without ``shape`` every mode has the padded width."""
-    if getattr(pattern and pattern.body, 'names', None) != ('tucker_supercore', 'tt_supercore'):
+    or where it is neither. Without ``shape`` every mode has the padded width."""
+    names = getattr(pattern and pattern.body, 'names', None)
+    if names not in (('tucker_supercore', 'tt_supercore'), FRAME):
         return x
     masks = real_masks(pattern, call)
     if not masks:
         return x
     shape = (x[0].shape[-1],) * len(x[0]) if shape is None else tuple(shape)
+    if names == FRAME:
+        down, up, left, right = (masks[name] for name in FRAME)
+        return (*x, shape, (down[0], up[1], left[0], right[0]))
     return (*x, shape, (masks['tucker_supercore'][0], masks['tt_supercore'][0]))
 
 

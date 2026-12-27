@@ -279,7 +279,21 @@ def _project_ambient_uniform(
 
 
 def _transport_uniform(
-        v:            Annotated[ubv.UT3Tangent, Spec(frame='G')],
+        v: Annotated[
+            ubv.UT3Tangent,
+            Spec(frame='G'),
+            Spec(name='frame.down_tucker_supercore',  shape='(d,)+Cv+(nDv, Nv)',       real='(mnDv[i], N[i])'),
+            Spec(name='frame.up_tt_supercore',        shape='(d,)+Cv+(rLv, nUv, rRv)', real='(mrLv[i], mnUv[i], mrRv[i+1])'),
+            Spec(name='frame.left_tt_supercore',      shape='(d,)+Cv+(rLv, nDv, rLv)', real='(mrLv[i], mnDv[i], mrLv[i+1])'),
+            Spec(name='frame.right_tt_supercore',     shape='(d,)+Cv+(rRv, nDv, rRv)', real='(mrRv[i], mnDv[i], mrRv[i+1])'),
+            Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+Cv+(nDv,)',   value='mnDv'),
+            Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+Cv+(nUv,)',   value='mnUv'),
+            Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+Cv+(rLv,)', value='mrLv'),
+            Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+Cv+(rRv,)', value='mrRv'),
+            Spec(name='coordinates.V',                space='X', shape='(d,)+Kv+Cv+(nUv, Nv)',       real='(mnUv[i], N[i])'),
+            Spec(name='coordinates.H',                space='X', shape='(d,)+Kv+Cv+(rLv, nDv, rRv)', real='(mrLv[i], mnDv[i], mrRv[i+1])')
+        ],
         frame:        Annotated[ubv.UT3Frame, Spec(frame='F')],
         shared_data:  Optional[backend_sharing.SharedFrameData],  # the companion of the new frame, or None
         who:          str,

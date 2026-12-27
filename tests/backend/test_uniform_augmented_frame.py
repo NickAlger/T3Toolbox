@@ -745,8 +745,8 @@ class TestLoopAgainstRagged(unittest.TestCase):
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[5], want[5])))
 
     def test_zero_passes(self):
-        """max_passes = 0 (any oversampling): the start at the target compacted, bitwise; (0,) movements; no
-        projection."""
+        """max_passes = 0 (any oversampling): the start at the target compacted; (0,) movements; no projection. Oversampling
+        runs at wider arrays, so the entries agree to rounding."""
         shape, target = (5, 6, 5, 6), ((3, 5, 5, 3), (1, 3, 5, 3, 1))
         _, _, uold, _, _, widths = loop_case(shape, ((2, 3, 3, 2), (1, 2, 3, 2, 1)), target)
         want = uniform_augmented_frames.ufv_compact_frame(
@@ -756,7 +756,8 @@ class TestLoopAgainstRagged(unittest.TestCase):
                 F, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
                     uold, *target, None, ragged_tests.raising_project, widths, oversampling=p, max_passes=0, seed=3)
                 self.assertEqual(movements.shape, (0,))
-                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[:4], want[:4])))
+                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[5], want[5])))
+                self.assertLessEqual(frame_distance(testing.ragged(F), testing.ragged(want)), 1e-12)
 
     def test_a_stack_is_refused(self):
         """The loop stops on a tolerance, so it takes no stack: align the elements one at a time."""

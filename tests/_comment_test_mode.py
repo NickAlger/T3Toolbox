@@ -281,8 +281,10 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
             if isinstance(x, (tuple, list)):         # raw data: the object it is, on the slots that real= names
                 for p in comment.patterns if comment else ():
                     x = _properties.with_its_masks(x, p, call, values.get('shape'))
-                frame = next((v for v in values.values() if isinstance(v, tuple)
-                              and (len(v) == 6 or len(v) == 4 and isinstance(v[0], tuple))), None)
+                frame = next((v for name, v in values.items() if isinstance(v, tuple) and 'masks' not in name
+                              and (len(v) == 6 or len(v) == 4 and (isinstance(v[0], tuple) or name == 'frame'))), None)
+                for p in spec.inputs['frame'].patterns if frame is not None and frame is values.get('frame') else ():
+                    frame = _properties.with_its_masks(frame, p, call, values.get('shape'))
                 if word == 'gauged' and frame is None:
                     raise LookupError('coordinates are gauged at a frame, and no argument is one')
                 x = _properties.as_object(x, frame if word == 'gauged' else None)
