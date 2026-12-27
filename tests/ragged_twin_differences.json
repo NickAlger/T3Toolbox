@@ -28,6 +28,8 @@
  "ufv_augmented_frame tucker_ranks": "ranks are given per stack element, or as one number",
  "ufv_coordinate_shapes ->[0]": "the shape of one supercore, with the modes and the stack; the ragged function returns one shape for each mode, without the stack",
  "ufv_coordinate_shapes ->[1]": "the shape of one supercore, with the modes and the stack; the ragged function returns one shape for each mode, without the stack",
+ "ufv_coordinates_randn ->[0]": "the uniform function reads the frame's stack C from it, so only K is given",
+ "ufv_coordinates_randn ->[1]": "the uniform function reads the frame's stack C from it, so only K is given",
  "ufv_coordinates_unit ->[0]": "the uniform function reads the stack from the frame, so it is the frame's C",
  "ufv_coordinates_unit ->[1]": "the uniform function reads the stack from the frame, so it is the frame's C",
  "ufv_frame_reverse ->": "the reversed sizes are named by the input's: the left store is the old right one; the masks of ufv_frame_reverse_masks say the rest",

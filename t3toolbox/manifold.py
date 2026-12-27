@@ -28,7 +28,6 @@ import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
-import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.tv_operations as tv_operations
@@ -300,13 +299,8 @@ def _transport_uniform(
 ) -> Annotated[ubv.UT3Tangent, Spec(frame='F')]:
     """``v``'s chain projected at another frame in the same environment, to which it is attached by ``(I, 0)`` and ``(0, I)``. The two frames
     stand in one environment, so the same slots of their legs must be real."""
-    old, new = v.frame.masks, frame.masks
-    ut3_masking.ut3_require_same_slots(old.frame_left_mask[0], new.frame_left_mask[0], "left[0] of the tangent's frame", 'left[0] of the frame', who)
-    ut3_masking.ut3_require_same_slots(old.frame_right_mask[-1], new.frame_right_mask[-1], "right[d] of the tangent's frame", 'right[d] of the frame',
-                                       who)
-    left, right = (linalg.pad_or_truncate(E, [(0, 0)] * (E.ndim - 2) + [(0, r - E.shape[-2]), (0, 0)])        # two widths of one leg
-                   for E, r in zip(v.to_ut3_boundaries('open', 'open'), (frame.rL, frame.rR)))
-    return _project_ambient_uniform(frame, v.to_ut3(), None, shared_data, left, right, who)
+    return _uniform_tangent(frame, utv_operations.utv_transport(
+        v.coordinates, v.frame.supercores, frame.supercores, frame.shape, v.frame.masks.data, frame.masks.data, shared_data=shared_data, who=who))
 
 
 ############################################
@@ -882,9 +876,8 @@ class SharedManifoldGeometry:
             raise ValueError('SharedManifoldGeometry: the companion (shared_data=) is of the sharing groups %s, and this geometry has %s. '
                              'Make it with shared_frame_data(x) of this geometry.' % (shared_data.groups, groups))
         if safety.checks_active(x.centers, shared_data.centers):       # numerical: of this point
-            Hc = (ufv_masking.ufv_apply_coordinates_masks(x.centers, x.shape, ufv_masking.ufv_coordinate_masks(x.frame.data[5]))[1]
-                  if layer == 'uniform' else x.centers[1])
-            mine = tuple(tuple(Hc[i] for i in group) for group in groups if len(group) > 1)
+            mine = (backend_sharing.ufv_companion_centers(x.centers[1], x.frame.masks.data, groups) if layer == 'uniform' else
+                    tuple(tuple(x.centers[1][i] for i in group) for group in groups if len(group) > 1))
             safety.require(safety.frames_equal(shared_data.centers, mine),
                            'SharedManifoldGeometry: the companion (shared_data=) was made at another base point. Make it with '
                            'shared_frame_data(x) of this one, or run in unsafe mode (safety.unsafe()).')

@@ -54,6 +54,7 @@ __all__ = [
     'utv_gauge_residual',
     'utv_scale',
     'utv_project_ut3_onto_tangent_space',
+    'utv_transport',
     'utv_corewise_lift',
     'utv_corewise_lift_transpose',
     'utv_unstack_tangent_stack',
@@ -1062,6 +1063,66 @@ def utv_project_ut3_onto_tangent_space(
     # stack K + C (C = the frame's; the einsums above broadcast a C-stacked frame over x's extra leading K for free
     # because C is innermost)
     return _orthogonal_gauge_projection(frame, (V, H), shape, frame_masks, shared_data)
+
+
+def utv_transport(
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K_G+C_G+(nU_G, N_G)',        real='(mnU_G[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K_G+C_G+(rL_G, nD_G, rR_G)', real='(mrL_G[i], mnD_G[i], mrR_G[i+1])')],
+        ],
+        old_frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C_G+(nD_G, N_G)',        real='(mnD_G[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C_G+(rL_G, nU_G, rR_G)', real='(mrL_G[i], mnU_G[i], mrR_G[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C_G+(rL_G, nD_G, rL_G)', real='(mrL_G[i], mnD_G[i], mrL_G[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C_G+(rR_G, nD_G, rR_G)', real='(mrR_G[i], mnD_G[i], mrR_G[i+1])')],
+        ],  # the coordinates'
+        new_frame: Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            ],
+            Spec(properties='orthonormal frame, tied if shared_data')
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        old_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C_G+(nD_G,)',   value='mnD_G')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C_G+(nU_G,)',   value='mnU_G')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C_G+(rL_G,)', value='mrL_G')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')],
+        ],
+        new_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the new frame's companion (ufv_shared_frame_data)
+
+        who: Optional[str] = None,  # the caller named in an error; None: this function
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='gauged V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='gauged H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+    ],
+    Spec(properties='gauged, tied if shared_data')
+]:  # K+C = K_G+C_G
+    """Projective transport: the tensor of the tangent vector at the old frame, projected onto the tangent space at the new one
+    (:py:func:`utv_project_ut3_onto_tangent_space` of :py:func:`utv_to_ut3`).
+
+    The two frames stand in one environment, so the same slots must be real in their ``left[0]``, and in their ``right[d]`` (``ValueError`` otherwise);
+    the widths may differ."""
+    match_types(utv_transport, locals(), who=who)
+    who = 'utv_transport' if who is None else who
+    ut3_masking.ut3_require_same_slots(old_masks[2][0], new_masks[2][0], "left[0] of the tangent's frame", 'left[0] of the frame', who)
+    ut3_masking.ut3_require_same_slots(old_masks[3][-1], new_masks[3][-1], "right[d] of the tangent's frame", 'right[d] of the frame', who)
+    old_frame, coordinates = utv_apply_masks(old_frame, coordinates, shape, old_masks)
+    left, right = (linalg.pad_or_truncate(E, [(0, 0)] * (E.ndim - 2) + [(0, r - E.shape[-2]), (0, 0)])        # two widths of one leg
+                   for E, r in zip(utv_to_ut3_boundaries(old_frame, coordinates, 'open', 'open'), (new_frame[2].shape[-1], new_frame[3].shape[-1])))
+    Kv = coordinates[0].shape[1:-2][:coordinates[0].ndim - old_frame[0].ndim]
+    return utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(old_frame, coordinates), shape, new_masks, utv_to_ut3_masks(old_masks, Kv),
+                                              shared_data=shared_data, left_boundary=left, right_boundary=right, who=who)
 
 
 # The uniform frame's lift factors, supercore-valued, one slot for each mode (ufv_operations.ufv_lift_factors).

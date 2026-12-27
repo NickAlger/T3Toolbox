@@ -58,6 +58,7 @@ __all__ = [
     'ut3_sharing_residual',
     'ut3_tucker_factors_shared',
     'ufv_shared_frame_data',
+    'ufv_companion_centers',
     'ufv_share_tucker_coordinates',
     'ufv_share_tucker_coordinates_corewise',
     'ufv_tied_coordinates_residual',
@@ -1077,6 +1078,23 @@ def ufv_shared_frame_data(
                                                              ufv_masking.ufv_coordinate_masks(frame_masks))
     ragged_form = fv_shared_frame_data(ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks), masked_centers, groups)
     return dc.replace(ragged_form, layout='uniform')
+
+
+def ufv_companion_centers(
+        tt_centers: Annotated[NDArray, Spec(shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        groups: Tuple[Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
+) -> Tuple[Tuple[NDArray, ...], ...]:         # for each nontrivial group, the masked centers of its modes
+    """What the companion of a point holds of it, ``SharedFrameData.centers``: equal for the companion of the same point."""
+    match_types(ufv_companion_centers, locals())
+    down, _up, left, right = ufv_masking.ufv_coordinate_masks(frame_masks)
+    masked = tt_centers * (left[..., :, None, None] & down[..., None, :, None] & right[..., None, None, :])
+    return tuple(tuple(masked[i] for i in group) for group in nontrivial_groups(groups))
 
 
 def ufv_share_tucker_coordinates(

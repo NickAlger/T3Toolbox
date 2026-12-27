@@ -52,6 +52,7 @@ __all__ = [
     'ufv_coordinate_shapes',
     'ufv_supercores_allclose',
     'ufv_coordinates_unit',
+    'ufv_coordinates_randn',
 ]
 
 def ufv_coordinate_shapes(
@@ -128,6 +129,26 @@ def ufv_supercores_allclose(
     xnp, _, _ = get_backend(True, tree_contains_jax((a, b)))
     norm = lambda X: corewise.corewise_stack_norm(tuple(xnp.moveaxis(A, 0, n_stack) for A in X), n_stack)      # the sites after S
     return norm(corewise.corewise_sub(tuple(a), tuple(b))) <= atol + rtol * xnp.maximum(norm(a), norm(b))
+
+
+def ufv_coordinates_randn(
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],  # read for its layout
+        K: Annotated[Sequence[int], Spec(value='K')] = (),  # the stack of vectors at the frame
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)')],
+    Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)')],
+]:
+    """Coordinates of independent standard normal entries, in every slot: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_coordinates_randn`. From numpy's global state; numpy or jax as the frame."""
+    s = match_types(ufv_coordinates_randn, locals())
+    (nD, N), (rL, nU, rR), full = frame[0].shape[-2:], frame[1].shape[-3:], (s['d'],) + s['K'] + s['C']
+    use_jax = tree_contains_jax(frame)
+    return randn(*(full + (nU, N)), use_jax=use_jax), randn(*(full + (rL, nD, rR)), use_jax=use_jax)
 
 
 def ufv_coordinates_unit(

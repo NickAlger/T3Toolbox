@@ -963,10 +963,7 @@ def _noise(
     Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
     Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
 ]:  # i.i.d. N(0, 1) supercores at frame, padding included
-    full = (frame.d,) + tuple(K) + frame.stack_shape
-    (_, nU, N), (_, rL, nD, rR) = frame.coordinate_shapes
-    return (common.randn(*(full + (nU, N)), use_jax=frame.contains_jax),
-            common.randn(*(full + (rL, nD, rR)), use_jax=frame.contains_jax))
+    return ufv_operations.ufv_coordinates_randn(frame.supercores, tuple(K))
 
 
 def _with_padding(

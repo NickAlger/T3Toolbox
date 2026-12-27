@@ -195,6 +195,12 @@
     "tied if shared_data"
    ]
   },
+  "backend.algebra.utv_operations:utv_transport": {
+   "new_frame": [
+    "orthonormal frame",
+    "tied if shared_data"
+   ]
+  },
   "backend.optimization.fitting:ragged_minimal": {
    "x": [
     "tied if sharing"
