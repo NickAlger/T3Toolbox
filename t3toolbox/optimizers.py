@@ -14,7 +14,7 @@ point) and, on a manifold geometry, reduces ``x0`` to minimal ranks (the same te
 the cores it was given), (3) hands the backend the batch's ``.data``, (4) calls the backend optimizer on the raw cores, and (5)
 re-wraps the result. Design: ``docs/contributor/fitting_internals.md`` §"Backend-first".
 
-**Two representations, inferred from** ``x0`` (the library-wide ragged/uniform dispatch):
+**The representations, inferred from** ``x0`` (the library-wide ragged/uniform dispatch):
 
 * a **ragged** ``TuckerTensorTrain`` x0 -- the optimizer runs on the raw cores; on a manifold geometry the frame is
   re-orthogonalized internally each step.
@@ -22,6 +22,8 @@ re-wraps the result. Design: ``docs/contributor/fitting_internals.md`` §"Backen
   the mode axis; the speed path). On a manifold geometry the uniform path requires a **minimal-rank** start; it calls
   :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal` transparently so a frontend user
   never meets that requirement.
+* a uniform T3 of :py:mod:`t3toolbox.uniform` with its masks, the **pair** ``(x, masks)``, with a geometry of that package: the masks are handed to the
+  backend beside the supercores, and with ``use_jit=True`` one set of compiled programs serves every set of ranks at the same padded widths.
 
 Every geometry (``MANIFOLD``, ``COREWISE``, ``shared(...)`` of one) serves both representations. The result is
 returned in the same representation as ``x0``.
@@ -47,6 +49,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
+import t3toolbox.uniform as ut3_apart  # what a user imports as ut3: the masks apart from the supercores
 import t3toolbox.fitting as _fitting
 import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.optimization.fitting as bfit
@@ -70,7 +73,9 @@ __all__ = [
 
 
 def _rewrap(
-        x0: Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the reduced start: its class, shape and masks
+        x0: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the reduced start: its class, shape and masks; the last with its masks, (x, masks)
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
@@ -89,7 +94,11 @@ def _rewrap(
         Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
     ],
+    ut3_apart.UT3Supercores,  # with its masks: a pair
 ]:  # the frontend point, in x0's representation
+    if isinstance(x0, tuple):
+        (supercores, masks), shape = cores, x0[0].shape
+        return ut3_apart.UT3Supercores(*supercores, shape), ut3_apart.UT3Masks(*masks)
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
         return ut3.UniformTuckerTensorTrain(cores[0], cores[1], x0.shape, x0.masks)
     return t3.TuckerTensorTrain(*cores)
@@ -114,9 +123,11 @@ def _frontend_draw(
             Callable[[np.random.Generator], Tuple[Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch], float]]
         ],  # the user's draw(rng) -> (batch, gamma), or None
 
-        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # the full batch
-        x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],               # the reduced start
-        who:    str,
+        batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # the full batch
+        x0: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the reduced start; the last with its masks, (x, masks)
+        who: str,
 ) -> Optional[
     Callable[[np.random.Generator], Tuple[Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch], float]]
 ]:  # draw, each batch handed over as its .data
@@ -149,7 +160,7 @@ def _require_no_stack(
         who:  str,     # the optimizer, for the message
 ) -> None:
     """The refusal of a stacked start, before the batch is compared with it (which would blame the data)."""
-    stack = getattr(x0, 'stack_shape', ())
+    stack = getattr(_fitting._arrays_of(x0), 'stack_shape', ())
     if stack != ():
         raise ValueError('%s: x0 has the stack %s. %s' % (who, stack, bopt._NO_STACK['x0']))
 
@@ -187,7 +198,10 @@ def _warn_if_float32_is_reduced(
 
 
 def gradient_descent(
-        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
 
         batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
 
@@ -205,6 +219,7 @@ def gradient_descent(
                 Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')
             ],
+            ut3_apart.UT3Supercores,  # with its masks: a pair
         ],  # initial point; no stack, squashed: limitations
 
         regularizer: Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
@@ -232,6 +247,7 @@ def gradient_descent(
             Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
             Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
+        ut3_apart.UT3Supercores,  # with its masks: a pair
     ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
         #   reduced to (squashed, prefix masks); tied if the geometry is shared
     Dict[str, Any],  # stats
@@ -247,6 +263,9 @@ def gradient_descent(
     relative stop as there (by default the zero tensor of ``x0``'s ranks on a manifold geometry); ``g0norm``, a
     number, is that reference itself, as ``g0norm_newton`` is :py:func:`newton_cg`'s. See
     :py:func:`t3toolbox.backend.optimization.optimizers.gradient_descent`.
+
+    A uniform T3 of :py:mod:`t3toolbox.uniform` is given as the pair ``(x, masks)`` with a geometry of that package, and comes back as one:
+    ``(x, masks), stats = gradient_descent(ut3.MANIFOLD, batch.pack(), (x, masks))``.
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -264,14 +283,17 @@ def gradient_descent(
     """
     _require_no_stack(x0, 'gradient_descent')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'gradient_descent')
-    _warn_if_float32_is_reduced(x0.data[:2], bbatch, False, 'gradient_descent')
-    x_cores, stats = bopt.gradient_descent(geom, bbatch, x0.data[:2], regularizer,
+    _warn_if_float32_is_reduced(_fitting.backend_point(x0), bbatch, False, 'gradient_descent')
+    x_cores, stats = bopt.gradient_descent(geom, bbatch, _fitting.backend_point(x0), regularizer,
                                            g0_reference=g0_reference, g0norm=g0norm, plan=plan, **kwargs)
     return _rewrap(x0, x_cores), stats
 
 
 def mc_sgd(
-        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],  # MANIFOLD intended
 
         batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
 
@@ -289,6 +311,7 @@ def mc_sgd(
                 Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')
             ],
+            ut3_apart.UT3Supercores,  # with its masks: a pair
         ],  # initial point; no stack, squashed: limitations
 
         rng:          np.random.Generator,           # passed to the draw
@@ -319,6 +342,7 @@ def mc_sgd(
             Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
             Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
+        ut3_apart.UT3Supercores,  # with its masks: a pair
     ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
         #   reduced to (squashed, prefix masks); tied if the geometry is shared
     Dict[str, Any],  # stats
@@ -328,17 +352,23 @@ def mc_sgd(
     ``gamma`` estimates the full one, and the ``regularizer`` is not scaled. A custom ``draw(rng)`` returns the pair
     ``(batch, gamma)``: a batch of the full batch's kind and jet shape and in ``x0``'s form (packed for a uniform ``x0``: ``batch.take(...)`` of the packed
     batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
-    :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`."""
+    :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`.
+
+    A uniform T3 of :py:mod:`t3toolbox.uniform` is given as the pair ``(x, masks)`` with a geometry of that package, and comes back as one:
+    ``(x, masks), stats = mc_sgd(ut3.MANIFOLD, batch.pack(), (x, masks), rng, batch_size)``."""
     _require_no_stack(x0, 'mc_sgd')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'mc_sgd')
-    _warn_if_float32_is_reduced(x0.data[:2], bbatch, use_jit, 'mc_sgd')
-    x_cores, stats = bopt.mc_sgd(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
+    _warn_if_float32_is_reduced(_fitting.backend_point(x0), bbatch, use_jit, 'mc_sgd')
+    x_cores, stats = bopt.mc_sgd(geom, bbatch, _fitting.backend_point(x0), rng, batch_size, regularizer,
                                  draw=_frontend_draw(draw, batch, x0, 'mc_sgd'), use_jit=use_jit, plan=plan, **kwargs)
     return _rewrap(x0, x_cores), stats
 
 
 def adam(
-        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # COREWISE intended
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],  # COREWISE intended
 
         batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
 
@@ -356,6 +386,7 @@ def adam(
                 Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')
             ],
+            ut3_apart.UT3Supercores,  # with its masks: a pair
         ],  # initial point; no stack, squashed: limitations
 
         rng:          np.random.Generator,           # passed to the draw
@@ -386,6 +417,7 @@ def adam(
             Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
             Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
+        ut3_apart.UT3Supercores,  # with its masks: a pair
     ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
         #   reduced to (squashed, prefix masks); tied if the geometry is shared
     Dict[str, Any],  # stats
@@ -405,14 +437,17 @@ def adam(
                       "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
     _require_no_stack(x0, 'adam')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'adam')
-    _warn_if_float32_is_reduced(x0.data[:2], bbatch, use_jit, 'adam')
-    x_cores, stats = bopt.adam(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
+    _warn_if_float32_is_reduced(_fitting.backend_point(x0), bbatch, use_jit, 'adam')
+    x_cores, stats = bopt.adam(geom, bbatch, _fitting.backend_point(x0), rng, batch_size, regularizer,
                                draw=_frontend_draw(draw, batch, x0, 'adam'), use_jit=use_jit, plan=plan, **kwargs)
     return _rewrap(x0, x_cores), stats
 
 
 def newton_cg(
-        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],  # MANIFOLD intended
 
         batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
 
@@ -430,6 +465,7 @@ def newton_cg(
                 Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')
             ],
+            ut3_apart.UT3Supercores,  # with its masks: a pair
         ],  # initial point (zero is fine on a manifold); no stack, squashed: limitations
 
         regularizer: Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
@@ -468,7 +504,10 @@ def newton_cg(
         plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = fitting.Plan()
 
         start_base_point: Optional[
-            Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
+            Union[
+                Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')],
+                ut3_apart.UT3BasePointSupercores,  # with the frame's masks: a pair
+            ]
         ] = None,  # x0 (after its reduction) as a base point of its layer, for iteration 0: its frame orthonormal, tied if the
                    #   geometry is shared
 
@@ -493,6 +532,7 @@ def newton_cg(
             Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
             Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
+        ut3_apart.UT3Supercores,  # with its masks: a pair
     ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
         #   reduced to (squashed, prefix masks); tied if the geometry is shared
     Dict[str, Any],  # stats
@@ -725,6 +765,17 @@ def newton_cg(
 
     For a **ragged** fit pass a ``TuckerTensorTrain`` ``x0`` instead; the call is otherwise identical.
 
+    **A uniform T3 with its masks apart** (:py:mod:`t3toolbox.uniform`) goes in and comes out as the pair ``(x, masks)``, with a geometry of that
+    package. The padded widths stay, on a manifold geometry also where ``x0`` is reduced to minimal ranks. With ``use_jit=True`` the masks are data of
+    the compiled programs, so a second fit at other ranks in arrays of the same widths compiles nothing:
+
+    >>> import t3toolbox.uniform as ut3_apart                          # usually: as ut3
+    >>> batch = ApplyBatch((), ww, b).pack()
+    >>> start = ut3_apart.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
+    >>> (x_opt, masks), stats = optimizers.newton_cg(ut3_apart.MANIFOLD, batch, start)
+    >>> print(np.allclose(ut3_apart.to_dense(x_opt, masks), A.to_dense()))
+    True
+
     **The exact Hessian.** On a noisy ``probe_derivatives`` fit warm-started near the solution, the exact
     Hessian (with its default trust region, and ``cg_forcing_power=1.0`` for the q-quadratic tail) converges
     in a fraction of the steps Gauss-Newton takes (Gauss-Newton is linear there, about halving ``‖g‖`` per
@@ -838,7 +889,7 @@ def newton_cg(
         _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')               # then the kind
         val_batch = handed
     geom, x0_reduced, run_batch, given = _fitting.prepare_fit(geometry, batch, x0, 'newton_cg', start_base_point)
-    x0_cores = x0_reduced.data[:2]
+    x0_cores = _fitting.backend_point(x0_reduced)
     _warn_if_float32_is_reduced(x0_cores, run_batch, use_jit, 'newton_cg')
     to_jax = bool(use_jit) and common.jax_available
     if to_jax:                                       # convert here, so the display holds the very batch the run uses
@@ -849,11 +900,14 @@ def newton_cg(
     start = {}                                       # start_base_point: checked, its data handed over
     if given is not None:
         frame, centers = given
-        data = frame.data
-        if to_jax:
-            uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
-            data = (tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:]) if uniform
-                    else common.tree_to_jax(data))
+        data = _fitting.frame_data_of(frame)
+        if to_jax:                                   # the masks of a pair too: they are data of the programs
+            if isinstance(x0, tuple):
+                data = (*common.tree_to_jax(data[:4]), data[4], common.tree_to_jax(data[5]))
+            elif isinstance(x0, ut3.UniformTuckerTensorTrain):
+                data = tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:])
+            else:
+                data = common.tree_to_jax(data)
             centers = common.tree_to_jax(centers)
         start['start_base_point'] = (data, centers)
     timed = {'timing': True} if timing else {}           # forwarded only when set, like the start

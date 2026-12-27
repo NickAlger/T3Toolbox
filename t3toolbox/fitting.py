@@ -70,6 +70,9 @@ import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.corewise_vectors as cv
+import t3toolbox.uniform as ut3_apart                          # what a user imports as ut3: the masks apart from the supercores
+import t3toolbox.uniform.manifold as ut3_apart_manifold
+import t3toolbox.uniform.tangent_vectors as ut3_apart_tangents
 import t3toolbox.safety as safety
 import t3toolbox.backend.optimization.fitting as fb
 import t3toolbox.backend.optimization.geometry as bgeo
@@ -540,26 +543,71 @@ _BATCH_NOTE = packing._JETS + ' Packed, a per-mode member is a PackedVectors, Pa
 # differs, and each is a question about the FRAME's layer (on a corewise geometry the frame is the point) -- so they
 # dispatch on its type, the library's usual "infer from the input" rule.
 # --------------------------------------------------------------------------------------------------
+def _arrays_of(
+        x: Any,  # a point, a base point or a frame, as a user gives it
+) -> Any:
+    '''What the types of a point are read from: of a uniform object of :py:mod:`t3toolbox.uniform` with its masks, the pair ``(x, masks)``, its arrays ``x``; any other
+    as it is. The masks are matched against them by :py:func:`_with_masks`.'''
+    return x[0] if isinstance(x, tuple) and len(x) == 2 else x
+
+
+def _matched_masks(
+        x:      ut3_apart.UT3Supercores,
+        masks:  Union[ut3_apart.UT3Masks, None],
+        who:    str,                              # the caller and its argument, for the message
+) -> Tuple[ut3_apart.UT3Supercores, ut3_apart.UT3Masks]:
+    match_types(_matched_masks, locals(), who=who)
+    return x, ut3_apart.tucker_tensor_train._given(x, masks)
+
+
+def _with_masks(
+        x:    Any,  # a point, whose arrays have been matched
+        who:  str,  # the caller and its argument, for the message
+) -> Any:           # the same; of a pair the masks fit x, and None is written out
+    if isinstance(x, tuple):
+        if len(x) != 2 or not isinstance(x[0], ut3_apart.UT3Supercores):
+            raise TypeError('%s: a uniform point is the pair (x, masks), its UT3Supercores and its UT3Masks; got a tuple of %s'
+                            % (who, ', '.join(type(part).__name__ for part in x) or 'nothing'))
+        return _matched_masks(*x, who)
+    if isinstance(x, ut3_apart.UT3Supercores):
+        raise TypeError('%s: these are the arrays of a uniform T3, without its masks. Give the pair (x, masks); (x, None) says that every rank slot is real' % who)
+    return x
+
+
 def _is_uniform_frame(
-        frame: Union[bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+        frame: Union[
+            bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain,
+            ut3_apart.UT3FrameSupercores, ut3_apart.UT3Supercores
+        ],  # the last two with their masks: a pair
 ) -> bool:
-    return isinstance(frame, (ubv.UT3Frame, ut3.UniformTuckerTensorTrain))
+    return isinstance(frame, (ubv.UT3Frame, ut3.UniformTuckerTensorTrain, tuple))
 
 
 def _is_corewise_frame(
-        frame: Union[bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+        frame: Union[
+            bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain,
+            ut3_apart.UT3FrameSupercores, ut3_apart.UT3Supercores
+        ],  # the last two with their masks: a pair
 ) -> bool:  # a corewise model's frame is its point
-    return isinstance(frame, (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain))
+    return isinstance(_arrays_of(frame), (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores))
 
 
 def _require_at_frame(
         frame: Union[
-            bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
-        ],  # corewise: the point
+            bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain,
+            ut3_apart.UT3FrameSupercores, ut3_apart.UT3Supercores
+        ],  # corewise: the point. The last two with their masks: a pair
         p: Any,  # what the caller gave as a trial vector
 ) -> None:
     '''A trial vector belongs to the model's point: a tangent at its frame (:py:func:`_require_tangent_at`), or on a corewise
     geometry, where the frame is the point, a core-space vector of its core shapes (and masks).'''
+    if isinstance(frame, tuple):
+        cls = ut3_apart.UT3CorewiseTangentSupercores if _is_corewise_frame(frame) else ut3_apart.UT3TangentSupercores
+        if not isinstance(p, cls):
+            raise TypeError("LocalModel: the trial vector is a %s at the model's %s, got a %s"
+                            % (cls.__name__, 'point' if _is_corewise_frame(frame) else 'frame', type(p).__name__))
+        (_require_vector_at if _is_corewise_frame(frame) else _require_tangent_at_frame)(*frame, p)
+        return
     if _is_corewise_frame(frame):
         cls = cv.UT3CorewiseTangent if _is_uniform_frame(frame) else cv.T3CorewiseTangent
         cv._require_at_point(frame, p, 'LocalModel', 'the trial vector', cls)
@@ -579,6 +627,30 @@ def _require_tangent_at(
                 notes={'p': "The trial tangent must be at the model's frame."})
     layer = ubv if isinstance(frame, ubv.UT3Frame) else bvf
     layer._require_equal_frames(frame, p.frame, "LocalModel (the trial tangent and the model's frame)")
+
+
+def _require_tangent_at_frame(
+        frame:  Annotated[ut3_apart.UT3FrameSupercores, Spec(frame='F')],
+        masks:  ut3_apart.UT3FrameMasks,
+        p:      Annotated[ut3_apart.UT3TangentSupercores, Spec(frame='F')],
+) -> None:
+    ''':py:func:`_require_tangent_at`, of a frame whose masks stand apart. ``p`` brings none: it is read through the model's.'''
+    match_types(_require_tangent_at_frame, locals(), who='LocalModel', notes={'p': "The trial tangent must be at the model's frame."})
+    ut3_apart_tangents._require_equal_frames(frame, masks.data, p.frame, masks.data, "LocalModel (the trial tangent and the model's frame)")
+
+
+def _require_vector_at(
+        x:      ut3_apart.UT3Supercores,
+        masks:  ut3_apart.UT3Masks,
+        p: Annotated[
+            ut3_apart.UT3CorewiseTangentSupercores,
+            Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',          value='(N[0],...,N[d-1])')
+        ],
+) -> None:
+    '''A core-space vector has the layout of the point ``x``.'''
+    match_types(_require_vector_at, locals(), who='LocalModel', notes={'p': "The trial vector must be at the model's point."})
 
 
 def _coordinates_of(
@@ -725,8 +797,11 @@ class LocalModel:
     ValueError: trial tangent must live at the model's frame (it is at a different frame)
     '''
 
-    geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry]   # MANIFOLD, COREWISE, shared
-    backend:   fb.LocalModel                                                                 # batch, frame, ...
+    geometry: Union[
+        t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+        ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+    ]  # MANIFOLD, COREWISE, shared
+    backend: fb.LocalModel  # batch, frame, ...
 
     # ------------------------------------------------------------------ what the model holds
     @property
@@ -735,7 +810,7 @@ class LocalModel:
         backend model's, packed on the uniform layer with the frame's mode sizes.'''
         b = self.backend.batch
         front = {'probe': ProbeBatch, 'apply': ApplyBatch, 'entries': EntriesBatch}[b.kind]
-        return front._from_data(b, tuple(self._frame.shape) if _is_uniform_frame(self._frame) else None)
+        return front._from_data(b, tuple(_arrays_of(self._frame).shape) if _is_uniform_frame(self._frame) else None)
 
     @property
     def held(self) -> fb.sampling_variables.HeldVariables:
@@ -744,13 +819,17 @@ class LocalModel:
 
     @ft.cached_property
     def _frame(self) -> Union[
-        bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
-    ]:  # the frame the tangents live at; corewise: the point itself
-        return _frontend_frame(self.backend.frame)
+        bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain,
+        ut3_apart.UT3FrameSupercores, ut3_apart.UT3Supercores
+    ]:  # the frame the tangents live at; corewise: the point itself. The last two with their masks: a pair
+        return _frontend_frame(self.backend.frame, _takes_pairs(self.geometry))
 
     @property
-    def frame(self) -> Annotated[Union[bvf.T3Frame, ubv.UT3Frame], Spec(properties='orthonormal frame, squashed')]:
-        '''The frontend frame the tangents live at, on a manifold model only.
+    def frame(self) -> Union[
+        Annotated[Union[bvf.T3Frame, ubv.UT3Frame], Spec(properties='orthonormal frame, squashed')],
+        ut3_apart.UT3FrameSupercores,  # with its masks: a pair
+    ]:
+        '''The frontend frame the tangents live at, on a manifold model only; at a point ``(x, masks)`` the pair of the frame and its masks.
 
         It is the frame of :py:attr:`base_point`: the caller's own object when :py:func:`local_model` was given
         ``base_point=``, else derived from the backend frame. A corewise model has no frame; its vectors live at the
@@ -765,12 +844,18 @@ class LocalModel:
         Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(properties='orthonormal frame, squashed')],
         t3.TuckerTensorTrain,
         ut3.UniformTuckerTensorTrain,
+        ut3_apart.UT3BasePointSupercores,  # with the masks of its frame: a pair
+        ut3_apart.UT3Supercores,           # with its masks: a pair
     ]:  # corewise: the point
         '''The point the model is built at: on a manifold geometry a ``T3BasePoint`` / ``UT3BasePoint`` (the frame
         and the point's centers; the caller's own object when :py:func:`local_model` was given ``base_point=``), on a
-        corewise one the point itself, a ``TuckerTensorTrain`` / ``UniformTuckerTensorTrain``.'''
+        corewise one the point itself, a ``TuckerTensorTrain`` / ``UniformTuckerTensorTrain``. At a point ``(x, masks)`` it is what the ``base_point(x, masks)`` of the
+        geometry gives: a :py:class:`~t3toolbox.uniform.tangent_vectors.UT3BasePointSupercores` and the masks of its frame, or the point.'''
         if not _is_manifold(self.geometry):
             return self._frame
+        if _takes_pairs(self.geometry):
+            frame, masks = self._frame
+            return ut3_apart.UT3BasePointSupercores(frame, tuple(self.backend.centers[:2])), masks
         if _is_uniform_frame(self._frame):
             return ubv.UT3BasePoint(self._frame, tuple(self.backend.centers[:2]))
         return bvf.T3BasePoint(self._frame, self.backend.centers)
@@ -798,7 +883,8 @@ class LocalModel:
     def _vector(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Tuple[
         Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
@@ -807,15 +893,19 @@ class LocalModel:
         raw = self._coordinates(p)
         if not _is_manifold(self.geometry):
             if self.geometry.sharing is not None:   # safe mode: a vector of the tied subspace
-                safety._require_tied(p, self.geometry.sharing, 'LocalModel', 'the trial vector')
+                masks = (self._frame[1].data,) if _takes_pairs(self.geometry) else ()
+                safety._require_tied(p, self.geometry.sharing, 'LocalModel', 'the trial vector', *masks)
             return self.backend.riesz(raw)
         if _is_uniform_frame(self._frame):
-            gauged = utv_operations.utv_oblique_gauge_projection(self._frame.supercores, p.coordinates, self._frame.shape, self._frame.masks.data)
+            frame = self.backend.frame
+            gauged = utv_operations.utv_oblique_gauge_projection(frame[:4], p.coordinates, *frame[4:])
         else:
             gauged = tv_operations.tv_oblique_gauge_projection(self._frame.data, raw)
         if isinstance(self.geometry, t3m.SharedManifoldGeometry):     # safe mode: a tangent of the shared manifold
             self.geometry._require_tied_vector(self._frame, gauged, self.backend.geom_aux, 'LocalModel',
                                                'an untied one is not a tangent of the shared manifold')
+        if isinstance(self.geometry, ut3_apart_manifold.UT3SharedManifoldGeometry):
+            self.geometry._require_tied_vector(dc.replace(p, coordinates=tuple(gauged)), self._frame[1], self.backend.geom_aux, 'LocalModel')
         return tuple(gauged) if _is_uniform_frame(self._frame) else gauged
 
     def _covector(
@@ -825,8 +915,13 @@ class LocalModel:
                 Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],
     ) -> Union[
-        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent
+        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent,
+        ut3_apart.UT3CotangentSupercores, ut3_apart.UT3CorewiseCotangentSupercores
     ]:  # at frame (corewise: at the point)
+        if _takes_pairs(self.geometry):
+            frame = self._frame[0]
+            return ut3_apart.UT3CotangentSupercores(frame, (raw[0], raw[1])) if _is_manifold(self.geometry) else \
+                ut3_apart.UT3CorewiseCotangentSupercores((raw[0], raw[1]), frame.shape)
         if not _is_manifold(self.geometry):
             if _is_uniform_frame(self._frame):
                 return cv.UT3CorewiseCotangent((raw[0], raw[1]), self._frame.shape, self._frame.masks)
@@ -851,7 +946,7 @@ class LocalModel:
         if not (_is_uniform_frame(self._frame) and isinstance(b, fb.ProbeBatch)
                 and is_ndarray(value)):
             return value
-        return ut3.PackedVectors(value, tuple(self._frame.shape))   # the engine's output
+        return ut3.PackedVectors(value, tuple(_arrays_of(self._frame).shape))   # the engine's output
 
     # ------------------------------------------------------------------ the values
     @ft.cached_property
@@ -874,7 +969,8 @@ class LocalModel:
     def gradient(
             self,
     ) -> Union[
-        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent
+        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent,
+        ut3_apart.UT3CotangentSupercores, ut3_apart.UT3CorewiseCotangentSupercores
     ]:  # g = Jᵀ(M r) (+ g_R), M = gamma * omega**2, at frame
         """The derivative of the objective, a covector. The vector it represents, the steepest-ascent direction, is
         ``geometry.riesz(model.gradient)``: on ``shared(COREWISE, ...)`` the covector holds each mode's own Tucker
@@ -884,7 +980,8 @@ class LocalModel:
     def jacobian(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Union[
         Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+K+C+(N[i],)')],  # probe, ragged
@@ -900,7 +997,8 @@ class LocalModel:
     def gn_quadratic(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Annotated[NDArray, Spec(shape='K+C')]:  # <H p, p> = <M J p, J p> (+ <H_R p, p>)
         return self.backend.gn_quadratic(self._vector(p))
@@ -908,10 +1006,12 @@ class LocalModel:
     def gn_hessian(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Union[
-        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent
+        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent,
+        ut3_apart.UT3CotangentSupercores, ut3_apart.UT3CorewiseCotangentSupercores
     ]:  # H p = Jᵀ M J p (+ H_R p), Gauss-Newton in either mode
         model = bopt._gauss_newton_view(self.backend) if self.is_exact else self.backend
         return self._covector(model.hvp(self._vector(p)))
@@ -919,17 +1019,20 @@ class LocalModel:
     def hessian(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Union[
-        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent
+        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent,
+        ut3_apart.UT3CotangentSupercores, ut3_apart.UT3CorewiseCotangentSupercores
     ]:  # H p, the mode's Hessian: gn_hessian or the exact one
         return self._covector(self.backend.hvp(self._vector(p)))
 
     def quadratic(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Annotated[NDArray, Spec(shape='K+C')]:  # <H p, p> of this mode
         return self.backend.quadratic(self._vector(p))
@@ -937,10 +1040,12 @@ class LocalModel:
     def curvature_hessian(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Union[
-        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent
+        bvf.T3Cotangent, ubv.UT3Cotangent, cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent,
+        ut3_apart.UT3CotangentSupercores, ut3_apart.UT3CorewiseCotangentSupercores
     ]:  # Lᵀ K_N L p, the exact Hessian's curvature term
         self._require_exact('curvature_hessian')
         return self._covector(self.backend.curvature_hvp(self._vector(p)))
@@ -948,7 +1053,8 @@ class LocalModel:
     def curvature_quadratic(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Annotated[NDArray, Spec(shape='K+C')]:  # <Lᵀ K_N L p, p>
         self._require_exact('curvature_quadratic')
@@ -957,7 +1063,8 @@ class LocalModel:
     def evaluate(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Annotated[NDArray, Spec(shape='K+C')]:  # m(p) = f + <g, p> + ½ <H p, p>
         v = self._vector(p)
@@ -971,7 +1078,8 @@ class LocalModel:
     def retract(
             self,
             p: Union[
-                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
+                bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent,
+                ut3_apart.UT3TangentSupercores, ut3_apart.UT3CorewiseTangentSupercores
             ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
     ) -> Union[
         Annotated[
@@ -987,8 +1095,13 @@ class LocalModel:
             Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mm'),
             Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
+        ut3_apart.UT3Supercores,  # with its masks: a pair
     ]:  # the geometry's retraction from this point, at no more than the point's ranks; tied if the geometry is shared
         _require_at_frame(self._frame, p)
+        if _takes_pairs(self.geometry):
+            point, masks = self.base_point
+            aux = {'shared_data': self.backend.geom_aux} if isinstance(self.geometry, ut3_apart_manifold.UT3SharedManifoldGeometry) else {}
+            return self.geometry.retract(point, p, masks, **aux)
         if isinstance(self.geometry, t3m.SharedManifoldGeometry):   # the companion the build computed
             return self.geometry.retract(self.base_point, p, shared_data=self.backend.geom_aux)
         if isinstance(self.geometry, t3m.ManifoldGeometry):
@@ -1003,11 +1116,20 @@ def _frontend_frame(
             Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
             Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
         ],
-) -> Union[bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:
+        pairs: bool = False,  # a uniform one as the pair of its arrays and its masks
+) -> Union[
+    bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain,
+    ut3_apart.UT3FrameSupercores, ut3_apart.UT3Supercores
+]:  # the last two with their masks: a pair
     '''The frontend frame of a backend frame: a manifold frame ``(D, U, L, R)`` or its uniform 6-tuple, as is; a
     corewise point ``(B, G)`` (or ``(B_sc, G_sc, shape, masks)``) as the point, a ``TuckerTensorTrain`` (or
     ``UniformTuckerTensorTrain``).'''
     uniform = not isinstance(frame_data[0], (tuple, list))
+    if pairs:
+        *arrays, shape, masks = frame_data
+        if len(arrays) == 2:
+            return ut3_apart.UT3Supercores(*arrays, shape), ut3_apart.UT3Masks(*masks)
+        return ut3_apart.UT3FrameSupercores(*arrays, shape), ut3_apart.UT3FrameMasks(*masks)
     if len(frame_data) == (4 if uniform else 2):
         if uniform:
             return ubv._ut3_from_data(frame_data)
@@ -1017,30 +1139,55 @@ def _frontend_frame(
     return bvf.T3Frame(*frame_data)
 
 
+def _takes_pairs(
+        geometry: Any,
+) -> bool:
+    '''Whether ``geometry`` is one of :py:mod:`t3toolbox.uniform`, whose points are pairs, the arrays and the masks.'''
+    return isinstance(geometry, (ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry))
+
+
 def _require_geometry(
-        geometry: Any,  # what the caller gave as one
+        geometry:  Any,  # what the caller gave as one
+        x:         Any,  # the point it is to serve
 ) -> None:
-    '''The geometry is one of the library's (structural): its class states no field types, so no parse reads it.'''
-    if not isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry)):
+    '''The geometry is one of the library's (structural): its class states no field types, so no parse reads it. And it is one for points such as ``x``.'''
+    pairs = _takes_pairs(geometry)
+    if not pairs and not isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry)):
         raise TypeError("geometry must be MANIFOLD, COREWISE or shared(...) of one, got %r" % (geometry,))
+    if pairs != isinstance(x, tuple):
+        raise TypeError('%s; got %s. %s' % (
+            ('%r takes a uniform point as the pair (x, masks)' % (geometry,), 'a %s' % type(x).__name__, 'For that one use the geometry of t3toolbox.manifold') if pairs else
+            ('a geometry of t3toolbox.manifold takes a TuckerTensorTrain or a UniformTuckerTensorTrain', 'a pair (x, masks)',
+             'For the pair use the geometry of t3toolbox.uniform: ut3.MANIFOLD, ut3.COREWISE or ut3.shared(...)')))
 
 
 def _is_manifold(
-        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
 ) -> bool:
     '''Whether ``geometry`` is a manifold geometry, plain or shared (either serves both layers).'''
-    return isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry))
+    return isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry))
 
 
 def _sharing_of(
-        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
 ) -> Optional[Annotated[Sequence, Spec(len='d')]]:  # a group label per mode; None = unshared
-    return geometry.sharing if isinstance(geometry, (t3m.CorewiseGeometry, t3m.SharedManifoldGeometry)) else None
+    return getattr(geometry, 'sharing', None)
 
 
 def backend_geometry(
-        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # its shape; uniform: its masks
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
+        x: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # its shape; uniform: its masks; the last with its masks, (x, masks)
         frame_data: Optional[Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
             Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
@@ -1061,10 +1208,13 @@ def backend_geometry(
     '''The backend geometry of a frontend geometry at ``x`` (private to the frontend; the optimizers and
     :py:func:`local_model` share it). On the uniform layer the masks are ``x``'s: ``from_point`` for a corewise
     geometry; for a manifold one ``from_frame`` when ``frame_data`` is given (a local model at a point that need not
-    be minimal, D5's path), else ``from_point`` (which requires a minimal point, D5).'''
-    match_types(backend_geometry, locals())
-    _require_geometry(geometry)
+    be minimal, D5's path), else ``from_point`` (which requires a minimal point, D5). The backend geometry of one of
+    :py:mod:`t3toolbox.uniform` holds no masks: its points are :py:func:`backend_point`.'''
+    match_types(backend_geometry, {**locals(), 'x': _arrays_of(x)})
+    _require_geometry(geometry, x)
     sharing = _sharing_of(geometry)
+    if _takes_pairs(geometry):
+        return (bgeo.UT3ManifoldGeometryOps if _is_manifold(geometry) else bgeo.UT3CorewiseGeometryOps)(tuple(x[0].shape)).with_sharing(sharing)
     if isinstance(x, t3.TuckerTensorTrain):
         return ragged_backend_geometry(geometry, x.shape)
     if _is_manifold(geometry):
@@ -1074,15 +1224,31 @@ def backend_geometry(
     return bgeo.UniformCorewiseGeometryOps.from_point(x.data, sharing)
 
 
+def backend_point(
+        x: Any,  # a point, a pair with its masks written out
+) -> Tuple:      # its cores (B, G), or of a pair (cores, masks)
+    '''The point as a backend optimizer takes it.'''
+    return (x[0].supercores, x[1].data) if isinstance(x, tuple) else (x.data[0], x.data[1])
+
+
 def _tied(
-        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
-) -> Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:   # x's class, its Tucker factors tied
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
+        x: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the last with its masks, (x, masks)
+) -> Union[
+    t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+]:  # x's class, its Tucker factors tied
     '''``x`` with its Tucker factors tied by the geometry's sharing (a shared geometry's base point is on the shared
     set; :py:meth:`~t3toolbox.manifold.SharedManifoldGeometry.base_point`); ``x`` itself otherwise.'''
     sharing = _sharing_of(geometry)
     if sharing is None:
         return x
+    if isinstance(x, tuple):
+        return ut3_apart_manifold._tied_t3(geometry, *x)
     import t3toolbox.backend.algebra.sharing as backend_sharing
     backend_sharing.validate_sharing(sharing, x.shape)              # structural validation
     if isinstance(x, ut3.UniformTuckerTensorTrain):
@@ -1094,8 +1260,8 @@ def _width_note(
         batch:  Any,  # what the caller gave as a batch
         x:      Any,  # and as a point
 ) -> Dict[str, str]:  # the way out, where a batch is packed to another width than the point's
-    sample = getattr(batch, 'sample', None)
-    if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(sample, ut3.PackedVectors) and sample.N != x.N \
+    sample, x = getattr(batch, 'sample', None), _arrays_of(x)
+    if isinstance(x, (ut3_apart.UT3Supercores, ut3.UniformTuckerTensorTrain)) and isinstance(sample, ut3.PackedVectors) and sample.N != x.N \
             and sample.mode_sizes == tuple(x.shape):
         return {'batch': 'The batch is packed to N = %d, where the point is padded to N = %d; pack its ragged form with '
                          'batch.pack(N=%d).' % (sample.N, x.N, x.N)}
@@ -1103,36 +1269,50 @@ def _width_note(
 
 
 def prepare_batch(
-        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x:      Union['t3.TuckerTensorTrain', 'ut3.UniformTuckerTensorTrain'],
-        who:    str,   # the entry, for the messages: 'local_model', 'newton_cg, the validation batch', ...
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the last with its masks, (x, masks)
+        who: str,  # the entry, for the messages: 'local_model', 'newton_cg, the validation batch', ...
 ) -> Union[fb.ProbeBatch, fb.ApplyBatch, fb.EntriesBatch]:  # batch.data
     '''A batch where it meets a point (private to the frontend; :py:func:`local_model`, the optimizers, a validation
     batch and each batch a user's draw returns share it): its mode sizes and its ``C`` axes fit the point (the types),
     and it is in the point's form, packed to the same width. Returns the backend batch, ``batch.data``.'''
-    match_types(prepare_batch, locals(), who=who, given=fb._jets_given(batch), first=('x',), notes=_width_note(batch, x))
+    match_types(prepare_batch, {**locals(), 'x': _arrays_of(x)}, who=who, given=fb._jets_given(batch), first=('x',), notes=_width_note(batch, x))
     if isinstance(x, t3.TuckerTensorTrain):
         if batch._is_packed:
             raise TypeError('%s: a TuckerTensorTrain takes a ragged batch, and this one is packed (for a '
                             'UniformTuckerTensorTrain): batch.unpack() is the ragged batch' % who)
     elif not batch._is_packed:
-        raise TypeError('%s: a UniformTuckerTensorTrain takes a packed batch, and this one is ragged: pack it once '
-                        'with batch.pack(N=%d)' % (who, x.N))
+        raise TypeError('%s: a %s takes a packed batch, and this one is ragged: pack it once '
+                        'with batch.pack(N=%d)' % (who, type(_arrays_of(x)).__name__, _arrays_of(x).N))
     return batch.data
 
 
 def _given_start(
-        start:  Union[bvf.T3BasePoint, ubv.UT3BasePoint],                   # of x's layer: checked here
-        x:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the point it must be
-        who:    str,
+        start: Union[
+            bvf.T3BasePoint, ubv.UT3BasePoint, ut3_apart.UT3BasePointSupercores
+        ],  # of x's layer: checked here
+        x: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the point it must be; the last with its masks, (x, masks)
+        who: str,
 ) -> Tuple[
-    Union[bvf.T3Frame, ubv.UT3Frame],   # the frame object
+    Union[bvf.T3Frame, ubv.UT3Frame, ut3_apart.UT3FrameSupercores],  # the frame object
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
         Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
     ],  # its point's centers; uniform: two supercores
 ]:
     '''A given start, a base point of ``x``'s layer: its type checked (structural), and its frame and centers.'''
+    if isinstance(x, tuple):
+        if not (isinstance(start, tuple) and len(start) == 2 and isinstance(start[0], ut3_apart.UT3BasePointSupercores)
+                and isinstance(start[1], (ut3_apart.UT3FrameMasks, type(None)))):
+            raise TypeError('%s: a given start for a point (x, masks) is the pair of a UT3BasePointSupercores and the UT3FrameMasks of its frame (e.g. '
+                            'ut3.MANIFOLD.base_point(x, masks)), got %s'
+                            % (who, 'a tuple of %s' % ', '.join(type(part).__name__ for part in start) if isinstance(start, tuple) else type(start).__name__))
+        p, masks = start
+        return (p.frame, ut3_apart_tangents._given(p.frame, masks)), p.centers
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         if not isinstance(start, ubv.UT3BasePoint):
             raise TypeError('%s: a given start for a UniformTuckerTensorTrain is a UT3BasePoint (e.g. '
@@ -1144,15 +1324,36 @@ def _given_start(
     return start.frame, start.centers
 
 
+def _matched_frame_masks(
+        frame:  ut3_apart.UT3FrameSupercores,
+        masks:  ut3_apart.UT3FrameMasks,
+        who:    str,
+) -> None:
+    match_types(_matched_frame_masks, locals(), who=who)
+
+
+def frame_data_of(
+        frame: Any,  # a frame, or a corewise point; or the pair of one and its masks
+) -> Tuple:          # as the backend takes it
+    return (*frame[0].supercores, frame[0].shape, frame[1].data) if isinstance(frame, tuple) else frame.data
+
+
 def check_given_base_point(
-        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry],   # a corewise one has no frame of its own
-        frame:     Union[bvf.T3Frame, ubv.UT3Frame],                          # the caller's
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry
+        ],  # a corewise one has no frame of its own
+        frame: Union[
+            bvf.T3Frame, ubv.UT3Frame, ut3_apart.UT3FrameSupercores
+        ],  # the caller's; the last with its masks, (frame, masks)
         centers: Tuple[
             Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],  # its point's centers; uniform: two supercores
-        x:    Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the point (frame, centers) must be
-        who:  str,                                                         # the caller, for the messages
+        x: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the point (frame, centers) must be; the last with its masks, (x, masks)
+        who: str,  # the caller, for the messages
 ) -> None:
     '''Safe mode: a base point the caller supplies is checked once, numerically: that the frame is orthonormal
     and the base point consistent (within ``safety.effective_rtol``, so a float32 frame passes: the centers'
@@ -1162,38 +1363,46 @@ def check_given_base_point(
     frame, the centers and the point against one another (structural: a frame of other mode sizes, or of another
     stack, is not a frame of ``x``); and on the uniform layer that the boundary legs of the frame have the real slots of
     ``x``'s, slot by slot.'''
-    match_types(check_given_base_point, locals(), who=who)
-    uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
-    data = frame.data
+    match_types(check_given_base_point, {**locals(), 'frame': _arrays_of(frame), 'x': _arrays_of(x)}, who=who)
+    pair, uniform = isinstance(x, tuple), not isinstance(x, t3.TuckerTensorTrain)
+    if pair:
+        _matched_frame_masks(*frame, who)
+    data = frame_data_of(frame)
     if uniform:
-        (_, _, left, right), (_, bonds) = data[5], x.masks.data
+        (_, _, left, right), (_, bonds) = data[5], (x[1] if pair else x.masks).data
         for name, leg, side, end in (('left[0]', left[0], 'left', bonds[0]), ('right[d]', right[-1], 'right', bonds[-1])):
             ut3_masking.ut3_require_same_slots(leg, end, "%s of the base point's frame" % name, 'the %s leg of the point' % side, who)
     arrays = data[:4] if uniform else data[0]
     if not safety.checks_active(*arrays):
         return
-    if uniform:
+    if pair:
+        base = (ut3_apart.UT3Supercores(*ufv_operations.ufv_point_cores(data[:4], centers), data[4]), ut3_apart.UT3Masks(*ufv_masking.ufv_point_cores_masks(data[5])))
+        error, norm = ufv_operations.ufv_centers_consistency_residual(data[:4], centers, data[4], data[5])
+    elif uniform:
         base = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(data[:4], centers), data[4], ufv_masking.ufv_point_cores_masks(data[5]))
         error, norm = ufv_operations.ufv_centers_consistency_residual(data[:4], centers, data[4], data[5])
     else:
         base = t3.TuckerTensorTrain(*fv_operations.fv_point_cores(data, centers))
         error, norm = fv_operations.fv_centers_consistency_residual(data, centers)
     rtol = safety.effective_rtol(*arrays)
-    safety.require(bool(np.all(frame.is_orthogonal(atol=rtol))), '%s: the frame is not orthonormal' % who)
+    safety.require(bool(np.all(ut3_apart.frame_is_orthogonal(*frame, atol=rtol) if pair else frame.is_orthogonal(atol=rtol))),
+                   '%s: the frame is not orthonormal' % who)
     safety.require(bool(np.all(np.asarray(error) <= rtol * np.asarray(norm))),
                    '%s: the base point is not consistent (its frame and centers do not describe one point; '
                    'consistency_residual above %.1e times its norm)' % (who, rtol))
     sharing = _sharing_of(geometry)
     if sharing is not None:
-        safety.require(bool(np.all(base.has_shared_tucker_factors(sharing, rtol=rtol))),
+        safety.require(bool(np.all(ut3_apart.has_shared_tucker_factors(*base, sharing, rtol=rtol) if pair else
+                                   base.has_shared_tucker_factors(sharing, rtol=rtol))),
                        '%s: the frame\'s down cores are not tied under the geometry\'s sharing %r (a shared '
                        'geometry\'s frame is the frame of a tied point)' % (who, tuple(sharing)))
-    safety.require(bool(np.all(base.allclose(x))), '%s: the frame does not represent the point' % who)
+    safety.require(bool(np.all(ut3_apart.allclose(base[0], x[0], base[1], x[1]) if pair else base.allclose(x))),
+                   '%s: the frame does not represent the point' % who)
 
 
 def _minimal(
         x: Annotated[
-            Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+            Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores],
             Spec(properties='tied if sharing', limitations='squashed')
         ],
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # the geometry's sharing labels; None = unshared
@@ -1213,10 +1422,15 @@ def _minimal(
         Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')
     ],
+    ut3_apart.UT3Supercores,  # with its masks: a pair
 ]:  # the same tensor at minimal ranks, of x's class
     '''``x`` reduced to minimal ranks by the fitting layer's reduction
     (:py:func:`~t3toolbox.backend.optimization.fitting.ragged_minimal`,
-    :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal`); ``x`` itself when already minimal.'''
+    :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal`); ``x`` itself when already minimal. The padded widths stay.'''
+    if isinstance(x, tuple):
+        data = (*backend_point(x)[0], x[0].shape, x[1].data)
+        minimal = fb.uniform_minimal(data, sharing)
+        return x if minimal is data else (ut3_apart.UT3Supercores(*minimal[:3]), ut3_apart.UT3Masks(*minimal[3]))
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         data = fb.uniform_minimal(x.data, sharing)
         return x if data is x.data else ubv._ut3_from_data(data)
@@ -1225,22 +1439,35 @@ def _minimal(
 
 
 def _require_closed(
-        x:    Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
-        who:  str,                                                        # the function and its argument, for the message
+        x: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the last with its masks, (x, masks)
+        who: str,  # the function and its argument, for the message
 ) -> None:
     """A fit works at boundary legs of size 1, a limitation; a wide leg is refused, not closed."""
+    if isinstance(x, tuple):
+        bgeo._require_closed_legs(x[1].data, who)
+        return
     left, right = (int(np.max(x.tt_ranks[k], initial=0)) for k in (0, -1))
     bgeo._require_boundary_legs_of_size_one(left, right, who)
 
 
 def prepare_fit(
-        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        batch:     Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x0:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
-        who:       str,                                                         # the optimizer, for the messages
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x0: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the last with its masks, (x, masks)
+        who: str,  # the optimizer, for the messages
 
         start_base_point: Optional[
-            Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
+            Union[
+                Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')],
+                ut3_apart.UT3BasePointSupercores,  # with the frame's masks: a pair
+            ]
         ] = None,  # manifold only: x0, reduced, as a base point of its layer
 ) -> Tuple[
     bgeo.GeometryOps,  # the backend geometry
@@ -1258,11 +1485,12 @@ def prepare_fit(
             Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
             Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
         ],
+        ut3_apart.UT3Supercores,  # with its masks: a pair
     ],  # x0, tied if the geometry is shared, and on a manifold geometry reduced: at minimal ranks, squashed, with prefix
         #   masks. m[i] <= n[i], q[i] <= r[i]
     Union[fb.ProbeBatch, fb.ApplyBatch, fb.EntriesBatch],  # batch.data
     Optional[
-        Tuple[Union[bvf.T3Frame, ubv.UT3Frame], Tuple[RaggedOrUniform, RaggedOrUniform]]
+        Tuple[Union[bvf.T3Frame, ubv.UT3Frame, ut3_apart.UT3FrameSupercores], Tuple[RaggedOrUniform, RaggedOrUniform]]
     ],  # start_base_point's (frame, centers), checked: the frame orthonormal, tied if the geometry is shared; or None
 ]:
     '''The frontend's work before a backend optimizer, in one place: the batch's form, mode sizes and ``N`` against
@@ -1270,9 +1498,11 @@ def prepare_fit(
     geometry, its reduction to minimal ranks on a manifold geometry (which keeps the padded width ``N``;
     :py:func:`~t3toolbox.backend.optimization.fitting.ragged_minimal` and its uniform twin), the backend geometry,
     and a given start checked against the reduced ``x0`` (:py:func:`check_given_base_point`). A corewise geometry
-    keeps the cores it was given. The backend takes the reduced ``x0``'s cores, ``x0.data[:2]``: the ragged cores, or
-    the bare supercore pair. The optimizers call it; :py:func:`local_model`, which keeps the user's point, does not.'''
+    keeps the cores it was given. The backend takes the reduced ``x0`` as :py:func:`backend_point`: the ragged cores,
+    the bare supercore pair, or of a pair ``(x, masks)`` the supercores and the masks. The optimizers call it; :py:func:`local_model`, which keeps the user's point, does not.'''
     bbatch = prepare_batch(batch, x0, who)           # the types of the batch and the point
+    x0 = _with_masks(x0, '%s: x0' % who)
+    _require_geometry(geometry, x0)
     sharing = _sharing_of(geometry)
     x0 = _tied(geometry, x0)                         # a shared geometry's base point (tied x0: a fixed point)
     manifold = _is_manifold(geometry)
@@ -1290,20 +1520,29 @@ def prepare_fit(
 
 
 def local_model(
-        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        batch:     Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # squashed: a limitation
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # squashed: a limitation; the last with its masks, (x, masks)
 
         regularizer:        Optional[Regularizer] = None,
         hessian:            str = 'gauss_newton',                                                     # or 'exact'
         curvature_damping:  Optional[Annotated[Union[NDArray, float], Spec(shape='() | C')]] = None,  # exact only; None: the default
         base_point: Optional[
-            Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
-        ] = None,  # manifold only: x as one
+            Union[Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')], ut3_apart.UT3BasePointSupercores]
+        ] = None,  # manifold only: x as one; the last with the masks of its frame, (p, masks)
         misfit_scale: Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None,  # gamma: gamma misfit + rho; None: 1
         plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> LocalModel:  # tangents in and out
     '''The local model of the least-squares fit on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
+
+    A uniform point of :py:mod:`t3toolbox.uniform` is given as the pair ``(x, masks)`` with a geometry of that package, and a packed batch:
+    ``local_model(ut3.MANIFOLD, batch.pack(), (x, masks))``. Its ``frame`` and ``base_point`` are pairs with the masks of the frame, through which
+    its vectors and covectors are read. Inside ``jax.jit`` the masks may be traced.
 
     It takes the batch in the point's form (ragged for a ragged ``x``, packed with ``batch.pack(N=x.N)`` for a uniform
     one), of its mode sizes and stack: a structural check, before any work. In safe
@@ -1346,18 +1585,21 @@ def local_model(
     Traceback (most recent call last):
     ValueError: ...
     '''
-    match_types(local_model, locals(), given=fb._jets_given(batch), first=('x',),
+    match_types(local_model, {**locals(), 'x': _arrays_of(x), 'base_point': _arrays_of(base_point)}, given=fb._jets_given(batch), first=('x',),
                 notes={**_width_note(batch, x), 'base_point': bgeo._CLOSE_FIRST})
-    _require_geometry(geometry)
+    x = _with_masks(x, 'local_model: x')
+    _require_geometry(geometry, x)
     uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
     if base_point is not None and not manifold:
         raise ValueError('local_model: base_point= needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...)); on '
                          'a corewise geometry the base point is the point itself: pass base_point=None')
     frame = frame_data = centers = None
     if base_point is not None:                                           # the caller's start: its frame and centers
+        if isinstance(x, tuple):                                         # of a pair the types have not seen the masks
+            _require_closed(x, 'local_model: x')
         frame, centers = _given_start(base_point, x, 'local_model')
         check_given_base_point(geometry, frame, centers, x, 'local_model')
-        frame_data = frame.data
+        frame_data = frame_data_of(frame)
     else:
         x = _tied(geometry, x)
         _require_closed(x, 'local_model: x')
@@ -1366,7 +1608,7 @@ def local_model(
         stores, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(x.supercores, x.shape, x.masks.data)
         frame_data = (*stores, x.shape, frame_masks)
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
-    bmodel = fb.local_model(geom, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
+    bmodel = fb.local_model(geom, bbatch, backend_point(x), regularizer, hessian, curvature_damping,
                             base_point=None if frame_data is None else (frame_data, centers), misfit_scale=misfit_scale,
                             plan=plan)
     model = LocalModel(geometry, bmodel)
@@ -1401,9 +1643,14 @@ def recomputed_names(
 
 
 def plan_within(
-        geometry:     Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        batch:        Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x0:           Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the start of the fit
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x0: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the start of the fit; the last with its masks, (x, masks)
         memory:       Union[int, float],                    # bytes, for the batch and the fit
         regularizer:  Optional[Regularizer] = None,
         hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
@@ -1438,15 +1685,20 @@ def plan_within(
     True ['batch', 'held', 'hold_given_up', 'total', 'working']
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch.chunked(B), x0, plan=plan, max_newton=2)
     '''
-    match_types(plan_within, locals(), given=fb._jets_given(batch), first=('x0',), notes=_width_note(batch, x0))
+    match_types(plan_within, {**locals(), 'x0': _arrays_of(x0)}, given=fb._jets_given(batch), first=('x0',), notes=_width_note(batch, x0))
     geom, x0, bbatch, _ = prepare_fit(geometry, batch, x0, 'plan_within')
-    return fb.plan_within(geom, bbatch, x0.data[:2], memory, regularizer, hessian, plan, enough)
+    return fb.plan_within(geom, bbatch, backend_point(x0), memory, regularizer, hessian, plan, enough)
 
 
 def measured_plan(
-        geometry:     Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        batch:        Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x0:           Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the start of the fit
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry, ut3_apart.UT3CorewiseGeometry
+        ],
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x0: Union[
+            t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, ut3_apart.UT3Supercores
+        ],  # the start of the fit; the last with its masks, (x, masks)
         memory:       Union[int, float],                    # bytes, for the batch and the fit
         regularizer:  Optional[Regularizer] = None,
         hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
@@ -1480,15 +1732,18 @@ def measured_plan(
     [('start', None), ('chunk', 256), ('chunk', 512)] ['kept', 'memory', 'seconds', 'setting', 'value']
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch if B is None else batch.chunked(B), x0, plan=plan, max_newton=2)
     '''
-    match_types(measured_plan, locals(), given=fb._jets_given(batch), first=('x0',), notes=_width_note(batch, x0))
+    match_types(measured_plan, {**locals(), 'x0': _arrays_of(x0)}, given=fb._jets_given(batch), first=('x0',), notes=_width_note(batch, x0))
     geom, x0, bbatch, _ = prepare_fit(geometry, batch, x0, 'measured_plan')
-    return fb.measured_plan(geom, bbatch, x0.data[:2], memory, regularizer, hessian, plan, pairs, margin, repeats)
+    return fb.measured_plan(geom, bbatch, backend_point(x0), memory, regularizer, hessian, plan, pairs, margin, repeats)
 
 
 def augmented_start(
-        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry],
+        geometry: Union[
+            t3m.ManifoldGeometry, t3m.SharedManifoldGeometry,
+            ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry
+        ],
 
-        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],  # in x_old's form
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],  # in x_old's form
         x_old: Union[
             Annotated[
                 t3.TuckerTensorTrain,

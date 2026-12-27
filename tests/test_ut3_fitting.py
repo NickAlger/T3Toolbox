@@ -1,0 +1,229 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# https://github.com/NickAlger/T3Toolbox
+"""Fitting uniform T3s whose masks stand apart: ``optimizers`` and ``fitting`` given a geometry of ``t3toolbox.uniform`` and the pair ``(x, masks)``.
+The same fit on the ragged layer says what is right."""
+import unittest
+
+import numpy as np
+
+import t3toolbox.fitting as fitting
+import t3toolbox.manifold as t3m
+import t3toolbox.optimizers as optimizers
+import t3toolbox.safety as safety
+import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.uniform as ut3
+import t3toolbox.uniform_tucker_tensor_train as old
+from t3toolbox.backend.base import common
+
+SHAPE, LABELS = (6, 6, 5), (0, 0, 1)
+RANKS = (2, 2, 3), (1, 2, 2, 1)
+GEOMETRIES = {'manifold': (t3m.MANIFOLD, ut3.MANIFOLD), 'corewise': (t3m.COREWISE, ut3.COREWISE),
+              'shared manifold': (t3m.shared(t3m.MANIFOLD, LABELS), ut3.shared(ut3.MANIFOLD, LABELS)),
+              'shared corewise': (t3m.shared(t3m.COREWISE, LABELS), ut3.shared(ut3.COREWISE, LABELS))}
+
+
+def widths(x, masks, extra=2):
+    """The same tensor in wider arrays, junk at the slots that are not real."""
+    n, r = x.n + extra, x.r + extra
+    x, masks = x.widened(n=n, r=r), masks.widened(n=n, r=r)
+    rng = np.random.default_rng(1)
+    real = ut3.apply_masks(ut3.UT3Supercores(*(np.ones_like(a) for a in x.supercores), x.shape), masks)
+    return ut3.UT3Supercores(*(np.where(m == 1, a, rng.standard_normal(a.shape)) for a, m in zip(x.supercores, real.supercores)), x.shape), masks
+
+
+def problem(kind, seed=0, ranks=RANKS, n_samples=60, noise=0.0):
+    """A batch, a ragged start, and the tensor the data are of."""
+    np.random.seed(seed)
+    target, x0 = (t3.TuckerTensorTrain.randn(SHAPE, *ranks) for _ in range(2))
+    target, x0 = target / float(target.norm()), x0 / float(x0.norm())
+    if kind == 'entries':
+        index = tuple(np.random.randint(N, size=n_samples) for N in SHAPE)
+        return fitting.EntriesBatch(index, target.entries(index) + noise * np.random.randn(n_samples)), x0, target
+    ww = [np.random.randn(n_samples, N) for N in SHAPE]
+    ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
+    if kind == 'apply':
+        return fitting.ApplyBatch((), ww, target.apply(ww) + noise * np.random.randn(n_samples)), x0, target
+    return fitting.ProbeBatch((), ww, [y + noise * np.random.randn(*y.shape) for y in target.probe(ww)]), x0, target
+
+
+class TestLocalModel(unittest.TestCase):
+
+    def test_the_numbers(self):
+        """The objective, and the quadratic model along the same steps, against the ragged model. The steps are made ragged and converted."""
+        for which, (ragged, geom) in GEOMETRIES.items():
+            for kind in ('apply', 'entries', 'probe'):
+                for hessian in ('gauss_newton', 'exact'):
+                    with self.subTest(which=which, kind=kind, hessian=hessian):
+                        batch, x0, _ = problem(kind, noise=0.1)
+                        x, masks = widths(*ut3.from_t3(x0))
+                        model = fitting.local_model(ragged, batch, x0, hessian=hessian)
+                        own = fitting.local_model(geom, batch.pack(), (x, masks), hessian=hessian)
+                        np.testing.assert_allclose(own.objective_value, model.objective_value, rtol=1e-10)
+                        # the gradient's length does not depend on the frame
+                        at = (model.base_point,) if which == 'shared manifold' else ()
+                        own_at = (own.base_point[0],) if which == 'shared manifold' else ()
+                        g, h = ragged.riesz(*at, model.gradient), geom.riesz(*own_at, own.gradient, own.base_point[1])
+                        np.testing.assert_allclose(geom.norm(h, own.base_point[1]), ragged.norm(g), rtol=1e-8)
+                        np.testing.assert_allclose(own.quadratic(h), model.quadratic(g), rtol=1e-7)
+                        np.testing.assert_allclose(own.gn_quadratic(h), model.gn_quadratic(g), rtol=1e-7)
+                        np.testing.assert_allclose(own.evaluate(-0.1 * h), model.evaluate(-0.1 * g), rtol=1e-8)
+                        y, y_masks = own.retract(-0.1 * h)
+                        np.testing.assert_allclose(ut3.to_dense(y, y_masks), model.retract(-0.1 * g).to_dense(), atol=1e-8)
+
+    def test_the_classes(self):
+        batch, x0, _ = problem('probe')
+        x, masks = ut3.from_t3(x0)
+        model = fitting.local_model(ut3.MANIFOLD, batch.pack(), (x, masks), hessian='exact')
+        p, frame_masks = model.base_point
+        self.assertIsInstance(p, ut3.UT3BasePointSupercores)
+        self.assertIsInstance(frame_masks, ut3.UT3FrameMasks)
+        self.assertIsInstance(model.frame[0], ut3.UT3FrameSupercores)
+        v = ut3.MANIFOLD.randn(p.frame, frame_masks)
+        for covector in (model.gradient, model.hessian(v), model.gn_hessian(v), model.curvature_hessian(v)):
+            self.assertIsInstance(covector, ut3.UT3CotangentSupercores)
+        np.testing.assert_allclose(ut3.tangent_pair(model.hessian(v), v, frame_masks), model.quadratic(v), rtol=1e-9)
+        self.assertIsInstance(model.jacobian(v), ut3.PackedVectors)
+        self.assertIsInstance(model.residual, ut3.PackedVectors)
+        model = fitting.local_model(ut3.COREWISE, batch.pack(), (x, masks))
+        v = ut3.COREWISE.randn(x, masks)
+        self.assertIsInstance(model.gradient, ut3.UT3CorewiseCotangentSupercores)
+        np.testing.assert_allclose(ut3.pair(model.hessian(v), v, masks), model.quadratic(v), rtol=1e-9)
+        self.assertIsInstance(model.base_point[0], ut3.UT3Supercores)
+
+    def test_a_given_base_point(self):
+        batch, x0, _ = problem('apply')
+        x, masks = ut3.from_t3(x0)
+        start = ut3.MANIFOLD.base_point(x, masks)
+        model = fitting.local_model(ut3.MANIFOLD, batch.pack(), (x, masks), base_point=start)
+        self.assertIs(model.base_point, start)
+        np.testing.assert_allclose(model.objective_value, fitting.local_model(ut3.MANIFOLD, batch.pack(), (x, masks)).objective_value, rtol=1e-12)
+        other = ut3.MANIFOLD.base_point(2.0 * x, masks)
+        with self.assertRaisesRegex(Exception, 'does not represent the point'):
+            fitting.local_model(ut3.MANIFOLD, batch.pack(), (x, masks), base_point=other)
+        with self.assertRaisesRegex(TypeError, 'pair of a UT3BasePointSupercores'):
+            fitting.local_model(ut3.MANIFOLD, batch.pack(), (x, masks), base_point=start[0])
+        with self.assertRaisesRegex(ValueError, 'corewise geometry the base point is the point itself'):
+            fitting.local_model(ut3.COREWISE, batch.pack(), (x, masks), base_point=start)
+
+    def test_what_is_refused(self):
+        batch, x0, _ = problem('apply')
+        x, masks = ut3.from_t3(x0)
+        packed, model = batch.pack(), lambda *args: fitting.local_model(*args)
+        other_masks = ut3.randn(SHAPE, (3, 2, 2), (1, 4, 2, 1))[1]
+        for error, words, call in [
+            (TypeError, 'without its masks', lambda: model(ut3.MANIFOLD, packed, x)),
+            (TypeError, 'the pair', lambda: model(t3m.MANIFOLD, packed, (x, masks))),
+            (TypeError, 'takes a uniform point as the pair', lambda: model(ut3.MANIFOLD, batch, x0)),
+            (TypeError, 'takes a uniform point as the pair', lambda: model(ut3.MANIFOLD, packed, old.UniformTuckerTensorTrain.from_t3(x0))),
+            (ValueError, 'masks', lambda: model(ut3.MANIFOLD, packed, (x, other_masks))),
+            (TypeError, 'packed batch', lambda: model(ut3.MANIFOLD, batch, (x, masks))),
+            (ValueError, 'boundary legs', lambda: model(ut3.MANIFOLD, packed, ut3.randn(SHAPE, (2, 2, 2), (2, 2, 2, 1)))),
+            (ValueError, 'stack', lambda: optimizers.newton_cg(ut3.MANIFOLD, packed, ut3.randn(SHAPE, *RANKS, stack_shape=(2,)))),
+        ]:
+            with self.subTest(words=words), self.assertRaisesRegex(error, words):
+                call()
+        m = model(ut3.MANIFOLD, packed, (x, masks))
+        foreign, foreign_masks = ut3.MANIFOLD.base_point(*ut3.randn(SHAPE, *RANKS))
+        with self.assertRaisesRegex(ValueError, 'different frames'):
+            m.gn_hessian(ut3.MANIFOLD.randn(foreign.frame, foreign_masks))
+        with self.assertRaisesRegex(TypeError, 'UT3TangentSupercores'):
+            m.gn_hessian(t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x0).frame))
+        shared = model(GEOMETRIES['shared manifold'][1], packed, (x, masks))
+        with self.assertRaisesRegex(Exception, 'tied'):
+            shared.gn_hessian(ut3.MANIFOLD.randn(*shared.frame))
+        shared = model(GEOMETRIES['shared corewise'][1], packed, (x, masks))
+        with self.assertRaisesRegex(Exception, 'tied'):
+            shared.gn_hessian(ut3.COREWISE.randn(*shared.base_point))
+
+    @unittest.skipUnless(common.jax_available, 'jax not available')
+    def test_jit(self):
+        """A function of ``(x, masks)`` that builds a model, compiled once for every set of ranks."""
+        import jax
+        import jax.numpy as jnp
+        batch, _, _ = problem('apply', ranks=((2, 2, 2), (1, 2, 2, 1)))
+        packed, count = batch.pack(), []
+
+        def gradient_norm(x, masks):
+            count.append(1)
+            model = fitting.local_model(ut3.MANIFOLD, packed, (x, masks))
+            return ut3.MANIFOLD.norm(ut3.MANIFOLD.riesz(model.gradient, model.base_point[1]), model.base_point[1])
+
+        compiled = jax.jit(gradient_norm)
+        for ranks in (((2, 2, 2), (1, 2, 2, 1)), ((3, 2, 3), (1, 3, 2, 1))):
+            a = t3.TuckerTensorTrain.randn(SHAPE, *ranks)
+            x, masks = ut3.from_t3(a, n=4, r=4)
+            model = fitting.local_model(t3m.MANIFOLD, batch, a)
+            np.testing.assert_allclose(compiled(x, masks), t3m.MANIFOLD.norm(t3m.MANIFOLD.riesz(model.gradient)), rtol=1e-3)
+        self.assertEqual(len(count), 1)
+
+
+class TestOptimizers(unittest.TestCase):
+
+    def test_newton_cg_finds_the_tensor(self):
+        for which, (_, geom) in GEOMETRIES.items():
+            if which.startswith('shared'):
+                continue
+            for kind in ('apply', 'entries', 'probe'):
+                # not corewise in float32, which stalls in its redundant coordinates, on every layer
+                for use_jit in ((False, True) if common.jax_available and which == 'manifold' else (False,)):
+                    with self.subTest(which=which, kind=kind, use_jit=use_jit):
+                        batch, x0, target = problem(kind, n_samples=400)
+                        (x, masks), stats = optimizers.newton_cg(geom, batch.pack(), widths(*ut3.from_t3(x0)), use_jit=use_jit, max_newton=60,
+                                                                 gtol_rel=1e-4 if use_jit else 1e-8, hessian='exact')
+                        self.assertLess(stats['losses'][-1], 1e-6 * stats['losses'][0])
+                        self.assertLess(np.linalg.norm(ut3.to_dense(x, masks) - target.to_dense()), 1e-2 if use_jit else 1e-5)
+
+    def test_the_others(self):
+        """Gradient descent, stochastic gradient descent and Adam, step by step against the old uniform classes."""
+        batch, x0, _ = problem('apply', noise=0.1)
+        packed, start = batch.pack(), ut3.from_t3(x0)
+        for which, (ragged, geom) in GEOMETRIES.items():
+            runs = [lambda g, x: optimizers.gradient_descent(g, packed, x, n_iter=5),
+                    lambda g, x: optimizers.mc_sgd(g, packed, x, np.random.default_rng(0), 30, max_iter=10, check_every=5)]
+            if 'corewise' in which:
+                runs.append(lambda g, x: optimizers.adam(g, packed, x, np.random.default_rng(0), 30, max_iter=100))
+            for i, run in enumerate(runs):
+                with self.subTest(which=which, run=i):
+                    y, stats = run(ragged, old.UniformTuckerTensorTrain.from_t3(x0))
+                    (x, masks), own = run(geom, start)
+                    np.testing.assert_allclose(own['losses'], stats['losses'], rtol=1e-9)
+                    np.testing.assert_allclose(ut3.to_dense(x, masks), y.to_dense(), atol=1e-9)
+
+    def test_ranks_that_are_not_minimal(self):
+        """Such a start is reduced, in arrays of the same widths."""
+        batch, _, target = problem('apply', n_samples=400)
+        np.random.seed(3)
+        x0, masks0 = ut3.randn(SHAPE, (2, 4, 3), (1, 6, 3, 1))
+        (x, masks), stats = optimizers.newton_cg(ut3.MANIFOLD, batch.pack(), (x0, masks0), max_newton=100, hessian='exact')
+        self.assertEqual((x.n, x.r), (x0.n, x0.r))
+        self.assertTrue(ut3.has_minimal_ranks(x, masks))
+        self.assertLess(np.linalg.norm(ut3.to_dense(x, masks) - target.to_dense()), 1e-5)
+
+    def test_no_masks(self):
+        batch, _, _ = problem('apply')
+        x, masks = ut3.randn(SHAPE, (2, 2, 2), (1, 1, 1, 1))
+        a, b = (optimizers.newton_cg(ut3.MANIFOLD, batch.pack(), (x, m), max_newton=3) for m in (masks, None))
+        np.testing.assert_allclose(a[1]['losses'], b[1]['losses'], rtol=1e-12)
+
+    def test_the_options_that_take_a_point(self):
+        """A start as a base point, a validation batch, a draw, a plan."""
+        batch, x0, _ = problem('apply', noise=0.1)
+        packed, start = batch.pack(), ut3.from_t3(x0)
+        base = ut3.MANIFOLD.base_point(*start)
+        for use_jit in ((False, True) if common.jax_available else (False,)):
+            _, plain = optimizers.newton_cg(ut3.MANIFOLD, packed, start, max_newton=4, use_jit=use_jit)
+            _, given = optimizers.newton_cg(ut3.MANIFOLD, packed, start, max_newton=4, start_base_point=base, use_jit=use_jit)
+            np.testing.assert_allclose(given['losses'], plain['losses'], rtol=1e-3 if use_jit else 1e-9)
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            optimizers.newton_cg(ut3.MANIFOLD, packed, start, max_newton=2, verbose=True, val_batch=problem('apply', seed=1)[0].pack())
+        optimizers.mc_sgd(ut3.MANIFOLD, packed, start, np.random.default_rng(0), 30, max_iter=4, check_every=2,
+                          draw=lambda rng: (packed.take(rng.choice(60, 30, replace=False)), 2.0))
+        plan, size, _ = fitting.plan_within(ut3.MANIFOLD, packed, start, memory=1e8)
+        optimizers.newton_cg(ut3.MANIFOLD, packed if size is None else packed.chunked(size), start, plan=plan, max_newton=2)
+
+
+if __name__ == '__main__':
+    unittest.main()

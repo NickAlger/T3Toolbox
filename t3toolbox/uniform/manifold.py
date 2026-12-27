@@ -555,6 +555,14 @@ class UT3SharedManifoldGeometry(_Sharing):
                            'unsafe mode (safety.unsafe()).')
         return shared_data
 
+    def _require_tied_vector(self, v, masks, companion, who):
+        """Safe mode: the gauged vector ``v`` is tied."""
+        if safety.checks_active(v.coordinates):
+            residual = sharing_module.ufv_tied_coordinates_residual(v.coordinates, v.shape, _over_stack(v, masks), companion)
+            safety.require(bool((residual <= safety.effective_rtol(v.coordinates)).all()),
+                           '%s requires a tied vector (project_tied makes one); another would be projected without a word. Run in unsafe mode '
+                           '(safety.unsafe()) to skip this check.' % who)
+
     def shared_frame_data(
             self,
             p:      Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
@@ -650,11 +658,7 @@ class UT3SharedManifoldGeometry(_Sharing):
         safety.check_numerical_properties(UT3SharedManifoldGeometry.retract, locals(), sharing=self.sharing)
         companion = self._companion(p, masks, shared_data)
         v = gauged(v, masks)
-        if safety.checks_active(v.coordinates):
-            residual = sharing_module.ufv_tied_coordinates_residual(v.coordinates, v.shape, _over_stack(v, masks), companion)
-            safety.require(bool((residual <= safety.effective_rtol(v.coordinates)).all()),
-                           'UT3SharedManifoldGeometry.retract requires a tied vector (project_tied makes one); another would be projected without a word. Run in unsafe mode '
-                           '(safety.unsafe()) to skip this check.')
+        self._require_tied_vector(v, masks, companion, 'UT3SharedManifoldGeometry.retract')
         return _retracted(p, v.coordinates, masks, companion)
 
     def project_ambient(

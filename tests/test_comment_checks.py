@@ -569,6 +569,12 @@ class TestCallsOnAnnotations(unittest.TestCase):
            'states the cores and they are what is matched; the geometry of such a point matches the masks against them'
            for where, point in [('fitting:' + f, "x_cores': _cores_of(x_cores)") for f in ('local_model', 'measured_plan', 'plan_within', 'point_objective')]
            + [('optimizers:' + f, "x0': bfit._cores_of(x0)") for f in ('adam', 'gradient_descent', 'mc_sgd', 'newton_cg')]},
+        **{"t3toolbox.fitting:%s: the call reads %s and {**locals(), %s}, not this function and its locals()" % (
+            function, function, ', '.join("'%s': _arrays_of(%s)" % (name, name) for name in names)):
+            'a uniform point of t3toolbox.uniform is given as the pair of its arrays and its masks. The language states no tuple of objects, so the signature '
+            'states the arrays; _with_masks matches the masks against them'
+           for function, names in [('backend_geometry', ['x']), ('prepare_batch', ['x']), ('check_given_base_point', ['frame', 'x']),
+                                   ('local_model', ['x', 'base_point']), ('plan_within', ['x0']), ('measured_plan', ['x0'])]},
         't3toolbox.corewise_vectors:_UniformCorewiseCoordinates._check_same: the call is not the first statement':
             'an operand of another class (a tensor, a covector beside a vector, a ragged vector) is refused first, by '
             'a message that names the class',
