@@ -19,7 +19,7 @@ rules: read its findings for where and what, and the statement for why).
 | Piece | What | From |
 |---|---|---|
 | 3x1, small fixes: **done** | `local_model(x, base_point=p)` refuses a `p` whose boundary leg has other real slots than `x`'s, with `ut3_require_same_slots`, and a test. An `entries` index that is a concrete jax array is checked as a numpy one is, **only if that stays simple; if it starts to need decisions, leave it out and say so**. The text that is false today, and the leftovers. | Audit findings 1, 2, 14 (its first contradiction), 15, 16 (the two false pages), 17, 19, 20, 22; `steps/S3.md` piece 6 |
-| 3x2, junk | The tests and helpers that require zeros in junk slots compare real entries instead; docstrings that promise zeros lose the clause; the two docs pages that require a finite fill say that nan or inf there is the caller's. No code is added to zero anything. | Audit findings 11, 12, 13; principle 7 |
+| 3x2, junk: **done** | The tests and helpers that require zeros in junk slots compare real entries instead; docstrings that promise zeros lose the clause; the two docs pages that require a finite fill say that nan or inf there is the caller's. No code is added to zero anything. | Audit findings 11, 12, 13; principle 7 |
 | 3x3, returns | A backend function of the supercores returns its two arrays alone when the shape is the one it was given, and a shape only when it made one; a function that takes masks returns masks only when it made new ones; a direction, a gradient or a Hessian shaped like the supercores is a bare pair; the two functions that give a chain's closing vectors take widths and no masks. Applied to everything step 3 has built. | The statement, "In both layers", the row on returns; audit findings 9, 23. The maintainer confirmed the reading, and added that it holds of masks too: a function that leaves the masks unchanged does not return them. |
 | then | `steps/S3.md`, its pieces 1 to 5 and 7, as that page cuts them (piece 6 is in 3x1). | |
 
@@ -125,6 +125,7 @@ Step 3's commits on `uniform-masks`, in order:
 | `939411794` | `norm`, `inner`, `squash_tails`, `scale`, `even_out` |
 | `f66b721fd` | the derivatives of the inner product; the curvature data |
 | `b0d2f211b` | the shape on the supercores, for the algebra |
+| `829e0397f`, `5993f647b` | no test requires zeros in junk slots (26 test files compare real entries); no docstring or page promises them or requires a finite fill |
 | `ac20e2d9d`, `a327d4168`, `7bb44ef9c` | the small fixes after the audit: `local_model` refuses a base point on other boundary-leg slots; `ut3_leaf_structure` removed; a closing vector's length checked from a width (`ut3_masking._require_leg_width`); text that was false |
 
 ## Notes for later steps
@@ -135,6 +136,7 @@ What the pieces built so far found, kept where a later step needs it.
 |---|---|
 | Step 3, sampling | The sampling functions, `ut3_unscale_modes` and `ut3_full_sum` take two arrays; `ufv_point_cores` returns two; the frontend's `_masked` returns a pair for them; `fit_variables` masks the data, a full weight and the index, which copies the data on jax; `packing._notes` and `frame_form` word their refusals for the old call form. All of it changes when the shape reaches sampling. |
 | Step 3, sampling | An old fault that the engine without masks cured: a uniform transpose with an open leg and a seed with a stack `K`. Older and still there: `UniformTuckerTensorTrain.probe` and its three derivatives refuse a `BoundaryMessage` as `incoming_right` although their signatures allow it. |
+| Step 3, frames | `sharing.ufv_tied_coordinates_residual` reads the result of `ufv_share_tucker_coordinates` raw, so junk there makes a tied vector count as untied: the one place found where library code reads junk. About a dozen tests use `zero_padding=False` to get junk into an input and nothing checks that it does; when that option goes (step 7) they use `tests/_junk.py`. |
 | Step 3, frames | `ufv_segment` and `utv_segment` will need an entry in `ragged_twin_differences.json` as `ut3_segment` did; an array with two axes at one bond needs one too. Copy the pair `ut3_squash_tails`, `ut3_squash_tails_masks`. |
 | Step 4 | Read through `shape`, an orthogonalization can complete its basis past a real mode size, so "orthogonal" holds on the real mode sizes only. A stated property of `_ut3_left_orthogonalized` was removed for that reason; every function that promises an orthogonal form will meet it. |
 | Step 4 | `N[i] <= N` cannot be written in a signature of supercores; the helper that reads through `shape` and `ut3_to_dense` check it; reverse, cut, join and the direct sums do not. |
