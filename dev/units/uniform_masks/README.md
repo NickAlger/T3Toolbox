@@ -61,7 +61,7 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 
 ## What comes next, in this order
 
-1. **The smaller questions**, one at a time with the maintainer: the list in `audit_2026-12-27/README.md`. Each is a short conversation; several are a few lines of code.
+1. **The smaller questions**: settled, or parked in `audit_2026-12-27/README.md`. Item 3 comes next.
 2. **What to move and what to drop.** `audit_2026-12-27/old_against_new.md`, part 1, has every old name. Nothing is dropped, neither a function nor an option nor a test, without the maintainer's yes to that item. For each, it helps to say what it does, who uses it,
    and what you would do.
 3. **The rest of the implementation**: the augmented frames, fitting, the optimizers, the weights. The flagship is the manifold trust-region Newton-CG. This is where masks held apart should pay: one compiled program for every rank pattern. That needs masks that jax can trace, which today

@@ -234,7 +234,7 @@ unconstrained Python/numpy — or write it in jax on device-resident data to kee
 | optimizes | on the fixed-rank manifold (the Riesz map `Π` turns `g` into the Riemannian gradient) | the raw cores `(B, G)`, Euclidean metric |
 | retraction | implicit truncated T3-SVD | additive (`cores += step`) |
 | start `x0` | the **zero** tensor (orthonormal frame completion makes `J≠0`) | **nonzero** small random (zero cores ⇒ `J=0`) |
-| pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
+| pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges. `newton_cg` runs too, with or without a regularizer: the corewise `H` is gauge-singular, which CG copes with, but expect more steps than on `MANIFOLD` |
 
 `adam` belongs to the corewise geometry. On a manifold geometry it runs, with a warning that it is ill-advised and
 unsupported: its per-coordinate moments are taken over the entries of the core representation, which depend on the

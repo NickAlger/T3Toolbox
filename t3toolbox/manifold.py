@@ -1289,8 +1289,9 @@ class CorewiseGeometry:
 
     The metric is the coordinate dot of the arrays, the Riesz map the identity, the retraction the addition of the
     cores. A vector has no frame and no base point; its tensor at ``x`` is ``x.pushforward(v)``, which is zero along
-    the gauge directions of the cores, so a fit's Gauss-Newton Hessian here is singular (fine for first-order and
-    quasi-Newton methods; Newton needs a regularizer). The instance is :py:data:`COREWISE`.
+    the gauge directions of the cores, so a fit's Gauss-Newton Hessian here is singular. First-order and
+    quasi-Newton methods do not mind, and Newton-CG runs without a regularizer; a method that factors or inverts the
+    Hessian needs one. The instance is :py:data:`COREWISE`.
 
     With ``sharing`` (``shared(COREWISE, sharing)``: one hashable group label per mode), the Tucker factors are tied
     within each group: the vectors are those whose ``dB[i]`` are equal within each group, a subspace that does not

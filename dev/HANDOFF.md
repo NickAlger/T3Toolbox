@@ -24,8 +24,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   **U24** (`dev/units/performance_followups/`).
 - **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` (the idea, where it stands, what comes next and in what order), then the package `t3toolbox/uniform/`, which is the design.
   Done: the backend; the uniform T3, frames, points, tangent vectors, covectors, the core space, sampling and the geometries, with their documentation. The old uniform modules stand beside the package, and the rest of the library uses them.
-  Next: the smaller questions of the audit; what to move and what to drop, each with the maintainer's yes; then augmented frames, fitting and the optimizers; then the tests; then the old modules go.
-  On 2026-12-27: CI was running on `acf503064`, the fixes from the audit. The commits after it change docstrings and notes only, and were not pushed, since a push cancels the run before it. Look at the result (`gh run list --branch uniform-masks`), then push.
+  The smaller questions of the audit are settled or parked. Next: fitting and the optimizers on the new package, with the augmented frames they need; what to move and what to drop, each with the maintainer's yes; then the tests; then the old modules go.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
