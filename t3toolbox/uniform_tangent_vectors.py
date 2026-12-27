@@ -50,15 +50,48 @@ __all__ = [
 
 @dataclass(frozen=True, eq=False)  # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand
 class UT3FrameMasks(common.ValueHashedMasks):
-    """The static rank structure of a :py:class:`UT3Frame`: its four boolean edge masks.
+    """The masks of a uniform frame: which slots of its padded edges are in use.
 
-    Slot ``j`` of an edge is real iff its mask is ``True`` there. The real slots are often a prefix, but need not be: in an augmented
-    frame's block layout they are gappy. Held as a separate object so it can ride as jax ``aux_data``; hash/eq are **value-based** (the
-    :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin) so a rebuilt-but-identical frame is the *same*
-    jit cache key (no per-iteration recompile when the orthogonal frame is rebuilt in an optimization loop). The
-    plain-layer :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks` pattern; see
-    ``docs/contributor/uniform_pytree_composition.md``. (The physical ``shape`` is a separate static int tuple on
-    :py:class:`UT3Frame` -- not a mask, and value-hashable.)
+    A frame has four kinds of edges: a bond of the train is a ``left`` or a ``right`` edge, and an edge between a TT core and a Tucker core a ``down``
+    or an ``up`` edge, by the family of cores it belongs to. There is a row of booleans for each edge, ``True`` where a slot is in use: ``d`` rows of
+    ``down`` and ``up``, and ``d + 1`` of ``left`` and ``right``.
+
+    An entry of a core is in use where the slot of each of its legs is::
+
+        D[i]            down[i]  x  mode i
+        U[i]            left[i]  x  up[i]    x  right[i+1]
+        L[i]            left[i]  x  down[i]  x  left[i+1]
+        R[i]            right[i] x  down[i]  x  right[i+1]
+
+        V[i], Vc[i]     up[i]    x  mode i
+        H[i], Hc[i]     left[i]  x  down[i]  x  right[i+1]
+
+    The last two are the coordinates of a tangent vector or a covector and the centers of a point, which have no masks of their own. For example,
+    ``L[i]`` seen along its two bonds, for ``rL = 4``::
+
+                          left[i+1]:   T   T   F   T
+                                     +---------------
+            left[i]:   T             | u   u   .   u          u  in use
+                       F             | .   .   .   .          .  not in use: any number may be there
+                       T             | u   u   .   u
+                       T             | u   u   .   u
+
+    The slots in use need not come first. They may differ from element to element of the stack ``C``, and so may the ranks.
+
+    You rarely make one by hand: masks come with the frame, from :py:func:`~t3toolbox.uniform.tangent_vectors.orthogonal_representations` for one. The
+    arrays are numpy arrays even where the cores are jax arrays; they are copied, and cannot be written to. Two objects with the same entries are
+    equal and have one hash, so a function that jax compiled with masks as a static argument is not compiled again for equal ones.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> p, masks = ut3.orthogonal_representations(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+    >>> print(masks.down_mask.astype(int).tolist(), masks.down_ranks)
+    [[1, 1, 0], [1, 1, 1], [1, 1, 0]] [2 3 2]
+    >>> print(masks.left_ranks, masks == ut3.UT3FrameMasks(*masks.data))
+    [1 2 2 1] True
     """
     down_mask:         Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')]
     up_mask:           Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')]
@@ -75,7 +108,8 @@ class UT3FrameMasks(common.ValueHashedMasks):
         self.validate()
 
     def validate(self) -> None:
-        """Check that these are the masks of one frame: boolean, one ``d`` and one stack, left and right masks for ``d+1`` bonds."""
+        """Check that the arrays are the masks of one frame: boolean, with one ``d`` and one stack, and ``d + 1`` rows of left and right masks. Runs
+        when one is made."""
         match_types(UT3FrameMasks.validate, locals(), who='UT3FrameMasks')
 
     @property
@@ -85,7 +119,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
         Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
         Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
     ]:
-        """The four raw rank-mask arrays, ``(down_mask, up_mask, frame_left_mask, frame_right_mask)``."""
+        """The four arrays, ``(down_mask, up_mask, frame_left_mask, frame_right_mask)``, as the backend's functions take them."""
         return self.down_mask, self.up_mask, self.frame_left_mask, self.frame_right_mask
 
     @ft.cached_property
@@ -100,12 +134,12 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     @ft.cached_property
     def left_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
-        """The number of slots in use on each bond, in the left basis."""
+        """The number of slots in use on each left edge, bond by bond."""
         return self.frame_left_mask.sum(axis=-1)
 
     @ft.cached_property
     def right_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
-        """The number of slots in use on each bond, in the right basis."""
+        """The number of slots in use on each right edge, bond by bond."""
         return self.frame_right_mask.sum(axis=-1)
 
     @property
@@ -122,7 +156,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
         Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
         Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')
     ]:  # mmD[i] = mnD[d-1-i], mmU[i] = mnU[d-1-i], msL[i] = mrR[d-i], msR[i] = mrL[d-i]
-        """The masks of ``frame.reverse()``: the sites and the bonds in the other order, left and right exchanged."""
+        """The masks of ``frame.reverse()``, and of what stands at the frame: the rows in the opposite order, left and right exchanged."""
         return UT3FrameMasks(*masking.ufv_frame_reverse_masks(self.data))
 
     def segment(
@@ -137,26 +171,45 @@ class UT3FrameMasks(common.ValueHashedMasks):
         Spec(name='frame_left_mask',  tags='HOST bool', shape='(e+1,)+C+(sL,)', value='msL'),
         Spec(name='frame_right_mask', tags='HOST bool', shape='(e+1,)+C+(sR,)', value='msR')
     ]:  # e = stop - start; mmD[i] = mnD[start+i], and so mmU, msL, msR
-        """The masks of ``frame.segment(start, stop)``: the down and up masks at its sites, the left and right masks at its bonds, one more."""
+        """The masks of ``frame.segment(start, stop)``, and of that piece of what stands at the frame: ``down`` and ``up`` at its modes, ``left`` and
+        ``right`` at its bonds, one more than the modes."""
         return UT3FrameMasks(*masking.ufv_segment_masks(self.data, start, stop))
 
     @staticmethod
     def concatenate(
             pieces: Sequence['UT3FrameMasks'],  # in order, with one stack
     ) -> 'UT3FrameMasks':
-        """The masks of the pieces joined, at their largest widths. At a seam two legs are joined, slot ``k`` with slot ``k``, so the same slots must be in
-        use in both, ``ValueError`` otherwise."""
+        """The masks of pieces joined end to end, at their largest widths.
+
+        At a seam slot ``k`` of one piece meets slot ``k`` of the next, so the same slots must be in use in both; otherwise ``ValueError``. The number
+        of them is not enough: ``[1, 0, 1]`` does not fit ``[1, 1, 0]``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> frame, masks = ut3.random_orthogonal_frame((5, 6, 7), (2, 3, 2), (1, 2, 3, 1))
+        >>> a, b, c = (masks.segment(i, i + 1) for i in range(3))
+        >>> print(ut3.UT3FrameMasks.concatenate([a, b, c]) == masks)
+        True
+        >>> ut3.UT3FrameMasks.concatenate([a, c]) # Error! rank 2 meets rank 3  # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        ValueError
+        """
         return UT3FrameMasks(*masking.ufv_concatenate_masks([m.data for m in ut3._all_of(UT3FrameMasks, list(pieces), 'UT3FrameMasks.concatenate')]))
 
     def unstack(self):  # a nested tuple shaped like C of UT3FrameMasks without a stack
-        """The masks of the elements of ``frame.unstack()``."""
+        """The masks of the elements of ``frame.unstack()``: a nested tuple of the shape of the stack ``C``."""
         return ut3._map_leaf_pairs(lambda masks, _: UT3FrameMasks(*masks), *(masking.ufv_unstack_masks(self.data),) * 2, len(self.stack_shape))
 
     @staticmethod
     def stack(
             tree,  # a nested tuple of UT3FrameMasks, of one nD, nU, rL, rR
     ) -> 'UT3FrameMasks':
-        """The inverse of :py:meth:`unstack`. The masks of the elements may differ, and so may their ranks."""
+        """The masks of a stack of frames, from a nested tuple of the masks of each; the inverse of :py:meth:`unstack`. They must have the same
+        widths, but the slots in use, and so the ranks, may differ."""
         sizes = {tuple(a.shape for a in m.data) for m in ut3._all_of(UT3FrameMasks, tree, 'UT3FrameMasks.stack')}
         if len(sizes) > 1:
             raise ValueError('UT3FrameMasks.stack: the elements must have one d, one nD, nU, rL, rR and one stack; got masks of the shapes %s' % sorted(sizes))
