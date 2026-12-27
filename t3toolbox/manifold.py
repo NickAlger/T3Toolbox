@@ -545,8 +545,12 @@ class ManifoldGeometry:
     ]:  # of x's layer, at x's ranks: m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The point ``x + v`` truncated back to ``x``'s ranks by the T3-SVD.
 
-        A retraction of second order on a frame of minimal rank (it agrees with the exponential map to second order).
-        On a frame of more than minimal rank it is a first-order retraction, and the result may still
+        A retraction of second order: ``x + v`` up to an error of size ``||v||^2``, whose part in the tangent space is of
+        size ``||v||^3`` (:doc:`/contributor/retraction_order`). The smaller the smallest singular value of ``x``, the
+        shorter the steps for which this shows. Where a singular value is zero that the ranks leave room for, as at a zero
+        T3 or one padded with zeros to larger ranks, the result need not be near ``x + v`` even to first order.
+
+        Ranks of ``x`` that are more than minimal do no harm. The result may then still
         have redundant ranks (:doc:`/t3svd_minimal_ranks`); ``y.t3svd()`` removes them. ``v`` must
         be at ``x``'s frame: core shapes (and on the uniform layer the masks) are checked in every mode, values in safe
         mode. The result depends on the tensor ``x + v`` only, so the frame need not be orthonormal.

@@ -270,9 +270,10 @@ class UT3ManifoldGeometry:
         """The next point: the tensor ``p + v`` truncated to the ranks of ``p`` by the T3-SVD, as a T3 and its masks. Read the new T3 through these masks, not
         through those of the T3 that ``p`` came from.
 
-        It is a retraction of second order: ``p + v`` up to an error of size ``||v||^2``, whose part in the tangent space is of size ``||v||^3``. The
-        smaller the smallest singular value of ``p``, the shorter the steps for which this shows. Where a singular value is zero that the ranks leave room
-        for, as at a zero T3 or one padded with zeros to larger ranks, the result need not be near ``p + v`` even to first order.
+        It is a retraction of second order: ``p + v`` up to an error of size ``||v||^2``, whose part in the tangent space is of size ``||v||^3``
+        (:doc:`/contributor/retraction_order`). The smaller the smallest singular value of ``p``, the shorter the steps for which this shows. Where a singular
+        value is zero that the ranks leave room for, as at a zero T3 or one padded with zeros to larger ranks, the result need not be near ``p + v`` even to
+        first order.
 
         Ranks of ``p`` that are more than minimal do no harm. The result may have lower ones, or still have redundant ones, which
         :py:func:`~t3toolbox.uniform.tucker_tensor_train.rank_adjustment_sweep` removes.

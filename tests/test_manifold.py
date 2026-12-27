@@ -1175,3 +1175,51 @@ class TestNoGaugePrecondition(unittest.TestCase):
             d == d2
         with self.assertRaises(TypeError):
             hash(d)
+
+
+class TestTheOrderOfTheRetraction(unittest.TestCase):
+    """``docs/contributor/retraction_order.md``: ``retract(x, v) - (x + v)`` is ``O(|v|^2)`` and its part in the tangent space ``O(|v|^3)``, for minimal
+    and for redundant ranks; neither at a singular value that is zero inside the minimal ranks. The tangent space is spanned densely here."""
+
+    def errors(self, x, sizes, legs='ones'):
+        p = t3m.MANIFOLD.base_point(x)
+        dense = lambda y: y.to_dense(left_boundary=legs, right_boundary=legs)
+        units = [[np.zeros_like(c) for c in part] for part in p.centers]
+        columns = []
+        for part in units:
+            for c in part:
+                for index in np.ndindex(*c.shape):
+                    c[index] = 1.0
+                    columns.append(dense(bvf.T3Tangent(p.frame, tuple(tuple(np.array(a) for a in q) for q in units))).ravel())
+                    c[index] = 0.0
+        U, s, _ = np.linalg.svd(np.stack(columns, axis=1), full_matrices=False)
+        U = U[:, s > 1e-10 * s[0]]
+        v = t3m.MANIFOLD.randn(p.frame)
+        v = v * (1.0 / float(norm(dense(v))))
+        out = []
+        for size in sizes:
+            E = (dense(t3m.MANIFOLD.retract(p, size * v)) - (dense(p.to_t3()) + size * dense(v))).ravel()
+            out.append((norm(E), norm(U.T @ E)))
+        return np.array(out)
+
+    def test_it_is_two(self):
+        for name, ranks, legs in (('minimal', ((2, 3, 2), (1, 2, 2, 1)), 'ones'), ('redundant', ((4, 5, 4), (1, 3, 6, 1)), 'ones'),
+                                  ('wide legs', ((2, 3, 2), (2, 2, 2, 2)), 'open')):
+            np.random.seed(0)
+            x = t3.TuckerTensorTrain.randn((5, 6, 7), *ranks)
+            x = x * (1.0 / float(norm(x.to_dense(left_boundary=legs, right_boundary=legs))))
+            with self.subTest(name):
+                self.assertEqual(bool(x.has_minimal_ranks()), name != 'redundant')
+                (whole, tangential), (whole_10, tangential_10) = self.errors(x, (1e-3, 1e-4), legs)
+                self.assertGreater(whole / whole_10, 70.0)                  # 100 for the second power
+                self.assertGreater(tangential / tangential_10, 700.0)       # 1000 for the third
+
+    def test_a_zero_singular_value_inside_the_minimal_ranks(self):
+        np.random.seed(0)
+        T = t3.TuckerTensorTrain
+        x = T.randn((5, 6, 7), (1, 2, 1), (1, 1, 1, 1))
+        x = x * (1.0 / float(x.norm())) + 0.0 * T.randn((5, 6, 7), (1, 1, 1), (1, 1, 1, 1))
+        self.assertTrue(x.has_minimal_ranks())
+        (whole, tangential), (whole_10, tangential_10) = self.errors(x, (1e-3, 1e-4))
+        self.assertLess(whole / whole_10, 20.0)                             # only the first power
+        self.assertLess(tangential / tangential_10, 20.0)

@@ -31,6 +31,7 @@ Design-decision records
    contributor/contractions_internals
    contributor/fitting_internals
    contributor/curvature_internals
+   contributor/retraction_order
    contributor/weighted_internals
    contributor/sharing_internals
    contributor/boundary_internals

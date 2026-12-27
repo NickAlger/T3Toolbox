@@ -205,7 +205,7 @@ region; a non-positive `g0norm_*`). What the result *means* carries caveats, nev
 | shared factors | On a shared manifold the tied lift is exact where the group spectrum `s_g > 0`; a zero `s_g` level (a padded shared restart) gets no curvature. |
 | flat slots | The curvature term has no component on a slot at maximal rank, and none at all at `d = 1` (the representable set is flat there); the formula gives zero by itself, and the manifold `d = 1` model skips the work. |
 | `objective_floor` | A resolution limit, not a convergence certificate: the predicted change of a rejected trust-region step fell below the objective's floating-point resolution. |
-| the retraction | The exact model's `quadratic(p)` is the objective's second derivative along the T3-SVD retraction because that retraction is second order on a minimal, numerically full-rank frame (on a shared one, measured O(h²) rather than proven). |
+| the retraction | The exact model's `quadratic(p)` is the objective's second derivative along the T3-SVD retraction because that retraction is of second order wherever no singular value is zero inside the minimal ranks, redundant ranks or not ([proof](contributor/retraction_order.md); on a shared manifold, measured O(h²) rather than proven). |
 
 ### The optimizers' relative stop
 
@@ -243,7 +243,7 @@ numerically redundant). Which operations actually *need* minimal ranks was settl
 |---|---|---|
 | `MANIFOLD.inner`/`norm` | **NO** | the gauged coordinate inner product equals the dense HS value *exactly* on a non-minimal orthonormal frame — **orthogonal + gauged suffices** |
 | `manifold_dim` / `T3Frame.tangent_space_dimension` | **NO** | the formula matches the true tangent-space dimension for any ranks |
-| `MANIFOLD.retract` | **caveat only** | on a *structurally* non-minimal but full-rank frame it is still a valid first-order retraction that *drops* the redundant rank (desirable cleanup) — minimal buys only strict rank preservation. At a *numerically rank-deficient* frame (zero singular values: a zero-padded `resize` warm start, `x + x`) it is **not** first-order accurate (the finite-difference ladder stays flat at ~1e-1); warm starts rely on the first Newton steps to leave that point, which they do |
+| `MANIFOLD.retract` | **caveat only** | on a *structurally* non-minimal frame it is still a retraction of second order ([proof](contributor/retraction_order.md)), and may *drop* redundant rank (desirable cleanup) — minimal buys only strict rank preservation. At a *numerically rank-deficient* frame (zero singular values inside the minimal ranks: a zero-padded `resize` warm start, `x + x`) it is **not** first-order accurate (the finite-difference ladder stays flat at ~1e-1); warm starts rely on the first Newton steps to leave that point, which they do |
 | `MANIFOLD.randn` / `T3Tangent.gauged` | **NO** | correct on any orthonormal frame |
 | `MANIFOLD.riesz` / `project_ambient` / `transport`, the gauge projections | **NO** | orthogonality suffices |
 

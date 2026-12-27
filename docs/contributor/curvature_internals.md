@@ -267,7 +267,7 @@ square, so the tests use **group-ceiling** structures (a group rank above some m
 - **The uniform padded `s_g` mask**: [`sharing_internals.md`](sharing_internals.md#the-uniform-mirror).
 - **The shared corewise geometry** needs no lift: its exact Hessian on a tied direction is the plain one; its
   Riesz map, a per-group mean, turns the result into a tied direction. The shared retraction's second order is measured
-  (O(h²) finite differences), not proven.
+  (O(h²) finite differences), not proven; the [proof for the unshared one](retraction_order.md) does not carry over.
 
 ## The gauge check of a difference
 

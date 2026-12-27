@@ -1113,7 +1113,7 @@ def local_model(
     True
 
     The exact model's quadratic form is the objective's second derivative along the retraction (the T3-SVD retraction
-    is second order on a minimal, numerically full-rank frame, as here), where the Gauss-Newton one misses the
+    is of second order where no singular value is zero inside the minimal ranks, as here), where the Gauss-Newton one misses the
     curvature term:
 
     >>> exact = bfit.local_model(geom, batch, x, hessian='exact')
