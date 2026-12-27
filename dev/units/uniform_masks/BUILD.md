@@ -18,7 +18,7 @@ rules: read its findings for where and what, and the statement for why).
 
 | Piece | What | From |
 |---|---|---|
-| 3x1, small fixes | `local_model(x, base_point=p)` refuses a `p` whose boundary leg has other real slots than `x`'s, with `ut3_require_same_slots`, and a test. An `entries` index that is a concrete jax array is checked as a numpy one is, **only if that stays simple; if it starts to need decisions, leave it out and say so**. The text that is false today, and the leftovers. | Audit findings 1, 2, 14 (its first contradiction), 15, 16 (the two false pages), 17, 19, 20, 22; `steps/S3.md` piece 6 |
+| 3x1, small fixes: **done** | `local_model(x, base_point=p)` refuses a `p` whose boundary leg has other real slots than `x`'s, with `ut3_require_same_slots`, and a test. An `entries` index that is a concrete jax array is checked as a numpy one is, **only if that stays simple; if it starts to need decisions, leave it out and say so**. The text that is false today, and the leftovers. | Audit findings 1, 2, 14 (its first contradiction), 15, 16 (the two false pages), 17, 19, 20, 22; `steps/S3.md` piece 6 |
 | 3x2, junk | The tests and helpers that require zeros in junk slots compare real entries instead; docstrings that promise zeros lose the clause; the two docs pages that require a finite fill say that nan or inf there is the caller's. No code is added to zero anything. | Audit findings 11, 12, 13; principle 7 |
 | 3x3, returns | A backend function of the supercores returns its two arrays alone when the shape is the one it was given, and a shape only when it made one; a function that takes masks returns masks only when it made new ones; a direction, a gradient or a Hessian shaped like the supercores is a bare pair; the two functions that give a chain's closing vectors take widths and no masks. Applied to everything step 3 has built. | The statement, "In both layers", the row on returns; audit findings 9, 23. The maintainer confirmed the reading, and added that it holds of masks too: a function that leaves the masks unchanged does not return them. |
 | then | `steps/S3.md`, its pieces 1 to 5 and 7, as that page cuts them (piece 6 is in 3x1). | |
@@ -125,6 +125,7 @@ Step 3's commits on `uniform-masks`, in order:
 | `939411794` | `norm`, `inner`, `squash_tails`, `scale`, `even_out` |
 | `f66b721fd` | the derivatives of the inner product; the curvature data |
 | `b0d2f211b` | the shape on the supercores, for the algebra |
+| `ac20e2d9d`, `a327d4168`, `7bb44ef9c` | the small fixes after the audit: `local_model` refuses a base point on other boundary-leg slots; `ut3_leaf_structure` removed; a closing vector's length checked from a width (`ut3_masking._require_leg_width`); text that was false |
 
 ## Notes for later steps
 

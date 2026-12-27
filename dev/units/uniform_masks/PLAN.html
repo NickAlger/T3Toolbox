@@ -122,7 +122,7 @@ underneath.</p>
 <tr><td>The shape on the supercores, sampling</td><td>The sampling functions and the engine read the shape from the supercores; <code>entries</code> brings its own index into range; data on the mode edge is read through the shape inside the engine, chunk by chunk; the caller of a fit masks by the rank masks only</td><td>Remaining.</td></tr>
 <tr><td>The chain of a tangent</td><td><code>utv_to_ut3</code>, <code>pushforward</code> and their companions</td><td>Remaining.</td></tr>
 <tr><td>Frames and tangents</td><td>Cut, join, reverse, squash, stack; the coordinate dot and norm</td><td>Remaining.</td></tr>
-<tr><td><code>local_model</code></td><td>Refuses a base point whose leg has other real slots than its point's</td><td>Decided; remaining.</td></tr>
+<tr><td><code>local_model</code></td><td>Refuses a base point whose boundary leg has other real slots than its point's</td><td>Built.</td></tr>
 <tr><td>Close</td><td>The whole suite, CI, the report</td><td>Remaining.</td></tr>
 </tbody>
 </table>
@@ -161,6 +161,7 @@ rest are kept, so that an answer can name them.</p>
 <tr><td>25</td><td><strong><code>c * u</code>, <code>u / c</code> and <code>-u</code> of supercores</strong> are not on the agreed list of what stays on the plain class.</td><td>Leave them there: they need no masks and are right on junk too.</td></tr>
 <tr><td>26</td><td><strong>A user-written regularizer changes signature</strong> if a geometry's members take the masks (issue 16).</td><td>Still that option; say the cost in the sketch for step 5.</td></tr>
 <tr><td>27</td><td><strong>Issues 10 and 19 are settled.</strong> The down-orthogonalization and the T3-SVD leave exactly zero past a real mode size, over 40 random and rank-deficient cases. The left orthogonalization inside <code>norm</code>, which takes no masks, leaves entries of size 1 there; the value of the norm is right either way.</td><td>Keep "orthogonal" in signatures on one condition, written in step 4's page: every SVD whose basis is kept uses the shape as its row mask.</td></tr>
+<tr><td>30</td><td><strong>The default width when a ragged frame or its coordinates are packed.</strong> The default left width also covers the right basis at the last bond. The sampling engine no longer needs that, but the two converters' defaults agree only because of it: for some ranks a frame and its coordinates packed separately would otherwise get different widths, and the pair would be refused.</td><td>Keep it until frames and tangents are converted, then decide between it and requiring the widths when coordinates are packed alone.</td></tr>
 <tr><td>28</td><td><strong>Who masks between backend calls?</strong> A backend function of the supercores assumes masked input, and nothing promises masked output, so a chain of backend calls has to mask again wherever a step may write junk.</td><td>The caller masks before any backend call that needs masked input, said once in the backend's documentation. No function states what it leaves in junk slots.</td></tr>
 <tr><td>29</td><td><strong>Is <code>fit_variables</code> the backend, or a caller that holds masks?</strong> It lives in <code>backend/optimization/</code> and masks for the sampling engine.</td><td>A caller. "The backend" of principle 3 is the algebra and the sampling folders; the optimization layer stands to them as the frontend does, and in step 5 applies the masks once, before the loop.</td></tr>
 </tbody>
@@ -175,7 +176,7 @@ rest are kept, so that an answer can name them.</p>
 <tr><td>The frontend compares real slots in every mode in which the masks are concrete.</td><td>The statement, "In the frontend".</td></tr>
 <tr><td>A function returns what it computes or changes: no shape handed back unchanged; a direction is a bare pair.</td><td>The statement, "In both layers". A piece of step 3 applies it to what is built.</td></tr>
 <tr><td>"Orthogonal" is stated as holding on the real mode sizes; a mode size is checked against the stored width once, where supercores are made.</td><td>Step 4.</td></tr>
-<tr><td>An index of <code>entries</code> that is a concrete jax array is checked if that stays simple, and left alone if it does not.</td><td>The first piece when the build resumes.</td></tr>
+<tr><td>An index of <code>entries</code> is checked when it is a numpy array and not when it is a jax one. Checking a concrete jax index would read it back from the device on every eager call, and the ragged layer does not check one either, so it was left out.</td><td>Built so. The docstring of <code>uniform_index</code> says it.</td></tr>
 <tr><td>The type matcher's reading of mask values in signatures; how masks travel through the optimizers; the operators of tangents; the names; one family of functions for both layers.</td><td>Steps 4, 5, 7 and 7, in their pages.</td></tr>
 <tr><td>The experimental weights and shared factors stay as they are.</td><td>An arc of their own for the weights; unit U15 for shared factors.</td></tr>
 <tr><td>The ragged layer's block order for the T3 of a tangent.</td><td>Noted in <code>dev/HANDOFF.md</code>, outside this unit.</td></tr>
