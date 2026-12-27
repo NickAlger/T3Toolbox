@@ -204,11 +204,7 @@ def _supercores_allclose(
     """Norm-based closeness of two tuples of masked supercores, per stack element."""
     if rtol is None:
         rtol = safety_mod.comparison_rtol(a + b)
-    atol = 0.0 if atol is None else atol
-    xnp, _, _ = common.get_backend(True, common.tree_contains_jax(a + b))
-    sq = lambda u, v: cw.corewise_stack_dot(u, v, 1 + n_stack).sum(axis=0)   # (d,)+stack+core -> stack
-    diff = cw.corewise_sub(a, b)
-    return sq(diff, diff) ** 0.5 <= atol + rtol * xnp.maximum(sq(a, a), sq(b, b)) ** 0.5
+    return ufv_operations.ufv_supercores_allclose(a, b, n_stack, rtol, 0.0 if atol is None else atol)
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
@@ -420,13 +416,7 @@ class UT3Frame(common.ExplicitEquality):
         the shape (:py:meth:`minimal_ranks`). Integer arithmetic on the masks; minimal rank is a precondition of no
         operation. ``sharing`` as on :py:meth:`T3Frame.has_minimal_ranks <t3toolbox.tangent_vectors.T3Frame.has_minimal_ranks>`."""
         match_types(UT3Frame.has_minimal_ranks, locals())
-        down, up = np.asarray(self.down_ranks), np.asarray(self.up_ranks)        # (d,)+stack
-        left, right = np.asarray(self.left_ranks), np.asarray(self.right_ranks)  # (d+1,)+stack
-        far_ends = ((right[0] == np.minimum(left[0], down[0] * right[1]))        # the end cores' outer legs
-                    & (left[-1] == np.minimum(left[-2] * down[-1], right[-1])))
-        filled = np.all(up == np.minimum(down, left[:-1] * right[1:]), axis=0)   # what each mode's TT core can fill
-        return (np.all(left[1:-1] == right[1:-1], axis=0) & far_ends & filled
-                & ranks.has_minimal_ranks(self.shape, down, bvf._tensor_tt_ranks(self), sharing=sharing))
+        return ranks.frame_has_minimal_ranks(self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks, sharing=sharing)
 
     def has_numerically_minimal_ranks(
             self,
@@ -450,20 +440,7 @@ class UT3Frame(common.ExplicitEquality):
         tensor trains of the frame's shape and ranks, after their reduction to minimal ranks
         (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers. With ``sharing``, that of the tied vectors."""
         match_types(UT3Frame.tangent_space_dimension, locals())
-        down = np.asarray(self.down_ranks)    # (d,)   + C
-        left = bvf._tensor_tt_ranks(self)     # (d+1,) + C: the tensors' TT ranks
-
-        def dim_at(idx):  # idx: an index tuple into C
-            sel = (slice(None),) + idx
-            return ranks.compute_manifold_dim(self.shape, tuple(int(n) for n in down[sel]),
-                                              tuple(int(r) for r in left[sel]), sharing=sharing)
-
-        if self.stack_shape == ():
-            return dim_at(())
-        out = np.empty(self.stack_shape, dtype=int)
-        for idx in np.ndindex(*self.stack_shape):
-            out[idx] = dim_at(idx)
-        return out
+        return ranks.compute_manifold_dim(self.shape, self.down_ranks, bvf._tensor_tt_ranks(self), sharing=sharing)
 
     def allclose(
             self,
@@ -1772,20 +1749,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         """Coordinates zero except one entry, 1: in the TT slot ``i`` if ``use_tt_coordinate``, else the Tucker slot
         ``i``, at the index within the padded slot (on every stack element), which must be a real slot of the frame."""
         match_types(_UniformCoordinatesAtFrame.unit, locals(), who='%s.unit' % cls.__name__)
-        z = cls.zeros(frame)
-        V, H = (np.array(to_numpy(a)) for a in z.coordinates)
-        use_tt, i, within = index
-        if len(within) != (3 if use_tt else 2):
-            raise ValueError('%s.unit: the index within a %s slot has %d entries, one for each axis; got %r'
-                             % ((cls.__name__,) + (('TT', 3, within) if use_tt else ('Tucker', 2, within))))
-        (H if use_tt else V)[(i, Ellipsis) + tuple(within)] = 1.0   # i = site (leading axis); ... = stack
-        masked = masking.ufv_apply_coordinates_masks((V, H), frame.shape, masking.ufv_coordinate_masks(frame.masks.data))
-        if not all(np.array_equal(a, b) for a, b in zip(masked, (V, H))):
-            raise ValueError('%s.unit: the index %r is in the padding at some stack element; an entry is a real slot of its frame'
-                             % (cls.__name__, index))
-        if frame.contains_jax:
-            V, H = to_jax(V), to_jax(H)
-        return cls(frame, (V, H))
+        return cls(frame, ufv_operations.ufv_coordinates_unit(frame.supercores, frame.shape, frame.masks.data, index, who='%s.unit' % cls.__name__))
 
     def save(self, file) -> None:
         """Save the frame and the coordinates to a ``.npz`` file (load with :py:meth:`load`)."""
@@ -2191,9 +2155,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         match_types(UT3Tangent.normalized, locals())
         safety_mod.check_numerical_properties(UT3Tangent.normalized, locals())
         norm = self._gauged('UT3Tangent.normalized').coordinate_norm()
-        n_stack = len(self.stack_shape)
-        scale = lambda sc: sc * (1.0 / norm).reshape((1,) + self.stack_shape + (1,) * (sc.ndim - 1 - n_stack))
-        return UT3Tangent(self.frame, tuple(scale(sc) for sc in self.coordinates))
+        return UT3Tangent(self.frame, utv_operations.utv_scale(self.coordinates, 1.0 / norm))
 
     def allclose(
             self:  Annotated['UT3Tangent', Spec(frame='F', properties='orthonormal frame')],

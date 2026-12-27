@@ -348,8 +348,8 @@ class T3Frame(common.ExplicitEquality):
         False
         '''
         match_types(T3Frame.has_minimal_ranks, locals())
-        return ranks.frame_has_minimal_ranks(
-            self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks, sharing=sharing)
+        return bool(ranks.frame_has_minimal_ranks(
+            self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks, sharing=sharing))
 
     def has_numerically_minimal_ranks(
             self,

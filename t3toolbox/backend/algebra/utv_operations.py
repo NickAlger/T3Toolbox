@@ -52,6 +52,7 @@ __all__ = [
     'utv_orthogonal_gauge_projection',
     'utv_oblique_gauge_projection',
     'utv_gauge_residual',
+    'utv_scale',
     'utv_project_ut3_onto_tangent_space',
     'utv_corewise_lift',
     'utv_corewise_lift_transpose',
@@ -867,6 +868,22 @@ def utv_oblique_gauge_projection(
     new_ttv = xnp.concatenate([proj_stack[:-1], H_stack[-1:]], axis=0)         # last core: un-projected
 
     return new_tkv, new_ttv
+
+
+def utv_scale(
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)')],
+        ],
+        s: Annotated[NDArray, Spec(shape='S')],  # a number for each vector
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)')],
+    Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)')],
+]:
+    """Each vector of a stack times its own number."""
+    match_types(utv_scale, locals())
+    V, H = coordinates
+    return V * s[None, ..., None, None], H * s[None, ..., None, None, None]
 
 
 def utv_gauge_residual(

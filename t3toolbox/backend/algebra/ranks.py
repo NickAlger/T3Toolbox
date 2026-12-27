@@ -802,13 +802,19 @@ def compute_orthogonal_representation_ranks(
     return np.stack(down), np.stack(up), np.stack(left), np.stack(right)
 
 def compute_manifold_dim(
-        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-) -> int:
-    '''Dimension of the fixed-rank Tucker tensor train manifold for the given structure.
+) -> Union[int, Annotated[NDArray, Spec(tags='HOST int', shape='C')]]:  # an int where C = ()
+    '''Dimension of the fixed-rank Tucker tensor train manifold for the given structure, one for each element of a stack of ranks.
 
     Computed from the structurally-minimal ranks (gauge already quotiented). Because the reduction to
     minimal ranks happens here, this is the true tangent-space dimension for **any** structure of the
@@ -828,6 +834,12 @@ def compute_manifold_dim(
     '''
     s = match_types(compute_manifold_dim, locals())
     sharing = None if sharing is None else tuple(sharing)
+    if np.ndim(tucker_ranks) > 1:
+        n, r = np.asarray(tucker_ranks), np.asarray(tt_ranks)
+        dims = np.empty(n.shape[1:], dtype=int)
+        for c in np.ndindex(*dims.shape):
+            dims[c] = compute_manifold_dim(shape, tuple(map(int, n[(slice(None),) + c])), tuple(map(int, r[(slice(None),) + c])), sharing=sharing)
+        return dims
     min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing)
 
     num_cores = s['d']
@@ -890,15 +902,27 @@ def has_minimal_ranks(
 
 
 def frame_has_minimal_ranks(
-        shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        down_ranks:   Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
-        up_ranks:     Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
-        left_ranks:   Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
-        right_ranks:  Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        down_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        up_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        left_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+        right_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-) -> bool:
-    '''True if a T3Frame with these (redundant) ranks is structurally minimal.
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='C')]:
+    '''True, per stack element, if a frame with these (redundant) ranks is structurally minimal.
 
     Requires the left and right rank stores to agree, each up rank to be ``min(nD, rL*rR)``, the rank that the mode's TT core
     can fill (the down rank itself, but where a group shares a larger one), and the down ranks and the tensors' TT ranks (the left
@@ -911,20 +935,9 @@ def frame_has_minimal_ranks(
     rank -- shared or not -- is not a correctness precondition for any verified operation, and a
     freshly rank-padded warm start legitimately sits below full shared rank).
     '''
-    s = match_types(frame_has_minimal_ranks, locals())
-    sharing = None if sharing is None else tuple(sharing)
-    d = s['d']
-    if tuple(left_ranks[1:d]) != tuple(right_ranks[1:d]):
-        return False
-    if any(int(up_ranks[ii]) != min(int(down_ranks[ii]), int(left_ranks[ii]) * int(right_ranks[ii + 1])) for ii in range(d)):
-        return False
-    if sharing is not None:
-        for group in sharing_module.validate_sharing(sharing, shape):
-            if len(set(int(down_ranks[jj]) for jj in group)) > 1:   # untied ranks: not shared-minimal
-                return False
-    tt_ranks = tuple(left_ranks[:-1]) + tuple(right_ranks[-1:])            # the tensors' TT ranks
-    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, down_ranks, tt_ranks, sharing=sharing)
-    return (tuple(int(n) for n in min_tucker_ranks) == tuple(int(n) for n in down_ranks)
-            and tuple(int(r) for r in min_tt_ranks) == tuple(int(r) for r in tt_ranks)
-            and int(right_ranks[0]) == min(int(left_ranks[0]), int(down_ranks[0]) * int(right_ranks[1]))
-            and int(left_ranks[d]) == min(int(left_ranks[d - 1]) * int(down_ranks[d - 1]), int(right_ranks[d])))
+    match_types(frame_has_minimal_ranks, locals())
+    down, up, left, right = (np.asarray(m) for m in (down_ranks, up_ranks, left_ranks, right_ranks))
+    ends = (right[0] == np.minimum(left[0], down[0] * right[1])) & (left[-1] == np.minimum(left[-2] * down[-1], right[-1]))
+    filled = np.all(up == np.minimum(down, left[:-1] * right[1:]), axis=0)                         # what each mode's TT core can fill
+    return (np.all(left[1:-1] == right[1:-1], axis=0) & ends & filled
+            & has_minimal_ranks(shape, down, np.concatenate([left[:-1], right[-1:]]), sharing=sharing))     # the tensors' TT ranks

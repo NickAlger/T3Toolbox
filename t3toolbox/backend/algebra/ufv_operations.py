@@ -24,6 +24,7 @@ import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as sharing_module
 from t3toolbox.backend.base.common import *
@@ -49,6 +50,8 @@ __all__ = [
     'ufv_lift_factors',
     'ufv_tied_lift_factors',
     'ufv_coordinate_shapes',
+    'ufv_supercores_allclose',
+    'ufv_coordinates_unit',
 ]
 
 def ufv_coordinate_shapes(
@@ -111,6 +114,58 @@ def ufv_stack(
     A stack has one ``shape``, so the elements are to have the same mode sizes, which the caller checks. The masks:
     :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks`."""
     return stacking.stack(frames, tuple(range(1, stacking.tree_depth(frames))))
+
+
+def ufv_supercores_allclose(
+        a:        Tuple[NDArray, ...],  # masked supercores, the sites first and then a stack S
+        b:        Tuple[NDArray, ...],  # of the same shapes
+        n_stack:  int,                  # the number of axes of S
+        rtol:     float,
+        atol:     float = 0.0,
+) -> Annotated[NDArray, Spec(tags='bool', shape='S')]:
+    """True, per stack element, where ``||a - b|| <= atol + rtol * max(||a||, ||b||)``, the norms over all the supercores together. Every slot is compared: mask
+    supercores that have masks first."""
+    xnp, _, _ = get_backend(True, tree_contains_jax((a, b)))
+    norm = lambda X: corewise.corewise_stack_norm(tuple(xnp.moveaxis(A, 0, n_stack) for A in X), n_stack)      # the sites after S
+    return norm(corewise.corewise_sub(tuple(a), tuple(b))) <= atol + rtol * xnp.maximum(norm(a), norm(b))
+
+
+def ufv_coordinates_unit(
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],  # read for its layout
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        index: Tuple[bool, int, Sequence[int]],  # use_tt_coordinate, the site i, the index within the padded slot
+
+        who: Optional[str] = None,  # the caller named in an error; None: this function
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+    Annotated[NDArray, Spec(name='H', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+]:
+    """Coordinates zero except one entry, 1, on every stack element: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_coordinates_unit`. An entry that is not real raises ``ValueError``."""
+    s = match_types(ufv_coordinates_unit, locals(), who=who)
+    who = 'ufv_coordinates_unit' if who is None else who
+    (use_tt, i, within), (_, U, L, R) = index, frame
+    if len(within) != (3 if use_tt else 2):
+        raise ValueError('%s: the index within a %s slot has %d entries, one for each axis; got %r'
+                         % ((who,) + (('TT', 3, within) if use_tt else ('Tucker', 2, within))))
+    nD, N = frame[0].shape[-2:]
+    V, H = (np.zeros((s['d'],) + s['C'] + slot, dtype=U.dtype) for slot in ((U.shape[-2], N), (L.shape[-1], nD, R.shape[-1])))
+    (H if use_tt else V)[(i, Ellipsis) + tuple(within)] = 1.0        # i = site (leading axis); ... = stack
+    masked = ufv_masking.ufv_apply_coordinates_masks((V, H), shape, ufv_masking.ufv_coordinate_masks(frame_masks))
+    if not all(np.array_equal(a, b) for a, b in zip(masked, (V, H))):
+        raise ValueError('%s: the index %r is in the padding at some stack element; an entry is a real slot of its frame' % (who, index))
+    return (to_jax(V), to_jax(H)) if tree_contains_jax(frame) else (V, H)
 
 
 def ufv_coordinates_sum_stack(
