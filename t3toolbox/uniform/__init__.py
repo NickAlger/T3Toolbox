@@ -2,17 +2,43 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Uniform Tucker tensor trains as two parts: :py:class:`UT3Supercores`, the arrays, and :py:class:`UT3Masks`, which say which slots of
-the padded edges are in use. Neither is a tensor alone.
+"""Uniform Tucker tensor trains: the cores padded to common sizes and stacked into two arrays, so that jax can run through the modes with one compiled
+step. A tensor is held in two parts, and the caller keeps both:
 
-What needs both parts is a function here, and the masks are a required argument of it: ``ut3.norm(x, masks)``. ``None`` in their place says that every
-slot is in use. What can be done to each part by itself is a method of both, of one name: ``x.segment(1, 3)`` and ``masks.segment(1, 3)``.
+- ``x``, a :py:class:`~t3toolbox.uniform.tucker_tensor_train.UT3Supercores`: the padded arrays, and the tensor's ``shape``;
+- ``masks``, a :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks`: which slots of the padded rank edges are in use. The rank of an edge is the
+  number of its slots in use.
+
+What a function gives on the slots in use is what the ragged :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` gives
+(:doc:`/uniform_equivalence_contract`; which is faster: :doc:`/howdoi/ragged_uniform`).
+
+**What a mask says.** Below is Tucker core ``i`` of a supercore, of rank 2 in a mode of size 4, padded to ``n = 3`` and ``N = 6``; and one slice of TT
+core ``i``, between bonds of ranks 1 and 2, padded to ``r = 3``. A ``*`` is an entry of the tensor train, a ``.`` is padding::
+
+    x.tucker_supercore[i]     masks.tucker_edge_mask[i]        x.tt_supercore[i][:, j, :]     masks.tt_edge_mask[i]
+      * * * * . .               True                             * * .                          True
+      * * * * . .               True                             . . .                          False
+      . . . . . .               False                            . . .                          False
+
+      x.shape[i] = 4                                             True True False                masks.tt_edge_mask[i+1]
+
+What is stored in the padding is arbitrary, in the arrays that a function returns too, and as long as it is finite no result depends on it. Read raw
+arrays through the masks, or set the padding to zero with :py:func:`~t3toolbox.uniform.tucker_tensor_train.apply_masks`. The slots in use need not be the
+first ones: after a direct sum there can be gaps between them.
+
+**Functions and methods.** What has to know the slots in use is a function here, with the masks as a required argument: ``ut3.norm(x, masks)``. What
+can be done to each part alone is a method of both, under one name: ``x.segment(1, 3)`` and ``masks.segment(1, 3)``. A function that returns a new
+tensor train returns both parts.
+
+- ``None`` for the masks says that every rank slot is in use.
+- **Give the masks that belong to the arrays.** Other masks of the same widths give a wrong number and no error. Masks of other widths raise ``ValueError``.
 
 >>> import numpy as np
 >>> import t3toolbox as t3t
 >>> import t3toolbox.uniform as ut3
 >>> np.random.seed(0)
->>> a, b = (t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+>>> a = t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+>>> b = t3t.TuckerTensorTrain.randn((5, 6, 7), (3, 2, 2), (1, 2, 2, 1))
 >>> x, x_masks = ut3.from_t3(a)
 >>> y, y_masks = ut3.from_t3(b)
 >>> print(np.isclose(ut3.inner(x, y, x_masks, y_masks), a.inner(b)))
@@ -20,6 +46,17 @@ True
 >>> z, z_masks = x.direct_sum(2.0 * y), x_masks.direct_sum(y_masks)            # a + 2 b
 >>> print(np.allclose(ut3.to_dense(z, z_masks), a.to_dense() + 2.0 * b.to_dense()))
 True
+>>> print(np.isclose(ut3.norm(y, y_masks), b.norm()), np.isclose(ut3.norm(y, x_masks), b.norm()))    # the second: WRONG masks
+True False
+
+**What else is here**, in the same two parts:
+
+- :py:mod:`~t3toolbox.uniform.tangent_vectors`: orthogonal frames, base points, tangent vectors and covectors of the manifold of fixed ranks;
+- :py:mod:`~t3toolbox.uniform.tangent_sampling`: entries, applies and probes of a tangent vector, and their transposes;
+- :py:mod:`~t3toolbox.uniform.corewise_vectors`: vectors and covectors of the space of cores, and the derivatives with respect to the cores;
+- :py:mod:`~t3toolbox.uniform.manifold`: the geometries ``MANIFOLD``, ``COREWISE`` and ``shared(...)``: metric, projections, retraction.
+
+Vectors to sample with, one for each mode, are packed into one array too, a :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`.
 """
 from t3toolbox.uniform.corewise_vectors import *
 from t3toolbox.uniform.corewise_vectors import __all__ as _corewise_vectors
