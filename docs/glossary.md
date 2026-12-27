@@ -801,8 +801,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **`HISTORICAL`** (`tests/test_contractions_interpreter.py`). The frozen table giving, for every library `contract`
   string, which `len_*` supplement it requires; a new string must be added by hand.
   [The evidence structure](contributor/contractions_internals.md#9-the-evidence-structure-and-the-one-maintenance-duty)
-- **HOST tag** (`tags='HOST bool'`; `HOST bool, static` in a comment). A tag of a type pattern: the array must be host numpy, never jax or traced, because
-  it is static structure (the masks). [The decode table](reading_signatures.md#the-decode-table)
+- **HOST tag** (`tags='HOST int'`). A tag of a type pattern: the array must be host numpy, never jax or traced, because
+  it is static structure. [The decode table](reading_signatures.md#the-decode-table)
 - **import-graph test** (`tests/test_import_graph.py`). Checks that the backend import graph is acyclic and that
   `backend/optimization/optimizers.py` imports only `common`, `regularization` and `corewise`.
   [The augmented start](contributor/augmented_frame_internals.md#the-augmented-start-on-the-fitting-side)

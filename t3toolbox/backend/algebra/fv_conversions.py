@@ -123,9 +123,9 @@ def _end_core(
         X: Annotated[NDArray, Spec(shape='C+(a, n, b)')],  # the remainder of a left sweep, the last TT center Hc[d-1]
         pad_masks: Optional[
             Tuple[
-                Annotated[NDArray, Spec(name='rows', tags='HOST bool', shape='C+(an,)')],  # X's real rows, left unfolding, an = a n
-                Annotated[NDArray, Spec(name='cols', tags='HOST bool', shape='C+(b,)')],   # X's real columns
-                Annotated[NDArray, Spec(name='out',  tags='HOST bool', shape='C+(b,)')],   # the result's real columns, a prefix
+                Annotated[NDArray, Spec(name='rows', tags='bool', shape='C+(an,)')],  # X's real rows, left unfolding, an = a n
+                Annotated[NDArray, Spec(name='cols', tags='bool', shape='C+(b,)')],   # X's real columns
+                Annotated[NDArray, Spec(name='out',  tags='bool', shape='C+(b,)')],   # the result's real columns, a prefix
             ]
         ] = None,  # uniform only
 ) -> Annotated[NDArray, Spec(shape='C+(a, n, k)')]:  # an isometry from X's left and mode legs to its right leg; ragged
@@ -153,15 +153,15 @@ def _end_core(
         return E.reshape(lead + (a, n, b))
 
     rows, cols, out = pad_masks
-    first = lambda m: (np.cumsum(m, axis=-1) == 1) & m                      # HOST: the first real slot, one-hot
+    first = lambda m: (mask_numpy(m).cumsum(m, axis=-1) == 1) & m           # the first real slot, one-hot
     m = xnp.sum(M * xnp.asarray(rows[..., :, None] & cols[..., None, :], dtype=M.dtype), axis=-1)   # the column
     m = m / linalg._largest_magnitude(m, 1)                                 # the squares of m may overflow
     norm = xnp.sqrt(xnp.sum(m * m, axis=-1, keepdims=True))
     m = xnp.where(norm > 0, m / xnp.where(norm > 0, norm, xnp.ones_like(norm)),
                   xnp.asarray(first(rows), dtype=M.dtype))
     normalized = m[..., :, None] * xnp.asarray(first(out)[..., None, :], dtype=M.dtype)
-    size_one = cols.sum(axis=-1) == 1                                       # HOST, per stack element
-    if np.all(size_one):
+    size_one = cols.sum(axis=-1) == 1                                       # per stack element
+    if not is_traced(size_one) and np.all(size_one):
         return normalized.reshape(lead + (a, n, b))
     U, _, _ = linalg.pad_safe_svd(M * xnp.asarray(rows[..., :, None] & cols[..., None, :], dtype=M.dtype), rows, cols)
     U = xnp.pad(U, [(0, 0)] * (U.ndim - 1) + [(0, b - U.shape[-1])])        # a padded mode width of 0 leaves no column
@@ -225,7 +225,7 @@ def t3_orthogonal_representations(
 
     if uniform_masks is not None:
         # The pad-safe uniform sweep: every SVD below goes through pad_safe_svd, with the per-site masks precomputed
-        # HERE (host numpy) from the ranks of the representation (ranks.compute_orthogonal_representation_ranks). Each
+        # HERE, where the masks are, from the ranks of the representation (ranks.compute_orthogonal_representation_ranks). Each
         # site also zeroes its don't-care completion columns (out masks), so the chain stays bitwise-clean and every
         # downstream pad-safe SVD sees genuinely zero padding. The boundary legs keep the input's masks, which may
         # have gaps.
@@ -234,13 +234,14 @@ def t3_orthogonal_representations(
         stack_u = tkm_u.shape[1:-1]
         r_u = ttm_u.shape[-1]
         N_u = x[0].shape[-1]
-        bond_masks = np.array(ttm_u, dtype=bool)
+        mnp = mask_numpy(tkm_u, ttm_u)
+        bond_masks = mnp.asarray(ttm_u, dtype=bool)
         down_r, up_r, left_r, right_r = ranks.compute_orthogonal_representation_ranks(
             shape_u, tkm_u.sum(axis=-1), bond_masks.sum(axis=-1))
         shape_col = np.asarray(shape_u).reshape((d_u,) + (1,) * len(stack_u))
         inner = lambda rr: [prefix_mask(rr[i], r_u) for i in range(1, d_u)]
-        left_masks = np.stack([bond_masks[0]] + inner(left_r) + [bond_masks[-1]])     # the chains before their end steps
-        right_masks = np.stack([bond_masks[0]] + inner(right_r) + [bond_masks[-1]])
+        left_masks = mnp.stack([bond_masks[0]] + inner(left_r) + [bond_masks[-1]])     # the chains before their end steps
+        right_masks = mnp.stack([bond_masks[0]] + inner(right_r) + [bond_masks[-1]])
 
     if not already_left_orthogonal:
         if uniform_masks is None:

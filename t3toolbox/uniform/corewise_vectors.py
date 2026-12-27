@@ -467,8 +467,8 @@ def pushforward(
     Annotated[
         UT3Masks,
         Spec(properties='squashed if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ],
 ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = False⊕mr[d]
     """The tensor of the vector ``v`` of the core space at ``x``, which is the derivative of the tensor of ``x`` as its cores move along ``v``. A uniform T3

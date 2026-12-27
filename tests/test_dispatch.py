@@ -4996,36 +4996,23 @@ if __name__ == "__main__":
 
 
 class TestTracedMaskGuard(unittest.TestCase):
-    """Every uniform mask chokepoint must reject a TRACED mask with the actionable error.
-
-    Uniform masks are static structure and must be closed over, not passed among the traced jit args
-    (docs/contributor/uniform_pytree_composition.md). Getting that wrong is an easy, natural mistake --
-    `jax.jit(op)(obj.data)` traces every leaf, masks included -- and without the guard it surfaces as
-    jax's cryptic TracerArrayConversionError from deep inside a numpy call. `require_concrete_masks`
-    turns it into an error that names the fix; in a function that parses its arguments the parse does, at the
-    first traced value that is due static (the shape, then the masks).
-
-    This pins the guard at every chokepoint, on all four uniform object kinds: plain, frame, coordinates,
-    and weights. The frame/coordinate ones were unguarded until 2026-07-15 -- the guard lived in
-    ut3_masking and the ufv layer simply never called it.
-    """
+    """What cannot take a TRACED mask says so. The backend takes masks as data (tests/backend/test_traced_masks.py), but for a function whose
+    result has the ranks as sizes, and the weights. `jax.jit(op)(obj.data)` traces every leaf, the shape included, and without a guard that surfaces as
+    jax's cryptic TracerArrayConversionError from deep inside a numpy call."""
 
     def _assert_parsed(self, name, fn, data):      # fn parses its arguments: data whole, then its masks alone, traced
         import jax
         for traced, call in ((data, fn), (data[-1], lambda masks: fn(data[:-1] + (masks,)))):
             with self.subTest(op=name, masks_alone=traced is not data):
                 with self.assertRaisesRegex(                  # the masks are in an object, or an argument of their own
-                        TypeError, r'^%s: (\w+\.)?(shape holds|\w*masks\.\w+ is) a traced value.*close over it' % name):
+                        TypeError, r'^%s: (\w+\.)?(shape holds|\w*masks(\.\w+)? (is|holds)) a traced value.*close over' % name):
                     jax.jit(call)(traced)
 
     def test_traced_masks_rejected_everywhere(self):
         if not common.jax_available:
             self.skipTest('jax not available')
         import t3toolbox.uniform_tangent_vectors as ubvf
-        import t3toolbox.backend.algebra.ut3_masking as ut3_masking
         import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
-        import t3toolbox.backend.algebra.ut3_operations as ut3_operations
-        import t3toolbox.backend.algebra.ufv_masking as ufv_masking
         import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 
         np.random.seed(0)
@@ -5041,13 +5028,8 @@ class TestTracedMaskGuard(unittest.TestCase):
                             common.to_jax(uW.tt_weight_supercore), uW.masks)
 
         # plain layer
-        self._assert_parsed('ut3_apply_masks', lambda x: ut3_masking.ut3_apply_masks(x[:2], x[2], x[3]), ux.data)
         self._assert_parsed('ut3_to_t3', lambda x: ut3_conversions.ut3_to_t3(x[:2], x[2], x[3]), ux.data)
-        self._assert_parsed('ut3_squash_tails_masks', ut3_masking.ut3_squash_tails_masks, ux.masks.data)
-        # frame / coordinates (unguarded before 2026-07-15)
-        self._assert_parsed('ufv_apply_frame_masks', lambda f: ufv_masking.ufv_apply_frame_masks(f[:4], f[4], f[5]), frame.data)
-        self._assert_parsed('ufv_apply_coordinates_masks',
-                            lambda a: ufv_masking.ufv_apply_coordinates_masks(*a), coordinates)
+        # frame / coordinates
         self._assert_parsed('ut3frame_to_t3frame', lambda f: ufv_conversions.ut3frame_to_t3frame(f[:4], f[4], f[5]), frame.data)
         self._assert_parsed('ut3coordinates_to_t3coordinates',
                             lambda a: ufv_conversions.ut3coordinates_to_t3coordinates(*a), coordinates)

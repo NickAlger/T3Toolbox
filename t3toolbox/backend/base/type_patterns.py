@@ -938,7 +938,7 @@ class Spec:
     - ``shape`` with ``real``: a uniform array, whose first axis is the modes. ``shape`` is the array's own,
       ``'(d,)+C+(r, n, r)'``, with the padded widths, and ``real`` says for mode ``i`` which slots of the last axes are real:
       ``'(mr[i], mn[i], mr[i+1])'``, a mask for each (its name begins with m), or a size, ``N[i]``, the first ``N[i]``;
-    - ``shape`` with ``value``: a mask, ``Spec(tags='HOST bool', shape='(d,)+C+(n,)', value='mn')``. Masks of one name are
+    - ``shape`` with ``value``: a mask, ``Spec(tags='bool', shape='(d,)+C+(n,)', value='mn')``. Masks of one name are
       equal slot by slot; ``mn⊕mk`` are masks joined and ``mn⊗mk`` multiplied;
     - ``len`` alone: an ordered collection of which only the length is stated (a tuple, a list, a string, a range,
       an array of one axis or more; not a set or a generator);
@@ -1370,8 +1370,8 @@ def _spec_members(
     stated = ['shape'] if mask is not None else stated
     if spec.real is not None and (stated != ['shape'] or mask is not None):
         refuse("real= goes with the shape of an array of numbers: shape='(d,)+C+(n, N)', real='(mn[i], N[i])'")
-    if mask is not None and set((spec.tags or '').split()) != {'HOST', 'bool'}:
-        refuse("value= beside a shape says which mask the array is: a mask has tags='HOST bool'")
+    if mask is not None and 'bool' not in (spec.tags or '').split():
+        refuse("value= beside a shape says which mask the array is: a mask has tags='bool'")
     if len(stated) > 1:
         refuse('%s do not go together: write one of %s' % (' and '.join(stated), ', '.join(_BODIES)))
     if not stated and spec.len is None and spec.name is not None and spec.space is None and spec.tags is None:
@@ -2054,7 +2054,7 @@ def _read_leaf(argument, path, value, pattern: TypePattern, tags, forms, occurre
                                % (path, _describe(value), text))
             counts.append((leaf.length, whole.shape[0], whole.source))
             whole = whole._replace(shape=whole.shape[1:], uniform=whole.shape[0], leaf=leaf,
-                                   array=None if leaf.mask is None else np.asarray(value))
+                                   array=None if leaf.mask is None or _traced(value) else np.asarray(value))
         occurrences.append(whole)
         return
     if leaf.keyword == 'value':
@@ -2369,7 +2369,7 @@ def _bind_loose(loose, values) -> None:
 
 def _bind_masks(occurrences, values) -> typ.Dict:
     """Step 5, the masks: one name is one pattern of slots at each member, compared along the stacks they share. Returns
-    name -> {member: (the mask there, where it was read)}."""
+    name -> {member: (the mask there, where it was read)}. A traced mask has no values to compare: of it the shape and the dtype are checked, no more."""
     def bind(entry, mode, mask, source):
         kept, known = known_masks.setdefault(entry.name, {}).setdefault(mode + entry.index[1], (mask, source))
         differ(entry, mode, mask, source, kept, known)
@@ -2386,7 +2386,7 @@ def _bind_masks(occurrences, values) -> typ.Dict:
                                                            isinstance(entry, Sum) else '', _slots(mask), source.path,
                                                            _slots(due), known.path))
 
-    known_masks, masks = {}, [o for o in occurrences if o.leaf.mask is not None]
+    known_masks, masks = {}, [o for o in occurrences if o.array is not None]
     for o in (o for o in masks if isinstance(o.leaf.mask, Axis)):
         for mode in range(o.uniform):
             bind(o.leaf.mask, mode, o.array[mode], o.source)

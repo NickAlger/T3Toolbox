@@ -707,8 +707,8 @@ def inner(
         y_masks: Union[
             Annotated[
                 UT3Masks,
-                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(ny,)',   value='mny'),
-                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(ry,)', value='mry')
+                Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(ny,)',   value='mny'),
+                Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(ry,)', value='mry')
             ],
             None
         ],                               # required; None: every slot is real
@@ -765,8 +765,8 @@ def allclose(
         y_masks: Union[
             Annotated[
                 UT3Masks,
-                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(ny,)',   value='mny'),
-                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(ry,)', value='mry')
+                Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(ny,)',   value='mny'),
+                Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(ry,)', value='mry')
             ],
             None
         ],                               # required; None: every slot is real
@@ -814,8 +814,8 @@ def corewise_equal(
         y_masks: Union[
             Annotated[
                 UT3Masks,
-                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(dy,)+Cy+(ny,)',   value='mny'),
-                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(dy+1,)+Cy+(ry,)', value='mry')
+                Spec(name='tucker_edge_mask', tags='bool', shape='(dy,)+Cy+(ny,)',   value='mny'),
+                Spec(name='tt_edge_mask',     tags='bool', shape='(dy+1,)+Cy+(ry,)', value='mry')
             ],
             None
         ],                               # required; None: every slot is real
@@ -878,8 +878,8 @@ def squash_tails(
     Annotated[
         UT3Masks,
         Spec(properties='prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
     ],
 ]:  # q = r; a closed end has the one real slot 0, an open one its slots; squashed if both ends are closed
     """The boundary legs closed for good: each closing vector is contracted into the end TT core, and the leg has rank 1 from then on, its slot 0.
@@ -919,8 +919,8 @@ def down_orthogonalize_tucker_cores(
     Annotated[
         UT3Masks,
         Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')
     ],
 ]:  # m[i] = min(N[i], n[i])
     """The same tensor with orthonormal rows in every Tucker core: what is left of each is contracted into the TT core above it. A Tucker rank above its mode
@@ -943,8 +943,8 @@ def up_orthogonalize_tt_cores(
     Annotated[
         UT3Masks,
         Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')
     ],
 ]:  # m[i] = min(n[i], r[i] r[i+1])
     """The same tensor with every TT core orthonormal as a map from its Tucker edge to its two bonds: what is left of each is contracted into the Tucker core
@@ -967,8 +967,8 @@ def left_orthogonalize_tt_cores(
     Annotated[
         UT3Masks,
         Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
     ],
 ]:  # q[0] = r[0], q[i+1] = min(q[i] n[i], r[i+1]) for i < d-1, q[d] = r[d]
     """The same tensor with left-orthogonal TT cores, all but the last, which takes up what is left of the others. The Tucker cores stay as they are. A TT rank
@@ -1001,8 +1001,8 @@ def right_orthogonalize_tt_cores(
     Annotated[
         UT3Masks,
         Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
     ],
 ]:  # q[d] = r[d], q[i] = min(n[i] q[i+1], r[i]) for i > 0, q[0] = r[0]
     """The same tensor with right-orthogonal TT cores, all but the first, which takes up what is left of the others. As :py:func:`left_orthogonalize_tt_cores`,
@@ -1068,8 +1068,8 @@ def t3svd(
     Annotated[
         UT3Masks,
         Spec(properties='prefix masks, squashed if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')
     ],
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
     Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
@@ -1135,8 +1135,8 @@ def rank_adjustment_sweep(
     Annotated[
         UT3Masks,
         Spec(properties='prefix masks, squashed if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')
     ],
 ]:  # mq[0] = mr[0], mq[d] = mr[d]; if the Tucker cores of x are orthonormal, right-orthogonal after 'right_to_left' and left-orthogonal after the other
     """The same tensor without ranks that its structure cannot use, by one sweep over the chain. A :py:func:`t3svd` with caps can leave such ranks.
@@ -1206,8 +1206,8 @@ def minimal_ranks(
         masks:    Union[UT3Masks, None],                                # required; None: every slot is real
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', shape='(d,)+C')],
-    Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', shape='(d+1,)+C')],
+    Annotated[NDArray, Spec(name='tucker_ranks', tags='int', shape='(d,)+C')],
+    Annotated[NDArray, Spec(name='tt_ranks',     tags='int', shape='(d+1,)+C')],
 ]:
     """The ranks that the structure can use: the present ones, lowered until no edge is larger than the product of the other edges of a core it belongs to. A
     tensor with larger ranks has a representation with these.
@@ -1245,8 +1245,8 @@ def oversampled_ranks(
         p:        int,                                                  # the rank increment, p >= 0
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', shape='(d,)+C')],
-    Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', shape='(d+1,)+C')],
+    Annotated[NDArray, Spec(name='tucker_ranks', tags='int', shape='(d,)+C')],
+    Annotated[NDArray, Spec(name='tt_ranks',     tags='int', shape='(d+1,)+C')],
 ]:
     """The present ranks plus ``p``, as far as the structure can use them, and never below the present ones: ranks to go on with when a fit at the
     present ones is not enough (:doc:`/rank_continuation`).

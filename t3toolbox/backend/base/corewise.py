@@ -214,7 +214,7 @@ def corewise_dot(
         X:  NDArrayTree,  # any nested tree of ints/floats/arrays
         Y:  NDArrayTree,  # same tree structure and leaf shapes as X
 
-        mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves, each broadcast to its leaf
+        mask: Optional[NDArrayTree] = None,  # None, or X's tree of bool leaves, each broadcast to its leaf
 ) -> NDArray:  # X.Y, a scalar (collapses EVERY axis, stacks included); entries outside mask contribute 0
     '''Dot product of nested objects, X,Y -> X.Y. With ``mask``, the entries outside it contribute nothing.
 
@@ -246,7 +246,7 @@ def corewise_stack_dot(
         Y:        NDArrayTree,  # same tree structure / leaf shapes as X
         n_stack:  int,          # number of leading stack axes kept (contract the rest)
 
-        mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves, each broadcast to its leaf
+        mask: Optional[NDArrayTree] = None,  # None, or X's tree of bool leaves, each broadcast to its leaf
 ) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of the leaves; entries outside mask contribute 0
     '''Like corewise_dot, but vectorized over the leading ``n_stack`` (stack) axes.
 
@@ -343,7 +343,7 @@ def corewise_stack_sum(
 def corewise_norm(
         X: NDArrayTree,  # any nested tree of ints/floats/arrays
 
-        mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_dot)
+        mask: Optional[NDArrayTree] = None,  # None, or X's tree of bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X||, a scalar (collapses EVERY axis, stacks included); over the entries inside mask
     '''Norm of nested objects, X -> ||X||. With ``mask``, over the entries inside it only.
 
@@ -367,7 +367,7 @@ def corewise_stack_norm(
         X:        NDArrayTree,  # tree; each leaf shape = stack_shape + (core dims)
         n_stack:  int,          # number of leading stack axes kept (one norm per stack slice)
 
-        mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_stack_dot)
+        mask: Optional[NDArrayTree] = None,  # None, or X's tree of bool leaves (as corewise_stack_dot)
 ) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of the leaves; over the entries inside mask
     '''Like :py:func:`corewise_norm`, but vectorized over the leading ``n_stack`` (stack) axes.
 
@@ -406,7 +406,7 @@ def corewise_err(
         X_true:  NDArrayTree,  # reference tree of ints/floats/arrays
         X:       NDArrayTree,  # same tree structure and leaf shapes as X_true
 
-        mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_dot)
+        mask: Optional[NDArrayTree] = None,  # None, or X's tree of bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X_true - X||, a scalar; over the entries inside mask
     return corewise_norm(corewise_sub(X_true, X), mask)
 
@@ -415,7 +415,7 @@ def corewise_relerr(
         X_true:  NDArrayTree,  # reference tree of ints/floats/arrays
         X:       NDArrayTree,  # same tree structure and leaf shapes as X_true
 
-        mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_dot)
+        mask: Optional[NDArrayTree] = None,  # None, or X's tree of bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X_true - X|| / ||X_true||, a scalar; over the entries inside mask
     return corewise_err(X_true, X, mask) / corewise_norm(X_true, mask)
 
@@ -449,7 +449,7 @@ def corewise_equal(
         X:  NDArrayTree,  # tree of arrays
         Y:  NDArrayTree,  # tree to compare against
 
-        mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves, each broadcast to its leaf
+        mask: Optional[NDArrayTree] = None,  # None, or X's tree of bool leaves, each broadcast to its leaf
 ) -> bool:  # single bool: identical trees (inside mask)
     """Bitwise equality of two array trees: the same nesting structure and every leaf
     ``np.array_equal`` (shape and values exactly). Returns ``False`` on ANY mismatch -- structure,
@@ -496,6 +496,6 @@ def _selected(
         return x
     if isinstance(mask, (list, tuple)) or np.broadcast_shapes(np.shape(mask), np.shape(x)) != np.shape(x):
         raise ValueError('corewise: the mask leaf does not broadcast to the leaf of shape %s' % (np.shape(x),))
-    xnp, _, _ = get_backend(False, is_jax_ndarray(x))
-    return xnp.where(np.asarray(mask, dtype=bool), x, xnp.zeros((), dtype=xnp.result_type(x)))
+    xnp, _, _ = get_backend(False, is_jax_ndarray(x) or is_jax_ndarray(mask))
+    return xnp.where(mask_numpy(mask).asarray(mask, dtype=bool), x, xnp.zeros((), dtype=xnp.result_type(x)))
 

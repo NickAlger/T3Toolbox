@@ -93,10 +93,10 @@ class UT3FrameMasks(common.ValueHashedMasks):
     >>> print(masks.left_ranks, masks == ut3.UT3FrameMasks(*masks.data))
     [1 2 2 1] True
     """
-    down_mask:         Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')]
-    up_mask:           Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')]
-    frame_left_mask:   Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')]
-    frame_right_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')]
+    down_mask:         Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(nD,)',   value='mnD')]
+    up_mask:           Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(nU,)',   value='mnU')]
+    frame_left_mask:   Annotated[NDArray, Spec(tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')]
+    frame_right_mask:  Annotated[NDArray, Spec(tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')]
 
     def __post_init__(self):
         # Defensive READ-ONLY copies: the value key is cached on this frozen holder, so an aliased
@@ -119,31 +119,31 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     @property
     def data(self) -> Tuple[
-        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
     ]:
         """The four arrays, ``(down_mask, up_mask, frame_left_mask, frame_right_mask)``, as the backend's functions take them."""
         return self.down_mask, self.up_mask, self.frame_left_mask, self.frame_right_mask
 
     @ft.cached_property
-    def down_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
+    def down_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]:
         """The number of real slots on each down edge."""
         return self.down_mask.sum(axis=-1)
 
     @ft.cached_property
-    def up_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
+    def up_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]:
         """The number of real slots on each up edge."""
         return self.up_mask.sum(axis=-1)
 
     @ft.cached_property
-    def left_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
+    def left_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]:
         """The number of real slots on each left edge, bond by bond."""
         return self.frame_left_mask.sum(axis=-1)
 
     @ft.cached_property
-    def right_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
+    def right_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]:
         """The number of real slots on each right edge, bond by bond."""
         return self.frame_right_mask.sum(axis=-1)
 
@@ -156,10 +156,10 @@ class UT3FrameMasks(common.ValueHashedMasks):
     def reverse(self) -> Annotated[
         'UT3FrameMasks',
         Spec(properties='squashed if self, prefix masks if self'),
-        Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(mD,)',   value='mmD'),
-        Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
     ]:  # mmD[i] = mnD[d-1-i], mmU[i] = mnU[d-1-i], msL[i] = mrR[d-i], msR[i] = mrL[d-i]
         """The masks of ``frame.reverse()``, and of what stands at the frame: the rows in the opposite order, left and right exchanged."""
         return UT3FrameMasks(*masking.ufv_frame_reverse_masks(self.data))
@@ -171,10 +171,10 @@ class UT3FrameMasks(common.ValueHashedMasks):
     ) -> Annotated[
         'UT3FrameMasks',
         Spec(properties='prefix masks if self'),
-        Spec(name='down_mask',        tags='HOST bool', shape='(e,)+C+(mD,)',   value='mmD'),
-        Spec(name='up_mask',          tags='HOST bool', shape='(e,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame_left_mask',  tags='HOST bool', shape='(e+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame_right_mask', tags='HOST bool', shape='(e+1,)+C+(sR,)', value='msR')
+        Spec(name='down_mask',        tags='bool', shape='(e,)+C+(mD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(e,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(e+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(e+1,)+C+(sR,)', value='msR')
     ]:  # e = stop - start; mmD[i] = mnD[start+i], and so mmU, msL, msR
         """The masks of ``frame.segment(start, stop)``, and of that piece of what stands at the frame: ``down`` and ``up`` at its modes, ``left`` and
         ``right`` at its bonds, one more than the modes."""
@@ -246,10 +246,10 @@ def _frame_of(
             Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
@@ -336,10 +336,10 @@ class UT3Frame(common.ExplicitEquality):
             Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
@@ -394,28 +394,28 @@ class UT3Frame(common.ExplicitEquality):
         return (self.d, self.nU, self.N), (self.d, self.rL, self.nD, self.rR)
 
     @ft.cached_property
-    def down_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
+    def down_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]:
         return self.masks.down_mask.sum(axis=-1)
 
     @ft.cached_property
-    def up_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
+    def up_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]:
         return self.masks.up_mask.sum(axis=-1)
 
     @ft.cached_property
-    def left_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
+    def left_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]:
         return self.masks.frame_left_mask.sum(axis=-1)
 
     @ft.cached_property
-    def right_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
+    def right_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]:
         return self.masks.frame_right_mask.sum(axis=-1)
 
     @ft.cached_property
     def structure(self) -> Tuple[
         Annotated[Tuple[int, ...], Spec(name='shape',       value='(N[0],...,N[d-1])')],
-        Annotated[NDArray, Spec(name='down_ranks',  tags='HOST int', shape='(d,)+C')],
-        Annotated[NDArray, Spec(name='up_ranks',    tags='HOST int', shape='(d,)+C')],
-        Annotated[NDArray, Spec(name='left_ranks',  tags='HOST int', shape='(d+1,)+C')],
-        Annotated[NDArray, Spec(name='right_ranks', tags='HOST int', shape='(d+1,)+C')],
+        Annotated[NDArray, Spec(name='down_ranks',  tags='int', shape='(d,)+C')],
+        Annotated[NDArray, Spec(name='up_ranks',    tags='int', shape='(d,)+C')],
+        Annotated[NDArray, Spec(name='left_ranks',  tags='int', shape='(d+1,)+C')],
+        Annotated[NDArray, Spec(name='right_ranks', tags='int', shape='(d+1,)+C')],
         Annotated[Tuple[int, ...], Spec(name='stack_shape', value='C')],
     ]:
         return (
@@ -464,8 +464,8 @@ class UT3Frame(common.ExplicitEquality):
             self,
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', shape='(d,)+C')],
-        Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', shape='(d+1,)+C')],
+        Annotated[NDArray, Spec(name='tucker ranks', tags='int', shape='(d,)+C')],
+        Annotated[NDArray, Spec(name='tt ranks',     tags='int', shape='(d+1,)+C')],
     ]:
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks, per stack
         element (the ranks may vary across the stack). Host integers. ``sharing`` as there.
@@ -501,7 +501,7 @@ class UT3Frame(common.ExplicitEquality):
     def tangent_space_dimension(
             self,
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-    ) -> Union[int, Annotated[NDArray, Spec(tags='HOST int', shape='C')]]:  # an int where C = ()
+    ) -> Union[int, Annotated[NDArray, Spec(tags='int', shape='C')]]:  # an int where C = ()
         """The dimension of the tangent space at this frame, per stack element: that of the manifold of Tucker
         tensor trains of the frame's shape and ranks, after their reduction to minimal ranks
         (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers. With ``sharing``, that of the tied vectors."""
@@ -575,10 +575,10 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='left_tt_supercore',      shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='right_tt_supercore',     shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
         Spec(name='shape',                  value='(M[0],...,M[d-1])'),
-        Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+C+(mD,)',   value='mmD'),
-        Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+C+(mU,)',   value='mmU'),
-        Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')
+        Spec(name='masks.down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='masks.up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
     ]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
         """The frame of the mode-reversed tensors: the stores reversed, left and right exchanged (masks too)."""
         return UT3Frame(*ufv_operations.ufv_frame_reverse(self.supercores), self.shape[::-1],
@@ -596,10 +596,10 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='left_tt_supercore',      shape='(d,)+C+(sL, nD, sL)', real='(msL[i], mnD[i], msL[i+1])'),
         Spec(name='right_tt_supercore',     shape='(d,)+C+(sR, nD, sR)', real='(msR[i], mnD[i], msR[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')
+        Spec(name='masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
     ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end (its one real slot slot 0), sR[d] likewise
         """The uniform twin of :py:meth:`T3Frame.squash_tails <t3toolbox.tangent_vectors.T3Frame.squash_tails>`.
         A closing vector is as wide as the leg, its entry ``k`` closing slot ``k``, as for a uniform T3; a closed
@@ -620,10 +620,10 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='left_tt_supercore',      shape='(e,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='right_tt_supercore',     shape='(e,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
         Spec(name='shape',                  len='e'),
-        Spec(name='masks.down_mask',        tags='HOST bool', shape='(e,)+C+(mD,)',   value='mmD'),
-        Spec(name='masks.up_mask',          tags='HOST bool', shape='(e,)+C+(mU,)',   value='mmU'),
-        Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(e+1,)+C+(sL,)', value='msL'),
-        Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(e+1,)+C+(sR,)', value='msR')
+        Spec(name='masks.down_mask',        tags='bool', shape='(e,)+C+(mD,)',   value='mmD'),
+        Spec(name='masks.up_mask',          tags='bool', shape='(e,)+C+(mU,)',   value='mmU'),
+        Spec(name='masks.frame_left_mask',  tags='bool', shape='(e+1,)+C+(sL,)', value='msL'),
+        Spec(name='masks.frame_right_mask', tags='bool', shape='(e+1,)+C+(sR,)', value='msR')
     ]:  # e sites, start to stop-1, at the same padded widths; M[i] = N[start+i], and so on
         """The piece at the sites ``start, ..., stop - 1``, at the same padded widths.
 
@@ -692,10 +692,10 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='left_tt_supercore',      shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='right_tt_supercore',     shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+C+(mD,)',   value='mmD'),
-        Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+C+(mU,)',   value='mmU'),
-        Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')
+        Spec(name='masks.down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='masks.up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
     ]:  # the ranks of an orthogonal representation: frame's own if it is one, else smaller
         """A random orthonormal frame with the shape, ranks, boundary legs and stack of ``frame``: the frame, with its
         legs open, of a random tensor of the ranks of ``frame``'s tensors."""
@@ -815,10 +815,10 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])'),
         Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR'),
         Spec(name='coordinates.V',                space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)',      real='(mnU[i], N[i])'),
         Spec(name='coordinates.H',                space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
     ]:
@@ -889,10 +889,10 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])'),
         Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR'),
         Spec(name='coordinates.V',                space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)',      real='(mnU[i], N[i])'),
         Spec(name='coordinates.H',                space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
     ]:
@@ -933,10 +933,10 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])'),
         Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR'),
         Spec(name='coordinates.V',                space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)',      real='(mnU[i], N[i])'),
         Spec(name='coordinates.H',                space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
     ]:
@@ -981,10 +981,10 @@ def _coordinate_masks(
             Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+K+C+(nD,)', value='mnD')],
-    Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+K+C+(nU,)', value='mnU')],
-    Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K+C+(rL,)', value='mrL')],
-    Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
+    Annotated[NDArray, Spec(name='down',  tags='bool', shape='(d,)+K+C+(nD,)', value='mnD')],
+    Annotated[NDArray, Spec(name='up',    tags='bool', shape='(d,)+K+C+(nU,)', value='mnU')],
+    Annotated[NDArray, Spec(name='left',  tags='bool', shape='(d,)+K+C+(rL,)', value='mrL')],
+    Annotated[NDArray, Spec(name='right', tags='bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
 ]:
     """The masks the coordinates at ``frame`` are read through: the frame's gauge-shifted masks, broadcast over ``K``."""
     return masking.ufv_coordinate_masks_over_stack(frame.masks.data, frame.stack_shape,
@@ -1012,8 +1012,8 @@ def _ut3_from_data(
             Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
@@ -1137,10 +1137,10 @@ class UT3BasePoint(common.ExplicitEquality):
             Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
@@ -1202,8 +1202,8 @@ class UT3BasePoint(common.ExplicitEquality):
         Spec(name='tucker_supercore',       shape='(d,)+C+(nD, N)',    real='(mnD[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, nD, q)', real='(mq[i], mnD[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nD,)',  value='mnD'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+        Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(nD,)',  value='mnD'),
+        Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # q[i] = rL[i] for i < d, q[d] = rR[d]; padded to max(rL, rR)
         """The point, in left-canonical form: Tucker supercore ``D``, TT cores ``L[0], ..., L[d-2], Hc[d-1]``
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`).
@@ -1307,10 +1307,10 @@ class UT3BasePoint(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
         Spec(name='frame.shape',                  value='(M[0],...,M[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(mD,)',   value='mmD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR'),
         Spec(name='centers.Vc',                   shape='(d,)+C+(mU, M)',      real='(mmU[i], M[i])'),
         Spec(name='centers.Hc',                   shape='(d,)+C+(sL, mD, sR)', real='(msL[i], mmD[i], msR[i+1])')
     ]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
@@ -1330,10 +1330,10 @@ class UT3BasePoint(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(sL, nD, sL)', real='(msL[i], mnD[i], msL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(sR, nD, sR)', real='(msR[i], mnD[i], msR[i+1])'),
         Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR'),
         Spec(name='centers.Vc',                   shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])'),
         Spec(name='centers.Hc',                   shape='(d,)+C+(sL, nD, sR)', real='(msL[i], mnD[i], msR[i+1])')
     ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end (its one real slot slot 0), sR[d] likewise
@@ -1356,10 +1356,10 @@ class UT3BasePoint(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(e,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(e,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
         Spec(name='frame.shape',                  len='e'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(e,)+C+(mD,)',   value='mmD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(e,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(e+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(e+1,)+C+(sR,)', value='msR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(e,)+C+(mD,)',   value='mmD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(e,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(e+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(e+1,)+C+(sR,)', value='msR'),
         Spec(name='centers.Vc',                   shape='(e,)+C+(mU, M)',      real='(mmU[i], M[i])'),
         Spec(name='centers.Hc',                   shape='(e,)+C+(sL, mD, sR)', real='(msL[i], mmD[i], msR[i+1])')
     ]:  # e sites, start to stop-1, at the same padded widths; M[i] = N[start+i], and so on
@@ -1502,10 +1502,10 @@ class UT3BasePoint(common.ExplicitEquality):
                 Spec(name='left_tt_supercore',      shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
                 Spec(name='right_tt_supercore',     shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD'),
-                Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU'),
-                Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL'),
-                Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR')
+                Spec(name='masks.down_mask',        tags='bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD'),
+                Spec(name='masks.up_mask',          tags='bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU'),
+                Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL'),
+                Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR')
             ],  # holds this point's frame in its leading real slots of every store
     ) -> Annotated[
         'UT3BasePoint',
@@ -1515,10 +1515,10 @@ class UT3BasePoint(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])'),
         Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR'),
         Spec(name='centers.Vc',                   shape='(d,)+C+(new_nU, new_N)',          real='(mnew_nU[i], N[i])'),
         Spec(name='centers.Hc',                   shape='(d,)+C+(new_rL, new_nD, new_rR)', real='(mnew_rL[i], mnew_nD[i], mnew_rR[i+1])')
     ]:  # the same point at frame
@@ -1662,10 +1662,10 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
             Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
@@ -1679,10 +1679,10 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
 
     @ft.cached_property
     def _coordinate_masks(self) -> Tuple[
-        Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+K+C+(nD,)', value='mnD')],
-        Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+K+C+(nU,)', value='mnU')],
-        Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K+C+(rL,)', value='mrL')],
-        Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
+        Annotated[NDArray, Spec(name='down',  tags='bool', shape='(d,)+K+C+(nD,)', value='mnD')],
+        Annotated[NDArray, Spec(name='up',    tags='bool', shape='(d,)+K+C+(nU,)', value='mnU')],
+        Annotated[NDArray, Spec(name='left',  tags='bool', shape='(d,)+K+C+(rL,)', value='mrL')],
+        Annotated[NDArray, Spec(name='right', tags='bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
     ]:  # the frame's slot masks over K + C, for the backend
         return _coordinate_masks(self.frame, self.coordinates)
 
@@ -1848,10 +1848,10 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
         Spec(name='frame.shape',                  value='(M[0],...,M[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(mD,)',   value='mmD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR'),
         Spec(name='coordinates.V',                shape='(d,)+K+C+(mU, M)',      real='(mmU[i], M[i])'),
         Spec(name='coordinates.H',                shape='(d,)+K+C+(sL, mD, sR)', real='(msL[i], mmD[i], msR[i+1])')
     ]:  # of this class; M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
@@ -1871,10 +1871,10 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(e,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(e,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
         Spec(name='frame.shape',                  len='e'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(e,)+C+(mD,)',   value='mmD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(e,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(e+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(e+1,)+C+(sR,)', value='msR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(e,)+C+(mD,)',   value='mmD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(e,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(e+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(e+1,)+C+(sR,)', value='msR'),
         Spec(name='coordinates.V',                shape='(e,)+K+C+(mU, M)',      real='(mmU[i], M[i])'),
         Spec(name='coordinates.H',                shape='(e,)+K+C+(sL, mD, sR)', real='(msL[i], mmD[i], msR[i+1])')
     ]:  # of this class; e sites, start to stop-1, at the same padded widths; M[i] = N[start+i], and so on
@@ -1906,10 +1906,10 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])'),
         Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR'),
         Spec(name='coordinates.V',                shape='(d,)+T+(nU, N)',      real='(mnU[i], N[i])'),
         Spec(name='coordinates.H',                shape='(d,)+T+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
     ]:  # of this class; T: K + C without the summed axes of K
@@ -2027,8 +2027,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+        Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ]:  # m = nD+nU, q = rL+rR; mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = False⊕mrR[d]
         """The vector's tensor as a uniform Tucker tensor train of doubled ranks, with stack ``K + C``.
 
@@ -2104,10 +2104,10 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(sL, nD, sL)', real='(msL[i], mnD[i], msL[i+1])'),
         Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(sR, nD, sR)', real='(msR[i], mnD[i], msR[i+1])'),
         Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR'),
+        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR'),
         Spec(name='coordinates.V',                space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])'),
         Spec(name='coordinates.H',                space='X', shape='(d,)+K+C+(sL, nD, sR)', real='(msL[i], mnD[i], msR[i+1])')
     ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end (its one real slot slot 0), sR[d] likewise
@@ -2427,10 +2427,10 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             Spec(name='left_tt_supercore',      shape='(d,)+C+(rL, nD, rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
             Spec(name='right_tt_supercore',     shape='(d,)+C+(rR, nD, rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnew_nD'),
-            Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnew_nU'),
-            Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mnew_rL'),
-            Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mnew_rR')
+            Spec(name='masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnew_nD'),
+            Spec(name='masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnew_nU'),
+            Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mnew_rL'),
+            Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mnew_rR')
         ],  # the aligned frame, block layout, new blocks real-first, at the output ranks and the same padded widths
         Annotated[NDArray, Spec(name='movement', shape='C')],
     ]:
@@ -2726,10 +2726,10 @@ def _old_base_point(
         Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
     ],
     Tuple[
-        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
     ],  # the frame and its masks; the empty frame for a structurally zero x_old
     Optional[
         Tuple[
@@ -2775,10 +2775,10 @@ def ufv_aligned_augmented_frame(
             Spec(name='left_tt_supercore',      shape='(d,)+(old_rL, old_nD, old_rL)', real='(mold_rL[i], mold_nD[i], mold_rL[i+1])'),
             Spec(name='right_tt_supercore',     shape='(d,)+(old_rR, old_nD, old_rR)', real='(mold_rR[i], mold_nD[i], mold_rR[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+(old_nD,)',   value='mold_nD'),
-            Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+(old_nU,)',   value='mold_nU'),
-            Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+(old_rL,)', value='mold_rL'),
-            Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+(old_rR,)', value='mold_rR')
+            Spec(name='masks.down_mask',        tags='bool', shape='(d,)+(old_nD,)',   value='mold_nD'),
+            Spec(name='masks.up_mask',          tags='bool', shape='(d,)+(old_nU,)',   value='mold_nU'),
+            Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+(old_rL,)', value='mold_rL'),
+            Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+(old_rR,)', value='mold_rR')
         ],  # of the old point, whatever its ranks
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
@@ -2806,10 +2806,10 @@ def ufv_aligned_augmented_frame(
         Spec(name='left_tt_supercore',      shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
         Spec(name='right_tt_supercore',     shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+(nD,)',   value='mnD'),
-        Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+(nU,)',   value='mnU'),
-        Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+(rL,)', value='mrL'),
-        Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+(rR,)', value='mrR')
+        Spec(name='masks.down_mask',        tags='bool', shape='(d,)+(nD,)',   value='mnD'),
+        Spec(name='masks.up_mask',          tags='bool', shape='(d,)+(nU,)',   value='mnU'),
+        Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+(rL,)', value='mrL'),
+        Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+(rR,)', value='mrR')
     ],  # the aligned frame at level_widths
     Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:

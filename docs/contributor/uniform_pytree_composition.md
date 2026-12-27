@@ -34,8 +34,8 @@ So the masks belong in `aux_data`. A raw array, numpy or jax, cannot go there: i
 ```python
 @dataclass(frozen=True, eq=False)   # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand
 class UT3Masks(common.ValueHashedMasks):
-    tucker_edge_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')]
-    tt_edge_mask:      Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')]
+    tucker_edge_mask:  Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(n,)',   value='mn')]
+    tt_edge_mask:      Annotated[NDArray, Spec(tags='bool', shape='(d+1,)+C+(r,)', value='mr')]
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class UniformTuckerTensorTrain(common.ExplicitEquality):

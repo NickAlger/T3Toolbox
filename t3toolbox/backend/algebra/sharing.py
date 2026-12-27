@@ -382,8 +382,8 @@ def ut3_tie_tucker_factors(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 
         sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal N[i] and mn[i]
@@ -942,10 +942,12 @@ def fv_tied_coordinates_residual(
 
 
 def _validate_group_tucker_rank_masks(
-        tucker_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(n,)', value='mn')],
+        tucker_mask:  Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(n,)', value='mn')],
         groups:       Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
 ) -> None:
-    '''Structural: tied factors need equal Tucker rank masks within each group (per stack element).'''
+    '''Structural: tied factors need equal Tucker rank masks within each group (per stack element). Traced masks pass.'''
+    if is_traced(tucker_mask):
+        return
     for group in nontrivial_groups(groups):
         for jj in group[1:]:
             if not np.array_equal(tucker_mask[group[0]], tucker_mask[jj]):
@@ -961,8 +963,8 @@ def ut3_sharing_residual(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 
         sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal N[i] and mn[i]
@@ -1021,8 +1023,8 @@ def ut3_tucker_factors_shared(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 
         sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal N[i] and mn[i]
@@ -1051,10 +1053,10 @@ def ufv_shared_frame_data(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         groups: Tuple[Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
 ) -> 'SharedFrameData':
@@ -1083,10 +1085,10 @@ def ufv_shared_frame_data(
 def ufv_companion_centers(
         tt_centers: Annotated[NDArray, Spec(shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         groups: Tuple[Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
 ) -> Tuple[Tuple[NDArray, ...], ...]:         # for each nontrivial group, the masked centers of its modes
@@ -1104,10 +1106,10 @@ def ufv_share_tucker_coordinates(
         ],
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+K+C+(nD,)', value='mnD')],
-            Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+K+C+(nU,)', value='mnU')],
-            Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
+            Annotated[NDArray, Spec(name='down',  tags='bool', shape='(d,)+K+C+(nD,)', value='mnD')],
+            Annotated[NDArray, Spec(name='up',    tags='bool', shape='(d,)+K+C+(nU,)', value='mnU')],
+            Annotated[NDArray, Spec(name='left',  tags='bool', shape='(d,)+K+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='right', tags='bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
         ],  # of the legs of the coordinates
         shared_data:  'SharedFrameData',       # the frame's UNIFORM companion (ufv_shared_frame_data)
         rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps * max dim
@@ -1137,10 +1139,10 @@ def ufv_share_tucker_coordinates_corewise(
         ],
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+S+(n,)', value='mn')],
-            Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+S+(n,)', value='mn')],
-            Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+S+(r,)', value='mr')],
-            Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+S+(r,)', value='mr[i+1]')],
+            Annotated[NDArray, Spec(name='down',  tags='bool', shape='(d,)+S+(n,)', value='mn')],
+            Annotated[NDArray, Spec(name='up',    tags='bool', shape='(d,)+S+(n,)', value='mn')],
+            Annotated[NDArray, Spec(name='left',  tags='bool', shape='(d,)+S+(r,)', value='mr')],
+            Annotated[NDArray, Spec(name='right', tags='bool', shape='(d,)+S+(r,)', value='mr[i+1]')],
         ],  # the corewise frame's four (ufv_corewise_coordinate_masks), over the stack of the coordinates
         groups: Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
 ) -> Annotated[
@@ -1170,10 +1172,10 @@ def ufv_tied_coordinates_residual(
         ],
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+K+C+(nD,)', value='mnD')],
-            Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+K+C+(nU,)', value='mnU')],
-            Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
+            Annotated[NDArray, Spec(name='down',  tags='bool', shape='(d,)+K+C+(nD,)', value='mnD')],
+            Annotated[NDArray, Spec(name='up',    tags='bool', shape='(d,)+K+C+(nU,)', value='mnU')],
+            Annotated[NDArray, Spec(name='left',  tags='bool', shape='(d,)+K+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='right', tags='bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
         ],  # of the legs of the coordinates
         shared_data:  'SharedFrameData',       # the frame's UNIFORM companion (ufv_shared_frame_data)
         rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps

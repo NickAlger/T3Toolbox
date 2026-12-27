@@ -72,8 +72,8 @@ FRAME_WEIGHTS = type_pattern('(down_weights, up_weights, left_weights, right_wei
 UNIFORM_T3_WEIGHTS = tuple_pattern(
     tucker_weight_supercore='shape=(d,)+C+(n,), real=(mn[i],)',
     tt_weight_supercore='shape=(d+1,)+C+(r,), real=(mr[i],)',
-    masks=tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
-                        tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr'),
+    masks=tuple_pattern(tucker_edge_mask='bool, shape=(d,)+C+(n,), value=mn',
+                        tt_edge_mask='bool, shape=(d+1,)+C+(r,), value=mr'),
 )
 UNIFORM_FRAME_WEIGHTS = tuple_pattern(
     down_weight_supercore='shape=(d,)+C+(nD,), real=(mnD[i],)',

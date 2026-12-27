@@ -1905,8 +1905,8 @@ def uniform_minimal(
                 Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
                 Annotated[
                     Tuple[
-                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
                     ],
                     Spec(name='masks')
                 ],
@@ -1921,8 +1921,8 @@ def uniform_minimal(
         Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')],
             ],
             Spec(name='masks')
         ],

@@ -43,6 +43,11 @@ __all__ = [
     'partition_static',
     'rebuild_static',
     'require_concrete_masks',
+    'mask_numpy',
+    'with_entry',
+    'is_traced',
+    'host_masks',
+    'real_slots_first_order',
     'prefix_mask',
     #
     'jax_scan',
@@ -655,7 +660,7 @@ class ExplicitEquality:
 
 
 def ranks_in_words(
-        ranks: Annotated[NDArray, Spec(tags='HOST int', shape='(k,)+C')],  # k edges
+        ranks: Annotated[NDArray, Spec(tags='int', shape='(k,)+C')],  # k edges
 ) -> str:  # '[2 1-3 2]': a rank for each edge, or the range of its ranks over the stack
     ends = [(int(row.min()), int(row.max())) if row.size else (0, 0) for row in np.asarray(ranks)]
     return '[%s]' % ' '.join('%d' % low if low == high else '%d-%d' % (low, high) for low, high in ends)
@@ -872,6 +877,53 @@ def rebuild_static(
     return _join_static(skeleton.tree, iter(dynamic))
 
 
+def mask_numpy(
+        *masks: Any,  # masks, or ranks counted from masks: arrays, or trees of them
+) -> ModuleType:  # jax.numpy if one of them is on jax, traced or not; else numpy
+    """What computes with masks: masks held on the host stay there, also beside supercores on jax, and are constants of a compiled program; masks on jax are
+    data, and one program serves all their values."""
+    return jnp if tree_contains_jax(masks) else np
+
+
+def is_traced(
+        tree: Any,  # an array, or a tree of arrays
+) -> bool:  # whether one of them is a jax tracer: under jax.jit, known by its shape and dtype only
+    return jax_available and any(isinstance(leaf, jax.core.Tracer) for leaf in jax.tree_util.tree_leaves(tree))
+
+
+def host_masks(
+        masks:     Sequence[NDArray],  # numpy, or jax with known values
+        who:       str,                # the caller, for the message
+        argument:  str = 'masks',      # what it calls them
+) -> Tuple[NDArray, ...]:  # numpy
+    """The masks on the host, for a function that needs their values: one that makes ragged cores, whose sizes are the ranks, or writes a file. Traced masks have
+    no values, ``TypeError``."""
+    if is_traced(tuple(masks)):
+        raise TypeError('%s: %s holds a traced value, and the result depends on which slots are real in a way that jax.jit cannot compile (the ranks are sizes '
+                        'of its arrays, or are read here). Call it outside jax.jit, or close over the masks as constants.' % (who, argument))
+    return tuple(np.asarray(m) for m in masks)
+
+
+def real_slots_first_order(
+        mask: Annotated[NDArray, Spec(tags='bool', shape='stack+(n,)')],
+) -> Annotated[NDArray, Spec(tags='int', shape='stack+(n,)')]:  # the slots of each row: the real ones in their order, then the others
+    if is_jax_ndarray(mask):
+        return jnp.argsort(~mask, axis=-1)          # stable by default
+    return np.argsort(~mask, axis=-1, kind='stable')
+
+
+def with_entry(
+        a:      NDArray,             # a mask, or an array of ranks
+        index:  int,                 # along the first axis
+        value:  Union[bool, NDArray],
+) -> NDArray:  # a copy of a, with value at a[index]
+    if is_jax_ndarray(a) or is_jax_ndarray(value):
+        return jnp.asarray(a).at[index].set(value)
+    a = np.array(a)
+    a[index] = value
+    return a
+
+
 def require_concrete_masks(
         *masks: NDArray,  # HOST bool, static -- the uniform structure masks (must NOT be traced)
 ) -> None:
@@ -900,10 +952,10 @@ def require_concrete_masks(
 
 def prefix_mask(
         ranks: Union[
-            Annotated[NDArray, Spec(tags='HOST int', shape='stack')], Annotated[Sequence[int], Spec(len='k')]
+            Annotated[NDArray, Spec(tags='int', shape='stack')], Annotated[Sequence[int], Spec(len='k')]
         ],  # the real extents, a sequence of ints read as an array
         pad: int,  # padded width of the edge
-) -> Annotated[NDArray, Spec(tags='HOST bool', shape='stack+(pad,)')]:  # static
+) -> Annotated[NDArray, Spec(tags='bool', shape='stack+(pad,)')]:
     """Boolean prefix indicator: slot ``j`` is real iff ``j < rank`` -- the canonical (prefix) form.
 
     The shared primitive under every prefix structure in the uniform layer: the rank edge masks
@@ -916,9 +968,7 @@ def prefix_mask(
     indicators, but the weighting layer must never route its *operations* through the masking layer, so
     the shared mechanics live here and each side calls this (``docs/contributor/weighted_internals.md``, "Masking and weighting are kept apart").
 
-    HOST numpy (``np``, never ``xnp``): a prefix mask is static structure, and a jax mask becomes a tracer
-    under jit -- breaking ``int(mask.sum())`` extraction and leaking tracers into ``aux_data``. See
-    ``docs/contributor/uniform_pytree_composition.md``.
+    Ranks on the host give a mask on the host, a constant of a compiled program; ranks on jax give a mask on jax, traced if they are.
 
     Examples
     --------
@@ -929,12 +979,15 @@ def prefix_mask(
     >>> prefix_mask(np.array(1), 3).astype(int).tolist()        # a scalar rank -> one row
     [1, 0, 0]
     """
-    return np.arange(pad) < np.asarray(ranks)[..., None]
+    xnp = mask_numpy(ranks)
+    return xnp.arange(pad) < xnp.asarray(ranks)[..., None]
 
 
 def require_pads_cover(
-        sizes:  Annotated[Sequence[Tuple[str, int, int]], Spec(len='k')],  # each (name, padded size, largest size it pads)
-        hint:   str = '',                                                  # appended to the message
+        sizes: Annotated[
+            Sequence[Tuple[str, int, Union[int, Sequence[int], NDArray]]], Spec(len='k')
+        ],               # each (name, padded size, the sizes it pads); traced sizes have no values, and pass
+        hint: str = '',  # appended to the message
 ) -> None:
     """Raise ``ValueError`` if a padded size is below the largest size it pads.
 
@@ -945,7 +998,10 @@ def require_pads_cover(
     Traceback (most recent call last):
     ValueError: padded size r=2 is too small: this object needs r >= 3.
     """
-    for name, padded, largest in sizes:
+    for name, padded, padded_sizes in sizes:
+        if is_traced(padded_sizes):
+            continue
+        largest = int(np.max(np.asarray(padded_sizes), initial=0))
         if padded < largest:
             raise ValueError('padded size %s=%d is too small: this object needs %s >= %d.%s'
                              % (name, padded, name, largest, hint))
@@ -955,13 +1011,13 @@ def _supercore_real_slots(
         apply_masks:  Callable,           # ufv_apply_frame_masks, or one taking the supercores alone
         supercores:   Sequence[NDArray],  # the supercores (numpy, jax or tracers: only their shapes are read)
         statics:      Tuple = (),         # (shape, masks): what apply_masks takes after the supercores
-) -> Tuple[NDArray, ...]:  # HOST bool, one per supercore, its shape: True on the real slots
-    """The elementwise masks of a uniform object's supercores: the mask chokepoint applied to host ones. Host
-    numpy, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions.
+) -> Tuple[NDArray, ...]:  # bool, one per supercore, its shape: True on the real slots
+    """The elementwise masks of a uniform object's supercores: the mask chokepoint applied to host ones. On the host where the
+    masks are, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions.
     Coordinates, which carry no masks of their own, pass ``lambda c: ufv_apply_coordinates_masks(c, shape, masks)``
     and no ``statics``."""
     real = apply_masks(tuple(np.ones(np.shape(sc)) for sc in supercores), *statics)
-    return tuple(np.asarray(r) != 0 for r in real)
+    return tuple(r != 0 for r in real)
 
 
 def _select_real_slots(

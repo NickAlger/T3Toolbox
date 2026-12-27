@@ -49,7 +49,7 @@ written as `name: space, tags, body`: for `frame`, the four lines `down: len=d, 
 | `Spec(shape='K+C+(a, b)')` | one array: the axes of the blocks `K` and `C`, then two axes of sizes `a` and `b` |
 | `Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')` | `d` arrays, array `i` of that shape. With `Sequence[NDArray]` they are a tuple or a list (ragged); with `RaggedOrUniform`, that or one array whose first axis is the `d` |
 | `Spec(shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')` | one array of that shape, a uniform object: the `d` modes on its first axis, each padded to the widths `r` and `n`. `real` says which slots of the last axes are real, by the masks `mr` and `mn` |
-| `Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')` | the mask `mr`: `True` at the real slots. In one signature, one name is one mask |
+| `Spec(tags='bool', shape='(d+1,)+C+(r,)', value='mr')` | the mask `mr`: `True` at the real slots. In one signature, one name is one mask |
 | `Spec(value='(N[0],...,N[d-1])')` | integers, the sizes `N[0]` to `N[d-1]` |
 | `Spec(len='d+1')` | a collection of `d+1` things, of which only the length is stated |
 | `C`, `W`, `K`, `F` | **blocks** of zero or more axes: the frame stack, the probe stack, the tangent stack, the jet axes. The same letters as the suffixes of local variables (`mu_WCa`) and the strings of [`contract`](grouped_contractions.md). Legend: [Batching and stacking](batching_and_stacking.md) |
@@ -57,7 +57,7 @@ written as `name: space, tags, body`: for `frame`, the four lines `down: len=d, 
 | `[(rL[0],)]` | an axis present only in some calls: here, where `left_boundary` is `'open'` ([Boundary legs](boundary_legs.md)) |
 | `~W` | each axis of `W` has the block's size or 1 |
 | `space='X'`, `space='P⊗V_i*'` | the space the thing lives in; `*` marks the dual, a covector |
-| `tags='HOST bool'` | a host numpy array of booleans, never jax or traced: static structure, such as the masks of the uniform layer. No tag: any dtype, numpy or jax |
+| `tags='bool'`, `tags='HOST int'` | booleans; integers in a host numpy array, never jax or traced: static structure. No tag: any dtype, numpy or jax |
 | `name='down'` | the name of a part; refusals use it (`frame.down[1]`) |
 | a class, `other: 'TuckerTensorTrain'`, `-> 'TuckerTensorTrain'`, or `self` | an object of the class, whose fields state their types; it has the letters of the fields, so the same sizes as `self`, in a return as in a parameter |
 | `Annotated['TuckerTensorTrain', Spec(name='tucker_cores', ...), Spec(name='tt_cores', ...)]` | an object of the class with letters of its own |

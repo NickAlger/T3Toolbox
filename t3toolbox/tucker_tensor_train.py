@@ -817,7 +817,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def has_numerically_minimal_ranks(
             self,
             rtol: Optional[float] = None,
-    ) -> Annotated[Union[bool, NDArray], Spec(tags='HOST bool', shape='C')]:
+    ) -> Annotated[Union[bool, NDArray], Spec(tags='bool', shape='C')]:
         """True if the ranks are **numerically** minimal: no stored rank is numerically redundant.
 
         ``rtol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`).

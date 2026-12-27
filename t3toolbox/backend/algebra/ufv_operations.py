@@ -160,10 +160,10 @@ def ufv_coordinates_unit(
         ],  # read for its layout
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         index: Tuple[bool, int, Sequence[int]],  # use_tt_coordinate, the site i, the index within the padded slot
 
@@ -176,6 +176,7 @@ def ufv_coordinates_unit(
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_coordinates_unit`. An entry that is not real raises ``ValueError``."""
     s = match_types(ufv_coordinates_unit, locals(), who=who)
     who = 'ufv_coordinates_unit' if who is None else who
+    frame_masks = host_masks(frame_masks, who, 'the masks')
     (use_tt, i, within), (_, U, L, R) = index, frame
     if len(within) != (3 if use_tt else 2):
         raise ValueError('%s: the index within a %s slot has %d entries, one for each axis; got %r'
@@ -196,10 +197,10 @@ def ufv_coordinates_sum_stack(
         ],
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+S+(nD,)', value='mnD')],
-            Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+S+(nU,)', value='mnU')],
-            Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+S+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+S+(rR,)', value='mrR[i+1]')],
+            Annotated[NDArray, Spec(name='down',  tags='bool', shape='(d,)+S+(nD,)', value='mnD')],
+            Annotated[NDArray, Spec(name='up',    tags='bool', shape='(d,)+S+(nU,)', value='mnU')],
+            Annotated[NDArray, Spec(name='left',  tags='bool', shape='(d,)+S+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='right', tags='bool', shape='(d,)+S+(rR,)', value='mrR[i+1]')],
         ],  # of the legs of the coordinates
         axis: Optional[int] = None,  # stack axis to sum (None = whole stack); 0-based within the stack
 ) -> Tuple[
@@ -208,10 +209,10 @@ def ufv_coordinates_sum_stack(
         Annotated[NDArray, Spec(name='H', shape='(d,)+T+(rL, nD, rR)', real='(msL[i], mmD[i], msR[i+1])')],
     ],
     Tuple[
-        Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+T+(nD,)', value='mmD')],
-        Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+T+(nU,)', value='mmU')],
-        Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+T+(rL,)', value='msL')],
-        Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+T+(rR,)', value='msR[i+1]')],
+        Annotated[NDArray, Spec(name='down',  tags='bool', shape='(d,)+T+(nD,)', value='mmD')],
+        Annotated[NDArray, Spec(name='up',    tags='bool', shape='(d,)+T+(nU,)', value='mmU')],
+        Annotated[NDArray, Spec(name='left',  tags='bool', shape='(d,)+T+(rL,)', value='msL')],
+        Annotated[NDArray, Spec(name='right', tags='bool', shape='(d,)+T+(rR,)', value='msR[i+1]')],
     ],
 ]:  # T is S without the summed axes; mmD is mnD, OR over them, and so mmU, msL, msR
     """Sum uniform coordinates over stack axes (a batch of tangents -> their sum; corewise == tangent sum by
@@ -380,7 +381,7 @@ def ufv_save(
         file:         Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
         supercores:   Tuple[NDArray, ...],                  # a frame's (D, U, L, R), or these and the coordinates at it
         shape:        Annotated[Sequence[int], Spec(len='d')],
-        frame_masks:  Tuple[NDArray, ...],                  # HOST bool
+        frame_masks:  Tuple[NDArray, ...],                  # bool
         kind:         Optional[str] = None,                 # a class name, recorded
 ) -> None:
     """Save supercores, their mode sizes and their masks to a ``.npz`` file, with ``kind`` (a class name) recorded when given. For any
@@ -410,10 +411,10 @@ def ufv_frame_orthogonality_residual(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
 ) -> Annotated[NDArray, Spec(shape='C')]:  # max orthogonality deviation, per stack element
     """Max deviation of the four masked frame supercores from orthonormality, **per stack element** (shape
@@ -462,10 +463,10 @@ def _masked_frame_as_ragged(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD, M)')],
@@ -498,10 +499,10 @@ def ufv_centers_consistency_residual(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='error', shape='C')],
@@ -638,10 +639,10 @@ def ufv_zero_point_frame(
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         frame_masks: Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+(nD,)',   value='mnD')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+(nU,)',   value='mnU')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+(rL,)', value='mrL')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+(rR,)', value='mrR')],
+                Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+(nD,)',   value='mnD')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+(nU,)',   value='mnU')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+(rL,)', value='mrL')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+(rR,)', value='mrR')],
             ],
             Spec(limitations='prefix masks')
         ],
@@ -689,6 +690,7 @@ def ufv_zero_point_frame(
     True
     """
     match_types(ufv_zero_point_frame, locals())
+    frame_masks = host_masks(frame_masks, 'ufv_zero_point_frame', 'frame_masks')
     down_sc, up_sc, left_sc, right_sc = frame
     ragged = fv_operations.fv_zero_point_frame(ufv_conversions.ut3frame_to_t3frame(frame, shape, frame_masks), groups, seed)
     (D, U, L, R), _, _ = ufv_conversions.t3frame_to_ut3frame(
@@ -703,26 +705,26 @@ def ufv_zero_point_frame(
 
 
 def _real_rcond(
-        rows:   Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(m,)')],  # row masks of a factor family
-        cols:   Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(n,)')],  # column masks
+        rows:   Annotated[NDArray, Spec(tags='bool', shape='(slots,)+C+(m,)')],  # row masks of a factor family
+        cols:   Annotated[NDArray, Spec(tags='bool', shape='(slots,)+C+(n,)')],  # column masks
         dtype:  np.dtype,                                                             # the factors' dtype
-) -> Annotated[NDArray, Spec(tags='HOST float', shape='(slots,)+C+(1,)')]:  # dtype eps * max(m_real, n_real)
+) -> Annotated[NDArray, Spec(tags='float', shape='(slots,)+C+(1,)')]:  # dtype eps * max(m_real, n_real)
     """``numpy.linalg.pinv``'s default relative clip, ``dtype eps * max(m, n)``, evaluated at each block's REAL
     dimensions -- the ragged lift's clip, slot by slot and stack element by stack element, so the uniform
     lift keeps exactly the singular values the ragged one keeps (the padded dimensions would loosen it)."""
-    real = np.maximum(np.sum(rows, axis=-1), np.sum(cols, axis=-1))
+    real = mask_numpy(rows, cols).maximum(rows.sum(axis=-1), cols.sum(axis=-1))
     return (float(np.finfo(dtype).eps) * real)[..., None]
 
 
 def _real_values(
-        rows:   Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(m,)')],  # row masks of a factor family
-        cols:   Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(n,)')],  # column masks
+        rows:   Annotated[NDArray, Spec(tags='bool', shape='(slots,)+C+(m,)')],  # row masks of a factor family
+        cols:   Annotated[NDArray, Spec(tags='bool', shape='(slots,)+C+(n,)')],  # column masks
         k:      int,                                                                  # the padded spectrum length, min(m, n)
-) -> Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(k,)')]:  # True on the leading min(m_real, n_real)
+) -> Annotated[NDArray, Spec(tags='bool', shape='(slots,)+C+(k,)')]:  # True on the leading min(m_real, n_real)
     """Which entries of a padded block's descending spectrum are its real block's: the first ``min(m, n)`` at the
     real dimensions (the masked block's padded singular values are exactly 0 and sort last)."""
-    q = np.minimum(np.sum(rows, axis=-1), np.sum(cols, axis=-1))
-    return np.arange(k) < q[..., None]
+    q = mask_numpy(rows, cols).minimum(rows.sum(axis=-1), cols.sum(axis=-1))
+    return prefix_mask(q, k)
 
 
 def ufv_lift_factors(
@@ -741,10 +743,10 @@ def ufv_lift_factors(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         curvature_damping:  Union[float, NDArray],   # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0; shape () or C
         rcond:              Optional[float] = None,  # relative clip; None -> the ragged default per REAL block
@@ -832,7 +834,7 @@ def ufv_lift_factors(
     tucker_svals = tucker_svals * _real_values(up_mask, down_mask, tucker_svals.shape[-1])
 
     r = max(rL, rR)                                                       # the width of the point's TT cores
-    boundary = np.asarray(right_mask[-1:], dtype=bool)[..., :, None] & np.eye(rR, r, dtype=bool)
+    boundary = mask_numpy(right_mask).asarray(right_mask[-1:], dtype=bool)[..., :, None] & np.eye(rR, r, dtype=bool)
     boundary = boundary.astype(float)                                     # (1,)+C+(rR, r): Gdot_{d-1} = H_{d-1}
     if d == 1:
         bond_pinvs = xnp.asarray(boundary, dtype=dtype)
@@ -852,16 +854,16 @@ def ufv_lift_factors(
 
 def _real_group_levels(
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         group:  Tuple[int, ...],  # one nontrivial sharing group
         k:      int,              # the padded group spectrum length q
 ) -> Tuple[
-    Annotated[NDArray, Spec(tags='HOST bool', shape='C+(k,)')],   # the REAL levels of s_g
-    Annotated[NDArray, Spec(tags='HOST float', shape='C+(1,)')],  # max(sum_i nU_i, nD), real
+    Annotated[NDArray, Spec(tags='bool', shape='C+(k,)')],   # the REAL levels of s_g
+    Annotated[NDArray, Spec(tags='float', shape='C+(1,)')],  # max(sum_i nU_i, nD), real
 ]:
     """Which levels of a uniform group spectrum ``s_g`` are the group's real ones, and the real dimensions its clip
     is taken at. The uniform companion's stacked ``M_g = [S_i1^T; ...]`` is the real block (``sum_i nU_i`` rows,
@@ -869,10 +871,10 @@ def _real_group_levels(
     ``min(sum_i nU_i, nD)`` of its descending spectrum; the rest are padded levels at roundoff. Returns that mask
     and ``max(sum_i nU_i, nD)`` (the ragged tied solve's clip is ``dtype eps`` times it), read off the host masks."""
     down, up = frame_masks[0], frame_masks[1]
-    rows = sum(np.sum(up[ii], axis=-1) for ii in group)                  # C: sum_i nU_i (real)
-    cols = np.sum(down[group[0]], axis=-1)                               # C: the group's real nD
-    real = np.arange(k) < np.minimum(rows, cols)[..., None]
-    return real, np.maximum(rows, cols)[..., None].astype(float)
+    rows = sum(up[ii].sum(axis=-1) for ii in group)                      # C: sum_i nU_i (real)
+    cols = down[group[0]].sum(axis=-1)                                  # C: the group's real nD
+    xnp = mask_numpy(up, down)
+    return prefix_mask(xnp.minimum(rows, cols), k), xnp.maximum(rows, cols)[..., None].astype(float)
 
 
 def ufv_tied_lift_factors(
@@ -891,10 +893,10 @@ def ufv_tied_lift_factors(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         curvature_damping:  Union[float, NDArray],            # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0; shape () or C
         shared_data:        sharing_module.SharedFrameData,   # the frame's UNIFORM companion (ufv_shared_frame_data)

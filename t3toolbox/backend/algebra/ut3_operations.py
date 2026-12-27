@@ -286,8 +286,8 @@ def ut3_narrowed(
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
         ],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
         n:  Optional[int] = None,  # the padded Tucker width of the result, at most the present one (None: the present one)
         r:  Optional[int] = None,  # the padded TT width of the result,     at most the present one (None: the present one)
@@ -301,8 +301,8 @@ def ut3_narrowed(
     ],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')],
         ],
         Spec(properties='squashed if masks, prefix masks if masks')
     ],
@@ -346,7 +346,7 @@ def ut3_narrowed(
                          % (n, r, n0, r0))
     for name, mask, width in (('Tucker', tkm, n), ('TT', ttm, r)):
         lost = mask[..., width:].sum(axis=tuple(range(1, mask.ndim)))    # per edge, over the stack
-        if np.any(lost):
+        if not is_traced(lost) and np.any(lost):
             ii = int(np.argmax(lost > 0))
             raise ValueError('ut3_narrowed: %s edge %d has %d real slot(s) past the width %d; dropping them would change the '
                              'tensor (t3svd lowers ranks, and moves the real slots to the front, but for a boundary leg\'s)'

@@ -984,8 +984,8 @@ class LocalModel:
             Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+            Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mm'),
+            Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
     ]:  # the geometry's retraction from this point, at no more than the point's ranks; tied if the geometry is shared
         _require_at_frame(self._frame, p)
@@ -1049,10 +1049,10 @@ def backend_geometry(
             Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
@@ -1210,8 +1210,8 @@ def _minimal(
         Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
+        Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')
     ],
 ]:  # the same tensor at minimal ranks, of x's class
     '''``x`` reduced to minimal ranks by the fitting layer's reduction
@@ -1255,8 +1255,8 @@ def prepare_fit(
             Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+            Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
+            Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
         ],
     ],  # x0, tied if the geometry is shared, and on a manifold geometry reduced: at minimal ranks, squashed, with prefix
         #   masks. m[i] <= n[i], q[i] <= r[i]
@@ -1502,8 +1502,8 @@ def augmented_start(
                 Spec(name='tucker_supercore',       shape='(d,)+(old_n, N)',            real='(mold_n[i], N[i])'),
                 Spec(name='tt_supercore',           shape='(d,)+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(old_n,)',   value='mold_n'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(old_r,)', value='mold_r')
+                Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(old_n,)',   value='mold_n'),
+                Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(old_r,)', value='mold_r')
             ],
         ],  # the old point; rank 0 = the zero tensor; no stack: a limitation
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's

@@ -100,7 +100,7 @@ catches it.
 
 The masks on any uniform object are **host numpy arrays** — always, even when the supercores are
 jax. This is part of the API: backend users supply numpy masks (the signature tag is
-`HOST bool, static` — see [`reading_signatures.md`](reading_signatures.md)), and under jit the
+`bool` — see [`reading_signatures.md`](reading_signatures.md)), and under jit the
 masks fold into the compiled program as constants at zero per-call cost. The full jit story:
 [`uniform_backend_jit_recipe.md`](uniform_backend_jit_recipe.md);
 why this is load-bearing: [`contributor/uniform_pytree_composition.md`](contributor/uniform_pytree_composition.md).

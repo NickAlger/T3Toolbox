@@ -27,7 +27,7 @@ and the body takes its sizes from `s` (`s['d']`, `s['C']`) and does not read sha
 | a uniform array: its own shape, which slots are real, and the name of a mask | the `Spec` | `shape='(d,)+C+(n, N)', real='(mn[i], N[i])'`; `shape='(d,)+C+(n,)', value='mn'` |
 | which axes are jet axes, the space, primal or dual | the `Spec` | `elm_shape='F+W+(N[i],)'`, `space='P⊗V_i*'` |
 | the name of a part | the `Spec` | `name='down'` |
-| a host numpy array, a dtype kind | the `Spec` | `tags='HOST bool'` |
+| a host numpy array, a dtype kind | the `Spec` | `tags='HOST int'` |
 | words about the argument, a remark on the letters, a condition that ties arguments together | a trailing `#` comment | `# for numerical stability`, `# None or a vector needs ry[0] = rx[0]` |
 | what the function does with it, how a default behaves, why it exists | the docstring | |
 

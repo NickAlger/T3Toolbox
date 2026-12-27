@@ -568,7 +568,8 @@ Complete program: [numpy_jax_backend_uniform.py](../../examples/howdoi/numpy_jax
 
 A uniform T3 in the backend is three values: `cores`, the two supercores `(tucker_supercore, tt_supercore)`; its `shape`; and its `masks`,
 `(tucker_edge_mask, tt_edge_mask)`; a frame has
-four supercores and four masks. Convert the supercores only: the shape and the masks are structure, and must stay Python integers and numpy arrays.
+four supercores and four masks. The shape is structure, and stays a tuple of Python integers. The masks can be numpy arrays beside supercores on jax, or be on
+jax too.
 
 ```python
 import numpy as np
@@ -595,14 +596,40 @@ True ndarray
 False
 ```
 
-To jit, trace the supercores and close over the shape and the masks. Passing the whole data tuple to a function that takes it
-makes the shape and the masks traced, and the library raises with a message that says what to do:
+To jit, close over the shape, and choose what to do with the masks. Close over them too, and they are constants: another set of ranks is another program. Pass
+them, and they are data: one program serves every set of ranks at one set of padded widths.
 
 ```python
 X = ut3_to_dense(ut3_apply_masks(x, shape, masks), shape)
-norm_jit = jax.jit(lambda cores: ut3_norm(ut3_apply_masks(cores, shape, masks), shape))
+norm_jit = jax.jit(lambda cores: ut3_norm(ut3_apply_masks(cores, shape, masks), shape))  # the masks are constants
 print(np.isclose(norm_jit(xj), np.linalg.norm(X), rtol=1e-5))
 
+traces = []
+
+@jax.jit
+def norm_of_any_ranks(cores, masks):  # the masks are data
+    traces.append(1)
+    return ut3_norm(ut3_apply_masks(cores, shape, masks), shape)
+
+lower = tuple(m & (np.arange(m.shape[-1]) < 2) for m in masks)  # the first two slots of every edge: lower ranks
+Y = ut3_to_dense(ut3_apply_masks(x, shape, lower), shape)
+print(np.isclose(norm_of_any_ranks(xj, masks), np.linalg.norm(X), rtol=1e-5))
+print(np.isclose(norm_of_any_ranks(xj, lower), np.linalg.norm(Y), rtol=1e-5))
+print(len(traces))
+```
+
+```text
+True
+True
+True
+1
+```
+
+Inside a compiled program the values of traced masks are not known, so masks that do not fit each other are not noticed there; outside, they raise `ValueError`.
+
+Passing the whole data tuple makes the shape traced as well, and the library raises with a message that says what to do:
+
+```python
 try:
     jax.jit(ut3_orthogonal_representations)(xj, shape, masks)
 except TypeError as e:
@@ -610,29 +637,11 @@ except TypeError as e:
 ```
 
 ```text
-True
 TypeError: ut3_orthogonal_representations: shape holds a traced value: under jax.jit a size cannot be traced; close over it as a constant, or pass it as a static argument
 ```
 
-Do not convert uniform data with `tree_to_jax`: it turns the shape and the masks into jax arrays
-too, and a mask must be a numpy array, outside jit as well:
-
-```python
-bad_masks = tree_to_jax(masks)
-print(isinstance(bad_masks[0], jax.Array))  # the masks are now jax
-try:
-    ut3_orthogonal_representations(xj, shape, bad_masks)
-except TypeError as e:
-    print('TypeError:', str(e).split(';')[0])
-```
-
-```text
-True
-TypeError: ut3_orthogonal_representations: masks.tucker_edge_mask must be a host (numpy) array
-```
-
-[Jitting uniform T3s](../uniform_backend_jit_recipe.md) shows a whole optimization step jitted this
-way and compiled once.
+[Jitting uniform T3s](../uniform_backend_jit_recipe.md) shows a whole optimization step jitted and
+compiled once.
 
 ## See also
 

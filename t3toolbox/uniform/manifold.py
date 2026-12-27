@@ -263,8 +263,8 @@ class UT3ManifoldGeometry:
         Annotated[
             UT3Masks,
             Spec(properties='prefix masks, squashed if masks, minimal ranks(N[i]) if masks'),
-            Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
-            Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+            Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mm'),
+            Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
     ]:  # m = nD, q = max(rL, rR); at most the point's real slots: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
         """The next point: the tensor ``p + v`` truncated to the ranks of ``p`` by the T3-SVD, as a T3 and its masks. Read the new T3 through these masks, not
@@ -312,8 +312,8 @@ class UT3ManifoldGeometry:
             z_masks: Union[
                 Annotated[
                     UT3Masks,
-                    Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
-                    Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
+                    Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
+                    Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
                 ],
                 None
             ],  # z's; required; None: every slot is real
@@ -376,10 +376,10 @@ class UT3ManifoldGeometry:
             v_masks: Union[
                 Annotated[
                     UT3FrameMasks,
-                    Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C_G+(nD_G,)',   value='mnD_G'),
-                    Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C_G+(nU_G,)',   value='mnU_G'),
-                    Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C_G+(rL_G,)', value='mrL_G'),
-                    Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')
+                    Spec(name='down_mask',        tags='bool', shape='(d,)+C_G+(nD_G,)',   value='mnD_G'),
+                    Spec(name='up_mask',          tags='bool', shape='(d,)+C_G+(nU_G,)',   value='mnU_G'),
+                    Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C_G+(rL_G,)', value='mrL_G'),
+                    Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')
                 ],
                 None
             ],  # of v's frame; required; None: every slot is real
@@ -634,8 +634,8 @@ class UT3SharedManifoldGeometry(_Sharing):
         Annotated[
             UT3Masks,
             Spec(properties='prefix masks, squashed if masks, minimal ranks(N[i]) if masks'),
-            Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
-            Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+            Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mm'),
+            Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
     ]:  # m = nD, q = max(rL, rR); at most the point's real slots: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
         """The next point: the tensor ``p + v`` truncated to the ranks of ``p`` by the grouped T3-SVD, which keeps the factors tied, as a T3 and its masks.
@@ -670,8 +670,8 @@ class UT3SharedManifoldGeometry(_Sharing):
             z_masks: Union[
                 Annotated[
                     UT3Masks,
-                    Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
-                    Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
+                    Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
+                    Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
                 ],
                 None
             ],  # z's; required; None: every slot is real
@@ -707,10 +707,10 @@ class UT3SharedManifoldGeometry(_Sharing):
             v_masks: Union[
                 Annotated[
                     UT3FrameMasks,
-                    Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C_G+(nD_G,)',   value='mnD_G'),
-                    Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C_G+(nU_G,)',   value='mnU_G'),
-                    Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C_G+(rL_G,)', value='mrL_G'),
-                    Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')
+                    Spec(name='down_mask',        tags='bool', shape='(d,)+C_G+(nD_G,)',   value='mnD_G'),
+                    Spec(name='up_mask',          tags='bool', shape='(d,)+C_G+(nU_G,)',   value='mnU_G'),
+                    Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C_G+(rL_G,)', value='mrL_G'),
+                    Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')
                 ],
                 None
             ],  # of v's frame; required; None: every slot is real
@@ -958,8 +958,8 @@ class UT3CorewiseGeometry(_Sharing):
         Annotated[
             UT3Masks,
             Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
-            Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn'),
-            Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')
+            Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(n,)',   value='mn'),
+            Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(r,)', value='mr')
         ],
     ]:
         """The point with the supercores ``x + v``, and its masks. ``masks`` are those of ``x``, and so are the new ones, repeated over the stack ``K`` if

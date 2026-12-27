@@ -136,7 +136,7 @@ def compute_minimal_ranks(
             groups = all_groups
         # trivial partition -> the unshared sweep below (identical: singleton ceilings reduce per-mode)
 
-    xnp, _, _ = get_backend(False, use_jax)
+    xnp, _, _ = get_backend(False, use_jax or tree_contains_jax((tucker_ranks, tt_ranks)))
 
     is_sequence = isinstance(tucker_ranks, Sequence)
 
@@ -149,7 +149,7 @@ def compute_minimal_ranks(
     if groups is not None:
         for group in sharing_module.nontrivial_groups(groups):
             for jj in group[1:]:
-                if not np.array_equal(np.asarray(tucker_ranks[group[0]]), np.asarray(tucker_ranks[jj])):
+                if not is_traced(tucker_ranks) and not np.array_equal(np.asarray(tucker_ranks[group[0]]), np.asarray(tucker_ranks[jj])):
                     raise ValueError(
                         'input Tucker ranks must be equal within a sharing group (an unequal proposal '
                         'is not a shared rank vector); group %r has unequal ranks at modes %d and %d'
@@ -210,22 +210,22 @@ def manifold_ranks(
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         tucker_ranks: Union[
             Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-            Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
         ],
         tt_ranks: Union[
             Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
-            Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],  # the boundary ranks are kept
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
         who:      Optional[str] = None,                                 # the caller named in the warning; None: this function
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
-        Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
     ],
     Union[
         Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
-        Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
     ],
 ]:  # the ranks given if some manifold has them, else the largest within them that one has
     '''The ranks of the manifold that a point is taken to when these ranks are asked for: the ranks themselves where they are minimal,
@@ -271,11 +271,11 @@ def oversampled_ranks(
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='Tucker ranks', value='(m[0],...,m[d-1])')],
-        Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
     ],
     Union[
         Annotated[Tuple[int, ...], Spec(name='TT ranks', value='(q[0],...,q[d])')],
-        Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
     ],
 ]:  # tuples if tucker_ranks and tt_ranks both are sequences, else arrays
     '''Oversampled working ranks: ``+p`` on every Tucker rank and interior bond, structurally minimal,
@@ -293,8 +293,8 @@ def oversampled_ranks(
       built from these ranks never undercuts the structure it oversamples.
 
     This is the one home of the working-rank rule of the augmented start (iterate at the oversampled ranks,
-    then truncate to the target). Integer sequences give Python-int tuples. HOST integer arrays ``(d,)+C`` /
-    ``(d+1,)+C`` -- ranks per stack element, as :py:func:`compute_minimal_ranks` takes them -- give HOST integer
+    then truncate to the target). Integer sequences give Python-int tuples. integer arrays ``(d,)+C`` /
+    ``(d+1,)+C`` -- ranks per stack element, as :py:func:`compute_minimal_ranks` takes them -- give integer
     arrays of the same shapes, every element its own sequence call. The boundary legs keep their sizes, and bound the bonds next to them. A
     negative or non-integer ``p`` is a ``ValueError``, as are wrong lengths and arrays of different stacks;
     non-integer ranks are a ``TypeError``.
@@ -668,7 +668,7 @@ def compute_raw_sweep_ranks(
         if sharing_module.nontrivial_groups(all_groups):
             groups = all_groups
 
-    xnp, _, _ = get_backend(False, use_jax)
+    xnp, _, _ = get_backend(False, use_jax or tree_contains_jax((tucker_ranks, tt_ranks, cap_tucker_ranks, cap_tt_ranks)))
 
     is_sequence = isinstance(tucker_ranks, Sequence)
     tucker_ranks = xnp.array(tucker_ranks)
@@ -680,7 +680,7 @@ def compute_raw_sweep_ranks(
         for group in sharing_module.nontrivial_groups(groups):
             for jj in group[1:]:
                 for name, arr in (('Tucker ranks', tucker_ranks), ('Tucker rank caps', cap_tucker_ranks)):
-                    if not np.array_equal(np.asarray(arr[group[0]]), np.asarray(arr[jj])):
+                    if not is_traced(arr) and not np.array_equal(np.asarray(arr[group[0]]), np.asarray(arr[jj])):
                         raise ValueError(
                             'input %s must be equal within a sharing group (one shared rank per group); '
                             'group %r differs at modes %d and %d' % (name, group, group[0], jj))
@@ -781,26 +781,27 @@ def compute_orthogonal_representation_ranks(
     '''
     s = match_types(compute_orthogonal_representation_ranks, locals())
     d, shape = s['d'], s['N']
-    tucker_ranks_arr = np.asarray(tucker_ranks)
-    tt_ranks_arr = np.asarray(tt_ranks)
+    xnp = mask_numpy(tucker_ranks, tt_ranks)
+    tucker_ranks_arr = xnp.asarray(tucker_ranks)
+    tt_ranks_arr = xnp.asarray(tt_ranks)
     stack_shape = tt_ranks_arr.shape[1:]
-    one = np.ones(stack_shape, dtype=int)
-    down = [np.minimum(tucker_ranks_arr[i], shape[i]) * one for i in range(d)]
+    one = xnp.ones(stack_shape, dtype=int)
+    down = [xnp.minimum(tucker_ranks_arr[i], shape[i]) * one for i in range(d)]
     left = [tt_ranks_arr[i] * one for i in range(d + 1)]
     right_leg = tt_ranks_arr[d] * one
     for i in range(d - 1):                                   # the left sweep, on the T3's own bonds
-        left[i + 1] = np.minimum(left[i] * down[i], tt_ranks_arr[i + 1])
-    left[d] = np.minimum(left[d - 1] * down[d - 1], right_leg)
+        left[i + 1] = xnp.minimum(left[i] * down[i], tt_ranks_arr[i + 1])
+    left[d] = xnp.minimum(left[d - 1] * down[d - 1], right_leg)
     right = list(left)                                       # the right sweep, over the left chain
     right[d] = right_leg
     for i in range(d - 1, 0, -1):
-        right[i] = np.minimum(left[i], down[i] * right[i + 1])
-    right[0] = np.minimum(left[0], down[0] * right[1])
-    up = [np.minimum(down[i], left[i] * right[i + 1]) for i in range(d)]
+        right[i] = xnp.minimum(left[i], down[i] * right[i + 1])
+    right[0] = xnp.minimum(left[0], down[0] * right[1])
+    up = [xnp.minimum(down[i], left[i] * right[i + 1]) for i in range(d)]
     if isinstance(tucker_ranks, Sequence):
         return (tuple(int(n) for n in down), tuple(int(n) for n in up),
                 tuple(int(r) for r in left), tuple(int(r) for r in right))
-    return np.stack(down), np.stack(up), np.stack(left), np.stack(right)
+    return xnp.stack(down), xnp.stack(up), xnp.stack(left), xnp.stack(right)
 
 def compute_manifold_dim(
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
@@ -814,7 +815,7 @@ def compute_manifold_dim(
         ],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-) -> Union[int, Annotated[NDArray, Spec(tags='HOST int', shape='C')]]:  # an int where C = ()
+) -> Union[int, Annotated[NDArray, Spec(tags='int', shape='C')]]:  # an int where C = ()
     '''Dimension of the fixed-rank Tucker tensor train manifold for the given structure, one for each element of a stack of ranks.
 
     Computed from the structurally-minimal ranks (gauge already quotiented). Because the reduction to
@@ -878,7 +879,7 @@ def has_minimal_ranks(
         ],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-) -> Annotated[NDArray, Spec(tags='HOST bool', shape='C')]:
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
     '''True, per stack element, if the ranks are the minimal ones of :py:func:`compute_minimal_ranks`. With ``sharing``,
     those of a T3 whose factors are tied within each group; ``False`` where the Tucker ranks of a group differ.
 
@@ -922,7 +923,7 @@ def frame_has_minimal_ranks(
         ],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-) -> Annotated[NDArray, Spec(tags='HOST bool', shape='C')]:
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
     '''True, per stack element, if a frame with these (redundant) ranks is structurally minimal.
 
     Requires the left and right rank stores to agree, each up rank to be ``min(nD, rL*rR)``, the rank that the mode's TT core

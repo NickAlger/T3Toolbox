@@ -146,14 +146,14 @@ UNIFORM_T3 = tuple_pattern(
     tucker_supercore='shape=(d,)+C+(n, N), real=(mn[i], N[i])',
     tt_supercore='shape=(d,)+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])',
     shape=MODE_SIZES,
-    masks=tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
-                        tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr'),
+    masks=tuple_pattern(tucker_edge_mask='bool, shape=(d,)+C+(n,), value=mn',
+                        tt_edge_mask='bool, shape=(d+1,)+C+(r,), value=mr'),
 )
 
 # The two halves: the T3 without masks, every slot of its Tucker and TT edges real, and the masks of those edges.
 UNIFORM_T3_CORES = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N)', tt_supercore='shape=(d,)+C+(r, n, r)')
-UNIFORM_T3_MASKS = tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
-                                 tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr')
+UNIFORM_T3_MASKS = tuple_pattern(tucker_edge_mask='bool, shape=(d,)+C+(n,), value=mn',
+                                 tt_edge_mask='bool, shape=(d+1,)+C+(r,), value=mr')
 
 # UT3Frame.data
 UNIFORM_FRAME = tuple_pattern(
@@ -162,10 +162,10 @@ UNIFORM_FRAME = tuple_pattern(
     left_tt_supercore='shape=(d,)+C+(rL, nD, rL), real=(mrL[i], mnD[i], mrL[i+1])',
     right_tt_supercore='shape=(d,)+C+(rR, nD, rR), real=(mrR[i], mnD[i], mrR[i+1])',
     shape=MODE_SIZES,
-    masks=tuple_pattern(down_mask='HOST bool, shape=(d,)+C+(nD,), value=mnD',
-                        up_mask='HOST bool, shape=(d,)+C+(nU,), value=mnU',
-                        frame_left_mask='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
-                        frame_right_mask='HOST bool, shape=(d+1,)+C+(rR,), value=mrR'),
+    masks=tuple_pattern(down_mask='bool, shape=(d,)+C+(nD,), value=mnD',
+                        up_mask='bool, shape=(d,)+C+(nU,), value=mnU',
+                        frame_left_mask='bool, shape=(d+1,)+C+(rL,), value=mrL',
+                        frame_right_mask='bool, shape=(d+1,)+C+(rR,), value=mrR'),
 )
 
 # The two halves: the frame without masks, every slot of its edges real, and the masks of those edges.
@@ -175,10 +175,10 @@ UNIFORM_FRAME_STORES = tuple_pattern(
     left_tt_supercore='shape=(d,)+C+(rL, nD, rL)',
     right_tt_supercore='shape=(d,)+C+(rR, nD, rR)',
 )
-UNIFORM_FRAME_MASKS = tuple_pattern(down_mask='HOST bool, shape=(d,)+C+(nD,), value=mnD',
-                                    up_mask='HOST bool, shape=(d,)+C+(nU,), value=mnU',
-                                    frame_left_mask='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
-                                    frame_right_mask='HOST bool, shape=(d+1,)+C+(rR,), value=mrR')
+UNIFORM_FRAME_MASKS = tuple_pattern(down_mask='bool, shape=(d,)+C+(nD,), value=mnD',
+                                    up_mask='bool, shape=(d,)+C+(nU,), value=mnU',
+                                    frame_left_mask='bool, shape=(d+1,)+C+(rL,), value=mrL',
+                                    frame_right_mask='bool, shape=(d+1,)+C+(rR,), value=mrR')
 
 # A uniform base point's centers and a uniform tangent's coordinates: pairs of supercores.
 UNIFORM_CENTERS = tuple_pattern(Vc='shape=(d,)+C+(nU, N), real=(mnU[i], N[i])',

@@ -26,17 +26,23 @@ xn = tuple(np.asarray(a) for a in xj)  # back to numpy
 print(tree_contains_jax(xn))
 
 X = ut3_to_dense(ut3_apply_masks(x, shape, masks), shape)
-norm_jit = jax.jit(lambda cores: ut3_norm(ut3_apply_masks(cores, shape, masks), shape))
+norm_jit = jax.jit(lambda cores: ut3_norm(ut3_apply_masks(cores, shape, masks), shape))  # the masks are constants
 print(np.isclose(norm_jit(xj), np.linalg.norm(X), rtol=1e-5))
+
+traces = []
+
+@jax.jit
+def norm_of_any_ranks(cores, masks):  # the masks are data
+    traces.append(1)
+    return ut3_norm(ut3_apply_masks(cores, shape, masks), shape)
+
+lower = tuple(m & (np.arange(m.shape[-1]) < 2) for m in masks)  # the first two slots of every edge: lower ranks
+Y = ut3_to_dense(ut3_apply_masks(x, shape, lower), shape)
+print(np.isclose(norm_of_any_ranks(xj, masks), np.linalg.norm(X), rtol=1e-5))
+print(np.isclose(norm_of_any_ranks(xj, lower), np.linalg.norm(Y), rtol=1e-5))
+print(len(traces))
 
 try:
     jax.jit(ut3_orthogonal_representations)(xj, shape, masks)
 except TypeError as e:
     print('TypeError:', str(e).split('  [')[0])
-
-bad_masks = tree_to_jax(masks)
-print(isinstance(bad_masks[0], jax.Array))  # the masks are now jax
-try:
-    ut3_orthogonal_representations(xj, shape, bad_masks)
-except TypeError as e:
-    print('TypeError:', str(e).split(';')[0])

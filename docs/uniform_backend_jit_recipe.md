@@ -1,4 +1,4 @@
-# Jitting uniform T3s: hold masks fixed, trace only supercores
+# Jitting uniform T3s: masks as constants, or as data
 
 > A backend-usage note for the uniform layer. A backend user who bypasses the OO frontend and works on raw
 > `.data` tuples needs to jit an optimization loop **without recompiling every step** — which matters
@@ -6,13 +6,42 @@
 > and why it works. Pairs with `contributor/uniform_pytree_composition.md` (the frontend value-hashing story),
 > `contributor/uniform_svd_prefix_orthogonalization.md`, and `contributor/uniform_rank_masks_rationale.md`.
 
-## The constraint
+## Two ways
 
-A uniform `.data` tuple carries **masks** (static structure, host numpy). They cannot be jit-*traced*: a
-traced mask breaks host-int extraction (`int(mask.sum())`) and is refused with a message that says so. So
-under jit the masks must be **static** — closed over, not passed as traced args.
+- **Closed over**, the masks are host numpy arrays and constants of the compiled program. One set of ranks, one program: right where the ranks stay.
+- **Passed as arguments**, they are data like the supercores. One program serves every set of ranks at one set of padded widths: right where the ranks change
+  from call to call, as in a rank continuation. The backend functions take them so; the values of traced masks are not known inside the program, so there
+  nothing notices masks that do not fit each other. The classes and the optimizers do not do this yet.
 
-## The recipe (the `optimizers.py` pattern, uniform-adapted)
+The `shape` is a tuple of Python integers and is always closed over (or a static argument).
+
+## Masks as data
+
+```python
+>>> import numpy as np, jax
+>>> from t3toolbox.backend.algebra.ut3_constructors import ut3_corewise_randn
+>>> from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
+>>> from t3toolbox.backend.algebra.utv_operations import utv_retract
+>>> np.random.seed(0)
+>>> shape, traces = (4, 5, 6), []
+>>> cores, masks = ut3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
+>>> @jax.jit
+... def step(cores, masks):
+...     traces.append(1)                                             # runs at TRACE time only
+...     frame, frame_masks, centers = ut3_orthogonal_representations(cores, shape, masks)
+...     step_coordinates = (0.9 * centers[0], 0.9 * centers[1])      # stand-in gradient step, (V, H)
+...     return utv_retract(frame, centers, step_coordinates, shape, frame_masks)     # the new cores, and THEIR masks
+>>> cores, masks = step(cores, masks)
+>>> print(masks[0].sum(axis=-1), masks[1].sum(axis=-1))               # the ranks
+[2 3 2] [1 2 2 1]
+>>> masks = tuple(np.arange(m.shape[-1]) < np.minimum(3, k)[:, None] for m, k in zip(masks, (np.array([3, 3, 3]), np.array([1, 2, 2, 1]))))
+>>> _ = step(cores, masks)                                           # other ranks, the same widths
+>>> print(len(traces))
+1
+
+```
+
+## Masks as constants: the recipe (the `optimizers.py` pattern, uniform-adapted)
 
 Jit the **whole per-step kernel once**, closing over the loop-invariant masks; trace only the supercores
 (+ minibatch):
@@ -60,9 +89,9 @@ truncation) preserves the padded ranks. So the mask objects are genuinely loop-i
 ## The anti-pattern (what NOT to do)
 
 Running `ut3_orthogonal_representations` **outside** a jit and passing its (fresh-object) output masks
-**into** a separate jit -- either traced (rejected by the guard) or closed over by a **freshly-built
-closure each iteration** (a new cache key → recompile *every* step). The fix is this recipe: hold the masks
-fixed and reuse them, or jit the whole step so the frame masks stay internal constants.
+**into** a separate jit where they are closed over by a **freshly-built
+closure each iteration** (a new cache key → recompile *every* step). The fix: hold the masks
+fixed and reuse them, pass them as arguments, or jit the whole step so the frame masks stay internal constants.
 
 The library's own uniform optimizers follow this same recipe internally (masks as loop-invariant
 state, recomputed only at rank-continuation boundaries); the design record is
@@ -80,7 +109,7 @@ state, recomputed only at rank-continuation boundaries); the design record is
   supercores first, then the static `shape` int tuple, then the two rank masks as a sub-tuple
   (functions of the supercores alone take `.data[:2]`, and `shape` as an argument of its own where they read it; the masks
   are `.data[3]`).
-- **Misuse is guarded, and the error explains the fix**: passing the masks among the *traced*
+- **Misuse is guarded, and the error explains the fix**: passing the `shape` among the *traced*
   arguments (e.g. `jax.jit(ut3_orthogonal_representations)(data)`, which traces every leaf, the `shape` too) raises an
   error that names the traced part and says to close over it and trace only the data, instead of jax's
   cryptic `ConcretizationTypeError`.

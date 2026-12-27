@@ -1014,8 +1014,8 @@ def base_point_to_ut3(
     Annotated[
         UT3Masks,
         Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nD,)',  value='mnD'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(nD,)',  value='mnD'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
     ],
 ]:  # mq[i] = mrL[i] for i < d, mq[d] = mrR[d]; q = max(rL, rR)
     """The point as a uniform T3 and its masks, in left-canonical form: the down cores, the left cores, and the center ``Hc[d-1]`` as the last TT
@@ -1230,8 +1230,8 @@ def frame_minimal_ranks(
         masks:    Union[UT3FrameMasks, None],                           # the frame's; required; None: every slot is real
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', shape='(d,)+C')],
-    Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', shape='(d+1,)+C')],
+    Annotated[NDArray, Spec(name='tucker_ranks', tags='int', shape='(d,)+C')],
+    Annotated[NDArray, Spec(name='tt_ranks',     tags='int', shape='(d+1,)+C')],
 ]:
     """The minimal ranks ``(tucker_ranks, tt_ranks)`` for the shape and the ranks of the frame: the smallest that a T3 of these ranks can be reduced
     to, whatever its numbers.
@@ -1274,7 +1274,7 @@ def tangent_space_dimension(
         frame:    UT3FrameSupercores,
         masks:    Union[UT3FrameMasks, None],                           # the frame's; required; None: every slot is real
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-) -> Union[int, Annotated[NDArray, Spec(tags='HOST int', shape='C')]]:  # an int where C = ()
+) -> Union[int, Annotated[NDArray, Spec(tags='int', shape='C')]]:  # an int where C = ()
     """The dimension of the tangent space at the frame, an integer, or one for each element of the stack: that of the manifold of Tucker tensor trains
     of the frame's shape and ranks, the ranks reduced to minimal ones first. Boundary legs count as legs of the tensor (:doc:`/boundary_legs`).
 
@@ -1314,10 +1314,10 @@ def frame_squash_tails(
     Annotated[
         UT3FrameMasks,
         Spec(properties='prefix masks if masks'),
-        Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='msL'),
-        Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='msR')
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='msR')
     ],
 ]:  # msL, msR are mrL, mrR, but at a closed left end msL[0] has the one slot 0, and at a closed right end msR[d]
     """The frame with its boundary legs ``left[0]`` and ``right[d]`` closed, and its masks.
@@ -1364,10 +1364,10 @@ def base_point_squash_tails(
     Annotated[
         UT3FrameMasks,
         Spec(properties='prefix masks if masks'),
-        Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='msL'),
-        Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='msR')
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='msR')
     ],
 ]:  # msL, msR are mrL, mrR, but at a closed left end msL[0] has the one slot 0, and at a closed right end msR[d]
     """The point with its boundary legs closed, in the frame and in the centers, and the new masks. Its tensor is that of ``p``, closed.
@@ -1472,10 +1472,10 @@ def tangent_squash_tails(
     Annotated[
         UT3FrameMasks,
         Spec(properties='prefix masks if masks'),
-        Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
-        Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
-        Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='msL'),
-        Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='msR')
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='msR')
     ],
 ]:  # msL, msR are mrL, mrR, but at a closed left end msL[0] has the one slot 0, and at a closed right end msR[d]
     """The vector with its boundary legs closed, at the frame with them closed, and the new masks. Its tensor is
@@ -1512,8 +1512,8 @@ def tangent_to_ut3(
     ],
     Annotated[
         UT3Masks,
-        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
-        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ],
 ]:  # m = nD+nU, q = rL+rR; mm = mnD⊕mnU, mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = False⊕mrR[d]
     """The tensor of a tangent vector as a uniform T3, and its masks. The ranks are doubled.

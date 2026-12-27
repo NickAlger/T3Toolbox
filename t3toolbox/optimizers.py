@@ -86,8 +86,8 @@ def _rewrap(
         Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+        Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
     ],
 ]:  # the frontend point, in x0's representation
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
@@ -202,8 +202,8 @@ def gradient_descent(
                 Spec(name='tucker_supercore',       shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
                 Spec(name='tt_supercore',           shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
+                Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')
             ],
         ],  # initial point; no stack, squashed: limitations
 
@@ -229,8 +229,8 @@ def gradient_descent(
             Spec(name='tucker_supercore',       shape='(d,)+(n_opt, N)',            real='(mn_opt[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
+            Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
+            Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
     ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
         #   reduced to (squashed, prefix masks); tied if the geometry is shared
@@ -286,8 +286,8 @@ def mc_sgd(
                 Spec(name='tucker_supercore',       shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
                 Spec(name='tt_supercore',           shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
+                Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')
             ],
         ],  # initial point; no stack, squashed: limitations
 
@@ -316,8 +316,8 @@ def mc_sgd(
             Spec(name='tucker_supercore',       shape='(d,)+(n_opt, N)',            real='(mn_opt[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
+            Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
+            Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
     ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
         #   reduced to (squashed, prefix masks); tied if the geometry is shared
@@ -353,8 +353,8 @@ def adam(
                 Spec(name='tucker_supercore',       shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
                 Spec(name='tt_supercore',           shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
+                Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')
             ],
         ],  # initial point; no stack, squashed: limitations
 
@@ -383,8 +383,8 @@ def adam(
             Spec(name='tucker_supercore',       shape='(d,)+(n_opt, N)',            real='(mn_opt[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
+            Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
+            Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
     ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
         #   reduced to (squashed, prefix masks); tied if the geometry is shared
@@ -427,8 +427,8 @@ def newton_cg(
                 Spec(name='tucker_supercore',       shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
                 Spec(name='tt_supercore',           shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
+                Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')
             ],
         ],  # initial point (zero is fine on a manifold); no stack, squashed: limitations
 
@@ -490,8 +490,8 @@ def newton_cg(
             Spec(name='tucker_supercore',       shape='(d,)+(n_opt, N)',            real='(mn_opt[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
+            Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
+            Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
     ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
         #   reduced to (squashed, prefix masks); tied if the geometry is shared

@@ -50,7 +50,7 @@ library: [How to read T3Toolbox signatures](reading_signatures.md).
 |---|---|---|
 | name | `z`, `the carry` | what the thing is, in a word or a few |
 | space | `P⊗V_i*`, `X`, `Y*` | the space it lives in: which axes are jets, which are covectors. Stored, and not used by the parser |
-| tags | `HOST bool`, `int`, `ragged or uniform` | a host numpy array; a dtype kind (`bool`, `int`, `float`); that either form is taken (section 5) |
+| tags | `HOST int`, `bool`, `ragged or uniform` | a host numpy array; a dtype kind (`bool`, `int`, `float`); that either form is taken (section 5) |
 | body | `len=d, elm_shape=C+(n[i], N[i])` | the container and the shape (section 2) |
 | note | `; requires stack = ()` | free words, for what the language does not state |
 
@@ -222,7 +222,7 @@ argument; the ranks stay with the masks.
 >>> from t3toolbox.backend.base.type_patterns import tuple_pattern
 >>> FACTORS = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N), real=(mn[i], N[i])',
 ...                         shape='value=(N[0],...,N[d-1])',
-...                         tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn')
+...                         tucker_edge_mask='bool, shape=(d,)+C+(n,), value=mn')
 >>> a, b = np.array([[True, True, False]] * 2), np.array([[True, False, True]] * 2)
 >>> s = match_types('my_function', x=((np.zeros((2, 3, 6)), (4, 5), a), FACTORS))
 >>> dict(s.sizes), dict(s.pads['x'])
@@ -321,7 +321,7 @@ library's.
 | Field | Says | Example |
 |---|---|---|
 | `shape`, `real` | a uniform array: its own shape, its first axis the modes, and which slots of its last axes are real (section 5) | `Spec(shape='(d,)+C+(n, N)', real='(mn[i], N[i])')` |
-| `shape`, `value` | a mask of a uniform object, by its name | `Spec(tags='HOST bool', shape='(d,)+C+(n,)', value='mn')` |
+| `shape`, `value` | a mask of a uniform object, by its name | `Spec(tags='bool', shape='(d,)+C+(n,)', value='mn')` |
 | `shape` | the axes of one array; alternatives joined by `\|` | `Spec(shape='K+C+(a, b)')`, `Spec(shape='(r[0],) \| C+(r[0],)')` |
 | `len`, `elm_shape` | a sequence of arrays: its length, and the axes of array `i` | `Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')` |
 | `value` | integers, read as the sizes they are | `Spec(value='(N[0],...,N[d-1])')` |
@@ -330,7 +330,7 @@ library's.
 | `name` | what to call it; each part of a tuple needs one, and refusals use it (`frame.down[1]`) | `Spec(name='down', ...)` |
 | `name` alone | beside a tuple of parts: the name of a part that is itself a tuple (a uniform T3's masks) | `Annotated[Tuple[...], Spec(name='masks')]` |
 | `space` | the space it lives in; not used by the parser | `Spec(space='P⊗V_i', ...)` |
-| `tags` | the dtype kind, `HOST` (a numpy array also under jax), or both | `Spec(tags='HOST bool', ...)` |
+| `tags` | the dtype kind, `HOST` (a numpy array also under jax), or both | `Spec(tags='HOST int', ...)` |
 | `frame`, `point`, `properties` | what holds of an object as a whole, in a `Spec` of their own (below); not used by the parser | `Spec(frame='F', properties='orthonormal frame')` |
 
 A `Spec` that cannot be read, or whose fields do not go together, raises `SyntaxError` when it is made, so when its
@@ -490,8 +490,8 @@ def ut3svd(...) -> Tuple[
         Spec(properties='orthogonal(tt[d-1])')    # on the slots mm, mq
     ],
     Tuple[
-        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
-        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')],
     ],
     ...
 ```

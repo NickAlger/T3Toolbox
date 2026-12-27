@@ -46,8 +46,8 @@ def t3_to_ut3(
     Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
         Spec(properties='squashed if x, minimal ranks(N[i]) if x, prefix masks')
     ],
@@ -144,8 +144,8 @@ def ut3_corewise_from_t3(
         ],  # n[i], r[i]: the point's real ranks, the same for every element of C
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
@@ -173,7 +173,7 @@ def ut3_corewise_from_t3(
     True
     """
     s = match_types(ut3_corewise_from_t3, locals())
-    tkm, ttm = masks
+    tkm, ttm = host_masks(masks, 'ut3_corewise_from_t3')
     n, r, N = cores[0].shape[-2], cores[1].shape[-1], cores[0].shape[-1]
     dB, dG = directions
     d, C, S = s['d'], s['C'], s['K'] + s['C']
@@ -210,8 +210,8 @@ def ut3_to_t3(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 ) -> Union[
     Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), if C = ()
@@ -226,6 +226,7 @@ def ut3_to_t3(
     may be gappy, after a direct sum for one (``docs/uniform_masks_vs_ranks.md``).
     """
     match_types(ut3_to_t3, locals())
+    masks = host_masks(masks, 'ut3_to_t3')
     (tucker_supercore, tt_supercore), (tucker_masks, tt_masks) = cores, masks
 
     stack_shape = tucker_supercore.shape[1:-2]

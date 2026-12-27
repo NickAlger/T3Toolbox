@@ -359,6 +359,26 @@ class TestBodies(unittest.TestCase):
             match_types('f', x=(zeros(4, dtype=int), 'float, shape=(n,)'))
 
     @unittest.skipUnless(common.jax_available, 'jax not available')
+    def test_the_slots_of_masks_are_compared_unless_they_are_traced(self):
+        """Masks of one name are one mask: compared on the host and on jax, in every mode. Of a traced one the shape and the dtype are checked."""
+        import jax
+        import jax.numpy as jnp
+        import t3toolbox.safety as safety
+        pattern = 'bool, shape=(d,)+(n,), value=mn'
+        a, b = np.array([[True, False, True]] * 2), np.array([[True, True, False]] * 2)
+        read = lambda x, y: match_types('f', x=(x, pattern), y=(y, pattern))['d']          # noqa: E731
+        for on in (np.asarray, jnp.asarray):
+            self.assertEqual(read(on(a), a), 2)
+            with self.assertRaisesRegex(ValueError, 'disagree on the mask mn'):
+                read(on(a), on(b))
+            with safety.unsafe(), self.assertRaisesRegex(ValueError, 'disagree on the mask mn'):
+                read(on(a), on(b))
+        self.assertEqual(jax.jit(lambda x, y: read(x, y) + 0)(a, b), 2)                    # no values to compare
+        with self.assertRaisesRegex(ValueError, 'bool dtype'):
+            jax.jit(read)(a.astype(int), b)
+        with self.assertRaises(ValueError):
+            jax.jit(read)(a, b[:, :2])
+
     def test_a_host_array_is_numpy_s_not_a_jax_array_concrete_or_traced(self):
         import jax
         mask = zeros(3, 5, dtype=bool)
@@ -1065,7 +1085,7 @@ class TestSpec(unittest.TestCase):
                 (dict(elm_value='(a,)'), "len='d'"),
                 (dict(shape='C+(a,)', len='d'), "elm_shape='...'"),
                 (dict(value='(a,)', len='d'), "elm_value='...'"),
-                (dict(shape='C', value='C'), "a mask has tags='HOST bool'"),
+                (dict(shape='C', value='C'), "a mask has tags='bool'"),
                 (dict(shape='C', len='d', elm_shape='C'), 'shape and elm_shape do not go together'),
                 (dict(), 'states no shape'),
                 (dict(name='x', space='X'), 'states no shape'),
