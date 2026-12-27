@@ -1,9 +1,7 @@
 # The uniform layer with masks as data: the seven principles
 
-Ideas to reason with, not a list of constraints to satisfy. Where one of them seems to force something big or strange, it is being read
-past its purpose: stop and say so. Two refinements made with the maintainer since they were written: in the backend `shape` is an argument
-of its own, given only to functions that read it; and so a backend function of two operands gets one shape, and only the frontend,
-whose objects hold a shape each, can refuse a mismatch (principle 2).
+Ideas to think with, each with its reason. The reason is the part that matters: where it does not apply, neither does the sentence above it. Where one
+of them seems to force something big or strange, it is being read past its purpose. The code has gone a little past them since they were written, and where they differ the code is the better guide.
 
 ## The principles
 

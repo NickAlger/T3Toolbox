@@ -1,74 +1,71 @@
-# U25. The uniform layer: masks unbundled from supercores
+# U25. The uniform layer: masks apart from supercores
 
-**The whole idea.** Today a uniform T3 bundles its arrays with its masks. We are taking them apart: supercores hold the tensor's data, masks say which
-rank slots are in use, and the caller holds the masks and passes them to the functions that need them. Move arguments around in signatures, split a few
-classes, turn some methods into functions. It is mostly mechanical. If it starts to feel like a web of constraints, something has gone wrong: go
-back to this paragraph, and ask the maintainer.
+## The idea
 
-Two earlier attempts drowned in plans, step pages and hypothetical edge cases. Their pages are in `obsolete/` and `obsolete2/`. There is good material in them (derivations,
-measurements, prototypes, the reasons behind a choice), for looking up one question when it comes up. They do not say what to do, and many of their decisions were reversed. What counts: the project's `CLAUDE.md`, the seven principles (`STATEMENT.md`), this page, and the maintainer.
-Where they and the code disagree, look at the code and at the mathematics, and say so.
+A uniform T3 is stored in padded arrays, the supercores. Masks say which rank slots of the padding are in use; the other slots hold junk. The library used to keep
+the two in one object. We are taking them apart: the arrays are one object, the masks another, and the caller holds both.
 
-## How we work
+Why bother: during a fit the ranks change and the array sizes need not. If the masks are ordinary data beside the arrays, one compiled program serves every
+rank pattern, and a derivative is a derivative of the arrays alone.
 
-In conversation with the maintainer, directly: no agents, no step pages, no orchestration. One piece at a time, each with its tests, committed when the
-wider check passes. A design question goes to him with a recommendation. An argument with the mathematics in it settles more than a rule does.
+That is the whole project. It is a rearrangement of a working library, and nearly all of it is mechanical.
 
-## The form of a backend function
+## Start from the code
 
-- One argument for one mathematical object: `cores = (tucker, tt)`, a frame `(D, U, L, R)`, coordinates `(V, H)`, `shape`, masks as one tuple.
-- Order: arrays, then `shape`, then masks, then options.
-- It takes only what it uses and returns only what it makes. Shape and masks included. A mask that is used stays, without asking whether the function
-  could do without it; an unused one goes.
+**`t3toolbox/ut3.py` is the uniform T3 done this way, and we like how it came out.** Read its opening example, the class `UT3Supercores`, and a handful of functions (`norm`,
+`squash_tails`, `t3svd`, `pushforward`), then `UT3Masks` in `uniform_tucker_tensor_train.py` and a test or two in `tests/test_ut3.py`. That explains the design better than a description could.
+There is no list of design decisions here, on purpose: see "How this project fails".
 
-```python
-cores = ut3_apply_masks(cores, shape, masks)
-ut3_inner(x, y, shape)                                       # ut3_scale(x, s), ut3_direct_sum(x, y): no shape, they do not read it
-y, y_masks, ss_tucker, ss_tt = ut3svd(cores, shape, masks, max_tt_ranks=3)
-utv_project_ut3_onto_tangent_space(frame, x, shape, frame_masks, x_masks)
-```
+What to notice while reading is that one question does most of the work: **would junk reach the answer?**
 
-- A signature says what is orthogonal on which masks: a property is about the slots that `real=` names (`docs/type_patterns.md`).
-- Legs: a point is attached to its environment `a`, `b` directly, a tangent's chain by `(I, 0)` and `(0, I)` (`docs/howdoi/closing_tangents.md`).
+- Reversing the modes moves junk around but never mixes it with anything. So it can be done to the arrays alone, and separately to the masks.
+- A norm adds up slots. Junk would be added too, so it has to see the masks.
+- `squash_tails` looks like the first kind and is the second: it sums over the slots of a leg.
+
+And one worry shapes the calls: with arrays and masks apart, it is easy to forget the masks, and the result is a wrong number with no error. That is why a function asks for
+them outright, and `None` has to be written by hand.
+
+These are ways of seeing, and they explain what was built for a T3. They are not tests that new code must pass. Many smaller things in `ut3.py` (a name, an
+argument order, what is a method) were quick, reasonable choices. If frames suggest something better, change them, in `ut3.py` too.
+
+`STATEMENT.md` has the longer version of the ideas, with reasons: good background, in the same spirit.
+
+## How this project fails
+
+It has failed twice, the same way each time, and `obsolete/` and `obsolete2/` are what was left. A session talks a design through, writes down the conclusions, and builds well while it remembers the
+conversation. Then its context is compacted. The next session has the conclusions without the conversation, so it cannot think with them, only obey them. It applies a remark made about one
+function to another where it makes no sense. The results conflict, so it asks the maintainer to settle questions that only its own rules created, and writes down the answers as more rules.
+In the end nothing satisfies them all.
+
+If you notice yourself doing one of these, stop and step back to the idea at the top:
+
+- **Writing "by your decision X, we should do Y".** Say why Y is right for this function, from the mathematics or from what a user would write. If you cannot, X does not matter here.
+- **Asking a third question with no new code between.** Write one function the simplest way, run it, and show it. A working example gets a better answer than any question, and often there is no question left.
+- **Asking about a corner case or a clash between two rules.** Take the simplest thing, mention it in a line, go on. Almost everything here is cheap to change.
+- **Adding a conclusion to this page.** Put the reason in the docstring or the commit, where the code is. This page holds the idea, the state, and practical notes.
 
 ## Where it stands (2026-12-27, branch `uniform-masks`)
 
-Done: the backend. `CHANGELOG.md` has the tables of the new forms, `git log` a readable commit for each piece.
+- **The backend is done**: the functions of `backend/algebra` and `backend/sampling` take arrays and masks as separate arguments. When you write a new one, write it like its neighbours.
+- **The uniform T3 is done**: `ut3.py`, with the vectors and covectors of its core space. The old bundled `UniformTuckerTensorTrain` still exists beside it, and everything else in the library still uses it.
+- **Next: frames, base points, tangents, cotangents**, today in `uniform_tangent_vectors.py`. Build the new ones beside the old, as was done for the T3.
+- **After that:** the geometries, fitting and the optimizers; moving the callers and removing the old classes; letting jax trace the masks; the docs.
 
-- A function returns a shape only where it finds it out (`t3_to_ut3`, `t3frame_to_ut3frame`, the loaders), and masks only where it makes them.
-- On signatures: what is about ranks stands on the masks (`squashed`, `prefix masks`, `minimal ranks(N[i])`, the last naming the mode sizes); what is about the numbers
-  (orthogonality, `tied`, `gauged`) on the arrays. A property states the design's intent, a limitation where the implementation falls short of it.
+## Beginning the frames
 
-**Next,** in this order: the frontend split, showing the maintainer a few functions of `UniformTuckerTensorTrain` before converting the rest (principle 4; the
-first thing he will *see*); masks that may be traced by jax, one function at a time, and out of the optimizers' compilation keys; the docs that still
-describe bundled masks. `uniform_minimal` and the optimization layer (`frame_data` of six parts in `geometry.py`, `fitting.py`) go with the optimizers.
-Rank continuation is another job.
+Nothing about them is settled, and there is no hurry to settle it. The way that worked for the T3: take one operation, write how a user would call it, talk about it with the maintainer, go to the next; after a few, the pattern is plain and the rest
+follows without asking. Draft and run code early.
 
-## The frontend, as agreed with the maintainer so far (2026-12-27)
-
-- **Classes.** `UT3Supercores` (two supercores and the shape) and `UT3Masks`; `UT3FrameSupercores` and `UT3FrameMasks`. The suffix means "needs masks before it is a tensor", and goes on the others too (a lean):
-  `UT3BasePointSupercores`, `UT3TangentSupercores`, `UT3CotangentSupercores`, read through the frame's masks, and the two corewise ones, read through the point's.
-- **Where a method of the bundled class goes.** Can it be done to the arrays alone, the matching thing to the masks, and the two still belong together? Then it is a method of both, of one name
-  (`reverse`, `segment`, `concatenate`, `direct_sum`, `stack`, `unstack`, `widened`, `narrowed`); of the supercores alone if the masks do not change (`2.5 * x`, `-x`). It is a function if junk would reach the result
-  (`inner`, `norm`, `allclose`, `to_dense`, `squash_tails`, `t3svd`, the orthogonalizations, sampling), or if one half has to be told something about the other (`pushforward`, `minimal_ranks`, `has_minimal_ranks`, `oversampled_ranks`).
-  What reads only the masks is on the masks (`tucker_ranks`, `tt_ranks`). In doubt, a function. Whether real slots fit is for the masks' method to refuse, as in `concatenate` and `narrowed`.
-- **The masks of a function are a required argument,** after all the objects: `ut3.inner(x, y, x_masks, y_masks)`. `None`, every slot in use, has to be written out: left out by accident, the
-  answer would be wrong without an error. A function that makes a new object returns it and its masks, `ut3.t3svd(x, masks, ...) -> x, masks, ss_tucker, ss_tt`.
-- **Namespaces.** A function of one layer is never at the top level, which has the classes and what serves both layers. `from t3toolbox import t3, ut3`: small modules that gather the public functions of a layer, with
-  plain names, `ut3.inner`, `t3.orthogonal_representations`, `ut3.orthogonal_representations`. The ragged half of this is a commit of its own.
-- **Built:** `t3toolbox/ut3.py`, with `tests/test_ut3.py`: the uniform T3, whole, and the vectors and covectors of its core space. `UniformTuckerTensorTrain` stays beside it until its callers have moved:
-  the corewise vectors' files, the tangent layer, the geometries, fitting, the optimizers, the examples and tests. Then the top level gets `ut3`.
-- **The masks come after every array:** `ut3.apply_corewise_hessian(x, ww, c, v, masks, ...)`. A vector at a point is read through the point's masks, so there is one set.
-- **Open:** where the functions of frames and tangents live (`to_dense`, `norm` are names of both); how the geometries, which serve both layers, take masks; how safe mode checks orthogonality when arrays and masks come apart.
+Operations that would teach something: reversing a frame (left and right trade places, and so do their masks); the dense tensor of a tangent, which is read through its frame's masks and shares its name with a function in `ut3.py`; adding two tangents
+at one frame; gauging a tangent; taking the frame of a point. They are suggestions for a conversation, not a list to work through.
 
 ## Practical
 
-- `scripts/codemod.py` rewrites calls by parsing the code, not by text patterns; it converted about 250 of the last piece's calls and listed 22 it could not. Its tables are for
-  that piece: adapt them. `scripts/rep.py` replaces exact strings and reports any that does not occur exactly as often as expected.
-- The wider check: `tools/run_gate.sh --detach -n 4 -l DIR affected docs-check`, then `wait`; about half an hour. **The working tree must not change while it runs**: to go on
-  meanwhile, work in a copy (`rsync` without `.git`) and bring the files over afterwards.
-- Before it, by hand, what it cannot choose: `tests/test_what_functions_ask.py` (run as a script it rewrites its list), `test_comment_checks.py`
-  (`python tools/signature_comments.py write-check-findings`), `test_signature_comment_ratchet.py`, `test_ragged_twins.py`, `test_howdoi.py`, `tools/check_signature_columns.py`.
-- Test mode, which only CI runs otherwise: `T3TOOLBOX_TYPE_TEST_MODE=<empty folder> pytest ...`, then `python tools/signature_comments.py check-findings <folder>`.
-- `tests/_masking_caller.py` has the helpers of a caller with masks.
-- A push cancels the CI run in progress, which takes an hour.
+- The wider check: `tools/run_gate.sh --detach -n 4 -l DIR affected docs-check`, then `wait`; about 45 minutes. The working tree must not change while it runs: to go on
+  meanwhile, work in a copy (`rsync` without `.git`) and bring the files over afterwards. CI runs everything on a push, in about an hour, and a new push cancels the run before it.
+- What the wider check does not choose, to run by hand: `tests/test_what_functions_ask.py` (run as a script it rewrites its list), `test_comment_checks.py` (`python tools/signature_comments.py write-check-findings`, then give the new entries
+  a reason), `test_signature_comment_ratchet.py`, `test_ragged_twins.py`, `test_howdoi.py`, `tools/check_signature_columns.py`.
+- Whether the signatures are true: `T3TOOLBOX_TYPE_TEST_MODE=<empty folder> pytest <files>`, then `python tools/signature_comments.py check-findings <folder>`.
+- `scripts/`: `rep.py` replaces exact strings and counts them, `gen.py` writes signature tables with straight columns, `codemod.py` rewrites calls by parsing the code.
+- `tests/_masking_caller.py` and `tests/_frames_as_data.py` help tests that hold a frame as one tuple.
+- `obsolete/`, `obsolete2/`: good derivations and measurements, for looking up one thing. They do not say what to do.
