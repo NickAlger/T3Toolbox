@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Sampling the tensor of a uniform tangent vector, and the transposes, which give covectors. The public names are in :py:mod:`t3toolbox.ut3`."""
+"""Sampling the tensor of a uniform tangent vector, and the transposes, which give covectors. The public names are in :py:mod:`t3toolbox.uniform`."""
 from typing import Annotated, Literal, Tuple, Union
 
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -12,7 +12,7 @@ from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
 from t3toolbox.uniform_tucker_tensor_train import PackedVectors, _require_right_leg_closed, _sample_notes
-from t3toolbox.ut3.tangent_vectors import UT3CotangentSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given, _masked
+from t3toolbox.uniform.tangent_vectors import UT3CotangentSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given, _masked
 
 __all__ = [
     'tangent_entries', 'tangent_apply', 'tangent_probe', 'tangent_entries_transpose', 'tangent_apply_transpose',
@@ -34,11 +34,11 @@ def tangent_entries(
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')]:
-    """Entries of the vector's tensor, at the multi-indices ``index[:, w]``, as :py:func:`~t3toolbox.ut3.entries` gives those of a T3. The dense tensor is not
+    """Entries of the vector's tensor, at the multi-indices ``index[:, w]``, as :py:func:`~t3toolbox.uniform.entries` gives those of a T3. The dense tensor is not
     formed. The transpose: :py:func:`tangent_entries_transpose`.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.orthogonal_representations(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
     >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
@@ -74,11 +74,11 @@ def tangent_apply(
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')]:
-    """The vector's tensor contracted with a vector in every mode, as :py:func:`~t3toolbox.ut3.apply` for a T3. The transpose:
+    """The vector's tensor contracted with a vector in every mode, as :py:func:`~t3toolbox.uniform.apply` for a T3. The transpose:
     :py:func:`tangent_apply_transpose`.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.orthogonal_representations(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
     >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
@@ -118,11 +118,11 @@ def tangent_probe(
     Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL,) if left_open]+(N,)', real='(N[i],)'),
     Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
 ]:
-    """The vector's tensor contracted with a vector in every mode but one, for each mode, as :py:func:`~t3toolbox.ut3.probe` for a T3. The right leg may not
+    """The vector's tensor contracted with a vector in every mode but one, for each mode, as :py:func:`~t3toolbox.uniform.probe` for a T3. The right leg may not
     be open, since a ``PackedVectors`` has the mode last. The transpose: :py:func:`tangent_probe_transpose`.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.orthogonal_representations(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
     >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
@@ -212,7 +212,7 @@ def tangent_apply_transpose(
     that is open in ``c`` is contracted.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.orthogonal_representations(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
     >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))

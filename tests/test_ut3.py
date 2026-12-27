@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""``t3toolbox.ut3``: a uniform T3 as supercores and masks. Each operation is compared with the same one on dense tensors, which a plain loop over
+"""``t3toolbox.uniform``: a uniform T3 as supercores and masks. Each operation is compared with the same one on dense tensors, which a plain loop over
 the slots in use builds here; every slot that is not in use holds large junk, the masks have gaps, and the ranks vary over the stack."""
 import inspect
 import os
@@ -13,7 +13,7 @@ import numpy as np
 import t3toolbox as t3t
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
-import t3toolbox.ut3 as ut3
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.base import common
 
 SHAPE = (4, 5, 6)

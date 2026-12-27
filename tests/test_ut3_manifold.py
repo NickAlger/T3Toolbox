@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The geometries of ``t3toolbox.ut3``, against dense tensors with their boundary legs open, with junk at every slot that is not in use, and two optimizers written
+"""The geometries of ``t3toolbox.uniform``, against dense tensors with their boundary legs open, with junk at every slot that is not in use, and two optimizers written
 once for all of them: a trust-region Newton-CG and gradient descent."""
 import unittest
 
@@ -9,7 +9,7 @@ import numpy as np
 
 import t3toolbox as t3t
 import t3toolbox.safety as safety
-import t3toolbox.ut3 as ut3
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.base import common
 from test_ut3 import JUNK, SHAPE, W_FRAME, dense, dense_tangent, orthonormal_tangent, random_t3, random_tangent, random_vector
 

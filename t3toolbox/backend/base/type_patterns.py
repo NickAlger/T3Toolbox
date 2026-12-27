@@ -1259,7 +1259,7 @@ def masks_of_argument(
     Examples
     --------
     >>> import typing as typ
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> from t3toolbox.backend.base.type_patterns import masks_of_argument
     >>> def f(x: ut3.UT3Supercores, masks: typ.Union[ut3.UT3Masks, None]): ...
     >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))

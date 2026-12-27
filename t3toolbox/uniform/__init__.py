@@ -10,7 +10,7 @@ slot is in use. What can be done to each part by itself is a method of both, of 
 
 >>> import numpy as np
 >>> import t3toolbox as t3t
->>> import t3toolbox.ut3 as ut3
+>>> import t3toolbox.uniform as ut3
 >>> np.random.seed(0)
 >>> a, b = (t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
 >>> x, x_masks = ut3.from_t3(a)
@@ -21,15 +21,15 @@ True
 >>> print(np.allclose(ut3.to_dense(z, z_masks), a.to_dense() + 2.0 * b.to_dense()))
 True
 """
-from t3toolbox.ut3.corewise_vectors import *
-from t3toolbox.ut3.corewise_vectors import __all__ as _corewise_vectors
-from t3toolbox.ut3.manifold import *
-from t3toolbox.ut3.manifold import __all__ as _manifold
-from t3toolbox.ut3.tangent_sampling import *
-from t3toolbox.ut3.tangent_sampling import __all__ as _tangent_sampling
-from t3toolbox.ut3.tangent_vectors import *
-from t3toolbox.ut3.tangent_vectors import __all__ as _tangent_vectors
-from t3toolbox.ut3.tucker_tensor_train import *
-from t3toolbox.ut3.tucker_tensor_train import __all__ as _tucker_tensor_train
+from t3toolbox.uniform.corewise_vectors import *
+from t3toolbox.uniform.corewise_vectors import __all__ as _corewise_vectors
+from t3toolbox.uniform.manifold import *
+from t3toolbox.uniform.manifold import __all__ as _manifold
+from t3toolbox.uniform.tangent_sampling import *
+from t3toolbox.uniform.tangent_sampling import __all__ as _tangent_sampling
+from t3toolbox.uniform.tangent_vectors import *
+from t3toolbox.uniform.tangent_vectors import __all__ as _tangent_vectors
+from t3toolbox.uniform.tucker_tensor_train import *
+from t3toolbox.uniform.tucker_tensor_train import __all__ as _tucker_tensor_train
 
 __all__ = _tucker_tensor_train + _corewise_vectors + _tangent_vectors + _tangent_sampling + _manifold

@@ -424,6 +424,139 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
+  "uniform.manifold:UT3CorewiseGeometry.retract": {
+   "x": [
+    "tied if sharing"
+   ],
+   "v": [
+    "tied if sharing"
+   ]
+  },
+  "uniform.manifold:UT3ManifoldGeometry.inner": {
+   "u": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.manifold:UT3ManifoldGeometry.norm": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.manifold:UT3ManifoldGeometry.project_ambient": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.manifold:UT3ManifoldGeometry.randn": {
+   "frame": [
+    "orthonormal frame if not entrywise"
+   ]
+  },
+  "uniform.manifold:UT3ManifoldGeometry.riesz": {
+   "g": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.manifold:UT3ManifoldGeometry.transport": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.inner": {
+   "u": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.norm": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.project_ambient": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.project_tied": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.randn": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.retract": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ],
+   "v": [
+    "tied"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.riesz": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.shared_frame_data": {
+   "p": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.manifold:UT3SharedManifoldGeometry.transport": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "uniform.tangent_vectors:cotangent_allclose": {
+   "g": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.tangent_vectors:gauged": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.tangent_vectors:normalized": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.tangent_vectors:orthogonal_representations": {
+   "x": [
+    "orthogonal(tt[d-1]) if already_left_orthogonal"
+   ]
+  },
+  "uniform.tangent_vectors:tangent_allclose": {
+   "u": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.tangent_vectors:tangent_pair": {
+   "g": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform.tucker_tensor_train:rank_adjustment_sweep": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
+  "uniform.tucker_tensor_train:t3svd": {
+   "x": [
+    "tied if sharing",
+    "orthogonal(tt[0]) if assume_orthogonal"
+   ]
+  },
   "uniform_tangent_vectors:UT3BasePoint.augmented": {
    "x_old": [
     "tied if sharing"
@@ -466,139 +599,6 @@
   },
   "uniform_tucker_tensor_train:UniformTuckerTensorTrain.t3svd": {
    "self": [
-    "tied if sharing",
-    "orthogonal(tt[0]) if assume_orthogonal"
-   ]
-  },
-  "ut3.manifold:UT3CorewiseGeometry.retract": {
-   "x": [
-    "tied if sharing"
-   ],
-   "v": [
-    "tied if sharing"
-   ]
-  },
-  "ut3.manifold:UT3ManifoldGeometry.inner": {
-   "u": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.manifold:UT3ManifoldGeometry.norm": {
-   "v": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.manifold:UT3ManifoldGeometry.project_ambient": {
-   "frame": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.manifold:UT3ManifoldGeometry.randn": {
-   "frame": [
-    "orthonormal frame if not entrywise"
-   ]
-  },
-  "ut3.manifold:UT3ManifoldGeometry.riesz": {
-   "g": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.manifold:UT3ManifoldGeometry.transport": {
-   "frame": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.inner": {
-   "u": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.norm": {
-   "v": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.project_ambient": {
-   "p": [
-    "orthonormal frame",
-    "tied"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.project_tied": {
-   "p": [
-    "orthonormal frame",
-    "tied"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.randn": {
-   "p": [
-    "orthonormal frame",
-    "tied"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.retract": {
-   "p": [
-    "orthonormal frame",
-    "tied"
-   ],
-   "v": [
-    "tied"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.riesz": {
-   "p": [
-    "orthonormal frame",
-    "tied"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.shared_frame_data": {
-   "p": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.manifold:UT3SharedManifoldGeometry.transport": {
-   "p": [
-    "orthonormal frame",
-    "tied"
-   ]
-  },
-  "ut3.tangent_vectors:cotangent_allclose": {
-   "g": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.tangent_vectors:gauged": {
-   "v": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.tangent_vectors:normalized": {
-   "v": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.tangent_vectors:orthogonal_representations": {
-   "x": [
-    "orthogonal(tt[d-1]) if already_left_orthogonal"
-   ]
-  },
-  "ut3.tangent_vectors:tangent_allclose": {
-   "u": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.tangent_vectors:tangent_pair": {
-   "g": [
-    "orthonormal frame"
-   ]
-  },
-  "ut3.tucker_tensor_train:rank_adjustment_sweep": {
-   "x": [
-    "tied if sharing"
-   ]
-  },
-  "ut3.tucker_tensor_train:t3svd": {
-   "x": [
     "tied if sharing",
     "orthogonal(tt[0]) if assume_orthogonal"
    ]

@@ -3,7 +3,7 @@
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """The core space of a uniform T3: its vectors and covectors, the tensor of a vector (:py:func:`pushforward`), and the derivatives of the sampling
-functions in the cores. The public names are in :py:mod:`t3toolbox.ut3`."""
+functions in the cores. The public names are in :py:mod:`t3toolbox.uniform`."""
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Annotated, Literal, Sequence, Tuple, Union
@@ -23,7 +23,7 @@ import t3toolbox.corewise_vectors as cv
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.ut3.tucker_tensor_train import UT3Supercores, _given, _masked
+from t3toolbox.uniform.tucker_tensor_train import UT3Supercores, _given, _masked
 from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _require_right_leg_closed, _sample_notes
 
 if common.jax_available:
@@ -270,7 +270,7 @@ def pushforward(
     :py:func:`pushforward_boundaries` gives what closes them (:doc:`/boundary_legs`).
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1))
     >>> v = ut3.UT3CorewiseTangentSupercores(tuple(np.random.randn(2, *A.shape).swapaxes(0, 1) for A in x.supercores), x.shape)     # two vectors, K = (2,)
@@ -485,7 +485,7 @@ def apply_corewise_transpose(
     the cores. ``c`` is a value of :py:func:`apply`, with a stack ``K`` if there are several. ``sum_over_samples=False`` gives a covector for each sample.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
     >>> ww, c = ut3.PackedVectors.pack([np.random.randn(2, N) for N in x.shape]), np.random.randn(2)

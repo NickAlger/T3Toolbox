@@ -4,7 +4,7 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """The geometries of the uniform layer: ``MANIFOLD``, the manifold of Tucker tensor trains of fixed ranks; ``COREWISE``, the flat core space; and
 ``shared(MANIFOLD, sharing)``, ``shared(COREWISE, sharing)``, with tied Tucker factors. The twins of those in :py:mod:`t3toolbox.manifold`, on supercores with
-their masks beside them. The public names are in :py:mod:`t3toolbox.ut3`."""
+their masks beside them. The public names are in :py:mod:`t3toolbox.uniform`."""
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
@@ -20,11 +20,11 @@ import t3toolbox.backend.base.common as common
 import t3toolbox.safety as safety
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
-from t3toolbox.ut3.corewise_vectors import (UT3CorewiseCotangentSupercores, UT3CorewiseTangentSupercores, _masks_over_the_stack, coordinate_dot,
+from t3toolbox.uniform.corewise_vectors import (UT3CorewiseCotangentSupercores, UT3CorewiseTangentSupercores, _masks_over_the_stack, coordinate_dot,
                                             coordinate_norm)
-from t3toolbox.ut3.tangent_vectors import (UT3BasePointSupercores, UT3CotangentSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given,
+from t3toolbox.uniform.tangent_vectors import (UT3BasePointSupercores, UT3CotangentSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given,
                                            _over_stack, gauged, orthogonal_representations, tangent_coordinate_dot, tangent_coordinate_norm)
-from t3toolbox.ut3.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3
+from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3
 
 __all__ = ['UT3ManifoldGeometry', 'UT3SharedManifoldGeometry', 'UT3CorewiseGeometry', 'MANIFOLD', 'COREWISE', 'shared']
 
@@ -68,7 +68,7 @@ class UT3ManifoldGeometry:
     A step of gradient descent for ``1/2 ||apply(x, ww) - y||^2``:
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
     >>> ww, y = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]), np.random.randn(20)
@@ -93,7 +93,7 @@ class UT3ManifoldGeometry:
         Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
         Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
     ]:
-        """``x`` with an orthonormal frame at it, and the masks of the frame: :py:func:`~t3toolbox.ut3.orthogonal_representations`."""
+        """``x`` with an orthonormal frame at it, and the masks of the frame: :py:func:`~t3toolbox.uniform.orthogonal_representations`."""
         match_types(UT3ManifoldGeometry.base_point, locals())
         return orthogonal_representations(x, masks)
 
@@ -114,7 +114,7 @@ class UT3ManifoldGeometry:
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The inner product of the tensors of two vectors at one frame, whatever their gauges. Of vectors that are gauged already, as :py:meth:`riesz` gives them and
-        sums of them are, it is the cheaper :py:func:`~t3toolbox.ut3.tangent_coordinate_dot`."""
+        sums of them are, it is the cheaper :py:func:`~t3toolbox.uniform.tangent_coordinate_dot`."""
         match_types(UT3ManifoldGeometry.inner, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.inner, locals())
         a = gauged(u, masks)
@@ -275,7 +275,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     Equal partitions give equal geometries.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> geom = ut3.shared(ut3.MANIFOLD, (0, 0, 1))
     >>> p, masks = geom.base_point(*ut3.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1)))         # tied first, by the mean
@@ -500,7 +500,7 @@ class UT3CorewiseGeometry(_Sharing):
     them, so that one loop serves both.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
     >>> v = ut3.COREWISE.randn(x, masks)
@@ -562,7 +562,7 @@ class UT3CorewiseGeometry(_Sharing):
                 None
             ],  # the point's, of a stack C that S ends with; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='S')]:
-        """The dot of two vectors, over the entries in use: :py:func:`~t3toolbox.ut3.coordinate_dot`."""
+        """The dot of two vectors, over the entries in use: :py:func:`~t3toolbox.uniform.coordinate_dot`."""
         return coordinate_dot(u, v, masks)
 
     def norm(
@@ -577,7 +577,7 @@ class UT3CorewiseGeometry(_Sharing):
                 None
             ],  # the point's, of a stack C that S ends with; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='S')]:
-        """The norm of a vector, over the entries in use: :py:func:`~t3toolbox.ut3.coordinate_norm`."""
+        """The norm of a vector, over the entries in use: :py:func:`~t3toolbox.uniform.coordinate_norm`."""
         return coordinate_norm(v, masks)
 
     def retract(

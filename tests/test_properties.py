@@ -445,7 +445,7 @@ class TestTheChecker(unittest.TestCase):
 
     def test_masks_in_another_argument(self):
         """Two tangents, each read through the masks that the signature names: the frames are compared at the slots in use."""
-        import t3toolbox.ut3 as separate
+        import t3toolbox.uniform as separate
         c = _Case('uniform')
         tangent = lambda v, padding=0.0: separate.UT3TangentSupercores(separate.UT3FrameSupercores(
             *(np.where(real != 0, a, padding) for a, real in zip(v.frame.supercores, ufv_masking.ufv_apply_frame_masks(

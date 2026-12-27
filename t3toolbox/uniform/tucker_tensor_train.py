@@ -3,7 +3,7 @@
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """The uniform Tucker tensor train: :py:class:`UT3Supercores`, and the functions of it and its masks. The public names are in
-:py:mod:`t3toolbox.ut3`, whose docstring says how the two parts work together."""
+:py:mod:`t3toolbox.uniform`, whose docstring says how the two parts work together."""
 import math
 import os
 from dataclasses import dataclass
@@ -136,7 +136,7 @@ class UT3Supercores(common.ExplicitEquality):
         """The tensor times a number, or each tensor of a stack times its own, lined up with the stack axes. The masks stay the same.
 
         >>> import numpy as np
-        >>> import t3toolbox.ut3 as ut3
+        >>> import t3toolbox.uniform as ut3
         >>> np.random.seed(0)
         >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(3,))
         >>> s = np.array([2.0, -1.0, 0.5])
@@ -236,7 +236,7 @@ class UT3Supercores(common.ExplicitEquality):
         """The piece at the sites ``start, ..., stop - 1``, at the same widths. Its boundary legs are the cut bonds. The masks: :py:meth:`UT3Masks.segment`.
 
         >>> import numpy as np
-        >>> import t3toolbox.ut3 as ut3
+        >>> import t3toolbox.uniform as ut3
         >>> np.random.seed(0)
         >>> x, masks = ut3.randn((4, 5, 6, 7), (2, 3, 2, 3), (1, 3, 2, 3, 1))
         >>> a, b = (x.segment(*sites) for sites in ((0, 2), (2, 4)))
@@ -290,7 +290,7 @@ class UT3Supercores(common.ExplicitEquality):
         The functions that lower ranks keep the widths, so this is how to get smaller arrays afterwards.
 
         >>> import numpy as np
-        >>> import t3toolbox.ut3 as ut3
+        >>> import t3toolbox.uniform as ut3
         >>> np.random.seed(0)
         >>> x, masks = ut3.randn((6, 7, 5), (4, 5, 3), (1, 4, 3, 1))
         >>> y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=2, max_tt_ranks=2)
@@ -615,7 +615,7 @@ def squash_tails(
     (:doc:`/boundary_legs`).
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (2, 4, 4, 2))
     >>> a = np.random.randn(x.r)
@@ -783,7 +783,7 @@ def t3svd(
     truncated. With ``sharing``, the modes of a group get one basis; their factors must be tied.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((6, 7, 8), (4, 5, 4), (1, 4, 4, 1))
     >>> y, y_masks, ss_tucker, ss_tt = ut3.t3svd(x, masks, max_tt_ranks=2)
@@ -904,7 +904,7 @@ def entries(
     closed with ones, with a given vector, or left ``'open'`` as an axis of the result (:doc:`/boundary_legs`).
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
     >>> idx = (np.array([3, 0, 9]), np.array([5, 1, 10]), np.array([7, 2, 11]))
@@ -944,7 +944,7 @@ def apply(
     (:doc:`/entries_apply_probe`). Boundary legs as in :py:func:`entries`.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
     >>> ww = [np.random.randn(N) for N in x.shape]
@@ -988,7 +988,7 @@ def probe(
     one may not, since a ``PackedVectors`` has the mode last.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
     >>> ww = [np.random.randn(N) for N in x.shape]

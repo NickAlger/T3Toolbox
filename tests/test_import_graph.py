@@ -249,18 +249,18 @@ class TestImportGraph(unittest.TestCase):
 
 
 class TestTheUniformFrontend(unittest.TestCase):
-    """The files of ``t3toolbox.ut3`` stand in a line, the T3 first: each imports only from those before it, and ``__init__`` only gathers names."""
+    """The files of ``t3toolbox.uniform`` stand in a line, the T3 first: each imports only from those before it, and ``__init__`` only gathers names."""
     LINE = ('tucker_tensor_train', 'corewise_vectors', 'tangent_vectors', 'tangent_sampling', 'manifold')
 
     def test_the_files_stand_in_a_line(self):
-        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 't3toolbox', 'ut3')
+        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 't3toolbox', 'uniform')
         self.assertEqual({name[:-3] for name in os.listdir(folder) if name.endswith('.py')}, {'__init__', *self.LINE})
         for k, name in enumerate(self.LINE):
             with open(os.path.join(folder, name + '.py'), encoding='utf-8') as f:
                 imported = [node for node in ast.walk(ast.parse(f.read())) if isinstance(node, (ast.Import, ast.ImportFrom))]
             modules = {a.name for node in imported if isinstance(node, ast.Import) for a in node.names} | {
                 node.module for node in imported if isinstance(node, ast.ImportFrom)}
-            inside = {m.split('.')[-1] for m in modules if m and m.startswith('t3toolbox.ut3')}
+            inside = {m.split('.')[-1] for m in modules if m and m.startswith('t3toolbox.uniform.')}
             self.assertLessEqual(inside, set(self.LINE[:k]), name)
         with open(os.path.join(folder, '__init__.py'), encoding='utf-8') as f:
             self.assertFalse([node for node in ast.parse(f.read()).body if isinstance(node, (ast.FunctionDef, ast.ClassDef))])

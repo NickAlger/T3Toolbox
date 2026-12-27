@@ -3,7 +3,7 @@
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Frames, points and tangent vectors of the uniform layer: :py:class:`UT3FrameSupercores`, :py:class:`UT3BasePointSupercores`,
-:py:class:`UT3TangentSupercores`, and the functions of them and the frame's masks. The public names are in :py:mod:`t3toolbox.ut3`."""
+:py:class:`UT3TangentSupercores`, and the functions of them and the frame's masks. The public names are in :py:mod:`t3toolbox.uniform`."""
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Annotated, Literal, NoReturn, Optional, Sequence, Tuple, Union
@@ -23,7 +23,7 @@ import t3toolbox.tangent_vectors as bvf
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.uniform_tangent_vectors import UT3FrameMasks
-from t3toolbox.ut3.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3, _map_leaves, randn, t3svd
+from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3, _map_leaves, randn, t3svd
 
 if common.jax_available:
     import jax
@@ -343,7 +343,7 @@ class UT3BasePointSupercores(_AtFrame):
     """The arrays of a point ``x`` with a frame at it: the frame's, and the centers ``(Vc, Hc)``, one for each of its ``2d`` slots. Each center, alone in
     its slot of the frame, gives ``x``. The centers stand where the coordinates of a tangent vector do, and are read through the frame's masks as those are.
 
-    :py:func:`orthogonal_representations` makes one from a :py:class:`~t3toolbox.ut3.UT3Supercores`."""
+    :py:func:`orthogonal_representations` makes one from a :py:class:`~t3toolbox.uniform.UT3Supercores`."""
     frame: UT3FrameSupercores
     centers: Tuple[
         Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',  real='(mnU[i], N[i])')],
@@ -570,7 +570,7 @@ def orthogonal_representations(
     The slots in use come first on every edge, but on the two boundary legs, ``left[0]`` and ``right[d]``, which keep those of ``x``.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
     >>> p, masks = ut3.orthogonal_representations(x, x_masks)
@@ -599,7 +599,7 @@ def t3svd_orthogonal_representations(
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)')],
     Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)')],
 ]:  # the singular values as t3svd returns them, in the slots of its masks
-    """The T3-SVD of ``x``, truncated as :py:func:`~t3toolbox.ut3.t3svd` is asked to, with an orthonormal frame at it whose Tucker basis is the singular one; the masks of the
+    """The T3-SVD of ``x``, truncated as :py:func:`~t3toolbox.uniform.t3svd` is asked to, with an orthonormal frame at it whose Tucker basis is the singular one; the masks of the
     frame; and the singular values of the Tucker edges and of the bonds."""
     match_types(t3svd_orthogonal_representations, locals())
     y, y_masks, ss_tucker, ss_tt = t3svd(x, masks, **t3svd_kwargs)
@@ -720,7 +720,7 @@ def base_point_allclose(
         atol:  float = 0.0,
 ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
     """True where the frames and the centers are numerically equal at the slots in use. Whether two are the same point, in any frame, is
-    :py:func:`~t3toolbox.ut3.allclose` of their :py:func:`base_point_to_ut3`."""
+    :py:func:`~t3toolbox.uniform.allclose` of their :py:func:`base_point_to_ut3`."""
     match_types(base_point_allclose, locals())
     rtol = safety.comparison_rtol(p.frame.supercores + p.centers + q.frame.supercores + q.centers) if rtol is None else rtol
     a, b = (_masked(x, masks)[1] for x in (p, q))
@@ -740,7 +740,7 @@ def frame_minimal_ranks(
     Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', shape='(d,)+C')],
     Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', shape='(d+1,)+C')],
 ]:
-    """The minimal ranks of the tensors at the frame, as :py:func:`~t3toolbox.ut3.minimal_ranks` gives those of a T3."""
+    """The minimal ranks of the tensors at the frame, as :py:func:`~t3toolbox.uniform.minimal_ranks` gives those of a T3."""
     match_types(frame_minimal_ranks, locals())
     masks = _given(frame, masks)
     return ranks.compute_minimal_ranks(frame.shape, masks.down_ranks, _tensor_tt_ranks(masks), sharing=sharing, use_jax=False)
@@ -914,7 +914,7 @@ def tangent_to_ut3(
     :py:func:`tangent_to_ut3_boundaries` gives its closing vectors from others.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.orthogonal_representations(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
     >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
@@ -955,7 +955,7 @@ def tangent_to_dense(
     for all or one per frame; ``'open'`` makes it an axis, zero at the slots that are not in use (:doc:`/boundary_legs`).
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.orthogonal_representations(*ut3.randn((5, 6, 7), (2, 3, 2), (3, 2, 2, 1)))
     >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
@@ -980,7 +980,7 @@ def tangent_add(
     ``tangent_add(u, -v, masks)``.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.orthogonal_representations(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
     >>> u, v = (ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers)) for _ in range(2))
@@ -1022,7 +1022,7 @@ def gauged(
     the masks stay the same. The projection is along the gauge directions, those in which the coordinates change and the vector does not.
 
     >>> import numpy as np
-    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.orthogonal_representations(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
     >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))      # any coordinates, not gauged

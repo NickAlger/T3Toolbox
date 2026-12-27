@@ -22,7 +22,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   the Cauchy length. Faults found and fixed: the retraction's loss of accuracy with the tensor's norm, a ragged fit with six modes,
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
-- **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` and then the package `t3toolbox/ut3/`, which is the
+- **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` and then the package `t3toolbox/uniform/`, which is the
   design. The backend, the uniform T3, frames, points, tangent vectors, covectors and the geometries are done; fitting and the optimizers are next, beginning with a few examples talked through with the maintainer.
   CI passed on `fe8e7aed2`, the whole of the uniform T3; the frames and the geometries were pushed after that, with the tests they reach and the docs check passing locally.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not

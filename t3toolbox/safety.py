@@ -330,7 +330,7 @@ def check_numerical_properties(
       left-orthogonal form. A property whose condition does not hold is not asked for:
       ``if entrywise`` reads the argument of that name, ``if sharing`` the argument of this function.
 
-    A property is about the slots in use. An object that does not hold its masks (a :py:class:`~t3toolbox.ut3.UT3Supercores`, a frame's or a tangent's) has
+    A property is about the slots in use. An object that does not hold its masks (a :py:class:`~t3toolbox.uniform.UT3Supercores`, a frame's or a tangent's) has
     them in another argument, the one whose ``value=`` is the mask that ``real=`` names; ``None`` there says that every slot is in use.
 
     **Not checked here**: that a :py:class:`~t3toolbox.tangent_vectors.T3Tangent` is tied, which needs the base point's
@@ -393,15 +393,15 @@ def check_numerical_properties(
 def _frames(frame: typ.Any) -> ModuleType:  # the module of a frame's layer (they import this one)
     import t3toolbox.tangent_vectors as ragged
     import t3toolbox.uniform_tangent_vectors as uniform
-    import t3toolbox.ut3.tangent_vectors as separate
+    import t3toolbox.uniform.tangent_vectors as separate
     return separate if isinstance(frame, separate.UT3FrameSupercores) else uniform if isinstance(frame, uniform.UT3Frame) else ragged
 
 
 def _separate_masks(function: typ.Callable, values: typ.Mapping[str, typ.Any], name: str) -> typ.Tuple:
     '''The masks of the argument ``name`` where it does not hold them, a T3's two or a frame's four, as one entry; ``()`` for another object.'''
-    import t3toolbox.ut3.corewise_vectors as separate_vectors
-    import t3toolbox.ut3.tangent_vectors as separate_frames
-    import t3toolbox.ut3.tucker_tensor_train as separate_t3
+    import t3toolbox.uniform.corewise_vectors as separate_vectors
+    import t3toolbox.uniform.tangent_vectors as separate_frames
+    import t3toolbox.uniform.tucker_tensor_train as separate_t3
     value = values[name]
     if isinstance(value, separate_t3.UT3Supercores):
         found = masks_of_argument(function, values, name)
