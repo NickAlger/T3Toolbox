@@ -8,22 +8,25 @@ never to learn what to build.
 
 ## Next action
 
-1. **The build is paused** (the maintainer, 2026-12-26). No piece is started until he has seen the audit. The stopping
-   point is the commit `b0d2f211b` (the algebra carries the shape), verified and pushed.
-2. The plans are rewritten as a direction: `STATEMENT.md` (rebuilt on seven principles after the maintainer found its
-   first rewrite muddled the backend with the frontend), `PLAN.html` and this page are done. **Two agents are at work;
-   their reports arrive as messages:**
-   - one rewrites the step pages `steps/S3.md` to `S8.md` against the statement, the plan and the code, and moves the old
-     step pages and `S3_shape.md` to `obsolete/steps/`. When it reports: read its issues, add them to `PLAN.html`
-     section 7, check `git show --stat` (only `steps/` and `obsolete/`), push.
-   - the audit of what steps 1, 2 and 3 built is DONE: `reports/AUDIT.md` (26 findings, by function name; it cites the
-     statement's earlier lettered rules) and, for the maintainer, `reports/AUDIT.html` (sent to him; it ends with the
-     order the builder would fix things in and two questions: who masks between backend calls, and whether
-     `fit_variables` is the backend or a caller that holds masks). **Nothing is fixed before he has answered.**
-3. Other folders of the unit still to bring in line or mark: `README.md` (the unit's page: its table of files and of
-   steps), `proto/`, `census/`, `experiments/`, `history/` (evidence taken before the design changed: `PLAN.html`,
-   section 10, says how to read each; `history/` can move under `obsolete/`), and `dev/HANDOFF.md`'s paragraph on U25.
-4. After his word on the audit: step 3 resumes at "the shape on the supercores, sampling" (`PLAN.html`, section 5).
+1. **The build is paused** (the maintainer, 2026-12-26). The stopping point is the commit `b0d2f211b` (the algebra
+   carries the shape), verified and pushed. No piece is started, and nothing the audit found is fixed, until he has
+   answered.
+2. **The rewrite of the plans is done**: `STATEMENT.md` (seven principles), `PLAN.html`, this page, `README.md`, and
+   the step pages `steps/S3.md` to `S8.md`. The earlier pages are in `obsolete/`.
+3. **With the maintainer:**
+   - `reports/AUDIT.html` (26 findings; `AUDIT.md` behind it), with the order the builder would fix things in, and two
+     questions: who masks between backend calls (the builder: the caller, before any backend call that needs masked
+     input, said once in the backend's docs), and whether `fit_variables` is the backend or a caller that holds masks
+     (the builder: a caller; "the backend" of principle 3 is the algebra and the sampling folders).
+   - `PLAN.html`, section 7: the open issues, 27 of them, each with what the builder would do. The ones that are his:
+     20 (six backend functions take masks their computation does not need), 21 (may a function that takes masks depend
+     on junk it is handed), 22 (the two layers' frames at the zero tensor part), 14 (in which modes real slots are
+     compared), 16 (how masks travel through the optimizers), 6 (one family of functions for both layers).
+4. **When he has answered:** put his answers into `STATEMENT.md` as principles or as rows of what follows (not as a
+   log), close the issues they settle in `PLAN.html`, bring the step pages in line where an answer changes a piece, and
+   resume. The first pieces, in the audit page's order: one small piece for the two wrong answers (`local_model`; a
+   concrete jax index of `entries`), the text that is false today and the leftovers; then the tests that require zeros
+   in junk slots; then step 3's remaining pieces as `steps/S3.md` cuts them.
 
 ## How the build is run
 
