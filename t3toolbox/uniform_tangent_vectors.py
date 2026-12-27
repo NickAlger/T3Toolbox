@@ -1909,8 +1909,9 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
         vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
         (:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`)."""
-        tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(self.frame.data, self.coordinates)
-        return ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(tucker_mask, tt_mask))
+        cores = utv_operations.utv_to_ut3(*self._masked_data())
+        masks = utv_operations.utv_to_ut3_masks(self.frame.masks.data, self.tangent_stack_shape)
+        return ut3._from_cores_and_masks(cores, self.shape, masks)
 
     def to_ut3_on_point_legs(
             self,
@@ -1944,7 +1945,14 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> bool(t3m.MANIFOLD.project_ambient(x.frame, v.to_ut3_on_point_legs()).allclose(v))
         True
         """
-        return ut3._from_data(utv_operations.utv_to_ut3_on_point_legs(self.frame.data, self.coordinates))
+        cores = utv_operations.utv_to_ut3_on_point_legs(*self._masked_data())
+        masks = utv_operations.utv_to_ut3_on_point_legs_masks(self.frame.masks.data, self.tangent_stack_shape)
+        return ut3._from_cores_and_masks(cores, self.shape, masks)
+
+    def _masked_data(self) -> Tuple[Tuple[NDArray, NDArray, NDArray, NDArray], Tuple[NDArray, NDArray]]:
+        """The frame's supercores and the coordinates, zero at the slots that are not real."""
+        return (masking.ufv_apply_frame_masks(self.frame.data),
+                masking.ufv_apply_coordinates_masks(self.coordinates, self.shape, self._coordinate_masks))
 
     def to_ut3_boundaries(
             self,

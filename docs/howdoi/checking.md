@@ -26,7 +26,7 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 
 | To check | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
 |---|---|---|---|
-| The dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `z = utv_to_ut3(frame, u)`, then `ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2])` |
+| The dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `z, m = utv_to_ut3(frame[:4], u), utv_to_ut3_masks(frame[5])`, then `ut3_to_dense(ut3_apply_masks(z, frame[4], m), frame[4])` |
 | Distance (same frame) | [`MANIFOLD.norm(u - v)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_err(u, v)`](#t3toolbox.backend.base.corewise.corewise_err) | `utv_corewise_inner(w, w, 0) ** 0.5`, `w` the difference |
 | Same vector, to a tolerance (same frame) | [`u.allclose(v)`](#t3toolbox.tangent_vectors.T3Tangent.allclose) | `corewise_err(u, v) <= rtol * max(corewise_norm(u), corewise_norm(v))` | as for the distance |
 | Same tensor, any gauge or frame | `u.to_t3().allclose(v.to_t3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
@@ -731,8 +731,9 @@ frame = point.data                                  # (down, up, left, right, sh
 masks = ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are read through
 u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
 v = t3t.MANIFOLD.randn(point).coordinates
-z_u, z_v = utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3(frame, v)  # uniform T3s
-U, V = (ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2]) for z in (z_u, z_v))
+z_u, z_v = utv_operations.utv_to_ut3(frame[:4], u), utv_operations.utv_to_ut3(frame[:4], v)  # uniform T3s
+z_masks = utv_operations.utv_to_ut3_masks(frame[5])                                         # the masks of both
+U, V = (ut3_to_dense(ut3_apply_masks(z, frame[4], z_masks), frame[4]) for z in (z_u, z_v))
 
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
 print(utv_operations.utv_gauge_residual(frame, u) < 1e-12)

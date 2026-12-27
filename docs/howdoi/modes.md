@@ -37,7 +37,7 @@ how to do each.
 | Reverse coordinates | [`coordinates.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ufv_coordinates_reverse(v)`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinates_reverse) |
 | Reverse a tangent vector | [`u.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) | both of the above | both of the above |
 | Gauge it again | [`(u.reverse()).gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
+| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame[:4], v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
 the "gauge it again" row.
@@ -554,8 +554,8 @@ g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_sha
 v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
 
 def dense(frame, v):
-    z = utv_operations.utv_to_ut3(frame, v)
-    return ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2])
+    cores, masks = utv_operations.utv_to_ut3(frame[:4], v), utv_operations.utv_to_ut3_masks(frame[5])
+    return ut3_to_dense(ut3_apply_masks(cores, frame[4], masks), frame[4])
 
 V = dense(frame, v)
 

@@ -605,7 +605,7 @@ class TestTheClosingVectorsOfATangentsChain(Case):
     def test_the_t3_of_a_tangent(self):
         for rng, d, C, K, choices in self.closing_cases():
             frame, v, shape = frame_of(rng, d, C), coordinates_of(rng, d, K + C), (N,) * d
-            z = uto.utv_to_ut3((*frame, shape, self.all_real(d, C, (0, nD), (0, nU), (1, rL), (1, rR))), v)
+            z = (*uto.utv_to_ut3(frame, v), shape)
             for a, b in itertools.product(choices(rL), choices(rR)):
                 left, right = uto.utv_to_ut3_boundaries(frame, v, a, b)
                 self.assertEqual((left.shape, right.shape), (K + C + (rL + rR,),) * 2)

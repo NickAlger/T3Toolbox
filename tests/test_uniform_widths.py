@@ -8,6 +8,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import retracted
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
@@ -184,7 +185,7 @@ class TestWidths(unittest.TestCase):
                 v = (0.1 * centers[0], 0.1 * centers[1])
                 tucker, tt = geometry.retract(frame, centers, v)
                 self.assertEqual((tucker.shape, tt.shape), (x[0].shape, x[1].shape))
-                y = utv_operations.utv_retract(frame, centers, v)
+                y = retracted(frame, centers, v)
                 self.assert_same_tensor((tucker, tt, SHAPE, x[3]), [_dense(cores) for cores in _elements(y)])
 
 

@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of
+from _masking_caller import dense_of, retracted
 
 import t3toolbox.experimental.weights as t3w
 import t3toolbox as t3t
@@ -649,7 +649,7 @@ class TestTangents(unittest.TestCase):
             up, uv = ubv.UT3BasePoint.from_t3basepoint(p, nD=nD, nU=nU), ubv.UT3Tangent.from_t3tangent(v, nD=nD, nU=nU)
             aux = sharing.ufv_shared_frame_data(up.frame.data, up.centers, groups)
             with self.subTest(nD=nD, nU=nU):
-                out = utv_operations.utv_retract(up.frame.data, up.centers, uv.coordinates, shared_data=aux)
+                out = retracted(up.frame.data, up.centers, uv.coordinates, shared_data=aux)
                 np.testing.assert_allclose(dense(out), expected, atol=1e-10)
         up, uv = ubv.UT3BasePoint.from_t3basepoint(p, nD=3), ubv.UT3Tangent.from_t3tangent(v, nD=3)
         aux = sharing.ufv_shared_frame_data(up.frame.data, up.centers, groups)
@@ -661,7 +661,7 @@ class TestTangents(unittest.TestCase):
         for a in (L, R, Hc, H):
             a[1] = a[1][:, move]
         with self.assertRaisesRegex(ValueError, 'sharing group'):
-            utv_operations.utv_retract((D, U, L, R, shape, (down,) + masks[1:]), (Vc, Hc), (V, H), shared_data=aux)
+            retracted((D, U, L, R, shape, (down,) + masks[1:]), (Vc, Hc), (V, H), shared_data=aux)
 
 
 class TestSharedFactors(unittest.TestCase):

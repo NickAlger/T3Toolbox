@@ -1209,9 +1209,11 @@ def _uniform_manifold_curvature_data(
                                                        who='UniformManifoldGeometryOps.curvature_precompute')
     else:
         lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, centers, curvature_damping, shared_data)
-    z = utv_ops.utv_to_ut3(frame_data, tuple(misfit_riemannian_gradient))
-    z = (*ut3_masking.ut3_apply_masks(z[:2], z[2], z[3]), *z[2:])
-    shape, point_masks = frame_data[4], ufv_masking.ufv_point_cores_masks(frame_data[5])
+    shape, frame_masks = frame_data[4:]
+    gradient = ufv_masking.ufv_apply_coordinates_masks(tuple(misfit_riemannian_gradient), shape, ufv_masking.ufv_coordinate_masks(frame_masks))
+    z_masks = utv_ops.utv_to_ut3_masks(frame_masks)
+    z = (*ut3_masking.ut3_apply_masks(utv_ops.utv_to_ut3(frame_data[:4], gradient), shape, z_masks), shape, z_masks)
+    point_masks = ufv_masking.ufv_point_cores_masks(frame_masks)
     point = ut3_masking.ut3_apply_masks(ufv_operations.ufv_point_cores(frame_data[:4], centers), shape, point_masks)
     point = (*point, shape, point_masks)
     z_sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z[:2], point[:2], shape)
@@ -1538,13 +1540,13 @@ class UniformManifoldGeometryOps(GeometryOps):
         padded past its mode size: ``nD = min(n, N)``)."""
         match_types(UniformManifoldGeometryOps.retract, locals())
         if not self.groups:
-            new_x = utv_ops.utv_retract(frame_data, centers, var_sc)
+            cores, _ = utv_ops.utv_retract(frame_data[:4], centers, var_sc, *frame_data[4:])
         else:
-            new_x = utv_ops.utv_retract(
-                frame_data, centers, var_sc,
+            cores, _ = utv_ops.utv_retract(
+                frame_data[:4], centers, var_sc, *frame_data[4:],
                 shared_data=aux if aux is not None else self.precompute(frame_data, centers))
         point_tucker_mask, point_tt_mask = self.masks
-        return ut3_operations.ut3_widened(new_x[:2], n=point_tucker_mask.shape[-1], r=point_tt_mask.shape[-1])
+        return ut3_operations.ut3_widened(cores, n=point_tucker_mask.shape[-1], r=point_tt_mask.shape[-1])
 
     def inner(
             self,

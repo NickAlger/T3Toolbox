@@ -15,7 +15,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import inner_product_derivative, masked_sampling_variables
+from _masking_caller import inner_product_derivative, masked_sampling_variables, tangent_chain, tangent_chain_on_point_legs
 import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as opt
@@ -493,8 +493,8 @@ class TestTheChainOfATangent(unittest.TestCase):
         V = {e: dense(w.to_t3()) for e, _, _, w in elements}
         shifted_V = {e: V[e] + dense(q.to_t3()) for e, _, q, _ in elements}
         for what, u, tensors in (('v', v.coordinates, V), ('p + v', shifted, shifted_V)):
-            yield (what, ut3._from_data(utv_operations.utv_to_ut3(frame, u, **companion)),
-                   ut3._from_data(utv_operations.utv_to_ut3_on_point_legs(frame, u, **companion)),
+            yield (what, ut3._from_data(tangent_chain(frame, u, **companion)),
+                   ut3._from_data(tangent_chain_on_point_legs(frame, u, **companion)),
                    lambda *ab, u=u: utv_operations.utv_to_ut3_boundaries(frame[:4], u, *ab), tensors, p.frame.rL)
         if geometry is t3m.MANIFOLD:
             yield 'to_ut3', v.to_ut3(), v.to_ut3_on_point_legs(), v.to_ut3_boundaries, V, p.frame.rL
@@ -673,7 +673,7 @@ class TestTheChainOfATangent(unittest.TestCase):
         for geometry, x, p, v in self.cases():
             shared_data = None if geometry is t3m.MANIFOLD else geometry.shared_frame_data(p)
             shifted = utv_operations._add_point_coordinates(p.centers, v.coordinates)
-            chain = utv_operations.utv_to_ut3_on_point_legs(p.frame.data, shifted, shared_data=shared_data)
+            chain = tangent_chain_on_point_legs(p.frame.data, shifted, shared_data=shared_data)
             got = utv_operations.utv_project_ut3_onto_tangent_space(p.frame.data, chain, shared_data=shared_data)
             self.assertLessEqual(np.max((ubv.UT3Tangent(p.frame, got) - ubv.UT3Tangent(p.frame, shifted)).coordinate_norm()),
                                  1e-9 * np.max(ubv.UT3Tangent(p.frame, shifted).coordinate_norm()))

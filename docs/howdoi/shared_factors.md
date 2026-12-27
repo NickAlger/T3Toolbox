@@ -42,8 +42,8 @@ corewise twin is `shared(COREWISE, sharing)`, also for both layers. In the backe
 | Is a vector tied? | `geom.project_tied(p, u)` equals `u` | [`fv_tied_coordinates_residual(u, sd)`](#t3toolbox.backend.algebra.sharing.fv_tied_coordinates_residual) | [`ufv_tied_coordinates_residual(u, shape, masks, sd)`](#t3toolbox.backend.algebra.sharing.ufv_tied_coordinates_residual) |
 | Project a T3 or a dense tensor | [`geom.project_ambient(p, y)`](#t3toolbox.manifold.SharedManifoldGeometry.project_ambient) (dense: ragged only) | [`tv_project_t3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space), [`tv_project_dense_onto_tangent_space`](#t3toolbox.backend.algebra.tv_operations.tv_project_dense_onto_tangent_space) | [`utv_project_ut3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space) |
 | Inner product, norm | [`geom.inner(u, v)`](#t3toolbox.manifold.SharedManifoldGeometry.inner), [`geom.norm(u)`](#t3toolbox.manifold.SharedManifoldGeometry.norm): unchanged by sharing | as without sharing ([Arithmetic](arithmetic.md#tangent-vectors)) | as without sharing |
-| Step to a new point, keeping the ties | [`geom.retract(p, u)`](#t3toolbox.manifold.SharedManifoldGeometry.retract) | [`tv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
-| A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.coordinates, shared_data=`[`geom.shared_frame_data(p)`](#t3toolbox.manifold.SharedManifoldGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
+| Step to a new point, keeping the ties | [`geom.retract(p, u)`](#t3toolbox.manifold.SharedManifoldGeometry.retract) | [`tv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame[:4], centers, u, frame[4], frame[5], shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
+| A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.coordinates, shared_data=`[`geom.shared_frame_data(p)`](#t3toolbox.manifold.SharedManifoldGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame[:4], u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 | Move a vector to another tangent space | [`geom.transport(u, new_p)`](#t3toolbox.manifold.SharedManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3_on_point_legs(frame, u), shared_data=new_sd)` |
 | Corewise geometry: the tied vector of a covector | [`shared(COREWISE, sharing).riesz(g)`](#t3toolbox.manifold.CorewiseGeometry.riesz) | [`fv_share_tucker_coordinates_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.fv_share_tucker_coordinates_corewise) | [`ufv_share_tucker_coordinates_corewise(g, shape, masks, groups)`](#t3toolbox.backend.algebra.sharing.ufv_share_tucker_coordinates_corewise), with `masks = ufv_corewise_coordinate_masks(x[3])` (of the point's two masks) |
 
@@ -804,8 +804,8 @@ g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_sha
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
 print(sharing.ufv_tied_coordinates_residual(u, frame[4], masks, sd) < 1e-12)
 
-ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]), shared_data=sd)
-print(sharing.ut3_tucker_factors_shared(ux_new[:2], ux_new[2], ux_new[3], labels))
+ux_new, new_masks = utv_operations.utv_retract(frame[:4], centers, (0.1 * u[0], 0.1 * u[1]), frame[4], frame[5], shared_data=sd)
+print(sharing.ut3_tucker_factors_shared(ux_new, frame[4], new_masks, labels))
 ```
 
 ```text

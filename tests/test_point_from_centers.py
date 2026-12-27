@@ -14,7 +14,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of, masked_chain
+from _masking_caller import dense_of, masked_chain, retracted, tangent_chain
 from _uniform_legs import at_slots
 
 import t3toolbox.tucker_tensor_train as t3
@@ -202,8 +202,8 @@ class TestJunkInTheEndCores(unittest.TestCase):
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
             }
             if len(CASES[case][0]) > 1:          # the uniform doubled-rank tangent does not exist at d = 1
-                functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
-                functions['utv_to_ut3'] = lambda f: masked_chain(utvo.utv_to_ut3(f, uv))   # the end cores are at slots not real
+                functions['utv_retract'] = lambda f: retracted(f, ucenters, uv)[:2]
+                functions['utv_to_ut3'] = lambda f: masked_chain(tangent_chain(f, uv))   # the end cores are at slots not real
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, junk, name)
@@ -226,8 +226,8 @@ class TestJunkInTheEndCores(unittest.TestCase):
                 'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
             }
             if len(CASES[case][0]) > 1:
-                functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
-                functions['utv_to_ut3'] = lambda f: masked_chain(utvo.utv_to_ut3(f, uv))
+                functions['utv_retract'] = lambda f: retracted(f, ucenters, uv)[:2]
+                functions['utv_to_ut3'] = lambda f: masked_chain(tangent_chain(f, uv))
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, ujunk, name)
@@ -247,7 +247,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             functions = {
                 'ufv_shared_frame_data':  lambda f: sharing.ufv_shared_frame_data(f, ucenters, groups),
                 'ufv_tied_lift_factors':  lambda f: ufo.ufv_tied_lift_factors(f, ucenters, 1e-3, usfd),
-                'utv_retract, shared':    lambda f: utvo.utv_retract(f, ucenters, uv, shared_data=usfd)[:2],
+                'utv_retract, shared':    lambda f: retracted(f, ucenters, uv, shared_data=usfd)[:2],
             }
             for name, f in functions.items():
                 with self.subTest(d=d, function=name):
@@ -314,7 +314,7 @@ class TestThePointFromItsCenters(unittest.TestCase):
             layers = {'ragged': lambda w: t3c.t3_to_dense(tvo.tv_retract(frame, centers, w))}
             if len(CASES[case][0]) > 1:
                 layers['uniform'] = lambda w: dense_of(
-                    utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, *widths)))
+                    retracted(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, *widths)))
             for layer, retract in layers.items():
                 with self.subTest(case=case, layer=layer):
                     np.testing.assert_allclose(retract(zero), X, atol=1e-10 * np.abs(X).max())
@@ -345,7 +345,7 @@ class TestTheRetractionKeepsTheLegs(unittest.TestCase):
             return at_slots(at_slots(dense_of(y, **open_dense), y[3][1][-1], -1), y[3][1][0], 0)
 
         layers = {'ragged': lambda w: t3c.t3_to_dense(tvo.tv_retract(frame, centers, w), **open_dense),
-                  'uniform': lambda w: uniform_dense(utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, **widths)))}
+                  'uniform': lambda w: uniform_dense(retracted(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, **widths)))}
         for layer, retract in layers.items():
             with self.subTest(layer=layer):
                 Y0 = retract(zero)
@@ -373,7 +373,7 @@ class TestThePointPlusAStackOfTangents(unittest.TestCase):
         expected = [X + _tangent_dense(frame, _element(v, k)) for k in range(2)]
         shifted = utvo._add_point_coordinates(ucenters, uv)
         tangent = bvf.T3Tangent(bvf.T3Frame(*frame), tuple(v))
-        got = {'utv_to_ut3 after the shift': dense_of(utvo.utv_to_ut3(uframe, shifted)),
+        got = {'utv_to_ut3 after the shift': dense_of(tangent_chain(uframe, shifted)),
                'x.as_tangent() + v, uniform': np.asarray((ubv.UT3Tangent.stack_tangents(
                    [ubv.UT3BasePoint.from_t3basepoint(bvf.T3BasePoint(bvf.T3Frame(*frame), centers),
                                                       **_widths(frame)).as_tangent()] * 2)

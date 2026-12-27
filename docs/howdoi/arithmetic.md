@@ -39,7 +39,7 @@ program in the section its heading links to.
 | Inner product (backend: of gauged coordinates) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, shape, masks, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `shape = frame[4]`, `masks = ufv_coordinate_masks(frame[5])` |
 | Norm (backend: of gauged coordinates) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, shape, masks, 0) ** 0.5` |
 | Gauge a vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| Convert to a T3 | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
+| Convert to a T3 | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame[:4], u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 
 On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.to_ut3()`.
 
@@ -835,8 +835,8 @@ v = t3t.MANIFOLD.randn(point).coordinates
 g = t3t.MANIFOLD.randn(point, entrywise=True).coordinates  # not gauged
 X = x.to_dense()
 def dense(t):  # the tensor of coordinates t at frame
-    z = utv_operations.utv_to_ut3(frame, t)
-    return ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2])
+    cores, masks = utv_operations.utv_to_ut3(frame[:4], t), utv_operations.utv_to_ut3_masks(frame[5])
+    return ut3_to_dense(ut3_apply_masks(cores, frame[4], masks), frame[4])
 
 U, V, G = (dense(t) for t in (u, v, g))
 

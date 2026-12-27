@@ -26,8 +26,8 @@ v = t3t.MANIFOLD.randn(point).coordinates
 g = t3t.MANIFOLD.randn(point, entrywise=True).coordinates  # not gauged
 X = x.to_dense()
 def dense(t):  # the tensor of coordinates t at frame
-    z = utv_operations.utv_to_ut3(frame, t)
-    return ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2])
+    cores, masks = utv_operations.utv_to_ut3(frame[:4], t), utv_operations.utv_to_ut3_masks(frame[5])
+    return ut3_to_dense(ut3_apply_masks(cores, frame[4], masks), frame[4])
 
 U, V, G = (dense(t) for t in (u, v, g))
 

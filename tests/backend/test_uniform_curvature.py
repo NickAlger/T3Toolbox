@@ -68,7 +68,7 @@ import _curvature_oracles as oracles
 import t3toolbox.backend.sampling.probing as probing
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
-from _masking_caller import dense_of, inner_product_derivative, masked_chain
+from _masking_caller import dense_of, inner_product_derivative, masked_chain, tangent_chain
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
 # Per case: the ragged structures of the stack elements (one -> C = (); two, of different ranks -> C = (2,)).
@@ -922,7 +922,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
         Hr, Hu = rlm.hvp(p), ulm.hvp(p_u)
         for k in range(2):
             Dr = tvo.tv_to_dense(rlm.frame, tuple(tuple(a[k] for a in fam) for fam in Hr))
-            Du = np.asarray(dense_of(utvo.utv_to_ut3(
+            Du = np.asarray(dense_of(tangent_chain(
                 ulm.frame, (Hu[0][:, k], Hu[1][:, k]))))
             self.assertLess(np.linalg.norm(Du - Dr) / np.linalg.norm(Dr), 1e-12)
         for act in (lambda m, q: m.quadratic(q), lambda m, q: m.curvature_quadratic(q)):

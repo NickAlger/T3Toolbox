@@ -9,7 +9,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of, masked_chain
+from _masking_caller import dense_of, masked_chain, retracted, tangent_chain
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
@@ -97,7 +97,7 @@ class TestScale(unittest.TestCase):
                 with self.subTest(d=d, tied=tied, c=c):
                     companion_c = companion and sharing.fv_shared_frame_data(frame, _scaled(c, centers), companion.groups)
                     y = tvo.tv_to_t3(frame, _scaled(c, p), companion_c)
-                    uy = utvo.utv_to_ut3(uframe, _uniform(_scaled(c, p)), _companion(uframe, _scaled(c, centers), companion))
+                    uy = tangent_chain(uframe, _uniform(_scaled(c, p)), _companion(uframe, _scaled(c, centers), companion))
                     self.assert_close(t3c.t3_to_dense(y), c * truth, 1e-12)
                     self.assert_close(dense_of(uy), c * truth, 1e-12)
                     if d > 1:
@@ -114,7 +114,7 @@ class TestScale(unittest.TestCase):
                 return t3c.t3_to_dense(tvo.tv_retract(frame, _scaled(c, centers), _scaled(c, p), companion_c))
 
             def uniform(c):
-                return dense_of(utvo.utv_retract(uframe, _uniform(_scaled(c, centers)), _uniform(_scaled(c, p)),
+                return dense_of(retracted(uframe, _uniform(_scaled(c, centers)), _uniform(_scaled(c, p)),
                                                           _companion(uframe, _scaled(c, centers), companion)))
 
             for name, retract in (('ragged', ragged), ('uniform', uniform)):
@@ -135,7 +135,7 @@ class TestScale(unittest.TestCase):
                 with self.subTest(tied=tied, c=c):
                     uc, up = _uniform(single(_scaled(c, centers))), _uniform(single(_scaled(c, p)))
                     ucompanion = companion and sharing.ufv_shared_frame_data(uframe, uc, companion.groups)
-                    tucker, tt, shape, masks = utvo.utv_retract(uframe, uc, up, ucompanion)
+                    tucker, tt, shape, masks = retracted(uframe, uc, up, ucompanion)
                     self.assertEqual(tt.dtype, np.float32)
                     tt = tt.astype(np.float64)
                     tt[-1] /= c                                      # the scale is in the last core
@@ -150,17 +150,17 @@ class TestScale(unittest.TestCase):
             point = np.broadcast_to(t3c.t3_to_dense(fvc.fv_to_t3((True, 3), frame, centers)), K + C + SHAPE)
             with self.subTest(tied=tied):
                 for x in (t3c.t3_to_dense(tvo.tv_to_t3(frame, zero, companion)),
-                          dense_of(utvo.utv_to_ut3(uframe, _uniform(zero), ucompanion))):
+                          dense_of(tangent_chain(uframe, _uniform(zero), ucompanion))):
                     np.testing.assert_array_equal(x, np.zeros(K + C + SHAPE))
                 self.assert_close(t3c.t3_to_dense(tvo.tv_retract(frame, centers, zero, companion)), point, 1e-12)
-                self.assert_close(dense_of(utvo.utv_retract(uframe, ucenters, _uniform(zero), ucompanion)), point, 1e-12)
+                self.assert_close(dense_of(retracted(uframe, ucenters, _uniform(zero), ucompanion)), point, 1e-12)
 
     def test_padding_does_not_set_the_scale(self):
         frame, centers, _, p = _point_and_step()
         uframe, up = ufc.t3frame_to_ut3frame(frame, **WIDTHS), _uniform(p)
         masks = ufm.ufv_coordinate_masks_over_stack(uframe[5], C, K + C)
         real = ufm.ufv_apply_coordinates_masks(tuple(np.ones(a.shape) for a in up), SHAPE, masks)
-        clean, dirty = (masked_chain(utvo.utv_to_ut3(uframe, tuple(np.where(m == 1, a, junk) for m, a in zip(real, up)))) for junk in (0.0, 1e100))
+        clean, dirty = (masked_chain(tangent_chain(uframe, tuple(np.where(m == 1, a, junk) for m, a in zip(real, up)))) for junk in (0.0, 1e100))
         for a, b in zip(clean[:2], dirty[:2]):
             np.testing.assert_array_equal(a, b)
 

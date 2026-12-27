@@ -13,6 +13,7 @@ import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.optimization.fitting as fitting
 import t3toolbox.backend.sampling.sampling_variables as sv
 from t3toolbox.backend.base.common import is_ndarray
@@ -63,3 +64,26 @@ def masked_sampling_variables(kind, frame, sample, want, centers=None, coordinat
         centers=masked(at_the_frame, centers), coordinates=masked(at_the_frame, coordinates),
         core_directions=masked(at_the_point, core_directions), y=fitting._masked_data(y, frame[-2]) if kind == 'probe' else y, **options)
     return tuple(mask_out[name](value) if name in mask_out else value for name, value in zip(want, values))
+
+
+def tangent_chain(frame, coordinates, shared_data=None):
+    """``utv_to_ut3`` at a frame with masks, given as its ``.data``: the ``.data`` of the two-block chain, its supercores masked."""
+    return _tangent_chain(utvo.utv_to_ut3, utvo.utv_to_ut3_masks, frame, coordinates, shared_data)
+
+
+def tangent_chain_on_point_legs(frame, coordinates, shared_data=None):
+    """The same for ``utv_to_ut3_on_point_legs``."""
+    return _tangent_chain(utvo.utv_to_ut3_on_point_legs, utvo.utv_to_ut3_on_point_legs_masks, frame, coordinates, shared_data)
+
+
+def _tangent_chain(on_cores, on_masks, frame, coordinates, shared_data):
+    C, S = frame[0].shape[1:-2], coordinates[0].shape[1:-2]
+    coordinates = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame[4], ufv_masking.ufv_coordinate_masks_over_stack(frame[5], C, S))
+    cores = on_cores(ufv_masking.ufv_apply_frame_masks(tuple(frame)), coordinates, shared_data)
+    return (*cores, frame[4], on_masks(frame[5], S[:len(S) - len(C)], None if shared_data is None else shared_data.groups))
+
+
+def retracted(frame, centers, coordinates, shared_data=None):
+    """``utv_retract`` at a frame with masks, given as its ``.data``: the ``.data`` of the new point."""
+    cores, masks = utvo.utv_retract(tuple(frame[:4]), centers, coordinates, *frame[4:], shared_data=shared_data)
+    return (*cores, frame[4], masks)

@@ -68,6 +68,11 @@ All notable changes to T3Toolbox are documented here. The format follows
   y, y_masks, ss_tucker, ss_tt = ut3_svd.ut3svd(x[:2], x[2], x[3], max_tt_ranks=3)                # was (y, ss_tucker, ss_tt) = ut3svd(x, max_tt_ranks=3)
   ```
 
+  The T3 of a tangent likewise. `utv_to_ut3(frame, coordinates)` and `utv_to_ut3_on_point_legs` take the frame's four supercores and the coordinates, mask nothing, and return the
+  cores; their masks are `utv_to_ut3_masks(frame_masks, K, groups)` and `utv_to_ut3_on_point_legs_masks`, new, with `K` the stack of the coordinates over the frame's, and `groups` those of
+  `shared_data` where there is one. The end masks say which block a leg is in, so apply the masks before closing with ones, or close with `utv_to_ut3_boundaries`.
+  `utv_retract(frame, centers, coordinates, shape, frame_masks)` returns `cores, masks`.
+
   `ut3_concatenate` no longer pads the pieces to one width: widen them first, supercores and masks. Seams whose real slots differ are refused by `ut3_concatenate_masks`. The
   methods of `UniformTuckerTensorTrain` and of the corewise vectors are as before.
 

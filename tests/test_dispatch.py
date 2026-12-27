@@ -51,7 +51,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as topt
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _masking_caller import bare
+from _masking_caller import bare, retracted, tangent_chain
 import _jet_contract_cases as jet_cases     # the literal jet_contract strings and their operands: test-only
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
@@ -2657,7 +2657,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift_transpose(F(s4), (a, b), l),
                             sc4, *D, lf)
         g = prob.local_model(sc).gradient
-        z = utvo.utv_to_ut3(frame, (g[0], g[1]))
+        z = tangent_chain(frame, (g[0], g[1]))
         point = frame[0], frame[2]
         self.assert_jit_jax(lambda z, x: ut3la.ut3_inner_product_corewise_transpose(z, x, shape), z[:2], point)
         self.assert_jit_jax(lambda z, x: ut3la.ut3_precompute_inner_product_sweep(z, x, shape), z[:2], point)
@@ -3202,7 +3202,7 @@ class TestDispatch(unittest.TestCase):
             var_d = (tkv, ttv)
             sfd = bsharing.ufv_shared_frame_data(frame_d, centers_u, groups)
             tied = utvo.utv_orthogonal_gauge_projection(frame_d, var_d, shared_data=sfd)
-            out = utvo.utv_retract(frame_d, centers_u, tied, shared_data=sfd)
+            out = retracted(frame_d, centers_u, tied, shared_data=sfd)
             return out[0], out[1]
 
         tkv0 = jnp.asarray(np.random.randn(*np.shape(var_u[0])))

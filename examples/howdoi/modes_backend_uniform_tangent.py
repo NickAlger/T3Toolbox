@@ -19,8 +19,8 @@ g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_sha
 v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
 
 def dense(frame, v):
-    z = utv_operations.utv_to_ut3(frame, v)
-    return ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2])
+    cores, masks = utv_operations.utv_to_ut3(frame[:4], v), utv_operations.utv_to_ut3_masks(frame[5])
+    return ut3_to_dense(ut3_apply_masks(cores, frame[4], masks), frame[4])
 
 V = dense(frame, v)
 

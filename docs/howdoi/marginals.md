@@ -19,7 +19,7 @@ section its heading links to. Frontend: `x` is an object. Backend: `x` is the ra
 | Mean | `x.sum() / math.prod(x.shape)`; `x.sum(axis=1) / x.shape[1]` ragged only | the sum divided by the mode sizes | the sum divided by the mode sizes |
 | Weight each mode | scale the Tucker cores, or [`x * W`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__); ragged only (uniform: via `to_t3`) | `(tuple(B * w for B, w in zip(x[0], ws)), x[1])` | multiply the Tucker supercore by the weights, zero-padded to `(d, N)` |
 | Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(ut3_apply_masks(x[:2], x[2], x[3]), ut3_apply_masks(W[:2], W[2], W[3]), x[2])`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
-| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
+| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame[:4], u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 On uniform objects the frontend partial sum raises; convert with `to_t3` first. In the backend, `W`
 is the raw data of a rank-1 T3, from
@@ -450,13 +450,14 @@ supercores of a uniform T3 first:
 point = t3t.MANIFOLD.base_point(x_object).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
 u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
-t = utv_operations.utv_to_ut3(frame, u)
-U = ut3_to_dense(ut3_apply_masks(t[:2], t[2], t[3]), t[2])
+shape = frame[4]
+t = ut3_apply_masks(utv_operations.utv_to_ut3(frame[:4], u), shape, utv_operations.utv_to_ut3_masks(frame[5]))
+U = ut3_to_dense(t, shape)
 
-print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(t[:2], t[2], t[3])), U.sum()))
+print(np.isclose(ut3_sampling.ut3_full_sum(t), U.sum()))
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
-print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(t[:2], t[2], t[3]), ut3_apply_masks(W[:2], W[2], W[3]), t[2]), integral))
+print(np.isclose(ut3_linalg.ut3_inner(t, ut3_apply_masks(W[:2], W[2], W[3]), shape), integral))
 ```
 
 ```text

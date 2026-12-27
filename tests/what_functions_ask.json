@@ -128,7 +128,7 @@
    ]
   },
   "backend.algebra.ut3_svd:_reduce_left_to_right": {
-   "data": [
+   "cores": [
     "tied if sharing"
    ]
   },
@@ -139,12 +139,12 @@
    ]
   },
   "backend.algebra.ut3_svd:ut3_rank_adjustment_sweep": {
-   "data": [
+   "cores": [
     "tied if sharing"
    ]
   },
   "backend.algebra.ut3_svd:ut3svd": {
-   "data": [
+   "cores": [
     "tied if sharing",
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
@@ -178,7 +178,7 @@
    ]
   },
   "backend.algebra.utv_operations:utv_retract": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame if shared_data",
     "tied if shared_data"
    ],
@@ -187,7 +187,7 @@
    ]
   },
   "backend.algebra.utv_operations:utv_to_ut3": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame if shared_data",
     "tied if shared_data"
    ],
@@ -196,7 +196,7 @@
    ]
   },
   "backend.algebra.utv_operations:utv_to_ut3_on_point_legs": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame if shared_data",
     "tied if shared_data"
    ],

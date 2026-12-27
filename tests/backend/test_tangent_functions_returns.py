@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 
 import _properties
+from _masking_caller import retracted, tangent_chain, tangent_chain_on_point_legs
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_conversions as t3c
@@ -25,8 +26,9 @@ PAD = dict(N=8, nD=6, nU=5, rL=7, rR=8)
 
 
 def _stated(function, target='return'):
-    (_, statement), = signature_statements(function)[target]
-    return [p.word for p in statement.properties]
+    """The words stated of an argument, or of the return, its parts in order."""
+    return [p.word for name, found in signature_statements(function).items() if name == target or target == 'return' and name.startswith('return[')
+            for _, statement in found for p in statement.properties]
 
 
 def _gauge_residual(frame, coordinates) -> float:
@@ -124,13 +126,13 @@ class TestStatedProperties(unittest.TestCase):
                 for shared in (False, True):
                     with self.subTest(gaps=gaps, shared=shared):
                         y = tvo.tv_retract(frame, centers, tied, companion if shared else None)
-                        uy = utvo.utv_retract(uframe, uc, uv, ucompanion if shared else None)
+                        uy = retracted(uframe, uc, uv, ucompanion if shared else None)
                         self.assertTrue(_properties.holds('orthogonal(tt[d-1])', y))
                         self.assertTrue(_properties.holds('orthogonal(tt[d-1])', uy))
                         self.assertTrue(_properties.holds('prefix masks', uy))
                         if shared:
-                            for x in (y, uy, tvo.tv_to_t3(frame, tied, companion), utvo.utv_to_ut3(uframe, uv, ucompanion),
-                                      utvo.utv_to_ut3_on_point_legs(uframe, uv, ucompanion)):
+                            for x in (y, uy, tvo.tv_to_t3(frame, tied, companion), tangent_chain(uframe, uv, ucompanion),
+                                      tangent_chain_on_point_legs(uframe, uv, ucompanion)):
                                 self.assertTrue(_properties.holds('tied', x, SHARING))
 
     def test_pieces(self):

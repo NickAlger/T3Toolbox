@@ -34,7 +34,7 @@ Jit the **whole per-step kernel once**, closing over the loop-invariant masks; t
 ...     data = (supercores[0], supercores[1], shape, masks)          # masks/shape CLOSED OVER (constants)
 ...     frame_data, centers = ut3_orthogonal_representations(data)   # re-orthogonalize INSIDE the trace
 ...     step_coordinates = (0.9 * centers[0], 0.9 * centers[1])      # stand-in gradient step, (V, H)
-...     return utv_retract(frame_data, centers, step_coordinates)[:2]  # retract -> new supercores
+...     return utv_retract(frame_data[:4], centers, step_coordinates, *frame_data[4:])[0]  # retract -> new supercores
 >>> supercores = tuple(jax.numpy.asarray(s) for s in x.supercores)
 >>> for _ in range(3):                         # the supercores CHANGE every step
 ...     supercores = step(supercores)

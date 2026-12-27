@@ -42,8 +42,8 @@ g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_sha
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
 print(sharing.ufv_tied_coordinates_residual(u, frame[4], masks, sd) < 1e-12)
 
-ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]), shared_data=sd)
-print(sharing.ut3_tucker_factors_shared(ux_new[:2], ux_new[2], ux_new[3], labels))
+ux_new, new_masks = utv_operations.utv_retract(frame[:4], centers, (0.1 * u[0], 0.1 * u[1]), frame[4], frame[5], shared_data=sd)
+print(sharing.ut3_tucker_factors_shared(ux_new, frame[4], new_masks, labels))
 
 gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape))
 c = sharing.ufv_share_tucker_coordinates_corewise(gc, ux[2], ufv_masking.ufv_corewise_coordinate_masks(ux[3]), groups)

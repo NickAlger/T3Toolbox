@@ -16,6 +16,7 @@ import numpy as np
 
 from _uniform_legs import dense as dense_at_slots
 
+from _masking_caller import retracted
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -822,7 +823,7 @@ class TestExactMasks(unittest.TestCase):
         # Here we only assert the masks are canonical (prefix), which a garbage/non-prefix mask would fail.
         for ss, K, fp in _CONFIGS:
             x, v = _make_point_tangent(ss, K, fp)
-            ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, x.centers, v.coordinates))
+            ru = _wrap_ut3(retracted(v.frame.data, x.centers, v.coordinates))
             with self.subTest(ss=ss, K=K, fp=fp):
                 self.assertTrue(_is_prefix(ru.masks.tucker_edge_mask))
                 self.assertTrue(_is_prefix(ru.masks.tt_edge_mask))
@@ -890,11 +891,11 @@ class TestGarbageInputRobustness(unittest.TestCase):
     def test_retract(self):
         for ss, K, fp in _CONFIGS:
             x, v = _make_point_tangent(ss, K, fp)
-            clean = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(
+            clean = np.asarray(_wrap_ut3(retracted(
                 v.frame.data, x.centers, v.coordinates)).to_dense())
             xc = _corrupt(x)
             vc = _corrupt_coordinates(xc.frame, v.coordinates)
-            dirty = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(xc.frame.data, xc.centers, vc)).to_dense())
+            dirty = np.asarray(_wrap_ut3(retracted(xc.frame.data, xc.centers, vc)).to_dense())
             with self.subTest(ss=ss, K=K, fp=fp):
                 self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
 
@@ -954,7 +955,7 @@ class TestRetract(unittest.TestCase):
         self.utv_operations, self.tops = utv_operations, tops
 
     def _check(self, x, v):
-        ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, x.centers, v.coordinates))
+        ru = _wrap_ut3(retracted(v.frame.data, x.centers, v.coordinates))
         self.assertEqual((ru.n, ru.r), (v.frame.nD, max(v.frame.rL, v.frame.rR)))    # the frame's padded widths
         self.assertTrue(_is_prefix(ru.masks.tucker_edge_mask) and _is_prefix(ru.masks.tt_edge_mask))  # canonical
         dense = np.asarray(ru.to_dense())
@@ -993,10 +994,10 @@ class TestRetract(unittest.TestCase):
 
         def f(u, dn, lt, rt, tk, tt, ck, ct):
             fd = (u, dn, lt, rt, bsh, bmk)
-            return _wrap_ut3(self.utv_operations.utv_retract(fd, (ck, ct), (tk, tt))).to_dense()
+            return _wrap_ut3(retracted(fd, (ck, ct), (tk, tt))).to_dense()
 
         dense = np.asarray(jax.jit(f)(Bj.data[0], Bj.data[1], Bj.data[2], Bj.data[3], Vj[0], Vj[1], Cj[0], Cj[1]))
-        ref = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(
+        ref = np.asarray(_wrap_ut3(retracted(
             B.data, x.centers, ubv.UT3Tangent(B, V).coordinates)).to_dense())   # float64 ground truth
         self.assertTrue(np.allclose(dense, ref, rtol=1e-3, atol=1e-3))              # jit is float32
 

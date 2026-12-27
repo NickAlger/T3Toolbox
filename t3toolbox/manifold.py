@@ -535,7 +535,8 @@ class ManifoldGeometry:
         match_types(ManifoldGeometry.retract, locals())
         safety.check_numerical_properties(ManifoldGeometry.retract, locals())
         if uniform:
-            return ubv._ut3_from_data(utv_operations.utv_retract(x.frame.data, x.centers, v.coordinates))
+            cores, masks = utv_operations.utv_retract(x.frame.supercores, x.centers, v.coordinates, x.shape, x.frame.masks.data)
+            return ut3.UniformTuckerTensorTrain(*cores, x.shape, ut3.UT3Masks(*masks))
         return t3.TuckerTensorTrain(*tv_operations.tv_retract(x.frame.data, x.centers, v.coordinates))
 
     @overload
@@ -1032,8 +1033,9 @@ class SharedManifoldGeometry:
         coordinates = _gauged_coordinates(v, who)
         self._require_tied_vector(x.frame, coordinates, companion, who, 'an untied one would be silently projected')
         if uniform:
-            return ubv._ut3_from_data(utv_operations.utv_retract(x.frame.data, x.centers, coordinates,
-                                                             shared_data=companion))
+            cores, masks = utv_operations.utv_retract(x.frame.supercores, x.centers, coordinates, x.shape, x.frame.masks.data,
+                                                      shared_data=companion)
+            return ut3.UniformTuckerTensorTrain(*cores, x.shape, ut3.UT3Masks(*masks))
         return t3.TuckerTensorTrain(*tv_operations.tv_retract(x.frame.data, x.centers, coordinates,
                                                               shared_data=companion))
 

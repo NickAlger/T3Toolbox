@@ -4,6 +4,7 @@
 import numpy as np
 import unittest
 
+from _masking_caller import retracted, tangent_chain
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
@@ -1253,7 +1254,7 @@ class TestUniformSharedTangent(unittest.TestCase):
                     utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data), frame_u[4],
                     ufvm.ufv_coordinate_masks(frame_u[5]), sfd_u)
                 y_r = t3.TuckerTensorTrain(*tvo.tv_retract(frame_r, centers_r, proj_r, shared_data=sfd_r))
-                y_u_data = utvo.utv_retract(frame_u, centers_u, proj_u, shared_data=sfd_u)
+                y_u_data = retracted(frame_u, centers_u, proj_u, shared_data=sfd_u)
                 y_u = _from_data(y_u_data)
                 self.assertLess(
                     float(np.linalg.norm(np.asarray(y_u.to_dense()) - np.asarray(y_r.to_dense()))),
@@ -1296,8 +1297,8 @@ class TestUniformSharedTangent(unittest.TestCase):
         clean_tied = sharing.ufv_share_tucker_coordinates(proj, shape_u, masks_u, sfd_u)
         dirty_tied = sharing.ufv_share_tucker_coordinates(dirty, shape_u, masks_u, sfd_u)
         self.assertTrue(np.allclose(np.asarray(clean_tied[0]), np.asarray(dirty_tied[0])))
-        y_clean = utvo.utv_retract(frame_u, centers_u, clean_tied, shared_data=sfd_u)
-        y_dirty = utvo.utv_retract(frame_u, centers_u, dirty_tied, shared_data=sfd_u)
+        y_clean = retracted(frame_u, centers_u, clean_tied, shared_data=sfd_u)
+        y_dirty = retracted(frame_u, centers_u, dirty_tied, shared_data=sfd_u)
         self.assertTrue(np.allclose(np.asarray(y_clean[0]), np.asarray(y_dirty[0])))
         self.assertTrue(np.allclose(np.asarray(y_clean[1]), np.asarray(y_dirty[1])))
 
@@ -1970,7 +1971,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
     def test_tied_retract_stacked_matches_ragged(self):
         from t3toolbox.uniform_tucker_tensor_train import _from_data
         proj_u = self._tied_projection()
-        ret_u = self.utvo.utv_retract(self.frame_u.data, self.centers_u, proj_u, shared_data=self.sfd_u)
+        ret_u = retracted(self.frame_u.data, self.centers_u, proj_u, shared_data=self.sfd_u)
         ru = _from_data(ret_u)
         rd = np.asarray(ru.to_dense())
         for (k, c), vr in self._ragged_leaves(self._tangent(proj_u)).items():
@@ -1995,7 +1996,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
         for shift in (False, True):   # shift: x + v, the point's coordinates (Hc[d-1] in the last TT slot) added
             shifted_u = (self.utvo._add_point_coordinates(self.centers_u, proj_u)
                          if shift else proj_u)
-            emb = self.utvo.utv_to_ut3(self.frame_u.data, shifted_u, shared_data=self.sfd_u)
+            emb = tangent_chain(self.frame_u.data, shifted_u, shared_data=self.sfd_u)
             import t3toolbox.uniform_tangent_vectors as ubv
             de = np.asarray(ubv._ut3_from_data(emb).to_dense())
             for (k, c), vr in tied_leaves.items():
@@ -2034,8 +2035,8 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
                                                        shared_data=self.sfd_u)
         dc, dg = np.asarray(self._tangent(pc).to_dense()), np.asarray(self._tangent(pg).to_dense())
         self.assertTrue(np.allclose(dg, dc, atol=1e-9))
-        rc = self.utvo.utv_retract(self.frame_u.data, self.centers_u, pc, shared_data=self.sfd_u)
-        rg = self.utvo.utv_retract(self.frame_u.data, self.centers_u, pg, shared_data=self.sfd_u)
+        rc = retracted(self.frame_u.data, self.centers_u, pc, shared_data=self.sfd_u)
+        rg = retracted(self.frame_u.data, self.centers_u, pg, shared_data=self.sfd_u)
         for a, b in zip(*(ut3_masking.ut3_apply_masks(y[:2], y[2], y[3]) for y in (rg, rc))):
             self.assertTrue(np.allclose(a, b, atol=1e-8))
         resg = np.asarray(sharing.ufv_tied_coordinates_residual(
@@ -2073,7 +2074,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
         self.assertLess(float(res_tr.max()), 1e-10)
         # frontend retract at K+C == the backend tied retract
         rr = G.retract(self.base_u, tu)
-        ret_u = self.utvo.utv_retract(self.frame_u.data, self.centers_u, tu.coordinates, shared_data=self.sfd_u)
+        ret_u = retracted(self.frame_u.data, self.centers_u, tu.coordinates, shared_data=self.sfd_u)
         from t3toolbox.uniform_tucker_tensor_train import _from_data
         self.assertTrue(np.allclose(np.asarray(rr.to_dense()),
                                     np.asarray(_from_data(ret_u).to_dense())))
