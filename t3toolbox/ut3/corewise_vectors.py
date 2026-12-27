@@ -155,16 +155,20 @@ class UT3CorewiseCotangentSupercores(_CorewiseCoordinates):
     ]
 
 
-def _dot(u, v, masks) -> Annotated[NDArray, Spec(shape='S')]:
-    """The dot of the entries in use, per stack element; ``masks`` are the point's, whose stack ends that of ``u`` and ``v``."""
+def _masks_over_the_stack(u, masks):
+    """The masks of the edges the coordinates of ``u`` stand on, over its stack; ``masks`` are the point's, whose stack ends that of ``u``."""
     if masks is None:
         full = [np.ones(u.coordinates[0].shape[:1] + (n,), dtype=bool) for n in u.coordinates[0].shape[-2:-1]] + [
             np.ones((u.d + 1, u.coordinates[1].shape[-1]), dtype=bool)]
         masks, C = tuple(full), ()
     else:
         masks, C = masks.data, masks.stack_shape
-    over = ufv_masking._masks_over_stack(ufv_masking.ufv_corewise_coordinate_masks(masks), C, u.stack_shape)
-    return utv_operations.utv_corewise_inner(u.coordinates, v.coordinates, u.shape, over, len(u.stack_shape))
+    return ufv_masking._masks_over_stack(ufv_masking.ufv_corewise_coordinate_masks(masks), C, u.stack_shape)
+
+
+def _dot(u, v, masks) -> Annotated[NDArray, Spec(shape='S')]:
+    """The dot of the entries in use, per stack element."""
+    return utv_operations.utv_corewise_inner(u.coordinates, v.coordinates, u.shape, _masks_over_the_stack(u, masks), len(u.stack_shape))
 
 
 def coordinate_dot(

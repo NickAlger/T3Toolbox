@@ -399,12 +399,18 @@ def _frames(frame: typ.Any) -> ModuleType:  # the module of a frame's layer (the
 
 def _separate_masks(function: typ.Callable, values: typ.Mapping[str, typ.Any], name: str) -> typ.Tuple:
     '''The masks of the argument ``name`` where it does not hold them, a T3's two or a frame's four, as one entry; ``()`` for another object.'''
+    import t3toolbox.ut3.corewise_vectors as separate_vectors
     import t3toolbox.ut3.tangent_vectors as separate_frames
     import t3toolbox.ut3.tucker_tensor_train as separate_t3
     value = values[name]
     if isinstance(value, separate_t3.UT3Supercores):
         found = masks_of_argument(function, values, name)
         return (separate_t3._given(value, None).data if found is None else (found['tucker_supercore'][0], found['tt_supercore'][0]),)
+    if isinstance(value, separate_vectors._CorewiseCoordinates):
+        found = masks_of_argument(function, values, name)
+        dB, dG = value.coordinates
+        return ((np.ones((value.d, dB.shape[-2]), dtype=bool), np.ones((value.d + 1, dG.shape[-1]), dtype=bool)) if found is None else
+                (found['coordinates.dB'][0], found['coordinates.dG'][0]),)
     frame, path = (value.frame, 'frame.') if hasattr(value, 'frame') else (value, '')
     if isinstance(frame, separate_frames.UT3FrameSupercores):
         found = masks_of_argument(function, values, name)
@@ -431,8 +437,13 @@ def _require_tied(x: typ.Any, *masks: typ.Any, sharing: typ.Sequence, who: str, 
     '''Safe mode: the Tucker cores of ``x`` (a T3, a base point's frame, a corewise vector) are equal within each group. ``masks``: of a T3 that
     does not hold them.'''
     import t3toolbox.backend.algebra.sharing as backend_sharing
+    import t3toolbox.backend.algebra.ufv_masking as ufv_masking
     if masks and hasattr(x, 'supercores'):
         data = (*x.supercores, x.shape, *masks)
+    elif masks and hasattr(x, 'centers'):            # a base point: its Tucker factors are the frame's down cores
+        data = (x.frame.supercores[0], x.frame.supercores[2], x.shape, (masks[0][0], masks[0][2]))
+    elif masks and not hasattr(x, 'frame'):          # a vector of the core space, its stack K in front of that of the masks
+        data = (*x.coordinates, x.shape, ufv_masking._masks_over_stack(masks[0], masks[0][0].shape[1:-1], x.stack_shape))
     elif hasattr(x, 'centers'):                        # a base point: its Tucker factors are the frame's down cores
         data = x.frame.data
         data = (data[0], data[2]) + (() if len(data) == 4 else (data[4], (data[5][0], data[5][2])))

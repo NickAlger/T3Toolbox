@@ -10,6 +10,7 @@ import typing as typ
 
 import numpy as np
 
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -58,7 +59,8 @@ def as_object(data, frame=None):
 def taken_apart(x, patterns=(), call=()):
     """A ``UT3Masks`` or ``UT3FrameMasks`` as its arrays, and a ``UT3Supercores`` as ``(tucker_supercore, tt_supercore, shape)``, followed by its masks where its
     type, one of ``patterns``, names masks that are in the ``call``: without them every slot is in use. A ``UT3FrameSupercores``, ``UT3BasePointSupercores``,
-    ``UT3TangentSupercores`` or ``UT3CotangentSupercores`` is the bundled frame, point, tangent or cotangent with those masks. Anything else as it is."""
+    ``UT3TangentSupercores`` or ``UT3CotangentSupercores`` is the bundled frame, point, tangent or cotangent with those masks, and a
+    ``UT3CorewiseTangentSupercores`` the bundled vector of the core space. Anything else as it is."""
     kind = type(x).__name__
     if kind in ('UT3Masks', 'UT3FrameMasks'):
         return x.data
@@ -75,6 +77,18 @@ def taken_apart(x, patterns=(), call=()):
         frame = ubv.UT3Frame(*frame.supercores, frame.shape, ubv.UT3FrameMasks(*masks))
         return frame if path == '' else ubv.UT3BasePoint(frame, x.centers) if hasattr(x, 'centers') else (
             ubv.UT3Cotangent if kind == 'UT3CotangentSupercores' else ubv.UT3Tangent)(frame, x.coordinates)
+    over = lambda m, stack: np.broadcast_to(m.reshape(m.shape[:1] + (1,) * (1 + len(stack) - (m.ndim - 1)) + m.shape[1:]), m.shape[:1] + stack + m.shape[-1:])
+    if kind == 'UT3CorewiseTangentSupercores':
+        (dB, dG), stack = x.coordinates, x.stack_shape
+        masks = np.ones((x.d, dB.shape[-2]), dtype=bool), np.ones((x.d + 1, dG.shape[-1]), dtype=bool)
+        for pattern in patterns:
+            try:
+                found = real_masks(pattern, call)
+            except LookupError:                      # None was given for them
+                continue
+            if found:
+                masks = found['coordinates.dB'][0], found['coordinates.dG'][0]
+        return cv.UT3CorewiseTangent(x.coordinates, x.shape, ut3.UT3Masks(*(over(m, stack) for m in masks)))
     if kind != 'UT3Supercores':
         return x
     data = (*x.supercores, x.shape)
@@ -84,7 +98,7 @@ def taken_apart(x, patterns=(), call=()):
         except LookupError:                          # None was given for them
             continue
         if masks:
-            return (*data, (masks['tucker_supercore'][0], masks['tt_supercore'][0]))
+            return (*data, tuple(over(masks[name][0], x.stack_shape) for name in ('tucker_supercore', 'tt_supercore')))     # a mask over C serves K + C
     return data
 
 

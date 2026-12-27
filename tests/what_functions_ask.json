@@ -470,6 +470,98 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
+  "ut3.manifold:UT3CorewiseGeometry.retract": {
+   "x": [
+    "tied if sharing"
+   ],
+   "v": [
+    "tied if sharing"
+   ]
+  },
+  "ut3.manifold:UT3ManifoldGeometry.inner": {
+   "u": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.manifold:UT3ManifoldGeometry.norm": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.manifold:UT3ManifoldGeometry.project_ambient": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.manifold:UT3ManifoldGeometry.randn": {
+   "frame": [
+    "orthonormal frame if not entrywise"
+   ]
+  },
+  "ut3.manifold:UT3ManifoldGeometry.riesz": {
+   "g": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.manifold:UT3ManifoldGeometry.transport": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.inner": {
+   "u": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.norm": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.project_ambient": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.project_tied": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.randn": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.retract": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ],
+   "v": [
+    "tied"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.riesz": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.shared_frame_data": {
+   "p": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.manifold:UT3SharedManifoldGeometry.transport": {
+   "p": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
   "ut3.tangent_vectors:cotangent_allclose": {
    "g": [
     "orthonormal frame"

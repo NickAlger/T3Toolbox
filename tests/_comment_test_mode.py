@@ -57,6 +57,7 @@ import typing as typ
 import numpy as np
 
 import _signature_comments
+import t3toolbox.manifold as t3m
 from t3toolbox import safety
 from t3toolbox.backend.base.type_patterns import (Alternatives, BOUNDARY_ARGUMENTS, Parts, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
                                                   _terms, is_asked_for, match_types, signature_statements, type_pattern)
@@ -291,8 +292,9 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                 for pattern in comment.patterns if comment else ():
                     x = _properties.with_its_masks(x, pattern, call, values.get('shape'))
                 frame = next((v for name, v in values.items() if isinstance(v, tuple) and 'masks' not in name
-                              and (len(v) == 6 or len(v) == 4 and (isinstance(v[0], tuple) or name == 'frame'))), None)
-                for p in spec.inputs['frame'].patterns if frame is not None and frame is values.get('frame') else ():
+                              and (len(v) == 6 or len(v) == 4 and (isinstance(v[0], tuple) or name in ('frame', 'new_frame')))), None)
+                named = next((name for name in ('frame', 'new_frame') if frame is not None and frame is values.get(name)), None)
+                for p in spec.inputs[named].patterns if named else ():
                     frame = _properties.with_its_masks(frame, p, call, values.get('shape'))
                 if word == 'gauged' and frame is None:
                     raise LookupError('coordinates are gauged at a frame, and no argument is one')
@@ -300,8 +302,10 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
             if word == 'tied' and sharing is None:
                 raise LookupError('tied: no argument says which modes share')
             if word == 'tied' and hasattr(x, 'frame') and not hasattr(x, 'centers'):         # a tangent: projecting it changes nothing
-                point = next(v for v in values.values() if hasattr(v, 'centers'))
-                y = values['self'].project_tied(point, x)
+                name, point = next((name, v) for name, v in values.items() if hasattr(v, 'centers'))
+                bundled = _properties.taken_apart(point, spec.inputs[name].patterns, call)
+                geometry = values['self'] if bundled is point else t3m.shared(t3m.MANIFOLD, sharing)      # masks in another argument: ask the geometry of bundles
+                y = geometry.project_tied(bundled, x)
                 return float(np.max(np.asarray((x - y).coordinate_norm()))) <= tolerance * (
                     1.0 + float(np.max(np.asarray(x.coordinate_norm()))))
             return _properties.holds(word, x, sharing, tolerance * (size if word == 'gauged' else 1.0), values.get('ii'))
