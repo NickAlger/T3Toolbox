@@ -2,7 +2,48 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Sampling the tensor of a uniform tangent vector, and the transposes, which give covectors. The public names are in :py:mod:`t3toolbox.uniform`."""
+"""Sampling the tensor of a uniform tangent vector, and the transposes, which give covectors: the derivatives that a least-squares fit on the manifold is
+made of. The public names are in :py:mod:`t3toolbox.uniform`.
+
+``S`` below is one of the sampling functions ``entries``, ``apply``, ``probe``. It is linear in the tensor, so its derivative ``J`` along a tangent
+vector ``v`` is ``S`` of the tensor of ``v``:
+
+=========================  ==============================  ===============================================
+function                   computes                        from
+=========================  ==============================  ===============================================
+``tangent_S``              ``J v``                         a vector ``v``, its frame in it
+``tangent_S_transpose``    ``J^T c``, a covector           a frame, and ``c`` of the form of a value of ``S``
+=========================  ==============================  ===============================================
+
+For ``f(x) = 1/2 <M r, r>``, with ``r = S(x) - y`` and a weight ``M`` for each sample, the derivative is ``J^T M r`` and the Gauss-Newton product
+``J^T M J v``. ``ut3.MANIFOLD.riesz`` makes vectors of these covectors: the Riemannian gradient, and the product that conjugate gradients iterate
+with. The exact Riemannian Hessian has further terms (:doc:`/fitting_and_optimization`).
+
+>>> import numpy as np
+>>> import t3toolbox.uniform as ut3
+>>> np.random.seed(0)
+>>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+>>> p, masks = ut3.MANIFOLD.base_point(x, x_masks)
+>>> ww, y = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]), np.random.randn(20)       # 20 samples
+>>> M, r = np.random.rand(20), ut3.apply(x, ww, x_masks) - y
+>>> gradient = ut3.MANIFOLD.riesz(ut3.tangent_apply_transpose(p.frame, ww, M * r, masks), masks)
+>>> def gauss_newton(v):
+...     Jv = ut3.tangent_apply(v, ww, masks)
+...     return ut3.MANIFOLD.riesz(ut3.tangent_apply_transpose(p.frame, ww, M * Jv, masks), masks)
+
+Against differences of ``f`` along the retraction, and the quadratic form ``<M J v, J v>``:
+
+>>> v = ut3.MANIFOLD.randn(p.frame, masks)
+>>> def f(s):
+...     z, z_masks = ut3.MANIFOLD.retract(p, s * v, masks)
+...     return 0.5 * np.sum(M * (ut3.apply(z, ww, z_masks) - y) ** 2)
+>>> print(np.isclose(ut3.MANIFOLD.inner(gradient, v, masks), (f(1e-4) - f(-1e-4)) / 2e-4))
+True
+>>> print(np.isclose(ut3.MANIFOLD.inner(gauss_newton(v), v, masks), np.sum(M * ut3.tangent_apply(v, ww, masks) ** 2)))
+True
+
+The derivatives in the cores of a T3 are in :py:mod:`t3toolbox.uniform.corewise_vectors`.
+"""
 from typing import Annotated, Literal, Tuple, Union
 
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -35,15 +76,19 @@ def tangent_entries(
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')]:
-    """Entries of the vector's tensor, at the multi-indices ``index[:, w]``, as :py:func:`~t3toolbox.uniform.entries` gives those of a T3. The dense tensor is not
-    formed. The transpose: :py:func:`tangent_entries_transpose`.
+    """Entries of the tensor of the tangent vector ``v``, which are the derivative of :py:func:`~t3toolbox.uniform.tucker_tensor_train.entries` along ``v``.
+    The dense tensor is not formed.
 
+    ``index`` as in ``entries``, the other arguments as in :py:func:`tangent_apply`. The transpose: :py:func:`tangent_entries_transpose`.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
-    >>> p, masks = ut3.orthogonal_representations(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-    >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
-    >>> idx = (np.array([3, 0, 9]), np.array([5, 1, 10]), np.array([7, 2, 11]))
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks)
+    >>> idx = (np.array([3, 0, 9]), np.array([5, 1, 10]), np.array([7, 2, 11]))                # three entries
     >>> print(np.allclose(ut3.tangent_entries(v, np.stack(idx), masks), ut3.tangent_to_dense(v, masks)[idx]))
     True
     """
@@ -75,17 +120,27 @@ def tangent_apply(
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')]:
-    """The vector's tensor contracted with a vector in every mode, as :py:func:`~t3toolbox.uniform.apply` for a T3. The transpose:
-    :py:func:`tangent_apply_transpose`.
+    """The tensor of the tangent vector ``v`` contracted with a vector in every mode, which is the derivative of
+    :py:func:`~t3toolbox.uniform.tucker_tensor_train.apply` along ``v``. The dense tensor is not formed.
 
+    - ``masks`` are the frame's.
+    - ``ww``, ``order`` and ``compiled`` are as in ``apply``. A stack ``K`` of vectors ``v`` at a frame gives a value for each, after the samples.
+    - The legs are those of the frame, and are closed with what closes the point. Where the rest of the network moves with ``v`` too, what it sends is a
+      :py:class:`~t3toolbox.backend.sampling.sampling_variables.BoundaryMessage`, whose ``plain`` and ``dot`` parts are read (:doc:`/boundary_legs`).
+
+    The transpose: :py:func:`tangent_apply_transpose`.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
-    >>> p, masks = ut3.orthogonal_representations(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-    >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
-    >>> ww = [np.random.randn(N) for N in v.shape]
-    >>> print(np.allclose(ut3.tangent_apply(v, ut3.PackedVectors.pack(ww), masks), np.einsum('ijk,i,j,k->', ut3.tangent_to_dense(v, masks), *ww)))
-    True
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks, (3,))                               # three vectors at one frame
+    >>> ww = [np.random.randn(20, N) for N in p.frame.shape]                       # 20 samples
+    >>> z = ut3.tangent_apply(v, ut3.PackedVectors.pack(ww), masks)
+    >>> print(z.shape, np.allclose(z, np.einsum('kabc,wa,wb,wc->wk', ut3.tangent_to_dense(v, masks), *ww)))
+    (20, 3) True
     """
     match_types(tangent_apply, locals(), given={'F': packing._box(order, 'ut3.tangent_apply')}, notes=_notes(v, order, ww=ww))
     frame, coordinates = _masked(v, masks)
@@ -119,17 +174,22 @@ def tangent_probe(
     Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL,) if left_open]+(N,)', real='(N[i],)'),
     Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
 ]:
-    """The vector's tensor contracted with a vector in every mode but one, for each mode, as :py:func:`~t3toolbox.uniform.probe` for a T3. The right leg may not
-    be open, since a ``PackedVectors`` has the mode last. The transpose: :py:func:`tangent_probe_transpose`.
+    """The tensor of the tangent vector ``v`` contracted with a vector in every mode but one, for each mode, which is the derivative of
+    :py:func:`~t3toolbox.uniform.tucker_tensor_train.probe` along ``v``. The dense tensor is not formed.
 
+    The result is a ``PackedVectors``, as from ``probe``. The arguments are as in :py:func:`tangent_apply`, but the right leg may not be open. The
+    transpose: :py:func:`tangent_probe_transpose`.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
-    >>> p, masks = ut3.orthogonal_representations(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-    >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks)
     >>> ww = [np.random.randn(N) for N in v.shape]
-    >>> z = ut3.tangent_probe(v, ut3.PackedVectors.pack(ww), masks).unpack()
-    >>> print(np.allclose(z[0], np.einsum('ijk,j,k->i', ut3.tangent_to_dense(v, masks), ww[1], ww[2])))
+    >>> z = ut3.tangent_probe(v, ut3.PackedVectors.pack(ww), masks).unpack()       # three vectors, of sizes 10, 11, 12
+    >>> print(np.allclose(z[1], np.einsum('ijk,i,k->j', ut3.tangent_to_dense(v, masks), ww[0], ww[2])))
     True
     """
     match_types(tangent_probe, locals(), given={'F': packing._box(order, 'ut3.tangent_probe')}, notes={**_notes(v, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
@@ -167,8 +227,24 @@ def tangent_entries_transpose(
     Spec(name='coordinates.V',               space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)',      real='(mnU[i], N[i])'),
     Spec(name='coordinates.H',               space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
 ]:
-    """The transpose of :py:func:`tangent_entries`: the covector at ``frame`` whose value at a vector ``v`` is ``<c, tangent_entries(v, index, masks)>``, summed over the samples, or one for each sample. A leg
-    that is open in ``c`` is contracted."""
+    """The transpose of :py:func:`tangent_entries`: the covector ``J^T c`` at ``frame`` with ``<J^T c, v> = <c, J v>`` for every tangent vector ``v``, where
+    ``J v`` is ``tangent_entries(v, index, masks)``. At ``c = entries(x) - y`` it is the derivative of the misfit ``1/2 ||entries(x) - y||^2`` at ``x``.
+
+    ``index`` as in :py:func:`~t3toolbox.uniform.tucker_tensor_train.entries`; ``c``, ``sum_over_samples`` and the other arguments as in
+    :py:func:`tangent_apply_transpose`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+    >>> index = np.stack([np.random.randint(N, size=20) for N in p.frame.shape])   # 20 random entries
+    >>> c, v = np.random.randn(20), ut3.MANIFOLD.randn(p.frame, masks)
+    >>> g = ut3.tangent_entries_transpose(p.frame, index, c, masks)
+    >>> print(np.isclose(ut3.tangent_pair(g, v, masks), np.sum(c * ut3.tangent_entries(v, index, masks))))
+    True
+    """
     match_types(tangent_entries_transpose, locals(), notes=_notes(frame, (), index=index, c_array=c))
     coordinates = utv_sampling.utv_entries_transpose(
         ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), uniform_index(index, frame.shape), c,
@@ -208,19 +284,33 @@ def tangent_apply_transpose(
     Spec(name='coordinates.V',               space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)',      real='(mnU[i], N[i])'),
     Spec(name='coordinates.H',               space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
 ]:
-    """The transpose of :py:func:`tangent_apply`: the covector at ``frame`` whose value at a vector ``v`` is ``<c, tangent_apply(v, ww, masks)>``, summed over the samples, or one for each sample. A leg
-    that is open in ``c`` is contracted.
+    """The transpose of :py:func:`tangent_apply`: the covector ``J^T c`` at ``frame`` with ``<J^T c, v> = <c, J v>`` for every tangent vector ``v``, where
+    ``J v`` is ``tangent_apply(v, ww, masks)``. At ``c = apply(x) - y`` it is the derivative of the misfit ``1/2 ||apply(x) - y||^2`` at ``x``, and
+    ``ut3.MANIFOLD.riesz`` of it the Riemannian gradient.
 
+    - ``frame`` is a frame at the point, ``p.frame``, and ``masks`` are the frame's, not those of ``x``.
+    - ``c`` has the form of a value of ``tangent_apply``. A stack ``K`` in it, after the samples, gives a covector for each element.
+    - ``sum_over_samples``: the default is the sum above, over all samples. ``False`` gives the covector of each sample, the sample stack in front.
+    - ``ww``, ``order``, ``compiled`` and the closing of the legs are as in ``tangent_apply``. A leg that is open is an axis of ``c``, and is contracted.
+      Of a ``BoundaryMessage`` only the ``plain`` part is read.
+
+    The coordinates of the result hold arbitrary numbers at the slots that are not in use: a norm of the raw arrays counts them, the functions that take
+    the masks do not. The derivative in the cores is :py:func:`~t3toolbox.uniform.corewise_vectors.apply_corewise_transpose`; :doc:`/transposes` compares
+    the two.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
-    >>> p, masks = ut3.orthogonal_representations(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-    >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
-    >>> ww = ut3.PackedVectors.pack([np.random.randn(4, N) for N in v.shape])
-    >>> c = np.random.randn(4)
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+    >>> ww, c = ut3.PackedVectors.pack([np.random.randn(20, N) for N in p.frame.shape]), np.random.randn(20)
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks)
     >>> g = ut3.tangent_apply_transpose(p.frame, ww, c, masks)
-    >>> print(np.isclose(ut3.tangent_pair(g, v, masks), c @ ut3.tangent_apply(v, ww, masks)))
+    >>> print(np.isclose(ut3.tangent_pair(g, v, masks), np.sum(c * ut3.tangent_apply(v, ww, masks))))
     True
+    >>> print(ut3.tangent_apply_transpose(p.frame, ww, c, masks, sum_over_samples=False).stack_shape)          # one for each sample
+    (20,)
     """
     match_types(tangent_apply_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_apply_transpose')}, notes=_notes(frame, order, ww=ww, c_array=c))
     coordinates = utv_sampling.utv_apply_transpose(
@@ -265,8 +355,28 @@ def tangent_probe_transpose(
     Spec(name='coordinates.V',               space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)',      real='(mnU[i], N[i])'),
     Spec(name='coordinates.H',               space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
 ]:
-    """The transpose of :py:func:`tangent_probe`: the covector at ``frame`` whose value at a vector ``v`` is ``<c, tangent_probe(v, ww, masks)>``, summed over the samples, or one for each sample. A leg
-    that is open in ``c`` is contracted."""
+    """The transpose of :py:func:`tangent_probe`: the covector ``J^T c`` at ``frame`` with ``<J^T c, v> = <c, J v>`` for every tangent vector ``v``, where
+    ``J v`` is ``tangent_probe(v, ww, masks)`` and ``<., .>`` sums over the modes too. At ``c = probe(x) - y`` it is the derivative of the misfit
+    ``1/2 ||probe(x) - y||^2`` at ``x``.
+
+    ``c`` is a ``PackedVectors``, of the form of a value of ``tangent_probe``. It has the type of ``ww``, and often its shape, so the two are easily
+    exchanged: the sample comes first. The other arguments are as in :py:func:`tangent_apply_transpose`, but the right leg may not be open, and of a
+    ``BoundaryMessage`` the ``plain`` and ``tilde`` parts are read.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+    >>> ww = ut3.PackedVectors.pack([np.random.randn(20, N) for N in p.frame.shape])
+    >>> c = [np.random.randn(20, N) for N in p.frame.shape]
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks)
+    >>> g = ut3.tangent_probe_transpose(p.frame, ww, ut3.PackedVectors.pack(c), masks)
+    >>> Jv = ut3.tangent_probe(v, ww, masks).unpack()
+    >>> print(np.isclose(ut3.tangent_pair(g, v, masks), sum(np.sum(c_i * z_i) for c_i, z_i in zip(c, Jv))))
+    True
+    """
     match_types(tangent_probe_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_probe_transpose')}, notes={**_notes(frame, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     coordinates = utv_sampling.utv_probe_transpose(
         ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), ww.array, c.array,

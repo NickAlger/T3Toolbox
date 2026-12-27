@@ -2,8 +2,57 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The core space of a uniform T3: its vectors and covectors, the tensor of a vector (:py:func:`pushforward`), and the derivatives of the sampling
-functions in the cores. The public names are in :py:mod:`t3toolbox.uniform`."""
+"""The core space of a uniform T3: its vectors and covectors, and the derivatives of the sampling functions in the cores. For optimizers that move the
+cores themselves, such as Adam or L-BFGS. The public names are in :py:mod:`t3toolbox.uniform`.
+
+A point of the core space is the pair of supercores ``(B, G)`` of a T3, every entry in use an independent variable. The space is flat: a vector is a
+pair of arrays ``(dB, dG)`` of the same shapes, with no frame and no gauge condition, and a covector is such a pair too, read as a function of vectors
+(:py:func:`pair`). The geometry is ``ut3.COREWISE``: its metric is :py:func:`coordinate_dot`, its retraction adds the arrays.
+
+A tangent vector of the manifold (:py:class:`~t3toolbox.uniform.tangent_vectors.UT3TangentSupercores`) differs in what it stands for:
+
+- It is a tensor, written in a frame. A vector of the core space is a motion of the cores. It has a tensor too, :py:func:`pushforward`, but many
+  vectors share one: some motions of the cores leave the tensor where it is.
+- Its metric is that of the tensors. The metric here depends on which cores represent the tensor.
+
+``S`` below is one of the sampling functions ``entries``, ``apply``, ``probe``, and ``J`` its derivative in the cores at ``x``:
+
+============================  ================================  =============================================
+function                      computes                          from
+============================  ================================  =============================================
+``S_corewise_tangent``        ``J v``                           a vector ``v``
+``S_corewise_transpose``      ``J^T c``, a covector             ``c``, of the form of a value of ``S``
+``S_corewise_hessian``        ``D^2 <c, S(x)> v``, a covector   both
+============================  ================================  =============================================
+
+A least-squares fit ``f(x) = 1/2 <M r, r>``, with ``r = S(x) - y`` and a weight ``M`` for each sample, is made of these. Its derivative is
+``J^T M r``, its Gauss-Newton product ``J^T M J v``, and ``D^2 <M r, S(x)> v``, with ``M r`` held fixed, is what the exact Hessian adds. The gradient
+and the products as vectors are ``ut3.COREWISE.riesz`` of these covectors.
+
+``J^T M J`` is singular here, along the motions that leave the tensor in place. A Gauss-Newton method needs a regularizer, or a solver that copes, as
+conjugate gradients do.
+
+>>> import numpy as np
+>>> import t3toolbox.uniform as ut3
+>>> np.random.seed(0)
+>>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+>>> ww, y = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]), np.random.randn(20)       # 20 samples
+>>> M, v = np.random.rand(20), ut3.COREWISE.randn(x, masks)
+>>> r = ut3.apply(x, ww, masks) - y
+>>> g = ut3.apply_corewise_transpose(x, ww, M * r, masks)                                                # the derivative of f
+>>> Jv = ut3.apply_corewise_tangent(x, ww, v, masks)
+>>> gauss_newton = ut3.apply_corewise_transpose(x, ww, M * Jv, masks)                                    # the Gauss-Newton product
+>>> Hv = gauss_newton + ut3.apply_corewise_hessian(x, ww, M * r, v, masks)                               # the exact one
+
+Against differences of ``f`` along ``v``:
+
+>>> f = lambda s: 0.5 * np.sum(M * (ut3.apply(ut3.COREWISE.retract(x, s * v, masks)[0], ww, masks) - y) ** 2)
+>>> s = 1e-4
+>>> print(np.isclose(ut3.pair(g, v, masks), (f(s) - f(-s)) / (2 * s)))
+True
+>>> print(np.isclose(ut3.pair(Hv, v, masks), (f(s) - 2 * f(0) + f(-s)) / s ** 2, rtol=1e-4))
+True
+"""
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Annotated, Literal, Sequence, Tuple, Union
@@ -70,23 +119,27 @@ class _CorewiseCoordinates(common.ExplicitEquality):
 
     @property
     def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='S')]:
-        """The stack: of the vectors, ``K``, then of the point, ``C``."""
+        """The stack ``K + C``: of the vectors or covectors at a point, then of the points."""
         return self.coordinates[0].shape[1:-2]
 
     @cached_property
     def contains_jax(self) -> bool:
+        """Whether an array is a jax array."""
         return common.tree_contains_jax(self.coordinates)
 
     def _like(self, coordinates):
         return type(self)(tuple(coordinates), self.shape)
 
     def to_jax(self) -> '_CorewiseCoordinates':  # of this class
+        """The same with jax arrays."""
         return self._like(common.to_jax(A) for A in self.coordinates)
 
     def to_numpy(self) -> '_CorewiseCoordinates':  # of this class
+        """The same with numpy arrays."""
         return self._like(common.to_numpy(A) for A in self.coordinates)
 
     def copy(self) -> '_CorewiseCoordinates':  # of this class
+        """A copy, of the arrays too."""
         return self._like(A.copy() for A in self.coordinates)
 
     @classmethod
@@ -95,7 +148,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             x:      UT3Supercores,                                 # the point
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),  # of the vectors, in front of the point's
     ) -> '_CorewiseCoordinates':  # of this class
-        """Zeros in the layout of ``x``."""
+        """Zeros at the point ``x``; with ``stack=K``, a stack of them."""
         match_types(_CorewiseCoordinates.zeros, locals(), who='%s.zeros' % cls.__name__)
         xnp, _, _ = common.get_backend(True, x.contains_jax)
         return cls(tuple(xnp.zeros(A.shape[:1] + tuple(stack) + A.shape[1:], dtype=A.dtype) for A in x.supercores), x.shape)
@@ -114,18 +167,21 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             self,
             other: '_CorewiseCoordinates',  # of this class
     ) -> '_CorewiseCoordinates':  # of this class
+        """The sum, of two of one class and one layout."""
         return self._combined(other, corewise.corewise_add, '+')
 
     def __sub__(
             self,
             other: '_CorewiseCoordinates',  # of this class
     ) -> '_CorewiseCoordinates':  # of this class
+        """The difference, of two of one class and one layout."""
         return self._combined(other, corewise.corewise_sub, '-')
 
     def __mul__(
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='()')],
     ) -> '_CorewiseCoordinates':  # of this class
+        """The multiple by a number."""
         if not (np.isscalar(s) or common.is_ndarray(s)) or np.ndim(s) != 0:
             raise TypeError('%s times a number; got %s of shape %s' % (type(self).__name__, type(s).__name__, getattr(s, 'shape', None)))
         return self._like(corewise.corewise_scale(self.coordinates, s))
@@ -137,17 +193,42 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='()')],
     ) -> '_CorewiseCoordinates':  # of this class
+        """The multiple by ``1 / s``."""
         match_types(_CorewiseCoordinates.__truediv__, locals(), who='%s / s' % type(self).__name__)
         return self * (1.0 / s)
 
     def __neg__(self) -> '_CorewiseCoordinates':  # of this class
+        """The negative."""
         return self * (-1.0)
 
 
 @dataclass(frozen=True, eq=False, repr=False)
 class UT3CorewiseTangentSupercores(_CorewiseCoordinates):
-    """A vector of the core space at a point: a direction in which its two supercores move. It is read through the point's masks, and like a
-    :py:class:`UT3Supercores` it may hold anything at the slots that are not in use. Addition and scaling need no masks."""
+    """A vector of the core space at a point ``x``: a direction ``(dB, dG)`` in which its supercores ``(B, G)`` move.
+
+    It is read through the masks of ``x``, and like the supercores of ``x`` it may hold anything at the slots that are not in use. Sums and multiples need
+    no masks. ``ut3.COREWISE.randn(x, masks)`` draws one, and ``ut3.COREWISE.retract(x, v, masks)`` is the point ``x + v``.
+
+    The tensor of a vector is :py:func:`pushforward`. Vectors with one tensor can still differ, by a motion of the cores that leaves the tensor of ``x``
+    in place.
+
+    Examples
+    --------
+    A matrix ``A`` and its negative, put in on the two sides of a bond, move the cores and not the tensor:
+
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> G, A = x.tt_supercore, np.random.randn(2, 2)
+    >>> dB, dG = np.zeros_like(x.tucker_supercore), np.zeros_like(G)
+    >>> dG[0], dG[1] = np.einsum('aib,bc->aic', G[0], A), -np.einsum('ab,bic->aic', A, G[1])
+    >>> v = ut3.UT3CorewiseTangentSupercores((dB, dG), x.shape)
+    >>> print(ut3.coordinate_norm(v, masks) > 1.0)
+    True
+    >>> print(np.allclose(ut3.to_dense(*ut3.pushforward(x, v, masks)), 0.0))
+    True
+    """
     coordinates: Tuple[
         Annotated[NDArray, Spec(name='dB', space='X', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='dG', space='X', shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
@@ -156,8 +237,29 @@ class UT3CorewiseTangentSupercores(_CorewiseCoordinates):
 
 @dataclass(frozen=True, eq=False, repr=False)
 class UT3CorewiseCotangentSupercores(_CorewiseCoordinates):
-    """A covector of the core space at a point, such as a gradient in the cores: its value at a vector is :py:func:`pair`. It is read through the
-    point's masks."""
+    """A covector of the core space at a point ``x``, such as the derivative of a function of the cores: arrays ``(gB, gG)`` in the layout of the supercores
+    of ``x``, read as the function ``v -> pair(g, v, masks)`` of the vectors there. The masks are those of ``x``.
+
+    The transposes, such as :py:func:`apply_corewise_transpose`, give covectors, and ``ut3.COREWISE.riesz(g, masks)`` the vector that represents one, the
+    gradient. A covector has no tensor.
+
+    What the arrays hold at the slots that are not in use is arbitrary, also in a result of the library. The functions here, which take the masks, leave
+    it out; a norm of the raw arrays, as a general optimizer may take it, counts it.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww = ut3.PackedVectors.pack([np.random.randn(4, N) for N in x.shape])
+    >>> g = ut3.apply_corewise_transpose(x, ww, np.ones(4), masks)                 # the derivative of the sum of four samples
+    >>> v = ut3.COREWISE.randn(x, masks)
+    >>> print(np.isclose(ut3.pair(g, v, masks), np.sum(ut3.apply_corewise_tangent(x, ww, v, masks))))
+    True
+    >>> print(np.isclose(ut3.pair(g, v, masks), ut3.COREWISE.inner(ut3.COREWISE.riesz(g, masks), v, masks)))
+    True
+    """
     coordinates: Tuple[
         Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='dG', space='X*', shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
@@ -195,7 +297,23 @@ def coordinate_dot(
         ],
         masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
-    """The dot of two vectors of the core space, over the entries in use: the metric of the core space."""
+    """The metric of the core space: the sum of the products of the entries of ``u`` and ``v`` that are in use, one number for each element of the stack.
+
+    It is not the inner product of the tensors of ``u`` and ``v``, which is :py:func:`~t3toolbox.uniform.tucker_tensor_train.inner` of their
+    :py:func:`pushforward`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> v = ut3.COREWISE.randn(x, masks)
+    >>> w = v.copy()
+    >>> w.coordinates[0][0, 2] = 100.0                                             # mode 0 has Tucker rank 2: its row 2 is not in use
+    >>> print(np.isclose(ut3.coordinate_dot(v, v, masks), ut3.coordinate_dot(w, w, masks)))
+    True
+    """
     match_types(coordinate_dot, locals())
     return _dot(u, v, masks)
 
@@ -209,7 +327,19 @@ def coordinate_norm(
         ],
         masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
-    """The norm of a vector of the core space, over the entries in use."""
+    """The norm of a vector of the core space, ``sqrt(coordinate_dot(v, v, masks))``, one number for each element of the stack. It is not the norm of its
+    tensor.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> v = ut3.COREWISE.randn(x, masks, (4,))                                     # four vectors
+    >>> print(np.allclose(ut3.coordinate_norm(v, masks) ** 2, ut3.coordinate_dot(v, v, masks)))
+    True
+    """
     match_types(coordinate_norm, locals())
     xnp, _, _ = common.get_backend(True, v.contains_jax)
     return xnp.sqrt(_dot(v, v, masks))
@@ -230,7 +360,8 @@ def pair(
         ],
         masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
-    """The covector ``g`` applied to the vector ``v``."""
+    """The covector ``g`` applied to the vector ``v``: the sum of the products of their entries in use, one number for each element of the stack. Examples:
+    :py:class:`UT3CorewiseCotangentSupercores`, and :py:func:`apply_corewise_transpose`."""
     match_types(pair, locals())
     return _dot(g, v, masks)
 
@@ -245,7 +376,23 @@ def from_t3corewisetangent(
     Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """A ragged vector of the core space as a uniform one at the point ``x``: its entries at the slots in use, zeros elsewhere."""
+    """A ragged vector of the core space as a uniform one at ``x``: its entries in the slots in use, in order, zeros elsewhere.
+
+    ``x`` is the uniform form of the T3 at which ``v`` stands; its ranks must be those of ``v``, the same for every element of the stack.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> a = t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> v = t3t.COREWISE.randn(a)
+    >>> x, masks = ut3.from_t3(a)
+    >>> uv = ut3.from_t3corewisetangent(v, x, masks)
+    >>> print(np.allclose(ut3.to_dense(*ut3.pushforward(x, uv, masks)), a.pushforward(v).to_dense()))
+    True
+    """
     match_types(from_t3corewisetangent, locals())
     return UT3CorewiseTangentSupercores(ut3_conversions.ut3_corewise_from_t3(x.supercores, v.coordinates, x.shape, _given(x, masks).data), x.shape)
 
@@ -276,26 +423,39 @@ def pushforward(
         Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ],
 ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = False⊕mr[d]
-    """The tensor of the vector ``v`` of the core space at ``x``, the derivative of the tensor as the cores move along ``v``: a uniform T3 of doubled
-    ranks, and its masks.
+    """The tensor of the vector ``v`` of the core space at ``x``, which is the derivative of the tensor of ``x`` as its cores move along ``v``. A uniform T3
+    of doubled ranks, and its masks.
 
-    Every TT core is ``[[G, dG], [0, G]]``. The left leg is in the first block of its bond and the right leg in the second;
-    :py:func:`pushforward_boundaries` gives what closes them (:doc:`/boundary_legs`).
+    It is the sum of the ``2 d`` T3s with one core of ``x`` replaced by its direction, ``B[i]`` by ``dB[i]`` or ``G[i]`` by ``dG[i]``. With the Tucker
+    cores contracted into the TT cores, ``A[i] = G[i] B[i]`` and ``dA[i] = dG[i] B[i] + G[i] dB[i]``, it is the chain::
 
+        [a, 0] [A[0], dA[0]] [A[1], dA[1]]  ...  [A[d-1], dA[d-1]] [0]
+               [ 0  ,  A[0]] [ 0  ,  A[1]]       [  0   ,  A[d-1]] [b]
+
+    where ``a``, ``b`` close the legs of ``x``. So the left leg of the result is in the first block of its bond and the right leg in the second. Closed
+    with ones, the default everywhere, nothing needs care; for other closing vectors use :py:func:`pushforward_boundaries`.
+
+    To sample the tensor of ``v``, :py:func:`apply_corewise_tangent` and its siblings are cheaper than sampling this.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1))
-    >>> v = ut3.UT3CorewiseTangentSupercores(tuple(np.random.randn(2, *A.shape).swapaxes(0, 1) for A in x.supercores), x.shape)     # two vectors, K = (2,)
+    >>> v = ut3.COREWISE.randn(x, masks)
     >>> z, z_masks = ut3.pushforward(x, v, masks)
-    >>> print(z.stack_shape, z_masks.tt_ranks[:, 0])
-    (2,) [1 4 6 1]
-    >>> s = 1e-6
-    >>> moved = ut3.UT3Supercores(*(A[:, None] + s * dA for A, dA in zip(x.supercores, v.coordinates)), x.shape)
-    >>> over_K = ut3.UT3Masks.stack((masks, masks))
-    >>> finite_difference = (ut3.to_dense(moved, over_K) - ut3.to_dense(x, masks)) / s
-    >>> print(np.allclose(ut3.to_dense(z, z_masks), finite_difference, atol=1e-4))
+    >>> print(z_masks.tucker_ranks, z_masks.tt_ranks)
+    [4 6 4] [1 4 6 1]
+    >>> moved = lambda s: ut3.to_dense(*ut3.COREWISE.retract(x, s * v, masks))
+    >>> print(np.allclose(ut3.to_dense(z, z_masks), (moved(1e-4) - moved(-1e-4)) / 2e-4, atol=1e-5))
     True
+
+    A stack of vectors at one point gives a stack of tensors:
+
+    >>> z, z_masks = ut3.pushforward(x, ut3.COREWISE.randn(x, masks, (3,)), masks)
+    >>> print(ut3.to_dense(z, z_masks).shape)
+    (3, 4, 5, 6)
     """
     match_types(pushforward, locals())
     K = v.stack_shape[:len(v.stack_shape) - len(x.stack_shape)]
@@ -318,8 +478,26 @@ def pushforward_boundaries(
     Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(r,) if left_open]+(q,)')],   # (a, 0); open: (I, 0)
     Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(r,) if right_open]+(q,)')],  # (0, b); open: (0, I)
 ]:  # q = r+r
-    """What closes ``pushforward(x, v, masks)`` where ``a``, ``b`` close ``x``: ``(a, 0)`` and ``(0, b)``. For ``'open'``, the matrices ``(I, 0)`` and
-    ``(0, I)`` between the chain and an object on ``x``'s legs. It needs no masks: only sizes are read."""
+    """What closes the legs of ``pushforward(x, v, masks)``, where ``a`` and ``b`` close those of ``x``: the vectors ``(a, 0)`` and ``(0, b)``. Closed with
+    them, it is the derivative of the tensor of ``x`` closed with ``a`` and ``b``.
+
+    For ``'open'`` it is a matrix, ``(I, 0)`` or ``(0, I)``, whose row ``k`` closes the chain where slot ``k`` of the leg of ``x`` would be read. It joins
+    the chain to an object that stands on the legs of ``x``, as in :py:func:`~t3toolbox.uniform.tucker_tensor_train.inner`. Of ``v`` only the stack is
+    read. See :doc:`/boundary_legs`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 3))                   # legs of sizes 2 and 3
+    >>> v, a, b = ut3.COREWISE.randn(x, masks), np.random.randn(x.r), np.random.randn(x.r)
+    >>> z, z_masks = ut3.pushforward(x, v, masks)
+    >>> closed = ut3.to_dense(z, z_masks, *ut3.pushforward_boundaries(x, v, a, b))
+    >>> moved = lambda s: ut3.to_dense(*ut3.COREWISE.retract(x, s * v, masks), a, b)
+    >>> print(np.allclose(closed, (moved(1e-4) - moved(-1e-4)) / 2e-4, atol=1e-5))
+    True
+    """
     match_types(pushforward_boundaries, locals())
     return ut3_operations.ut3_pushforward_boundaries(x.supercores, v.coordinates, left_boundary, right_boundary)
 
@@ -352,8 +530,23 @@ def entries_corewise_tangent(
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r,) if left_open]+[(r,) if right_open]')]:
-    """The derivative ``J v`` of :py:func:`entries` as the cores of ``x`` move along ``v``: the same values of the tensor
-    :py:func:`pushforward`, without forming it."""
+    """The derivative ``J v`` of :py:func:`~t3toolbox.uniform.tucker_tensor_train.entries` as the cores of ``x`` move along ``v``: the entries of the tensor
+    :py:func:`pushforward`, without forming it.
+
+    ``index`` as in ``entries``; the other arguments as in :py:func:`apply_corewise_tangent`. The transpose: :py:func:`entries_corewise_transpose`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+    >>> v = ut3.COREWISE.randn(x, masks)
+    >>> idx = (np.array([3, 0, 9]), np.array([5, 1, 10]), np.array([7, 2, 11]))                # three entries
+    >>> Jv = ut3.entries_corewise_tangent(x, np.stack(idx), v, masks)
+    >>> print(np.allclose(Jv, ut3.to_dense(*ut3.pushforward(x, v, masks))[idx]))
+    True
+    """
     match_types(entries_corewise_tangent, locals(), notes=_notes(x, (), index=index))
     z = ut3_sampling.ut3_entries_corewise_tangent(
         _masked(x, masks), uniform_index(index, x.shape), _masked_at(x, v, masks),
@@ -387,8 +580,28 @@ def apply_corewise_tangent(
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r,) if left_open]+[(r,) if right_open]')]:
-    """The derivative ``J v`` of :py:func:`apply` as the cores of ``x`` move along ``v``: the same values of the tensor
-    :py:func:`pushforward`, without forming it."""
+    """The derivative ``J v`` of :py:func:`~t3toolbox.uniform.tucker_tensor_train.apply` as the cores of ``x`` move along ``v``: the tensor
+    :py:func:`pushforward` contracted with a vector in every mode, without forming it.
+
+    ``ww``, ``order`` and ``compiled`` are as in ``apply``, and a stack ``K`` of vectors ``v`` gives a value for each. The legs are closed as in
+    ``apply``, with vectors that stay as the cores move. Where the rest of the network moves too, what it sends is a
+    :py:class:`~t3toolbox.backend.sampling.sampling_variables.BoundaryMessage`, whose ``plain`` and ``dot`` parts are read (:doc:`/boundary_legs`).
+
+    The transpose: :py:func:`apply_corewise_transpose`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+    >>> v = ut3.COREWISE.randn(x, masks)
+    >>> ww = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape])                 # 20 samples
+    >>> Jv = ut3.apply_corewise_tangent(x, ww, v, masks)
+    >>> moved = lambda s: ut3.apply(ut3.COREWISE.retract(x, s * v, masks)[0], ww, masks)       # the masks stay
+    >>> print(Jv.shape, np.allclose(Jv, (moved(1e-4) - moved(-1e-4)) / 2e-4))
+    (20,) True
+    """
     match_types(apply_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_tangent')}, notes=_notes(x, order, ww=ww))
     z = ut3_sampling.ut3_apply_corewise_tangent(
         _masked(x, masks), ww.array, _masked_at(x, v, masks),
@@ -426,8 +639,25 @@ def probe_corewise_tangent(
     Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(r,) if left_open]+(N,)', real='(N[i],)'),
     Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
 ]:
-    """The derivative ``J v`` of :py:func:`probe` as the cores of ``x`` move along ``v``: the same values of the tensor
-    :py:func:`pushforward`, without forming it."""
+    """The derivative ``J v`` of :py:func:`~t3toolbox.uniform.tucker_tensor_train.probe` as the cores of ``x`` move along ``v``: the tensor
+    :py:func:`pushforward` contracted with a vector in every mode but one, for each mode, without forming it.
+
+    The result is a ``PackedVectors``, as from ``probe``. The arguments are as in :py:func:`apply_corewise_tangent`, but the right leg may not be open.
+    The transpose: :py:func:`probe_corewise_transpose`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+    >>> v = ut3.COREWISE.randn(x, masks)
+    >>> ww = [np.random.randn(N) for N in x.shape]
+    >>> Jv = ut3.probe_corewise_tangent(x, ut3.PackedVectors.pack(ww), v, masks).unpack()      # three vectors, of sizes 10, 11, 12
+    >>> dT = ut3.to_dense(*ut3.pushforward(x, v, masks))
+    >>> print(np.allclose(Jv[1], np.einsum('ijk,i,k->j', dT, ww[0], ww[2])))
+    True
+    """
     match_types(probe_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_tangent')}, notes={**_notes(x, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_tangent(
         _masked(x, masks), ww.array, _masked_at(x, v, masks),
@@ -457,8 +687,24 @@ def entries_corewise_transpose(
     Spec(name='coordinates.dG', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """The transpose of the derivative of :py:func:`entries`: the covector ``v -> <c, J v>`` of the core space, the gradient of ``<c, entries(x)>`` in
-    the cores. ``c`` is a value of :py:func:`entries`, with a stack ``K`` if there are several. ``sum_over_samples=False`` gives a covector for each sample."""
+    """The derivative of ``<c, entries(x)>`` in the cores of ``x``: the covector ``J^T c`` with ``<J^T c, v> = <c, J v>`` for every ``v``, where ``J v`` is
+    :py:func:`entries_corewise_tangent`. At ``c = entries(x) - y`` it is the derivative of the misfit ``1/2 ||entries(x) - y||^2``.
+
+    ``index`` as in :py:func:`~t3toolbox.uniform.tucker_tensor_train.entries`; ``c``, ``sum_over_samples`` and the other arguments as in
+    :py:func:`apply_corewise_transpose`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+    >>> index = np.stack([np.random.randint(N, size=20) for N in x.shape])                     # 20 random entries
+    >>> c, v = np.random.randn(20), ut3.COREWISE.randn(x, masks)
+    >>> g = ut3.entries_corewise_transpose(x, index, c, masks)
+    >>> print(np.isclose(ut3.pair(g, v, masks), np.sum(c * ut3.entries_corewise_tangent(x, index, v, masks))))
+    True
+    """
     match_types(entries_corewise_transpose, locals(), notes=_notes(x, (), index=index, c_array=c))
     z = ut3_sampling.ut3_entries_corewise_transpose(
         _masked(x, masks), uniform_index(index, x.shape), c,
@@ -493,18 +739,36 @@ def apply_corewise_transpose(
     Spec(name='coordinates.dG', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """The transpose of the derivative of :py:func:`apply`: the covector ``v -> <c, J v>`` of the core space, the gradient of ``<c, apply(x)>`` in
-    the cores. ``c`` is a value of :py:func:`apply`, with a stack ``K`` if there are several. ``sum_over_samples=False`` gives a covector for each sample.
+    """The derivative of ``<c, apply(x)>`` in the cores of ``x``: the covector ``J^T c`` with ``<J^T c, v> = <c, J v>`` for every ``v``, where ``J v`` is
+    :py:func:`apply_corewise_tangent`. At ``c = apply(x) - y`` it is the derivative of the misfit ``1/2 ||apply(x) - y||^2``.
 
+    - ``c`` has the form of a value of :py:func:`~t3toolbox.uniform.tucker_tensor_train.apply`. A stack ``K`` in it, after the samples, gives a covector
+      for each element.
+    - ``sum_over_samples``: the default is the sum above, over all samples. ``False`` gives the covector of each sample, the sample stack in front.
+    - ``ww``, ``order``, ``compiled`` and the closing of the legs are as in ``apply``. A leg that is open is an axis of ``c``, and is contracted. Of a
+      ``BoundaryMessage`` only the ``plain`` part is read.
+
+    The arrays of the result hold arbitrary numbers at the slots that are not in use (:py:class:`UT3CorewiseCotangentSupercores`). The derivative on the
+    manifold is :py:func:`~t3toolbox.uniform.tangent_sampling.tangent_apply_transpose`; :doc:`/transposes` compares the two.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
-    >>> ww, c = ut3.PackedVectors.pack([np.random.randn(2, N) for N in x.shape]), np.random.randn(2)
-    >>> v = ut3.UT3CorewiseTangentSupercores(tuple(np.random.randn(*A.shape) for A in x.supercores), x.shape)
+    >>> ww, c = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]), np.random.randn(20)
+    >>> v = ut3.COREWISE.randn(x, masks)
     >>> g = ut3.apply_corewise_transpose(x, ww, c, masks)
-    >>> print(np.isclose(ut3.pair(g, v, masks), c @ ut3.apply_corewise_tangent(x, ww, v, masks)))
+    >>> print(np.isclose(ut3.pair(g, v, masks), np.sum(c * ut3.apply_corewise_tangent(x, ww, v, masks))))
     True
+
+    One covector for each sample:
+
+    >>> each = ut3.apply_corewise_transpose(x, ww, c, masks, sum_over_samples=False)
+    >>> v_each = ut3.UT3CorewiseTangentSupercores(tuple(np.stack([A] * 20, axis=1) for A in v.coordinates), x.shape)
+    >>> print(each.stack_shape, np.allclose(ut3.pair(each, v_each, masks), c * ut3.apply_corewise_tangent(x, ww, v, masks)))
+    (20,) True
     """
     match_types(apply_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_transpose')}, notes=_notes(x, order, ww=ww, c_array=c))
     z = ut3_sampling.ut3_apply_corewise_transpose(
@@ -544,8 +808,28 @@ def probe_corewise_transpose(
     Spec(name='coordinates.dG', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """The transpose of the derivative of :py:func:`probe`: the covector ``v -> <c, J v>`` of the core space, the gradient of ``<c, probe(x)>`` in
-    the cores. ``c`` is a value of :py:func:`probe`, with a stack ``K`` if there are several. ``sum_over_samples=False`` gives a covector for each sample."""
+    """The derivative of ``<c, probe(x)>`` in the cores of ``x``: the covector ``J^T c`` with ``<J^T c, v> = <c, J v>`` for every ``v``, where ``J v`` is
+    :py:func:`probe_corewise_tangent`, and ``<., .>`` sums over the modes too. At ``c = probe(x) - y`` it is the derivative of the misfit
+    ``1/2 ||probe(x) - y||^2``.
+
+    ``c`` is a ``PackedVectors``, of the form of a value of :py:func:`~t3toolbox.uniform.tucker_tensor_train.probe`. It has the type of ``ww``, and often
+    its shape, so the two are easily exchanged: the sample comes first. The other arguments are as in :py:func:`apply_corewise_transpose`, but the right
+    leg may not be open, and of a ``BoundaryMessage`` the ``plain`` and ``tilde`` parts are read.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+    >>> ww = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape])
+    >>> c = [np.random.randn(20, N) for N in x.shape]
+    >>> v = ut3.COREWISE.randn(x, masks)
+    >>> g = ut3.probe_corewise_transpose(x, ww, ut3.PackedVectors.pack(c), masks)
+    >>> Jv = ut3.probe_corewise_tangent(x, ww, v, masks).unpack()
+    >>> print(np.isclose(ut3.pair(g, v, masks), sum(np.sum(c_i * z_i) for c_i, z_i in zip(c, Jv))))
+    True
+    """
     match_types(probe_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_transpose')}, notes={**_notes(x, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_transpose(
         _masked(x, masks), ww.array, c.array,
@@ -581,8 +865,25 @@ def entries_corewise_hessian(
     Spec(name='coordinates.dG', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """The Hessian of ``<c, entries(x)>`` in the cores of ``x``, applied to ``v``: a covector of the core space. At ``c = M r``, with ``r`` a residual, it is
-    the term that the exact Hessian of a least squares fit adds to Gauss-Newton."""
+    """The Hessian of ``x -> <c, entries(x)>`` in the cores, applied to ``v``: the derivative along ``v`` of the covector
+    :py:func:`entries_corewise_transpose`, with ``c`` held fixed. At ``c = entries(x) - y`` it is what the exact Hessian of the misfit
+    ``1/2 ||entries(x) - y||^2`` adds to the Gauss-Newton product.
+
+    ``index`` as in :py:func:`~t3toolbox.uniform.tucker_tensor_train.entries`, the other arguments as in :py:func:`apply_corewise_hessian`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+    >>> index, c = np.stack([np.random.randint(N, size=20) for N in x.shape]), np.random.randn(20)
+    >>> u, v = ut3.COREWISE.randn(x, masks), ut3.COREWISE.randn(x, masks)
+    >>> Hv = ut3.entries_corewise_hessian(x, index, c, v, masks)
+    >>> g = lambda s: ut3.entries_corewise_transpose(ut3.COREWISE.retract(x, s * v, masks)[0], index, c, masks)
+    >>> print(np.isclose(ut3.pair(Hv, u, masks), ut3.pair((g(1e-4) - g(-1e-4)) / 2e-4, u, masks)))
+    True
+    """
     match_types(entries_corewise_hessian, locals(), notes=_notes(x, (), index=index, c_array=c))
     z = ut3_sampling.ut3_entries_corewise_hessian(
         _masked(x, masks), uniform_index(index, x.shape), c, _masked_at(x, v, masks),
@@ -623,8 +924,32 @@ def apply_corewise_hessian(
     Spec(name='coordinates.dG', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """The Hessian of ``<c, apply(x)>`` in the cores of ``x``, applied to ``v``: a covector of the core space. At ``c = M r``, with ``r`` a residual, it is
-    the term that the exact Hessian of a least squares fit adds to Gauss-Newton."""
+    """The Hessian of ``x -> <c, apply(x)>`` in the cores, applied to ``v``: the derivative along ``v`` of the covector :py:func:`apply_corewise_transpose`,
+    with ``c`` held fixed. At ``c = apply(x) - y`` it is what the exact Hessian of the misfit ``1/2 ||apply(x) - y||^2`` adds to the Gauss-Newton product;
+    the module's example assembles the whole.
+
+    - ``c`` has the form of a value of :py:func:`~t3toolbox.uniform.tucker_tensor_train.apply`, with no stack ``K``: a stack is one of vectors ``v``, for
+      one ``c``.
+    - ``sum_over_samples`` as in :py:func:`apply_corewise_transpose`, and ``ww``, ``order``, ``compiled`` and the legs too. Of a ``BoundaryMessage`` the
+      ``plain`` and ``dot`` parts are read.
+
+    The arrays of the result hold arbitrary numbers at the slots that are not in use. The Hessian on the manifold has a further term, from its curvature
+    (:doc:`/fitting_and_optimization`).
+
+    Examples
+    --------
+    It is symmetric:
+
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+    >>> ww, c = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]), np.random.randn(20)
+    >>> u, v = ut3.COREWISE.randn(x, masks), ut3.COREWISE.randn(x, masks)
+    >>> Hu, Hv = (ut3.apply_corewise_hessian(x, ww, c, w, masks) for w in (u, v))
+    >>> print(np.isclose(ut3.pair(Hu, v, masks), ut3.pair(Hv, u, masks)))
+    True
+    """
     match_types(apply_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_hessian')}, notes=_notes(x, order, ww=ww, c_array=c))
     z = ut3_sampling.ut3_apply_corewise_hessian(
         _masked(x, masks), ww.array, c, _masked_at(x, v, masks),
@@ -669,8 +994,25 @@ def probe_corewise_hessian(
     Spec(name='coordinates.dG', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """The Hessian of ``<c, probe(x)>`` in the cores of ``x``, applied to ``v``: a covector of the core space. At ``c = M r``, with ``r`` a residual, it is
-    the term that the exact Hessian of a least squares fit adds to Gauss-Newton."""
+    """The Hessian of ``x -> <c, probe(x)>`` in the cores, applied to ``v``: the derivative along ``v`` of the covector :py:func:`probe_corewise_transpose`,
+    with ``c`` held fixed. At ``c = probe(x) - y`` it is what the exact Hessian of the misfit ``1/2 ||probe(x) - y||^2`` adds to the Gauss-Newton product.
+
+    ``c`` is a ``PackedVectors``, of the form of a value of :py:func:`~t3toolbox.uniform.tucker_tensor_train.probe`. The other arguments are as in
+    :py:func:`apply_corewise_hessian`, but the right leg may not be open, and all four parts of a ``BoundaryMessage`` are read.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+    >>> ww, c = (ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]) for _ in range(2))
+    >>> u, v = ut3.COREWISE.randn(x, masks), ut3.COREWISE.randn(x, masks)
+    >>> Hv = ut3.probe_corewise_hessian(x, ww, c, v, masks)
+    >>> g = lambda s: ut3.probe_corewise_transpose(ut3.COREWISE.retract(x, s * v, masks)[0], ww, c, masks)
+    >>> print(np.isclose(ut3.pair(Hv, u, masks), ut3.pair((g(1e-4) - g(-1e-4)) / 2e-4, u, masks)))
+    True
+    """
     match_types(probe_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_hessian')}, notes={**_notes(x, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_hessian(
         _masked(x, masks), ww.array, c.array, _masked_at(x, v, masks),
