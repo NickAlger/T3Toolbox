@@ -29,7 +29,7 @@ These are ways of seeing, and they explain what was built for a T3. They are not
 argument order, what is a method) were quick, reasonable choices. If frames suggest something better, change them there too.
 
 The files stand in a line, as on the ragged layer: the T3 at the base, what builds on it in files of its own that import from the ones before, and `ut3/__init__.py`, which only gathers the public
-names so that a user writes `ut3.norm`. That keeps each file to one kind of object, and readable. Frames and tangents would be `ut3/tangent_vectors.py`, and the geometries later `ut3/manifold.py`.
+names so that a user writes `ut3.norm`. That keeps each file to one kind of object, and readable. Frames and tangents are `ut3/tangent_vectors.py`; the geometries would be `ut3/manifold.py`.
 
 `STATEMENT.md` has the longer version of the ideas, with reasons: good background, in the same spirit.
 
@@ -51,17 +51,11 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 
 - **The backend is done**: the functions of `backend/algebra` and `backend/sampling` take arrays and masks as separate arguments. When you write a new one, write it like its neighbours.
 - **The uniform T3 is done**: `ut3/`, with the vectors and covectors of its core space. The old bundled `UniformTuckerTensorTrain` still exists beside it, and everything else in the library still uses it.
-- **Next: frames, base points, tangents, cotangents**, today in `t3toolbox/uniform_tangent_vectors.py`. Build the new ones beside the old, as was done for the T3. Begun in `ut3/tangent_vectors.py`: the frame's and the tangent's
-  arrays, points, vectors and covectors, with all but sampling and the augmented frames.
-- **After that:** the geometries, fitting and the optimizers; moving the callers and removing the old classes; letting jax trace the masks; the docs.
-
-## Beginning the frames
-
-Nothing about them is settled, and there is no hurry to settle it. The way that worked for the T3: take one operation, write how a user would call it, talk about it with the maintainer, go to the next; after a few, the pattern is plain and the rest
-follows without asking. Draft and run code early.
-
-Operations that would teach something: reversing a frame (left and right trade places, and so do their masks); the dense tensor of a tangent, which is read through its frame's masks and shares its name with the function for a T3; adding two tangents
-at one frame; gauging a tangent; taking the frame of a point. They are suggestions for a conversation, not a list to work through.
+- **Frames, points, tangent vectors and covectors are done**: `ut3/tangent_vectors.py`, and sampling them in `ut3/tangent_sampling.py`. The old bundled classes of `uniform_tangent_vectors.py` still exist beside them, and everything else
+  uses those. Not there yet: the augmented frames (`augmented`, `align_augmented`), which belong with fitting, and saving to a file.
+- **`safety.check_numerical_properties` finds masks that are another argument**, by the names in the signature. So a function states what it needs of the numbers beside its argument, and checks it in one line.
+- **Next: the geometries**, as `ut3/manifold.py`; then fitting and the optimizers; moving the callers and removing the old classes; letting jax trace the masks; the docs. The way that worked so far: take one operation, write how a user would
+  call it, talk about it with the maintainer, go to the next; after a few, the pattern is plain. Draft and run code early.
 
 ## Practical
 

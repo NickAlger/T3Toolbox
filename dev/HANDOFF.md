@@ -23,8 +23,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
 - **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` and then the package `t3toolbox/ut3/`, which is the
-  design. The backend and the uniform T3 are done; frames and tangents are next, beginning with a few examples talked through with the maintainer.
-  On 2026-12-27 CI was running on `c1a6ee16b`; the commits after it (sampling in `ut3/`, its split into files, notes) were not pushed, and the wider check had not been run on `ut3/`, only its own tests.
+  design. The backend, the uniform T3, frames, points, tangent vectors and covectors are done; the geometries are next, beginning with a few examples talked through with the maintainer.
+  CI passed on `fe8e7aed2`, the whole of the uniform T3; the frames were pushed after that, with the tests they reach and the docs check passing locally.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
@@ -44,7 +44,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; backend and uniform T3 done, frames next | nothing | in conversation with him | `units/uniform_masks/` |
+| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; backend, uniform T3, frames and tangents done, geometries next | nothing | in conversation with him | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
