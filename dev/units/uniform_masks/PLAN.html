@@ -26,7 +26,7 @@ pre code { background: none; padding: 0; }
 
 <h1>The uniform layer with masks as data: the plan</h1>
 <p class="meta">Unit U25. For Nick, and for whoever builds. Rewritten on 2026-12-26 as the direction, with no history
-in it. The meaning and the rules are in <code>STATEMENT.md</code>, cited here by their letters (A1, F3, ...). How a
+in it. The meaning is in <code>STATEMENT.md</code>: seven principles and what follows from them, cited here by the number of the principle. How a
 piece is built is in <code>BUILD.md</code>; each step has a page in <code>steps/</code>. The earlier plan is in
 <code>obsolete/</code> and is not to be planned from.</p>
 
@@ -44,13 +44,13 @@ edge at a time. That is one consequence. The purpose is a uniform layer whose ob
 
 <h2>2. The design on one screen</h2>
 <table>
-<thead><tr><th>Thing</th><th>Form in the backend</th><th>What it is</th><th>Rules</th></tr></thead>
+<thead><tr><th>Thing</th><th>Form in the backend</th><th>What it is</th><th>Principle</th></tr></thead>
 <tbody>
-<tr><td>Supercores</td><td><code>(tucker_supercore, tt_supercore, shape)</code></td><td>The data and the shape of the tensor. The shape is public and static.</td><td>A1, A2, B1</td></tr>
-<tr><td>Masks</td><td><code>(tucker_edge_mask, tt_edge_mask)</code></td><td>Which slots of the internal edges are in use, the two legs among them. Data only.</td><td>A1, A4</td></tr>
-<tr><td>A uniform T3</td><td>the two, passed side by side</td><td>Supercores read through masks. No class.</td><td>A3</td></tr>
-<tr><td>A frame</td><td><code>(D, U, L, R, shape)</code> and <code>(down, up, left, right)</code></td><td>The same pattern.</td><td>A1</td></tr>
-<tr><td>Coordinates, centers</td><td>bare pairs of arrays</td><td>Read through the frame's masks.</td><td>A1, A5</td></tr>
+<tr><td>Supercores</td><td><code>(tucker_supercore, tt_supercore, shape)</code></td><td>The data and the shape of the tensor. The shape is public and static.</td><td>1, 2</td></tr>
+<tr><td>Masks</td><td><code>(tucker_edge_mask, tt_edge_mask)</code></td><td>Which slots of the internal edges are in use, the two legs among them. Data only.</td><td>1</td></tr>
+<tr><td>A uniform T3</td><td>the two, passed side by side</td><td>Supercores read through masks. No class.</td><td>1</td></tr>
+<tr><td>A frame</td><td><code>(D, U, L, R, shape)</code> and <code>(down, up, left, right)</code></td><td>The same pattern.</td><td>1, 2</td></tr>
+<tr><td>Coordinates, centers</td><td>bare pairs of arrays</td><td>Read through the frame's masks.</td><td>1</td></tr>
 </tbody>
 </table>
 
@@ -78,16 +78,16 @@ u2, m2 = t3svd(u, m, max_tt_ranks=caps)          # the same widths, new masks</c
 
 <h2>3. Who does what</h2>
 <table>
-<thead><tr><th>Layer</th><th>What is in it</th><th>What it checks</th><th>Rules</th></tr></thead>
+<thead><tr><th>Layer</th><th>What is in it</th><th>What it checks</th><th>Principle</th></tr></thead>
 <tbody>
-<tr><td rowspan="4">Backend</td><td>Functions of the supercores alone: every multilinear operation. They compute on the raw reading.</td><td>Structure only: array shapes, and that operands in one space have one <code>shape</code>. In every mode.</td><td>G1, G4, B2</td></tr>
-<tr><td>Functions of the masks: what an operation does to the slot space (<code>ut3_reverse_masks</code>).</td><td>Structure only.</td><td>G2</td></tr>
-<tr><td>Functions of both: tier 2 and up, changes of form, changes of rank.</td><td>Structure only. They read mask values in arithmetic, never to decide a shape.</td><td>G3, A4, D2</td></tr>
-<tr><td>Tools that compare masks.</td><td>They are the check; the backend never calls them.</td><td>F3</td></tr>
-<tr><td rowspan="3">Frontend</td><td>Plain classes: supercores, masks, a frame, a tangent.</td><td>That their arrays fit together.</td><td>H4</td></tr>
-<tr><td>The functions: compare, mask, bring to one width, call the backend, return.</td><td>That legs which meet have the same real slots, with the backend's tools, where the masks are concrete.</td><td>H1, H2, H3, F1 to F4</td></tr>
-<tr><td>The geometries.</td><td>As today, with the frame's masks given.</td><td>G3</td></tr>
-<tr><td>The sampling engine</td><td>Takes supercores or a frame, closing vectors and messages. Reads the shape. Knows no masks.</td><td>Structure only.</td><td>B5, E8</td></tr>
+<tr><td rowspan="4">Backend</td><td>Functions of the supercores alone: every multilinear operation. They compute on the raw reading.</td><td>Structure only: array shapes, and that operands in one space have one <code>shape</code>. In every mode.</td><td>2, 3</td></tr>
+<tr><td>Functions of the masks: what an operation does to the slot space (<code>ut3_reverse_masks</code>).</td><td>Structure only.</td><td>1, 3</td></tr>
+<tr><td>Functions that take masks, because their computation needs to know which slots are real: tier 2 and up, changes of form, changes of rank. They may mask.</td><td>Structure only. They use mask values in arithmetic, never to decide a shape, and compare no two operands' masks.</td><td>3, 6</td></tr>
+<tr><td>Tools that compare masks.</td><td>They are the check; the backend does not call them on a caller's behalf.</td><td>3</td></tr>
+<tr><td rowspan="3">Frontend</td><td>Plain classes: supercores, masks, a frame, a tangent.</td><td>That their arrays fit together.</td><td>4</td></tr>
+<tr><td>The functions: compare, mask, bring to one width, call the backend, return.</td><td>That legs which meet have the same real slots, with the backend's tools, where the masks are concrete.</td><td>4, 5</td></tr>
+<tr><td>The geometries.</td><td>As today, with the frame's masks given.</td><td>3, 4</td></tr>
+<tr><td>The sampling engine</td><td>Takes supercores or a frame, closing vectors and messages. Reads the shape. Knows no masks.</td><td>Structure only.</td><td>2, 3, 5</td></tr>
 </tbody>
 </table>
 
@@ -98,13 +98,13 @@ underneath.</p>
 <table>
 <thead><tr><th>Step</th><th>What</th><th>State</th><th>Visible to a user</th></tr></thead>
 <tbody>
-<tr><td>1. Widths</td><td>No output shape depends on a mask (D2). The T3-SVD family, the retraction and the augmented frame keep or are given their widths; <code>widened</code>, <code>narrowed</code>.</td><td>Done. <code>reports/STEP1.html</code>.</td><td>The uniform T3-SVD returns its input's widths.</td></tr>
-<tr><td>2. Legs</td><td>Rules E1 to E7 and F1, F2 on today's classes: everything at a leg is <code>r</code> wide; no function moves a leg's slots; no sum; the tangent's chain; legs that meet.</td><td>Done. <code>reports/STEP2.html</code>.</td><td><code>x + y</code> goes; closing vectors are <code>r</code> wide; mismatched legs are refused.</td></tr>
-<tr><td>3. The backend's functions of the supercores</td><td>Every multilinear uniform backend function takes the supercores alone (G1), with a function of the masks beside it where the slot space changes (G2). The sampling engine takes no masks (B5). The shape travels with the supercores (A2, B2 to B4).</td><td>In progress; section 5.</td><td>Nothing in the frontend. A user of the raw backend sees new signatures.</td></tr>
-<tr><td>4. Masks as data</td><td>Every function that takes masks takes them as data, numpy or jax, traced allowed (A4): the T3-SVD, the orthogonalizations and the frame of a point, the retraction, the augmented frame, the frame at the zero tensor. The type language reads masks as data. Checks on mask values leave the backend (F3, F4).</td><td>Not started.</td><td>The new directions of an augmented start and the frame at the zero tensor are other numbers, drawn at the widths.</td></tr>
+<tr><td>1. Widths</td><td>No output shape depends on a mask (principle 6). The T3-SVD family, the retraction and the augmented frame keep or are given their widths; <code>widened</code>, <code>narrowed</code>.</td><td>Done. <code>reports/STEP1.html</code>.</td><td>The uniform T3-SVD returns its input's widths.</td></tr>
+<tr><td>2. Legs</td><td>Principle 5 on today's classes: everything at a leg is <code>r</code> wide; no function moves a leg's slots; no sum; the tangent's chain; legs that meet.</td><td>Done. <code>reports/STEP2.html</code>.</td><td><code>x + y</code> goes; closing vectors are <code>r</code> wide; mismatched legs are refused.</td></tr>
+<tr><td>3. The backend's functions of the supercores</td><td>Every multilinear uniform backend function takes the supercores alone, with a function of the masks beside it where the slot space changes (principle 3). The sampling engine takes no masks. The shape travels with the supercores (principle 2).</td><td>In progress; section 5.</td><td>Nothing in the frontend. A user of the raw backend sees new signatures.</td></tr>
+<tr><td>4. Masks as data</td><td>Every function that takes masks takes them as data, numpy or jax, traced allowed: the T3-SVD, the orthogonalizations and the frame of a point, the retraction, the augmented frame, the frame at the zero tensor. The type language reads masks as data. Comparisons of two operands' masks leave the backend (principle 3).</td><td>Not started.</td><td>The new directions of an augmented start and the frame at the zero tensor are other numbers, drawn at the widths.</td></tr>
 <tr><td>5. The optimization layer</td><td>The geometries' members and the local model take masks as data; compiled programs lose masks from their keys.</td><td>Not started.</td><td>A rank change at fixed widths compiles nothing.</td></tr>
 <tr><td>6. Rank continuation</td><td>The tools in the backend: ranks from the edges' singular values, <code>widened</code>, <code>with_ranks</code>; the aligned loop of the augmented start with masks as data.</td><td>Not started.</td><td>New functions.</td></tr>
-<tr><td>7. The frontend</td><td>Plain classes and the family of functions (H1 to H5); every operation placed; names settled with you; corewise vectors and the experimental weights follow.</td><td>Not started. It starts with you.</td><td>The interface change.</td></tr>
+<tr><td>7. The frontend</td><td>Plain classes and the family of functions (principle 4); every operation placed; names settled with you; corewise vectors and the experimental weights follow.</td><td>Not started. It starts with you.</td><td>The interface change.</td></tr>
 <tr><td>8. Documentation and closing</td><td>The pages that describe the uniform layer, the project guide's section on it, an example of a ladder, a ladder measured on a GPU, the old machinery deleted, the unit archived.</td><td>Not started.</td><td></td></tr>
 </tbody>
 </table>
@@ -151,19 +151,19 @@ the rules. The audit of what is built will add to this list.</p>
 <table>
 <thead><tr><th></th><th>Issue</th><th>What I would do</th></tr></thead>
 <tbody>
-<tr><td>1</td><td><strong>Backend functions that refuse on mask values.</strong> Rule F3 says the backend compares nothing. Step 2 put comparisons inside backend functions: the seam check in the function of masks for <code>concatenate</code>; the legs of a T3 against a frame in the backend projection and in transport; the centers at an augmented frame; <code>narrowed</code> refusing to drop a real slot.</td><td>Move each to the frontend function or caller that holds the masks, in step 4, where such checks leave the backend anyway. Until then they stay, as they are harmless with concrete masks.</td></tr>
+<tr><td>1</td><td><strong>Backend functions that refuse on mask values.</strong> Principle 3 says the backend compares nothing on a caller's behalf. Step 2 put comparisons inside backend functions: the seam check in the function of masks for <code>concatenate</code>; the legs of a T3 against a frame in the backend projection and in transport; the centers at an augmented frame; <code>narrowed</code> refusing to drop a real slot.</td><td>Move each to the frontend function or caller that holds the masks, in step 4, where such checks leave the backend anyway. Until then they stay, as they are harmless with concrete masks.</td></tr>
 <tr><td>2</td><td><strong>What a function of masks returns at a seam where the two masks differ.</strong> With traced masks it cannot refuse.</td><td>Unspecified, as with any precondition that is not met. The frontend function compares before it calls.</td></tr>
-<tr><td>3</td><td><strong>Two edits to your sentences.</strong> To leave no history in the statement I changed sentence 4 in two places: its list now includes "those that ask that two legs fit", and its last clause, that a transpose "is masked on the way out", is gone, replaced by rule C3 (whoever reads a result reads it through the masks). In sentence 6 the default closing is now "ones", and that this means ones on the real slots is rule E9.</td><td>Keep them, if you agree they say what you decided.</td></tr>
+<tr><td>3</td><td><strong>The statement no longer quotes your six sentences.</strong> It is built on seven principles. Your sentence on when a function takes a mask survives as the backend's criterion; the sentence on the environment is principle 5; the others are in principles 1 to 4.</td><td>Read the principles once for their wording.</td></tr>
 <tr><td>4</td><td><strong>The sampling functions and the engine are in the form before the shape moved</strong>: a fit's caller copies the data to mask it, and <code>entries</code> does not bring its own index into range.</td><td>The next piece of step 3 after the audit.</td></tr>
 <tr><td>5</td><td><strong>The names.</strong> The family of functions (<code>norm</code> or <code>uniform_norm</code>), the classes (<code>UniformTuckerTensorTrain</code> does not fit a class of supercores), the order of the mask arguments, and the names made provisionally in steps 1 to 3 (<code>widened</code>, <code>narrowed</code>, <code>direct_sum_stack</code>, <code>to_ut3_on_point_legs</code>, <code>to_ut3_boundaries</code>, the <code>ut3_..._masks</code> functions, <code>uniform_index</code>).</td><td>The naming pass of step 7, with you.</td></tr>
 <tr><td>6</td><td><strong>One family of functions for both layers</strong> is a lean. It touches the ragged frontend, which this unit otherwise leaves alone.</td><td>Decide at the start of step 7, with a sketch of three or four functions on both layers.</td></tr>
 <tr><td>7</td><td><strong>The experimental weights.</strong> Their layout is the masks' layout. How a weight and a mask are passed together is not designed.</td><td>Step 7, after the T3 functions are placed.</td></tr>
 <tr><td>8</td><td><strong>Shared factors.</strong> Equal masks within a sharing group are checked inside four programs, and what "tied" promises is unit U15, on hold. A shared fit would still recompile at a rank change.</td><td>Shared paths stay on concrete masks. Taken up with U15.</td></tr>
-<tr><td>9</td><td><strong>A corewise direction, and a gradient or Hessian shaped like the supercores, carry the shape too</strong>: <code>(dB, dG, shape)</code>. That is how the backend can refuse a direction of another shape than its point. Rule A1 says coordinates are bare pairs, which stays true of coordinates at a frame.</td><td>Keep it: a corewise vector lives in the space of the supercores and has their public shape. About five signatures to reverse.</td></tr>
+<tr><td>9</td><td><strong>A corewise direction, and a gradient or Hessian shaped like the supercores, carry the shape too</strong>: <code>(dB, dG, shape)</code>. That is how the backend can refuse a direction of another shape than its point. Coordinates at a frame stay bare pairs.</td><td>Keep it: a corewise vector lives in the space of the supercores and has their public shape. About five signatures to reverse.</td></tr>
 <tr><td>10</td><td><strong>Orthogonal on the real mode sizes only.</strong> Read through the shape, an orthogonalization can complete its basis past a real mode size. A stated property of the left orthogonalization was removed for that reason. Every function of step 4 that promises an orthogonal form meets it.</td><td>State "orthogonal" as holding on the real mode sizes, in the type language's existing words if they can say it; otherwise in the docstring. Decide in step 4's page.</td></tr>
 <tr><td>11</td><td><strong>That a mode size does not exceed the stored width</strong> is checked where an array is read through the shape and in <code>to_dense</code>, and not by reverse, cut, join or the direct sums.</td><td>Check it once, where supercores are made: the frontend class, and the backend's constructors.</td></tr>
 <tr><td>12</td><td><strong>The ragged layer builds the T3 of a tangent in another block order</strong> than <code>[[L, H], [0, R]]</code>.</td><td>A later change to the ragged layer; nothing depends on it.</td></tr>
-<tr><td>13</td><td><strong>An index of <code>entries</code> out of range is refused only when it is a numpy array.</strong> A jax index of 5 in a mode of size 4 returns 0 with no error, eagerly and under <code>jit</code> (run). The statement's rule B2 says "in every mode": that is wrong as written, since an index is data, not structure.</td><td>Say it as it can be: the shape is structure; an index is a value, checked where it is concrete, as mask values are. Decide whether an eager jax index is checked.</td></tr>
+<tr><td>13</td><td><strong>An index of <code>entries</code> out of range is refused only when it is a numpy array.</strong> A jax index of 5 in a mode of size 4 returns 0 with no error, eagerly and under <code>jit</code> (run). An index is a value, not structure, and the statement now says so.</td><td>Check an index where it is concrete, as mask values are. Decide whether an eager jax index counts as concrete.</td></tr>
 <tr><td>14</td><td><strong>In which modes the frontend compares real slots.</strong> "Handled as the numerical preconditions are" would mean safe mode only. The code compares in every mode (<code>inner</code>, <code>allclose</code>, <code>concatenate</code>, the optimizers' check of a start).</td><td>Every mode where the masks are concrete: the comparison is exact and cheap. Asked of you once already.</td></tr>
 <tr><td>15</td><td><strong>The type matcher reads mask values in backend signatures.</strong> It refuses concrete masks of one name that differ across two arguments (six functions of the experimental weights rely on it), and the stated properties <code>squashed</code>, <code>minimal ranks</code>, <code>prefix masks</code> are read from mask values. That is the backend comparing masks, through its signatures.</td><td>Keep it for now as the plan's section 6 says (read when concrete), and settle it in step 4 with the type language: it is the one comparison the backend makes without a call.</td></tr>
 <tr><td>16</td><td><strong>How masks travel through the optimizers</strong> (step 5) is not designed. One algorithm serves both layers. Either every member of a geometry takes a masks argument that is <code>None</code> on the ragged layer, or the loop's state carries supercores and masks as a pair, which touches the rule that no object holds both.</td><td>The first: a geometry's members take the masks, as the frontend's functions do. To be put to you with a sketch at the start of step 5.</td></tr>

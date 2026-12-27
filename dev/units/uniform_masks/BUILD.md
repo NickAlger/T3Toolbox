@@ -1,33 +1,18 @@
 # Building U25: how a piece is built, and where the build stands
 
 For whoever orchestrates the build, most likely a session with none of the conversation in which the plan was made.
-Read `STATEMENT.md` (the meaning and the rules, cited here by letter), then `PLAN.html` (what is being built and what
+Read `STATEMENT.md` (the meaning: seven principles and what follows, cited here by the number of the principle), then `PLAN.html` (what is being built and what
 remains), then this page, then the page of the step at hand in `steps/`. `obsolete/` holds the earlier plan and the
 full log of steps 1 to 3 with every decision and reversal: consult it to learn why something was built as it was,
 never to learn what to build.
 
 ## Next action
 
-**0. FIRST: `STATEMENT.md` is to be rebuilt once more (the maintainer, 2026-12-26, on its first rewrite).** His words:
-"Something is wrong with this. It muddles behavior in the frontend and the backend and the rules seem weird and overly
-specific where they should instead fall out from general principles. One that immediately stands out is Point 4: 'A
-function takes a mask only if what it computes...'. In the backend this is true but in the frontend it is not. The
-broader principle is that in the backend we (a) assume the masks are already applied and the real slots fit together,
-and (b) provide tools in the backend for the user to apply the masks and check the real slot alignment. In the frontend
-we make functions take masks anywhere that masking would be meaningful; 'when in doubt, break it out'. For example,
-norm in the frontend must be a standalone and take a mask with no default. The user must supply 'None' to mean all real
-slots." So: a few general principles, with the backend and the frontend kept apart, and the specific rules shown as
-what follows from them, not as a flat list. The orchestrator proposed seven principles to him and asked one thing
-(whether a backend function that takes masks also assumes its inputs are already masked); rebuild the statement when he
-answers, then `PLAN.html` section 3 and the rule letters cited in it and in this page. The agent rewriting the step
-pages was told to pause (it resumes with the rebuilt statement); the auditor continues, with the principle added to
-its brief (it also lists backend functions that apply masks to their inputs on a caller's behalf).
-
-
 1. **The build is paused** (the maintainer, 2026-12-26). No piece is started until he has seen the audit. The stopping
    point is the commit `b0d2f211b` (the algebra carries the shape), verified and pushed.
-2. The plans are rewritten as a direction: `STATEMENT.md`, `PLAN.html` and this page are done. **Two agents are at work
-   (launched 2026-12-26, night); their reports arrive as messages:**
+2. The plans are rewritten as a direction: `STATEMENT.md` (rebuilt on seven principles after the maintainer found its
+   first rewrite muddled the backend with the frontend), `PLAN.html` and this page are done. **Two agents are at work;
+   their reports arrive as messages:**
    - one rewrites the step pages `steps/S3.md` to `S8.md` against the statement, the plan and the code, and moves the old
      step pages and `S3_shape.md` to `obsolete/steps/`. When it reports: read its issues, add them to `PLAN.html`
      section 7, check `git show --stat` (only `steps/` and `obsolete/`), push.
@@ -62,7 +47,7 @@ Every brief tells the implementer to read this section and follow it, and adds o
 
 - **Read first:** `STATEMENT.md` (all of it: it is short); `PLAN.html` sections 2 to 6; the page of the step; the
   project guide. `obsolete/` is not to be read for direction.
-- **The forms** (rule A1): supercores `(tucker_supercore, tt_supercore, shape)`; masks `(tucker_edge_mask,
+- **The forms**: supercores `(tucker_supercore, tt_supercore, shape)`; masks `(tucker_edge_mask,
   tt_edge_mask)`; a frame `(D, U, L, R, shape)` with masks `(down, up, left, right)`. The models to copy are in
   `t3toolbox/backend/algebra/`: `ut3_even_out` (a function of the supercores), `ut3_direct_sum_masks` (a function of
   masks), `ut3_masking._read_through_shape` (the mode axis).
@@ -70,14 +55,14 @@ Every brief tells the implementer to read this section and follow it, and adds o
   `backend/optimization/`, `experimental/`, the examples, the how-do-I pages, the tests. Search the tests for a
   module's name as well as its functions' names. **A frontend user sees no change** until step 7.
 - **The rules most often broken by a well-meant shortcut:**
-  - no width from the values of a mask (D2);
-  - no slot of a leg moved, and no refusal added so that another function works (E2);
+  - no width from the values of a mask (principle 6);
+  - no slot of a boundary leg moved, and no refusal added so that another function works (principle 5);
   - nothing said, checked, cleaned or asserted about junk slots; no test with nan or inf in them; the one thing tested
-    is that finite junk on the way in changes no real output (C1 to C3);
-  - a backend function compares no masks (F3); it reads mask values only in arithmetic at fixed shapes (A4);
-  - a shape mismatch is a structural error from the backend function, in every mode (B2);
+    is that finite junk in rank slots changes no real output of a frontend function, and finite junk past a real mode size none anywhere (principle 7);
+  - a backend function takes masks only where its computation needs to know which slots are real, and compares no two operands' masks (principle 3);
+  - a shape mismatch is a structural error from the backend function, in every mode (principle 2);
   - the type language is not extended;
-  - anything that changes what a frontend user sees, or touches a rule marked firm, comes back as a question.
+  - anything that changes what a frontend user sees, or touches a principle, comes back as a question.
 - **Do not edit** `CLAUDE.md`, `STATEMENT.md`, `PLAN.html` or this page. Notes go at the end of the step's page, in a
   section "Found while building".
 - **Tests:** a row for each function of the supercores in `tests/test_uniform_chain_functions.py` (against a dense
@@ -148,7 +133,7 @@ What the pieces built so far found, kept where a later step needs it.
 | Step 4 | Read through `shape`, an orthogonalization can complete its basis past a real mode size, so "orthogonal" holds on the real mode sizes only. A stated property of `_ut3_left_orthogonalized` was removed for that reason; every function that promises an orthogonal form will meet it. |
 | Step 4 | `N[i] <= N` cannot be written in a signature of supercores; the helper that reads through `shape` and `ut3_to_dense` check it; reverse, cut, join and the direct sums do not. |
 | Step 4 | A sweep can return width `min(n, N)` or `min(n, r*r)`; a function that keeps its input's widths widens back. The property `prefix masks` speaks of interior edges only. |
-| Step 4 | Backend functions that refuse on mask values today, to move to the caller (rule F3): `PLAN.html`, section 7, issue 1. |
+| Step 4 | Backend functions that refuse on mask values today, to move to the caller (principle 3): `PLAN.html`, section 7, issue 1. |
 | Step 5 | The engine's programs no longer depend on the rank pattern; the geometry's own programs still have masks in their keys. For ranks 1, 2, 3 at one width a jitted fit compiled 17, 11, 11 programs after the engine lost its masks. |
 | Step 6 | The aligned loop of the augmented start computes its blocks from integers and has no block arguments; `ufv_augmented_centers` refuses a frame whose leg has other real slots than the old one's. |
 | Step 7 | `ut3_leaf_structure` has no caller left. The three `ut3_` twins of the inner product's sweep functions add only a typed signature. A matrix given as a boundary of `inner` is taken as given. `widened` may need `N=`. |
