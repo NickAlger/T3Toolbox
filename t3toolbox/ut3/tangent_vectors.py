@@ -6,7 +6,7 @@
 the frame's masks. The public names are in :py:mod:`t3toolbox.ut3`."""
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Annotated, Literal, Tuple, Union
+from typing import Annotated, Literal, NoReturn, Tuple, Union
 
 import numpy as np
 
@@ -14,6 +14,7 @@ import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.base.common as common
+import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.safety as safety
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
@@ -22,7 +23,7 @@ from t3toolbox.uniform_tangent_vectors import UT3FrameMasks
 if common.jax_available:
     import jax
 
-__all__ = ['UT3FrameSupercores', 'UT3FrameMasks', 'UT3TangentSupercores', 'tangent_to_dense', 'gauged']
+__all__ = ['UT3FrameSupercores', 'UT3FrameMasks', 'UT3TangentSupercores', 'tangent_to_dense', 'tangent_add', 'gauged']
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
@@ -147,6 +148,35 @@ class UT3TangentSupercores(common.ExplicitEquality):
     def contains_jax(self) -> bool:
         return common.tree_contains_jax((self.frame.supercores, self.coordinates))
 
+    # ---- the frame and the masks stay the same
+    def __mul__(
+            self,
+            s: Annotated[Union[float, NDArray], Spec(shape='()')],
+    ) -> 'UT3TangentSupercores':
+        """The vector times a number, every vector of a stack times the same one."""
+        if not (np.isscalar(s) or common.is_ndarray(s)) or np.ndim(s) != 0:
+            raise TypeError('UT3TangentSupercores times a number; got %s of shape %s' % (type(s).__name__, getattr(s, 'shape', None)))
+        return UT3TangentSupercores(self.frame, corewise.corewise_scale(self.coordinates, s))
+
+    __rmul__ = __mul__
+    __array_ufunc__ = None  # an array on the left, s * v, defers to __rmul__ and is not broadcast by numpy
+
+    def __truediv__(
+            self,
+            s: Annotated[Union[float, NDArray], Spec(shape='()')],
+    ) -> 'UT3TangentSupercores':
+        """The vector times ``1/s``."""
+        return self * (1.0 / s)
+
+    def __neg__(self) -> 'UT3TangentSupercores':
+        return self * (-1.0)
+
+    def _refuse_sum(self, other) -> NoReturn:
+        raise TypeError('The sum of two tangent vectors is ut3.tangent_add(u, v, masks), and the difference ut3.tangent_add(u, -v, masks): they must be at one '
+                        'frame, and the masks say which slots of the two frames are to be equal.')
+
+    __add__ = __radd__ = __sub__ = __rsub__ = _refuse_sum
+
 
 def _given(frame: UT3FrameSupercores, masks: Union[UT3FrameMasks, None]) -> UT3FrameMasks:
     """The masks, or for ``None`` those on which every slot is in use."""
@@ -208,6 +238,34 @@ def tangent_to_dense(
     frame, coordinates = _masked(v, masks)
     return utv_operations.utv_to_dense(frame, coordinates, v.shape, left_boundary, right_boundary)
 
+
+
+def tangent_add(
+        u:      Annotated[UT3TangentSupercores, Spec(frame='F')],
+        v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[UT3TangentSupercores, Spec(frame='F')]:
+    """The sum of two tangent vectors at one frame, or of two stacks of them, one by one. Its frame is that of ``u``, and the masks stay the same.
+
+    That the two frames are equal at the slots in use is checked in safe mode; what the other slots hold does not matter. The difference is
+    ``tangent_add(u, -v, masks)``.
+
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+    >>> np.random.seed(0)
+    >>> frame = t3t.MANIFOLD.base_point(t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))).frame
+    >>> supercores, shape, masks = ufv_conversions.t3frame_to_ut3frame(frame.data)
+    >>> f, masks = ut3.UT3FrameSupercores(*supercores, shape), ut3.UT3FrameMasks(*masks)
+    >>> u, v = (ut3.UT3TangentSupercores(f, (np.random.randn(3, f.nU, f.N), np.random.randn(3, f.rL, f.nD, f.rR))) for _ in range(2))
+    >>> w = ut3.tangent_add(u, 2.0 * v, masks)
+    >>> print(np.allclose(ut3.tangent_to_dense(w, masks), ut3.tangent_to_dense(u, masks) + 2.0 * ut3.tangent_to_dense(v, masks)))
+    True
+    """
+    match_types(tangent_add, locals())
+    safety.check_numerical_properties(tangent_add, locals())
+    return UT3TangentSupercores(u.frame, corewise.corewise_add(u.coordinates, v.coordinates))
 
 
 def gauged(

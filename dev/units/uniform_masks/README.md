@@ -52,7 +52,7 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 - **The backend is done**: the functions of `backend/algebra` and `backend/sampling` take arrays and masks as separate arguments. When you write a new one, write it like its neighbours.
 - **The uniform T3 is done**: `ut3/`, with the vectors and covectors of its core space. The old bundled `UniformTuckerTensorTrain` still exists beside it, and everything else in the library still uses it.
 - **Next: frames, base points, tangents, cotangents**, today in `t3toolbox/uniform_tangent_vectors.py`. Build the new ones beside the old, as was done for the T3. Begun in `ut3/tangent_vectors.py`: the frame's and the tangent's
-  arrays, `tangent_to_dense` and `gauged`.
+  arrays, `tangent_to_dense`, `tangent_add` and `gauged`.
 - **After that:** the geometries, fitting and the optimizers; moving the callers and removing the old classes; letting jax trace the masks; the docs.
 
 ## Beginning the frames

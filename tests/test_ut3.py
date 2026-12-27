@@ -12,6 +12,7 @@ import numpy as np
 
 import t3toolbox as t3t
 import t3toolbox.safety as safety
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.ut3 as ut3
 from t3toolbox.backend.base import common
 
@@ -391,6 +392,41 @@ class TestTangents(unittest.TestCase):
             full = ut3.UT3FrameMasks(*map(np.ones_like, m.data))
             T = dense_tangent(v, full, np.ones((1, W_FRAME['L'])), np.ones((W_FRAME['R'], 1)))
             self.assert_close(ut3.tangent_to_dense(v, None), T.reshape(v.stack_shape + v.shape))
+
+    def test_linear_combinations(self):
+        ends = np.ones((1, W_FRAME['L'])), np.ones((W_FRAME['R'], 1))
+        for u, m in self.cases():
+            v = ut3.UT3TangentSupercores(u.frame, tuple(self.rng.standard_normal(A.shape) for A in u.coordinates))
+            w = ut3.tangent_add(-u / 4.0, np.float64(2.0) * v, m)
+            self.assert_close(dense_tangent(w, m, *ends), 2.0 * dense_tangent(v, m, *ends) - 0.25 * dense_tangent(u, m, *ends))
+
+    def test_a_sum_is_at_one_frame(self):
+        """The frames are compared at the slots in use, and there only."""
+        u, m = random_tangent(self.rng, (2,), (3,))
+        zeros = tuple(map(np.zeros_like, u.coordinates))
+        real = ufv_masking.ufv_apply_frame_masks(tuple(map(np.ones_like, u.frame.supercores)), SHAPE, m.data)
+        for k in range(4):
+            for where, refused in ((real[k] != 0, True), (real[k] == 0, False)):
+                cores = [np.array(S) for S in u.frame.supercores]
+                cores[k][tuple(np.argwhere(where)[0])] += 1.0
+                v = ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*cores, SHAPE), zeros)
+                with self.subTest(store=k, refused=refused):
+                    if refused:
+                        with self.assertRaisesRegex(ValueError, 'tangent_add, the arguments u and v: .*different frames'):
+                            ut3.tangent_add(u, v, m)
+                        with safety.unsafe():
+                            ut3.tangent_add(u, v, m)
+                    else:
+                        self.assertIs(ut3.tangent_add(u, v, m).frame, u.frame)
+                        with self.assertRaisesRegex(ValueError, 'different frames'):
+                            ut3.tangent_add(u, v, None)
+        for call in (lambda: u + u, lambda: u - u, lambda: 1.0 + u):
+            with self.assertRaisesRegex(TypeError, r'ut3\.tangent_add\(u, v, masks\)'):
+                call()
+        with self.assertRaisesRegex(TypeError, 'times a number'):
+            u * np.ones(3)
+        with self.assertRaisesRegex(ValueError, 'tangent_add: '):
+            ut3.tangent_add(u, ut3.UT3TangentSupercores(u.frame, tuple(A[:, 0] for A in zeros)), m)      # another stack
 
     def test_gauged(self):
         """The same tensor, and the gauge conditions, on the slots in use."""
