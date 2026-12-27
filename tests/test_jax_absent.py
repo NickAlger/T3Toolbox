@@ -268,11 +268,12 @@ with warnings.catch_warnings():
     frame, centers = _p.frame, _p.centers
     _up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
     uframe, ucenters = _up.frame, _up.centers
-    residuals = [fvo.fv_centers_consistency_residual(frame.data, centers),
-                 ufvo.ufv_centers_consistency_residual(uframe.supercores, tuple(ucenters), uframe.shape, uframe.masks.data),
+    norm = _p.to_t3().norm()
+    residuals = [fvo.fv_centers_consistency_residual(frame.data, centers)[0],
+                 ufvo.ufv_centers_consistency_residual(uframe.supercores, tuple(ucenters), uframe.shape, uframe.masks.data)[0],
                  _p.consistency_residual, _up.consistency_residual]
     for residual in residuals:
-        assert isinstance(residual, np.ndarray) and residual.shape == (2,) and np.all(residual < 1e-12), residual
+        assert isinstance(residual, np.ndarray) and residual.shape == (2,) and np.all(residual < 1e-12 * norm), residual
     assert _p.is_consistent().all() and _up.is_consistent().all()
 print('JAX_ABSENT_OK')
 '''

@@ -700,7 +700,11 @@ class TestFramesAndPoints(unittest.TestCase):
             self.assertTrue(np.all(ut3.base_point_is_consistent(p, m)) and np.all(ut3.frame_is_orthogonal(p.frame, m)))
             self.assertFalse(np.any(ut3.frame_is_orthogonal(p.frame, None)))
             q = ut3.UT3BasePointSupercores(p.frame, (1.5 * p.centers[0], p.centers[1]))
-            np.testing.assert_allclose(ut3.base_point_consistency_residual(q, m), 0.5)
+            np.testing.assert_allclose(ut3.base_point_consistency_residual(q, m), 0.5 * np.sqrt(sum(norms(dense(x, x_m, a, b)) ** 2 for a in np.eye(x.r) for b in np.eye(x.r))))
+            for scale in (1e-10, 1e10):                                                     # the verdict is relative
+                small = lambda w, s=scale: ut3.UT3BasePointSupercores(w.frame, tuple(s * c for c in w.centers))
+                self.assertTrue(np.all(ut3.base_point_is_consistent(small(p), m)) and not np.any(ut3.base_point_is_consistent(small(q), m)))
+                self.assertTrue(np.all(ut3.base_point_is_consistent(small(q), m, atol=1e20)))
             self.assertFalse(np.any(ut3.base_point_allclose(p, q, m)))
             self.assertTrue(np.all(ut3.base_point_allclose(p, ut3.UT3BasePointSupercores(frame, centers), m)))       # junk is not compared
             y, y_m = ut3.base_point_to_ut3(*ut3.base_point_squash_tails(p, m, self.a, self.b[:x.r]))

@@ -503,13 +503,16 @@ def ufv_centers_consistency_residual(
             Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
             Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
-) -> Annotated[NDArray, Spec(shape='C')]:
-    """How far the centers ``(Vc, Hc)`` are from being coordinate vectors of one point at the frame.
+) -> Tuple[
+    Annotated[NDArray, Spec(name='error', shape='C')],
+    Annotated[NDArray, Spec(name='norm',  shape='C')],
+]:
+    """How far the centers ``(Vc, Hc)`` are from being coordinate vectors of one point at the frame, and the norm of the point.
 
     **Per stack element**; the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_consistency_residual` (which states what consistency
-    of the centers means), equal to it on each stack element's real part. A checker: it returns the residual
-    and never raises on its value. No dense tensor is formed. ``Hc`` is required; ``Vc`` may be ``None``, and is
+    of the centers means), equal to it on each stack element's real part. A checker: it returns the numbers
+    and never raises on their value. No dense tensor is formed. ``Hc`` is required; ``Vc`` may be ``None``, and is
     then not checked.
 
     The centers are two bare supercores of the shapes of the coordinate supercores
@@ -529,9 +532,11 @@ def ufv_centers_consistency_residual(
     >>> np.random.seed(0)
     >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
     >>> frame, frame_masks, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(x.supercores, x.shape, x.masks.data)
-    >>> bool(ufvo.ufv_centers_consistency_residual(frame, (Vc_sc, Hc_sc), x.shape, frame_masks) < 1e-12)
+    >>> error, norm = ufvo.ufv_centers_consistency_residual(frame, (Vc_sc, Hc_sc), x.shape, frame_masks)
+    >>> bool(error < 1e-12 * norm)
     True
-    >>> bool(np.isclose(ufvo.ufv_centers_consistency_residual(frame, (1.5 * Vc_sc, Hc_sc), x.shape, frame_masks), 0.5))
+    >>> error, norm = ufvo.ufv_centers_consistency_residual(frame, (1.5 * Vc_sc, Hc_sc), x.shape, frame_masks)
+    >>> bool(np.isclose(error / norm, 0.5))
     True
     """
     Vc_sc, Hc_sc = centers

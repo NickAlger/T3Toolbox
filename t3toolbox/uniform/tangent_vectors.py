@@ -1036,10 +1036,10 @@ def base_point_consistency_residual(
         p:      UT3BasePointSupercores,
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 ) -> Annotated[NDArray, Spec(shape='C')]:
-    """How far the ``2d`` centers are from describing one point: the largest ``||T - x|| / max(1, ||x||)``, for each element of the stack.
+    """How far the ``2d`` centers are from describing one point: the largest ``||T - x||``, for each element of the stack.
 
     ``x`` is the tensor of :py:func:`base_point_to_ut3`, and ``T`` is that of any other center alone in its slot, both with their boundary legs as
-    axes. So the residual is relative to ``x`` where the norm of ``x`` is at least 1, and absolute where it is less.
+    axes. It is an absolute error, to be judged against the norm of ``x``, as :py:func:`base_point_is_consistent` does.
 
     Examples
     --------
@@ -1047,26 +1047,43 @@ def base_point_consistency_residual(
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
-    >>> print(ut3.base_point_consistency_residual(p, masks) < 1e-12)
+    >>> norm = ut3.norm(*ut3.base_point_to_ut3(p, masks))
+    >>> print(ut3.base_point_consistency_residual(p, masks) < 1e-12 * norm)
     True
     >>> Vc, Hc = p.centers
     >>> q = ut3.UT3BasePointSupercores(p.frame, (1.5 * Vc, Hc))     # the Tucker centers of another point
-    >>> print(np.isclose(ut3.base_point_consistency_residual(q, masks), 0.5))
+    >>> print(np.isclose(ut3.base_point_consistency_residual(q, masks), 0.5 * norm))
     True
     """
     match_types(base_point_consistency_residual, locals())
-    return ufv_operations.ufv_centers_consistency_residual(p.frame.supercores, p.centers, p.shape, _given(p.frame, masks).data)
+    return ufv_operations.ufv_centers_consistency_residual(p.frame.supercores, p.centers, p.shape, _given(p.frame, masks).data)[0]
 
 
 def base_point_is_consistent(
         p:      UT3BasePointSupercores,
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
-        rtol:   Optional[float] = None,      # None: by the precision of the arrays (safety.comparison_rtol)
+
+        rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+        atol:  float = 0.0,
 ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
-    """Whether the ``2d`` centers describe one point: :py:func:`base_point_consistency_residual`, which has an example, is at most ``rtol``.
-    ``rtol=None`` goes by the precision of the arrays, 1e-9, or 1e-5 in single precision (:py:func:`~t3toolbox.safety.comparison_rtol`)."""
+    """Whether the ``2d`` centers describe one point ``x``, for each element of the stack: ``||T - x|| <= atol + rtol * ||x||`` for the tensor ``T`` of
+    every center (:py:func:`base_point_consistency_residual`). ``rtol=None`` goes by the precision of the arrays, 1e-9, or 1e-5 in single precision.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> p, masks = ut3.MANIFOLD.base_point(1e-10 * x, x_masks)      # a small point is judged like any other
+    >>> Vc, Hc = p.centers
+    >>> q = ut3.UT3BasePointSupercores(p.frame, (1.5 * Vc, Hc))     # the Tucker centers of another point
+    >>> print(ut3.base_point_is_consistent(p, masks), ut3.base_point_is_consistent(q, masks))
+    True False
+    """
     match_types(base_point_is_consistent, locals())
-    return base_point_consistency_residual(p, masks) <= (safety.comparison_rtol(p.frame.supercores + p.centers) if rtol is None else rtol)
+    error, norm = ufv_operations.ufv_centers_consistency_residual(p.frame.supercores, p.centers, p.shape, _given(p.frame, masks).data)
+    return error <= atol + (safety.comparison_rtol(p.frame.supercores + p.centers) if rtol is None else rtol) * norm
 
 
 # --------------------------------------------------------------------------------------------------

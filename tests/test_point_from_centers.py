@@ -477,13 +477,16 @@ class TestTheCentersResidual(unittest.TestCase):
     def test_its_reference_is_the_point_of_the_centers(self):
         rng = np.random.default_rng(4)
         x, frame, centers = _point('d=4', rng)
-        self.assertLess(float(fvo.fv_centers_consistency_residual(frame, centers)), 1e-12)
+        error, norm = fvo.fv_centers_consistency_residual(frame, centers)
+        self.assertLess(error, 1e-12 * norm)
         Vc, Hc = centers
         wrong_last = (Vc, Hc[:-1] + (1.5 * Hc[-1],))      # the point of these centers is 1.5 x; the others say x
-        residual = float(fvo.fv_centers_consistency_residual(frame, wrong_last))
-        self.assertAlmostEqual(residual, 0.5 / 1.5, delta=1e-10)
+        error, wrong_norm = fvo.fv_centers_consistency_residual(frame, wrong_last)
+        self.assertAlmostEqual(float(error / norm), 0.5, delta=1e-10)
+        self.assertAlmostEqual(float(wrong_norm / norm), 1.5, delta=1e-10)
         uframe, ucenters = _uniform(frame, centers)
-        self.assertLess(float(ufo.ufv_centers_consistency_residual(uframe[:4], ucenters, uframe[4], uframe[5])), 1e-12)
+        error, norm = ufo.ufv_centers_consistency_residual(uframe[:4], ucenters, uframe[4], uframe[5])
+        self.assertLess(error, 1e-12 * norm)
 
 
 if __name__ == '__main__':

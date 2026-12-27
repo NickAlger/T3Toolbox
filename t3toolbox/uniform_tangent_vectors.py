@@ -1241,7 +1241,7 @@ class UT3BasePoint(common.ExplicitEquality):
 
     @ft.cached_property
     def consistency_residual(self) -> Annotated[NDArray, Spec(shape='C')]:
-        """How far the ``2d`` centers are from describing one point, relative, per stack element (cached): the ragged
+        """How far the ``2d`` centers are from describing one point, per stack element (cached): the ragged
         :py:attr:`~t3toolbox.tangent_vectors.T3BasePoint.consistency_residual` on the real entries
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_consistency_residual`).
 
@@ -1254,21 +1254,30 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
         >>> p = ubv.ut3_orthogonal_representations(x)
-        >>> bool(p.consistency_residual < 1e-12)
+        >>> bool(p.consistency_residual < 1e-12 * p.to_ut3().norm())
         True
         >>> Vc, Hc = p.centers
-        >>> print(round(float(ubv.UT3BasePoint(p.frame, (1.5 * Vc, Hc)).consistency_residual), 6))   # another point's
-        0.5
+        >>> q = ubv.UT3BasePoint(p.frame, (1.5 * Vc, Hc))                  # the Tucker centers of another point
+        >>> print(bool(np.isclose(q.consistency_residual, 0.5 * p.to_ut3().norm())))
+        True
         """
+        return self._centers_error_and_norm[0]
+
+    @ft.cached_property
+    def _centers_error_and_norm(self):
         return ufv_operations.ufv_centers_consistency_residual(self.frame.supercores, self.centers, self.frame.shape, self.frame.masks.data)
 
-    def is_consistent(self, rtol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
-        """True, per stack element, where :py:attr:`consistency_residual` is at most ``rtol``.
+    def is_consistent(
+            self,
+            rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+            atol:  float = 0.0,
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+        """Whether the centers describe one point ``x``, per stack element: :py:attr:`consistency_residual` ``<= atol + rtol * ||x||``.
 
         ``rtol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
         if rtol is None:
             rtol = safety_mod.comparison_rtol(self.data)
-        return self.consistency_residual <= rtol
+        return self.consistency_residual <= atol + rtol * self._centers_error_and_norm[1]
 
     def unstack(self):  # an array-like tree (shaped like C) of unstacked base points
         """Unstack over the stack ``C`` into a nested tuple of base points, shaped like ``C``."""

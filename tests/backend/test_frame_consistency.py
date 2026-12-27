@@ -68,7 +68,7 @@ def dense_centers_residuals(frame, centers, n_stack):
     Vc, Hc = centers
     d = len(D)
     base_point = _dense(D, L[:-1] + (Hc[-1],))
-    den = np.maximum(1.0, _norm_over_modes(base_point, n_stack))
+    den = _norm_over_modes(base_point, n_stack)
     out = []
     for ii in range(d):
         if Vc is not None:    # Vc[i] under U[i]; L over D to the left, R over D to the right
@@ -84,6 +84,17 @@ def dense_centers_residuals(frame, centers, n_stack):
 
 def dense_centers_residual(frame, centers, n_stack):
     return np.max(np.stack([res for _, _, res in dense_centers_residuals(frame, centers, n_stack)]), axis=0)
+
+
+def relative_residual(frame, centers):
+    """The checker's error over its norm."""
+    error, norm = fvo.fv_centers_consistency_residual(frame, centers)
+    return error / norm
+
+
+def uniform_relative_residual(frame, centers, shape, masks):
+    error, norm = ufvo.ufv_centers_consistency_residual(frame, centers, shape, masks)
+    return error / norm
 
 
 # ---------------------------------------------------------------------------------- fixtures
@@ -130,8 +141,10 @@ class TestRaggedCentersResidual(unittest.TestCase):
                                        ('Hc alone', (hand_frame, (None, hand_centers[1]))),
                                        ('library frame', (frame, hand_centers))):
                         with self.subTest(struct=struct, C=C, closed=closed, case=name):
-                            residual = fvo.fv_centers_consistency_residual(*args)
+                            residual = relative_residual(*args)
                             self.assertEqual(residual.shape, C)
+                            point = _dense(args[0][0], args[0][2][:-1] + (args[1][1][-1],))
+                            self.assertLess(relative_difference(fvo.fv_centers_consistency_residual(*args)[1], _norm_over_modes(point, len(C))), 1e-12)
                             expected = dense_centers_residual(*args, len(C))
                             if d == 1 and name == 'Hc alone':     # the one center is the point: nothing to compare
                                 self.assertTrue(np.all(residual == 0.0))
@@ -148,14 +161,26 @@ class TestRaggedCentersResidual(unittest.TestCase):
                     with self.subTest(struct=struct, C=C, closed=closed):
                         frame, centers = library_frame(struct, C, closed)
                         self.assertLess(float(np.max(dense_centers_residual(frame, centers, len(C)))), 1e-12)
-                        self.assertLess(float(np.max(fvo.fv_centers_consistency_residual(frame, centers))), 1e-12)
+                        self.assertLess(float(np.max(relative_residual(frame, centers))), 1e-12)
 
     def test_the_accuracy_does_not_depend_on_the_norm_of_the_tensor(self):
         struct = ((20, 21, 22, 23, 24), (6, 5, 7, 4, 6), (1, 5, 6, 4, 5, 1))
         for scale in (1e-12, 1e-6, 1.0, 1e3, 1e8):
             with self.subTest(scale=scale):
                 frame, centers = library_frame(struct, scale=scale)
-                self.assertLess(float(fvo.fv_centers_consistency_residual(frame, centers)), 1e-12)
+                self.assertLess(float(relative_residual(frame, centers)), 1e-12)
+
+    def test_the_zero_point_has_no_error(self):
+        """Exact zeros, in one element of a stack beside another, so ``error <= rtol * norm`` holds there with no rule of its own."""
+        for struct in _STRUCTS:
+            x = t3_operations.t3_squash_tails(t3_constructors.t3_corewise_randn(*struct, stack_shape=(2,)))
+            B0 = x[0][0].copy()
+            B0[0] = 0.0
+            frame, centers = fv_conversions.t3_orthogonal_representations(((B0,) + tuple(x[0][1:]), x[1]))
+            with self.subTest(struct=struct):
+                error, norm = fvo.fv_centers_consistency_residual(frame, centers)
+                self.assertEqual((error[0], norm[0]), (0.0, 0.0))
+                self.assertTrue(0.0 < norm[1] and error[1] < 1e-12 * norm[1])
 
     def test_the_accuracy_does_not_depend_on_the_scale_of_a_down_core(self):
         """``D[i]`` scaled, and ``L[i]``, ``R[i]``, ``Hc[i]`` over it scaled back: every tensor of the definition
@@ -171,11 +196,11 @@ class TestRaggedCentersResidual(unittest.TestCase):
                                                           for ii, core in enumerate(cores))
                     frame = (at_site(DD, scale), UU, at_site(LL, 1.0 / scale), at_site(RR, 1.0 / scale))
                     centers = (Vc, at_site(Hc, 1.0 / scale))
-                    self.assertLess(float(fvo.fv_centers_consistency_residual(frame, centers)), 1e-12)
+                    self.assertLess(float(relative_residual(frame, centers)), 1e-12)
 
     def test_float32_gives_a_float32_residual_at_float32_rounding(self):
         frame, centers = library_frame(_STRUCTS[0], (3,), dtype=np.float32)
-        residual = fvo.fv_centers_consistency_residual(frame, centers)
+        residual = relative_residual(frame, centers)
         self.assertEqual(residual.dtype, np.float32)
         self.assertLess(float(np.max(residual)), 1e-5)
 
@@ -189,10 +214,10 @@ class TestRaggedCentersResidual(unittest.TestCase):
             for site in range(len(struct[0])):
                 with self.subTest(family=name, site=site):
                     wrong = replace_core(centers, family, site, other_centers[family][site])
-                    residual = float(fvo.fv_centers_consistency_residual(frame, wrong))
+                    residual = float(relative_residual(frame, wrong))
                     self.assertGreater(residual, 1e-2)
                     self.assertLess(relative_difference(residual, dense_centers_residual(frame, wrong, 0)), 1e-10)
-                    Hc_alone = float(fvo.fv_centers_consistency_residual(frame, (None, wrong[1])))
+                    Hc_alone = float(relative_residual(frame, (None, wrong[1])))
                     if family == 1:
                         self.assertGreater(Hc_alone, 1e-2)
                     else:
@@ -202,7 +227,7 @@ class TestRaggedCentersResidual(unittest.TestCase):
         frame, centers = library_frame(_STRUCTS[0])
         for family in (0, 1):
             wrong = replace_core(centers, family, 2, (1.0 + 1e-8) * centers[family][2])
-            residual = float(fvo.fv_centers_consistency_residual(frame, wrong))
+            residual = float(relative_residual(frame, wrong))
             self.assertLess(abs(residual - 1e-8) / 1e-8, 1e-3)       # the whole tensor is off by a factor 1 + 1e-8
 
     def test_the_centers_of_a_frame_whose_right_or_up_store_is_wrong_fail(self):
@@ -211,15 +236,15 @@ class TestRaggedCentersResidual(unittest.TestCase):
         frame, centers = library_frame(_STRUCTS[0])
         wrong_R = replace_core(frame, 3, 2, frame[3][2] * (1.0 + 0.1 * self.rng.standard_normal(frame[3][2].shape)))
         wrong_U = replace_core(frame, 1, 1, frame[1][1] * (1.0 + 0.1 * self.rng.standard_normal(frame[1][1].shape)))
-        self.assertGreater(float(fvo.fv_centers_consistency_residual(wrong_R, centers)), 1e-3)
-        self.assertGreater(float(fvo.fv_centers_consistency_residual(wrong_U, centers)), 1e-3)
-        self.assertLess(float(fvo.fv_centers_consistency_residual(wrong_U, (None, centers[1]))), 1e-12)   # Hc: no U
+        self.assertGreater(float(relative_residual(wrong_R, centers)), 1e-3)
+        self.assertGreater(float(relative_residual(wrong_U, centers)), 1e-3)
+        self.assertLess(float(relative_residual(wrong_U, (None, centers[1]))), 1e-12)   # Hc: no U
 
     def test_it_is_per_stack_element(self):
         frame, centers = library_frame(_STRUCTS[0], (2, 2))
         core = centers[0][1].copy()
         core[0, 1] *= 1.5
-        residual = fvo.fv_centers_consistency_residual(frame, replace_core(centers, 0, 1, core))
+        residual = relative_residual(frame, replace_core(centers, 0, 1, core))
         wrong = np.zeros((2, 2), dtype=bool)
         wrong[0, 1] = True
         self.assertTrue(np.array_equal(residual > 1e-2, wrong))
@@ -229,7 +254,7 @@ class TestRaggedCentersResidual(unittest.TestCase):
         frame, centers = library_frame(_STRUCTS[0])
         for given in ((None, None), (centers[0], None)):
             with self.assertRaisesRegex(ValueError, 'Hc are required'):
-                fvo.fv_centers_consistency_residual(frame, given)
+                relative_residual(frame, given)
 
 
 class TestNormsThatDoNotOverflow(unittest.TestCase):
@@ -250,7 +275,7 @@ class TestNormsThatDoNotOverflow(unittest.TestCase):
             with self.subTest(scale=scale):
                 frame, centers, norm = self._frames(scale)
                 self.assertGreater(float(norm), 1.9e19)                 # the square overflows float32
-                residual = fvo.fv_centers_consistency_residual(frame, centers)
+                residual = relative_residual(frame, centers)
                 self.assertEqual(residual.dtype, np.float32)
                 self.assertLess(float(residual), 1e-5)
                 self.assertGreater(float(residual), 0.0)                # a rounding-level number, not a 0 from 1/inf
@@ -262,8 +287,8 @@ class TestNormsThatDoNotOverflow(unittest.TestCase):
                 frame, centers, _ = self._frames(scale)
                 off = np.float32(1.001)
                 for name, residual in (
-                        ('Vc', fvo.fv_centers_consistency_residual(frame, replace_core(centers, 0, 1, off * centers[0][1]))),
-                        ('Hc', fvo.fv_centers_consistency_residual(frame, replace_core(centers, 1, 2, off * centers[1][2])))):
+                        ('Vc', relative_residual(frame, replace_core(centers, 0, 1, off * centers[0][1]))),
+                        ('Hc', relative_residual(frame, replace_core(centers, 1, 2, off * centers[1][2])))):
                     self.assertEqual(residual.dtype, np.float32, name)
                     self.assertLess(abs(float(residual) - 1e-3), 2e-5, name)
 
@@ -272,7 +297,7 @@ class TestNormsThatDoNotOverflow(unittest.TestCase):
         point's norm exceeds the largest float32 (its cores stay finite). That element is ``nan``, which fails every threshold; the others keep
         their residuals."""
         frame, centers, norm = self._frames(2.5e13, (3,))
-        good = fvo.fv_centers_consistency_residual(frame, centers)
+        good = relative_residual(frame, centers)
         first = frame[2][0].copy()
         last = centers[1][-1].copy()
         first[1] *= np.float32(1e15)
@@ -282,7 +307,7 @@ class TestNormsThatDoNotOverflow(unittest.TestCase):
         self.assertTrue(all(np.all(np.isfinite(core)) for family in too_large + too_large_centers for core in family))
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', RuntimeWarning)             # numpy's own overflow warnings
-            residual = fvo.fv_centers_consistency_residual(too_large, too_large_centers)
+            residual = relative_residual(too_large, too_large_centers)
         self.assertEqual((residual.shape, residual.dtype), ((3,), np.float32))
         self.assertTrue(np.isnan(residual[1]))
         self.assertFalse(residual[1] <= 1e30)
@@ -302,10 +327,10 @@ class TestNormsThatDoNotOverflow(unittest.TestCase):
         data = (pad(D, (nD, N)), pad(U, (rL, nU, rR)), pad(L, (rL, nD, rL)), pad(R, (rR, nD, rR)), shape, masks)
         uniform_centers = (pad(Vc, (nU, N)), pad(Hc, (rL, nD, rR)))
         self.assertEqual(data[0].dtype, np.float32)
-        self.assertLess(float(ufvo.ufv_centers_consistency_residual(data[:4], uniform_centers, data[4], data[5])), 1e-5)
+        self.assertLess(float(uniform_relative_residual(data[:4], uniform_centers, data[4], data[5])), 1e-5)
         bad_Vc = uniform_centers[0].copy()
         bad_Vc[1] *= np.float32(1.001)
-        residual = ufvo.ufv_centers_consistency_residual(data[:4], (bad_Vc, uniform_centers[1]), data[4], data[5])
+        residual = uniform_relative_residual(data[:4], (bad_Vc, uniform_centers[1]), data[4], data[5])
         self.assertEqual(residual.dtype, np.float32)
         self.assertLess(abs(float(residual) - 1e-3), 2e-5)
 
@@ -321,9 +346,9 @@ class TestNoDenseTensor(unittest.TestCase):
         self.frame, self.centers = fv_conversions.t3_orthogonal_representations(self.x)
 
     def test_the_ragged_checkers(self):
-        self.assertLess(float(fvo.fv_centers_consistency_residual(self.frame, self.centers)), 1e-12)
+        self.assertLess(float(relative_residual(self.frame, self.centers)), 1e-12)
         bad = replace_core(self.centers, 1, 5, 1.01 * self.centers[1][5])         # the TT center of 1.01 x at site 5
-        self.assertAlmostEqual(float(fvo.fv_centers_consistency_residual(self.frame, bad)), 0.01, delta=1e-10)
+        self.assertAlmostEqual(float(relative_residual(self.frame, bad)), 0.01, delta=1e-10)
 
     def test_the_uniform_checkers(self):
         tucker_sc, tt_sc = np.stack(self.x[0]), np.stack([np.pad(G, [(0, 4 - G.shape[0]), (0, 0), (0, 4 - G.shape[2])])
@@ -331,7 +356,7 @@ class TestNoDenseTensor(unittest.TestCase):
         masks = ut3_masking.ut3_make_masks(np.full(12, 5), np.array([1] + [4] * 11 + [1]), 5, 4)
         frame_data, (Vc_sc, Hc_sc) = orthogonal_representations(
             (tucker_sc, tt_sc, (100,) * 12, masks))
-        self.assertLess(float(ufvo.ufv_centers_consistency_residual(frame_data[:4], (Vc_sc, Hc_sc), frame_data[4], frame_data[5])), 1e-12)
+        self.assertLess(float(uniform_relative_residual(frame_data[:4], (Vc_sc, Hc_sc), frame_data[4], frame_data[5])), 1e-12)
 
 
 # ---------------------------------------------------------------------------------- the uniform twins
@@ -407,17 +432,17 @@ class TestUniformTwins(unittest.TestCase):
             for tails in (False, True):
                 with self.subTest(C=C, tails=tails):
                     data, centers, ranks = hand_made_uniform(self.rng, C, tails)
-                    centers_residual = ufvo.ufv_centers_consistency_residual(data[:4], centers, data[4], data[5])
-                    Hc_residual = ufvo.ufv_centers_consistency_residual(data[:4], (None, centers[1]), data[4], data[5])
+                    centers_residual = uniform_relative_residual(data[:4], centers, data[4], data[5])
+                    Hc_residual = uniform_relative_residual(data[:4], (None, centers[1]), data[4], data[5])
                     for residual in (centers_residual, Hc_residual):
                         self.assertEqual(residual.shape, C)
                     for c in np.ndindex(*C):
                         frame, ragged_centers = ragged_element(data, centers, ranks, c)
                         Vc, Hc = ragged_centers
                         for got, expected in (
-                                (centers_residual[c], fvo.fv_centers_consistency_residual(frame, ragged_centers)),
+                                (centers_residual[c], relative_residual(frame, ragged_centers)),
                                 (centers_residual[c], dense_centers_residual(frame, ragged_centers, 0)),
-                                (Hc_residual[c], fvo.fv_centers_consistency_residual(frame, (None, Hc)))):
+                                (Hc_residual[c], relative_residual(frame, (None, Hc)))):
                             self.assertGreater(float(expected), 1e-3)
                             self.assertLess(relative_difference(got, expected), 1e-11)
 
@@ -432,8 +457,8 @@ class TestUniformTwins(unittest.TestCase):
                     for pick in ((0, 1), (None, 1)):
                         choose = lambda both: tuple(None if ii is None else both[ii] for ii in pick)
                         self.assertTrue(np.array_equal(
-                            ufvo.ufv_centers_consistency_residual(dirty_data[:4], choose(dirty_centers), dirty_data[4], dirty_data[5]),
-                            ufvo.ufv_centers_consistency_residual(data[:4], choose(centers), data[4], data[5])))
+                            uniform_relative_residual(dirty_data[:4], choose(dirty_centers), dirty_data[4], dirty_data[5]),
+                            uniform_relative_residual(data[:4], choose(centers), data[4], data[5])))
 
     def test_a_library_built_uniform_frame_and_its_centers_pass(self):
         """Over the stack matrix: no stack, a stack, a two-axis stack, forced-larger padding, ranks that vary over
@@ -456,10 +481,10 @@ class TestUniformTwins(unittest.TestCase):
         for name, ux in cases.items():
             with self.subTest(case=name):
                 frame_data, (Vc_sc, Hc_sc) = orthogonal_representations(ux.data)
-                self.assertEqual(ufvo.ufv_centers_consistency_residual(frame_data[:4], (Vc_sc, Hc_sc), frame_data[4], frame_data[5]).shape, ux.stack_shape)
-                self.assertLess(float(np.max(ufvo.ufv_centers_consistency_residual(frame_data[:4], (Vc_sc, Hc_sc), frame_data[4], frame_data[5]))), 1e-12)
+                self.assertEqual(uniform_relative_residual(frame_data[:4], (Vc_sc, Hc_sc), frame_data[4], frame_data[5]).shape, ux.stack_shape)
+                self.assertLess(float(np.max(uniform_relative_residual(frame_data[:4], (Vc_sc, Hc_sc), frame_data[4], frame_data[5]))), 1e-12)
                 dirty_data, (dirty_Vc, dirty_Hc) = add_garbage(frame_data, (Vc_sc, Hc_sc), self.rng)
-                self.assertLess(float(np.max(ufvo.ufv_centers_consistency_residual(dirty_data[:4], (dirty_Vc, dirty_Hc), dirty_data[4], dirty_data[5]))), 1e-12)
+                self.assertLess(float(np.max(uniform_relative_residual(dirty_data[:4], (dirty_Vc, dirty_Hc), dirty_data[4], dirty_data[5]))), 1e-12)
         self.assertFalse(np.array_equal(cases['ranks varying over the stack'].masks.tt_edge_mask[1, 0],
                                         cases['ranks varying over the stack'].masks.tt_edge_mask[1, 1]))   # they do vary
 
@@ -475,7 +500,7 @@ class TestUniformTwins(unittest.TestCase):
         bad_Vc[2, 1, 0, 0] += 0.5
         bad_Hc[0, 1, 0, 0, 0] += 0.5
         for bad_centers in ((bad_Vc, Hc_sc), (Vc_sc, bad_Hc), (None, bad_Hc)):
-            residual = ufvo.ufv_centers_consistency_residual(frame_data[:4], bad_centers, frame_data[4], frame_data[5])
+            residual = uniform_relative_residual(frame_data[:4], bad_centers, frame_data[4], frame_data[5])
             self.assertTrue(np.array_equal(residual > 1e-3, wrong))
             self.assertLess(float(np.max(residual[~wrong])), 1e-12)
 
@@ -483,7 +508,7 @@ class TestUniformTwins(unittest.TestCase):
         data, centers, _ = hand_made_uniform(self.rng, (), False)
         for given in ((None, None), (centers[0], None)):
             with self.assertRaisesRegex(ValueError, 'Hc are required'):
-                ufvo.ufv_centers_consistency_residual(data[:4], given, data[4], data[5])
+                uniform_relative_residual(data[:4], given, data[4], data[5])
 
 
 class TestCheckersNotGuarantees(unittest.TestCase):
@@ -494,7 +519,7 @@ class TestCheckersNotGuarantees(unittest.TestCase):
         rng = np.random.default_rng(3)
         frame, centers = library_frame(_STRUCTS[0], (2,))
         wild = random_like(frame, rng)
-        self.assertTrue(np.all(fvo.fv_centers_consistency_residual(wild, random_like(centers, rng)) > 1e-3))   # a number
+        self.assertTrue(np.all(relative_residual(wild, random_like(centers, rng)) > 1e-3))   # a number
 
     def test_the_guard_zeroes_the_stack_elements_that_are_not_finite(self):
         """The guard by itself, with no SVD in reach: the flag is per stack element, over every core of every
@@ -527,9 +552,9 @@ class TestCheckersNotGuarantees(unittest.TestCase):
         orthogonalization is wrapped to refuse anything that is not finite before an SVD sees it."""
         rng = np.random.default_rng(4)
         frame, centers = library_frame(_STRUCTS[0], (2,))
-        good_centers = fvo.fv_centers_consistency_residual(frame, centers)
+        good_centers = relative_residual(frame, centers)
         data, uniform_centers, _ = hand_made_uniform(rng, (2,), True)
-        good_uniform = ufvo.ufv_centers_consistency_residual(data[:4], uniform_centers, data[4], data[5])
+        good_uniform = uniform_relative_residual(data[:4], uniform_centers, data[4], data[5])
         real_orthogonalize, real_factors = fvo._tt_left_orthogonal_form, fvo._tucker_down_factors
 
         def finite_only(real):
@@ -547,26 +572,26 @@ class TestCheckersNotGuarantees(unittest.TestCase):
                         core = frame[family][1].copy()
                         core[(1,) + (0,) * (core.ndim - 1)] = value            # stack element 1
                         bad = replace_core(frame, family, 1, core)
-                        residual = fvo.fv_centers_consistency_residual(bad, centers)
+                        residual = relative_residual(bad, centers)
                         self.assertEqual((residual.shape, residual.dtype), ((2,), np.float64))
                         self.assertTrue(np.isnan(residual[1]) and not residual[1] <= 1e300)
                         self.assertEqual(residual[0], good_centers[0])
             bad_up = frame[1][1].copy()
             bad_up[1, 0, 0, 0] = np.inf
             bad = replace_core(frame, 1, 1, bad_up)
-            self.assertTrue(np.array_equal(fvo.fv_centers_consistency_residual(bad, (None, centers[1])),
-                                           fvo.fv_centers_consistency_residual(frame, (None, centers[1]))))
-            self.assertTrue(np.isnan(fvo.fv_centers_consistency_residual(bad, centers)[1]))
+            self.assertTrue(np.array_equal(relative_residual(bad, (None, centers[1])),
+                                           relative_residual(frame, (None, centers[1]))))
+            self.assertTrue(np.isnan(relative_residual(bad, centers)[1]))
             for family in (0, 1):
                 bad_center = centers[family][2].copy()
                 bad_center[(0,) * bad_center.ndim] = np.inf                    # stack element 0
-                residual = fvo.fv_centers_consistency_residual(frame, replace_core(centers, family, 2, bad_center))
+                residual = relative_residual(frame, replace_core(centers, family, 2, bad_center))
                 self.assertTrue(np.isnan(residual[0]))
                 self.assertEqual(residual[1], good_centers[1])
             bad_left = data[2].copy()
             bad_left[1, 0, 0, 0, 0] = np.inf                       # stack element 0, a real slot (every rank is >= 1)
             bad_data = data[:2] + (bad_left,) + data[3:]
-            residual = ufvo.ufv_centers_consistency_residual(bad_data[:4], uniform_centers, bad_data[4], bad_data[5])
+            residual = uniform_relative_residual(bad_data[:4], uniform_centers, bad_data[4], bad_data[5])
             self.assertTrue(np.isnan(residual[0]))
             self.assertEqual(residual[1], good_uniform[1])
 
@@ -580,13 +605,13 @@ class TestCheckersNotGuarantees(unittest.TestCase):
         centers_unstacked = tuple(tuple(core[1] for core in family) for family in centers)
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', RuntimeWarning)                # numpy's own overflow warnings
-            residual, good = (fvo.fv_centers_consistency_residual(huge, centers),
-                              fvo.fv_centers_consistency_residual(frame, centers))
+            residual, good = (relative_residual(huge, centers),
+                              relative_residual(frame, centers))
             self.assertEqual((residual.shape, residual.dtype), ((2,), np.float64))
             self.assertTrue(np.isnan(residual[1]))
             self.assertLess(abs(float(residual[0]) - float(good[0])), 1e-13)   # recomputed alone: rounding apart
             unstacked = tuple(tuple(core[1] for core in family) for family in huge)
-            residual = fvo.fv_centers_consistency_residual(unstacked, centers_unstacked)
+            residual = relative_residual(unstacked, centers_unstacked)
             self.assertEqual((residual.shape, residual.dtype), ((), np.float64))
             self.assertTrue(np.isnan(residual))
 
@@ -619,16 +644,17 @@ class TestCheckersNotGuarantees(unittest.TestCase):
                 fvo._per_stack_element_if_the_svd_fails(residual_of, cores, 2)
 
     def test_a_norm_that_is_not_finite_gives_nan_and_never_zero(self):
-        """``num / max(1, den)`` by itself: an ``inf`` denominator under a finite numerator would read 0 (a pass);
-        it reads ``nan``, as does an ``inf`` or ``nan`` numerator. The dtype is the norms'."""
-        num = np.array([3.0, 3.0, np.inf, np.nan, 3.0, 0.25], dtype=np.float32)
-        den = np.array([6.0, np.inf, 6.0, 6.0, np.nan, 0.5], dtype=np.float32)
-        residual = fvo._relative_residual(num, den)
-        self.assertEqual(residual.dtype, np.float32)
-        self.assertTrue(np.array_equal(np.isnan(residual), np.array([False, True, True, True, True, False])))
-        self.assertTrue(np.array_equal(residual[[0, 5]], np.array([0.5, 0.25], dtype=np.float32)))
-        unstacked = fvo._relative_residual(np.float32(3.0) * np.ones((), np.float32), np.ones((), np.float32))
-        self.assertEqual((unstacked.shape, unstacked.dtype), ((), np.float32))
+        """An ``inf`` norm over a finite error would pass ``error <= rtol * norm``: both are ``nan`` where either is not finite, and as given elsewhere. The
+        dtype is the norms'."""
+        error = np.array([3.0, 3.0, np.inf, np.nan, 3.0, 0.25], dtype=np.float32)
+        norm = np.array([6.0, np.inf, 6.0, 6.0, np.nan, 0.5], dtype=np.float32)
+        both = fvo._nan_unless_both_are_finite(error, norm)
+        self.assertEqual((both.shape, both.dtype), ((6, 2), np.float32))
+        for k in range(2):
+            self.assertTrue(np.array_equal(np.isnan(both[:, k]), np.array([False, True, True, True, True, False])))
+        self.assertTrue(np.array_equal(both[[0, 5]], np.array([[3.0, 6.0], [0.25, 0.5]], dtype=np.float32)))
+        unstacked = fvo._nan_unless_both_are_finite(np.float32(3.0) * np.ones((), np.float32), np.ones((), np.float32))
+        self.assertEqual((unstacked.shape, unstacked.dtype), ((2,), np.float32))
 
     def test_no_other_backend_function_calls_a_checker(self):
         """A search of the backend's source for the two names: the only use outside the two definitions is the

@@ -21,7 +21,7 @@ For a conversation, one at a time; what seems right is said, and is only a sugge
 - ~~Numbers in slots that are not in use.~~ **Settled:** they stay, in derivatives too. They reach nothing in the library, and do not build up over steps, since the gradient does not see the padding of `x`. They matter only to outside code that takes dots or norms of raw arrays (scipy's BFGS did worse with them);
   that caller takes `riesz` and masks the vector, with `tangent_apply_masks` or the new `corewise_apply_masks`.
 - ~~One term.~~ **Settled:** a slot is *real*, as in the glossary and in `real=`; the package said "in use" and was reworded.
-- **`base_point_consistency_residual`** divides by `max(1, norm)`, in the old code too: a point of norm 1e-4 with centers half too large gives 5e-5. A relative one needs a rule for the zero point.
+- ~~`base_point_consistency_residual`~~ **Settled:** it is the plain error, and `is_consistent` asks `error <= atol + rtol * norm`, on both layers. The zero point needs no rule: its error is exactly 0 now that a zero center is not scaled by 1.
 - **A uniform `share`.** `shared(...).base_point` ties factors by their mean, which gives another tensor altogether if they are unrelated. The ragged layer has `TuckerTensorTrain.share` for that.
 - **Older docs that are wrong.** `retract` is of second order above minimal ranks too (measured twice, not proved; it fails where a singular value inside the ranks is zero), and the ragged and old docstrings say first order. In the core space only a method that factors or inverts the Hessian needs a
   regularizer: `docs/numerical_contracts.md`, `docs/fitting_and_optimization.md` 2.4, `t3toolbox/manifold.py`.

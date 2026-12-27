@@ -574,23 +574,25 @@ def _zero_stack_elements_that_are_not_finite(
     return finite_C, tuple(tuple(clean(core) for core in family) for family in families)
 
 
-def _relative_residual(
-        num:  Annotated[NDArray, Spec(shape='C')],  # the norm of a difference (or the largest of several)
-        den:  Annotated[NDArray, Spec(shape='C')],  # the norm of the reference tensor
-) -> Annotated[NDArray, Spec(shape='C')]:  # in the dtype of num: num / max(1, den); nan where a norm is not finite
-    """``num / max(1, den)``, and ``nan`` (never 0, never a pass) where a norm is not finite: a tensor whose
-    norm is not representable in the dtype, or a sweep that overflowed."""
-    xnp, _, _ = get_backend(False, tree_contains_jax((num, den)))
-    residual = num / xnp.maximum(den, xnp.ones_like(den))
-    return xnp.where(xnp.isfinite(num) & xnp.isfinite(den), residual, xnp.full_like(residual, xnp.nan))
+def _nan_unless_both_are_finite(
+        error:  Annotated[NDArray, Spec(shape='C')],  # the norm of a difference (or the largest of several)
+        norm:   Annotated[NDArray, Spec(shape='C')],  # the norm of the reference tensor
+) -> Annotated[NDArray, Spec(shape='C+(2,)')]:  # (error, norm) along the last axis
+    """The two side by side, and ``nan`` for both where either is not finite: a tensor whose norm is not representable in the dtype, or a sweep that
+    overflowed. So ``error <= rtol * norm`` is not passed there, as it would be under a norm of ``inf``."""
+    xnp, _, _ = get_backend(False, tree_contains_jax((error, norm)))
+    both = xnp.stack([error, norm], axis=-1)
+    return xnp.where(xnp.all(xnp.isfinite(both), axis=-1, keepdims=True), both, xnp.full_like(both, xnp.nan))
 
 
 def _per_stack_element_if_the_svd_fails(
-        residual_of: Callable[[Sequence[Sequence[NDArray]]], Annotated[NDArray, Spec(shape='C')]],  # of the families
+        residual_of: Callable[[Sequence[Sequence[NDArray]]], Annotated[NDArray, Spec(shape='C+E')]],  # of the families
 
         families:  Sequence[Sequence[NDArray]],  # tuples of cores, elm_shape=C+(core axes), all finite
         n_stack:   int,                          # len(C)
-) -> Annotated[NDArray, Spec(shape='C')]:
+
+        value_shape: Annotated[Tuple[int, ...], Spec(value='E')] = (),  # of what residual_of gives for one stack element
+) -> Annotated[NDArray, Spec(shape='C+E')]:
     """``residual_of(families)``; and, where numpy's SVD raises on it (finite cores whose products overflow
     inside the sweep, or an SVD that does not converge), the same one stack element at a time, with ``nan`` for
     the elements it raises on and the residual for the others. jax raises nothing and gives ``nan`` for such an
@@ -599,7 +601,7 @@ def _per_stack_element_if_the_svd_fails(
         return residual_of(families)
     except np.linalg.LinAlgError:
         C = families[0][0].shape[:n_stack]
-        out = np.full(C, np.nan, dtype=families[0][0].dtype)
+        out = np.full(C + value_shape, np.nan, dtype=families[0][0].dtype)
         if C == ():
             return out
         for c in np.ndindex(*C):
@@ -614,8 +616,8 @@ def _centers_residual_of(
         families: Tuple[
             Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]
         ],  # (D, L[:d-1], R[1:], U or (), Vc or (), Hc), every core finite; () = not given
-) -> Annotated[NDArray, Spec(shape='C')]:
-    """The centers' residual on finite cores (:py:func:`fv_centers_consistency_residual`)."""
+) -> Annotated[NDArray, Spec(shape='C+(2,)')]:  # (error, norm) along the last axis
+    """The centers' error and the point's norm on finite cores (:py:func:`fv_centers_consistency_residual`)."""
     DD, LL, RR, UU, Vc, Hc = families
     d = len(DD)
     xnp, _, _ = get_backend(False, tree_contains_jax(families))
@@ -624,6 +626,7 @@ def _centers_residual_of(
     P_absorbed = _tt_absorb_down_factors(point_tt, factors)
     R_absorbed = (None,) + _tt_absorb_down_factors(RR, factors[1:])    # R_absorbed[j] stands over site j >= 1
     form = lambda chain: _tt_left_orthogonal_form(_with_legs_in_the_modes(chain))       # the tensors with their legs open
+    size = lambda B: xnp.max(xnp.abs(B), axis=(-2, -1), keepdims=True, initial=0.0)     # C+(1, 1); 0 for a zero core
     base_point = form(P_absorbed)
     nums = []
     for ii in range(d):
@@ -632,10 +635,10 @@ def _centers_residual_of(
             # (each brought to unit scale first and the scale given back after: a factorization is backward stable
             # in the norm of the whole matrix, and Vc[i] has the scale of the tensor where D[i] has scale one)
             nU = Vc[ii].shape[-2]
-            scale_V, scale_D = linalg._largest_magnitude(Vc[ii], 2), linalg._largest_magnitude(DD[ii], 2)   # C+(1, 1)
+            scale_V, scale_D = linalg._largest_magnitude(Vc[ii], 2), linalg._largest_magnitude(DD[ii], 2)   # C+(1, 1); 1 for a zero core
             R_xk = _tucker_down_factors((xnp.concatenate([Vc[ii] / scale_V, DD[ii] / scale_D], axis=-2),))[0]
-            U_axb = xnp.einsum('...aub,...xu->...axb', UU[ii], R_xk[..., :nU]) * scale_V[..., None]
-            P_axb = xnp.einsum('...aib,...xi->...axb', point_tt[ii], R_xk[..., nU:]) * scale_D[..., None]
+            U_axb = xnp.einsum('...aub,...xu->...axb', UU[ii], R_xk[..., :nU]) * size(Vc[ii])[..., None]     # a zero core gives exact zeros
+            P_axb = xnp.einsum('...aib,...xi->...axb', point_tt[ii], R_xk[..., nU:]) * size(DD[ii])[..., None]
             with_Vc = form(P_absorbed[:ii] + (U_axb,) + R_absorbed[ii + 1:])
             base_at_site = form(P_absorbed[:ii] + (P_axb,) + P_absorbed[ii + 1:])
             nums.append(_tt_difference_norm(with_Vc, base_at_site))
@@ -645,8 +648,8 @@ def _centers_residual_of(
             nums.append(_tt_difference_norm(with_Hc, base_point))
     norm = _tt_left_orthogonal_norm(base_point)
     if not nums:          # d = 1 and no Vc: the one center is the point, and there is nothing to compare
-        return _relative_residual(xnp.zeros_like(norm), norm)
-    return _relative_residual(xnp.max(xnp.stack(nums), axis=0), norm)
+        return _nan_unless_both_are_finite(xnp.zeros_like(norm), norm)
+    return _nan_unless_both_are_finite(xnp.max(xnp.stack(nums), axis=0), norm)
 
 
 def fv_centers_consistency_residual(
@@ -660,9 +663,12 @@ def fv_centers_consistency_residual(
             Optional[Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')]],
             Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],
-) -> Annotated[NDArray, Spec(shape='C')]:
+) -> Tuple[
+    Annotated[NDArray, Spec(name='error', shape='C')],
+    Annotated[NDArray, Spec(name='norm',  shape='C')],
+]:
     '''How far the centers ``(Vc, Hc)`` are from being coordinate vectors of one point at the frame: the largest
-    relative mismatch, per stack element.
+    mismatch of their tensors, and the norm of the point to compare it with, per stack element.
 
     The point is ``P``, the T3 of the point's cores (:py:func:`fv_point_cores`: ``L[0], ..., L[d-2]`` over
     ``D``, then ``Hc[d-1]`` over ``D[d-1]``). Each center alone in its slot must give ``P``: for every site ``i``,
@@ -671,32 +677,32 @@ def fv_centers_consistency_residual(
       ``R[j]`` over ``D[j]`` at the sites ``j > i``;
     - ``T_H[i]``: ``Hc[i]`` over ``D[i]`` at site ``i``, the same cores at the other sites.
 
-    The residual is::
+    The two results are::
 
-        max over i of  ||T_V[i] - P|| / max(1, ||P||)  and, for i < d-1,  ||T_H[i] - P|| / max(1, ||P||)
+        error = max over i of  ||T_V[i] - P||  and, for i < d-1,  ||T_H[i] - P||
+        norm  = ||P||
 
     ``T_H[d-1]`` is ``P`` itself. ``Hc`` is required and ``Vc`` may be ``None``, and is then not checked. The
     sampling engine reads the point's probe values through ``Vc`` (``z[i] = eta[i] Vc[i]``); consistent Tucker
     centers make that the value of the point itself. The centers
     :py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations` returns beside its frame are
-    consistent by construction. A checker: it returns the residual and never raises on its value; a caller
-    thresholds it (``<= rtol``).
+    consistent by construction. A checker: it returns the numbers and never raises on their value; a caller
+    compares, ``error <= atol + rtol * norm``.
 
     **No dense tensor is formed.** Each ``T_V[i]`` and ``T_H[i]`` is a T3 sharing its Tucker cores with ``P`` away
     from site ``i``, so each Tucker core is factored once (``D[i] = R[i]^T Q[i]``, ``Q[i]`` of orthonormal rows) and
     its factor absorbed into the TT core above it (at site ``i`` the two Tucker cores ``Vc[i]`` and ``D[i]`` are
     factored together, so both terms stand on one basis there). Each TT is brought to left-orthogonal form; the
     difference of two is the TT of the block-diagonal cores, whose norm is read off its last core after one more
-    left orthogonalization. On centers the library built the residual is at rounding level, about ``1e-14`` in
-    float64 and ``1e-6`` in float32, whatever the norm of the tensor; an inconsistency of relative size ``delta``
-    shows as ``delta`` (as ``delta ||P||`` where ``||P|| < 1``: the formula's ``max(1, .)``).
+    left orthogonalization. On centers the library built ``error / norm`` is at rounding level, about ``1e-14`` in
+    float64 and ``1e-6`` in float32, whatever the norm; of the zero tensor both are 0.
 
     **Cost.** Up to ``2 d - 1`` differences, each two or three left orthogonalizations of a TT of ``d`` cores
     (one of them at doubled ranks), so the work grows like ``d**2``. In the mode sizes it is linear (SVDs of the
     Tucker cores).
 
     Any cores are accepted: nothing here assumes the frame is orthogonal. The tensors are
-    compared with their boundary legs open: a point is what it is whatever closes it later. Where the residual cannot be had it is ``nan``, which fails every threshold, and never
+    compared with their boundary legs open: a point is what it is whatever closes it later. Where the numbers cannot be had both are ``nan``, which fails every comparison, and never
     0: for a stack element with a ``nan`` or an ``inf`` in a core that is read; where a norm is not representable in
     the dtype; and where the orthogonalization overflows or fails. The other stack elements keep their residual.
 
@@ -709,16 +715,17 @@ def fv_centers_consistency_residual(
     >>> np.random.seed(0)
     >>> x = t3c.t3_corewise_randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
     >>> frame, (Vc, Hc) = fvc.t3_orthogonal_representations(x)
-    >>> bool(fvo.fv_centers_consistency_residual(frame, (Vc, Hc)) < 1e-12)
+    >>> error, norm = fvo.fv_centers_consistency_residual(frame, (Vc, Hc))
+    >>> bool(error < 1e-12 * norm)
     True
 
     A center that belongs to another point is caught, in whichever family it sits:
 
-    >>> wrong_Vc = (Vc[0], 1.5 * Vc[1], Vc[2])
-    >>> bool(np.isclose(fvo.fv_centers_consistency_residual(frame, (wrong_Vc, Hc)), 0.5))
+    >>> error, norm = fvo.fv_centers_consistency_residual(frame, ((Vc[0], 1.5 * Vc[1], Vc[2]), Hc))
+    >>> bool(np.isclose(error / norm, 0.5))
     True
-    >>> wrong_Hc = (1.5 * Hc[0], Hc[1], Hc[2])
-    >>> bool(np.isclose(fvo.fv_centers_consistency_residual(frame, (None, wrong_Hc)), 0.5))
+    >>> error, norm = fvo.fv_centers_consistency_residual(frame, (None, (1.5 * Hc[0], Hc[1], Hc[2])))
+    >>> bool(np.isclose(error / norm, 0.5))
     True
     '''
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
@@ -732,8 +739,9 @@ def fv_centers_consistency_residual(
     read = (down_tucker_cores, tuple(left_tt_cores[:-1]), tuple(right_tt_cores[1:]),
             () if Vc is None else up_tt_cores, () if Vc is None else Vc, Hc)
     finite_C, families = _zero_stack_elements_that_are_not_finite(read, n_stack)
-    residual = _per_stack_element_if_the_svd_fails(_centers_residual_of, families, n_stack)
-    return xnp.where(finite_C, residual, xnp.full_like(residual, xnp.nan))
+    both = _per_stack_element_if_the_svd_fails(_centers_residual_of, families, n_stack, (2,))
+    both = xnp.where(finite_C[..., None], both, xnp.full_like(both, xnp.nan))
+    return both[..., 0], both[..., 1]
 
 
 # --------------------------------------------------------------------------------------------------

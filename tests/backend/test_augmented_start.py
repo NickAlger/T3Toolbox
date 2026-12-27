@@ -542,10 +542,10 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
 
     PASSES = {'no pass': dict(max_passes=0), 'one pass': dict(max_passes=1), 'defaults': {}}
 
-    def residual(self, layer, frame, centers):
-        if layer == 'ragged':
-            return np.asarray(fvo.fv_centers_consistency_residual(frame, centers))
-        return np.asarray(ufvo.ufv_centers_consistency_residual(frame[:4], centers, frame[4], frame[5]))
+    def assert_consistent(self, layer, frame, centers):
+        error, norm = (fvo.fv_centers_consistency_residual(frame, centers) if layer == 'ragged' else
+                       ufvo.ufv_centers_consistency_residual(frame[:4], centers, frame[4], frame[5]))
+        self.assertTrue(np.all(error <= 1e-12 * norm))                      # 0 <= 0 at the zero tensor
 
     def test_consistent_and_reproducing_x0(self):
         for layer in LAYERS:
@@ -559,7 +559,7 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
                     with self.subTest(layer=layer, passes=name, old='the zero tensor' if x_old is None else 'x_old'):
                         (frame, centers), _, _ = setup.problem.augmented_start(zero if x_old is None else x_old, *TARGET,
                                                                             **kw)
-                        self.assertLess(float(self.residual(layer, frame, centers).max()), 1e-12)
+                        self.assert_consistent(layer, frame, centers)
                         if x_old is None:                                   # zero centers: the zero tensor
                             self.assertTrue(all(not np.any(a) for part in centers for a in (
                                 part if isinstance(part, tuple) else (part,))))
@@ -581,7 +581,7 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
         clean = setup.problem.augmented_start(ux_old.data, *TARGET, max_passes=3)[0]
         for old in (ux_old.data, dirty):
             (frame, centers), _, _ = setup.problem.augmented_start(old, *TARGET, max_passes=3)
-            self.assertLess(float(self.residual('uniform', frame, centers).max()), 1e-12)
+            self.assert_consistent('uniform', frame, centers)
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(centers, clean[1])))
 
     def test_the_uniform_helper_ignores_garbage_in_the_old_centers(self):

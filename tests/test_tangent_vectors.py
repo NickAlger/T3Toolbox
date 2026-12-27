@@ -5,6 +5,7 @@ import numpy as np
 import unittest
 
 import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
@@ -452,7 +453,7 @@ class TestTangentVectors(unittest.TestCase):
         return terms, terms[-1]
 
     def test_consistency_residual_is_the_dense_definition(self):
-        # max over the 2d centers of ||T_i - P|| / max(1, ||P||), per stack element, P = Hc[d-1] in its slot: on
+        # max over the 2d centers of ||T_i - P||, per stack element, P = Hc[d-1] in its slot: on
         # random frames and centers (tails in both stores), against dense tensors formed here.
         structure = ((5, 6, 4), (3, 4, 2), (2, 3, 3), (2, 2, 3, 2), (3, 2, 2, 1))     # tails in both stores
         for C in [(), (2,), (2, 3)]:
@@ -464,7 +465,7 @@ class TestTangentVectors(unittest.TestCase):
                 for idx in np.ndindex(*C):
                     at = lambda fams: tuple(tuple(np.asarray(c)[idx] for c in fam) for fam in fams)
                     terms, P = self._center_terms(at(frame.data), at(centers))
-                    expected = max(np.linalg.norm(T - P) for T in terms) / max(1.0, np.linalg.norm(P))
+                    expected = max(np.linalg.norm(T - P) for T in terms)
                     self.assertGreater(expected, 1e-3)
                     self.assertLess(abs(float(residual[idx]) - expected) / expected, 1e-12)
                     np.testing.assert_allclose(np.asarray(p.to_t3().to_dense(left_boundary='open', right_boundary='open'))[idx], P,
@@ -478,7 +479,7 @@ class TestTangentVectors(unittest.TestCase):
                 p = bvf.t3_orthogonal_representations(x)
                 self.assertEqual(p.is_consistent().shape, C)
                 self.assertTrue(p.is_consistent().all())
-                self.assertLess(float(np.max(p.consistency_residual)), 1e-12)
+                self.assertLess(float(np.max(p.consistency_residual / x.norm())), 1e-12)
                 self.assertTrue(p.is_consistent(rtol=1e-12).all())                    # rtol is the threshold
                 for family in (0, 1):
                     for site in range(3 - family):                                  # Hc[d-1] is the point itself
@@ -488,6 +489,24 @@ class TestTangentVectors(unittest.TestCase):
                         bad = bvf.T3BasePoint(p.frame, (tuple(centers[0]), tuple(centers[1])))
                         self.assertFalse(bad.is_consistent().any(), (family, site))
                         self.assertTrue(bad.is_consistent(rtol=10.0).all())           # a loose threshold passes it
+
+    def test_is_consistent_at_any_scale(self):
+        """A wrong center is seen however small the point; the zero point passes, and so does what rounding leaves of ``x - x``. On both layers."""
+        x = t3.TuckerTensorTrain.randn((5, 6, 4), (3, 4, 3), (1, 2, 3, 1))
+        layers = lambda p: (p, ubv.UT3BasePoint.from_t3basepoint(p))
+        for scale in (1e-100, 1e-10, 1.0, 1e10):
+            p = bvf.t3_orthogonal_representations(scale * x)
+            for q in layers(p):
+                self.assertTrue(q.is_consistent())
+            for q in layers(bvf.T3BasePoint(p.frame, (tuple(1.5 * c for c in p.centers[0]), p.centers[1]))):
+                self.assertFalse(q.is_consistent())
+                self.assertFalse(q.is_consistent(atol=0.4 * scale * float(x.norm())))
+                self.assertTrue(q.is_consistent(atol=0.6 * scale * float(x.norm())))
+        for q in layers(bvf.t3_orthogonal_representations(0.0 * x)):
+            self.assertEqual(q.consistency_residual, 0.0)
+            self.assertTrue(q.is_consistent())
+        for q in layers(bvf.t3_orthogonal_representations(x - x)):
+            self.assertTrue(q.is_consistent())
 
     def test_is_consistent_is_per_stack_element(self):
         x = t3.TuckerTensorTrain.randn((5, 6, 4), (3, 4, 3), (1, 2, 3, 1), stack_shape=(3,))
@@ -535,7 +554,7 @@ class TestTangentVectors(unittest.TestCase):
         H[7] = 1.01 * H[7]                                          # that center's tensor is 1.01 x
         bad = bvf.T3BasePoint(p.frame, (p.tucker_centers, tuple(H)))
         xn = float(x.norm())
-        self.assertLess(abs(float(bad.consistency_residual) - 0.01 * xn / max(1.0, xn)), 1e-10)
+        self.assertLess(abs(float(bad.consistency_residual) - 0.01 * xn), 1e-10 * xn)
         self.assertFalse(bool(bad.is_consistent()))
 
     def test_allclose(self):

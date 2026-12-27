@@ -25,7 +25,7 @@ class TestOpenLegs(unittest.TestCase):
 
     def test_centers_are_compared_with_the_legs_open(self):
         """A center changed by something that sums to zero over the leg: the closed tensors agree, the open ones do not. The residual
-        is the largest difference of the open tensors, relative to the point."""
+        is the largest difference of the open tensors."""
         x = T3.randn(SHAPE, (2, 3, 2), (2, 2, 2, 3))
         p = M.base_point(x)
         D, _, L, R = p.frame.data
@@ -37,15 +37,15 @@ class TestOpenLegs(unittest.TestCase):
             wrong = Hc[:site] + (Hc[site] + change,) + Hc[site + 1:]
             cores = L[:site] + (wrong[site],) + R[site + 1:]
             tensor = np.einsum('anb,bmc,cke,ni,mj,kl->aijle', *cores, *D)
-            expected = np.linalg.norm(tensor - dense) / max(1.0, np.linalg.norm(dense))
+            expected = np.linalg.norm(tensor - dense)
             self.assertGreater(expected, 1e-4)
             q = bvf.T3BasePoint(p.frame, (Vc, wrong))
             with self.subTest(site=site):
                 np.testing.assert_allclose(q.consistency_residual, expected, rtol=1e-8)
                 self.assertFalse(q.is_consistent())
                 np.testing.assert_allclose(ubv.UT3BasePoint.from_t3basepoint(q).consistency_residual, expected, rtol=1e-8)
-        self.assertLess(p.consistency_residual, 1e-12)
-        self.assertLess(ubv.UT3BasePoint.from_t3basepoint(p).consistency_residual, 1e-12)
+        self.assertLess(p.consistency_residual, 1e-12 * np.linalg.norm(dense))
+        self.assertLess(ubv.UT3BasePoint.from_t3basepoint(p).consistency_residual, 1e-12 * np.linalg.norm(dense))
 
     def test_random_orthogonal_keeps_the_legs_it_was_asked_for(self):
         for cls in (bvf.T3Frame, ubv.UT3Frame):

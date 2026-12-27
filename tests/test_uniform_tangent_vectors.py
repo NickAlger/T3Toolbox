@@ -995,7 +995,7 @@ class TestUT3FrameCheckers(unittest.TestCase):
                 self.assertTrue(np.all(expected > 1e-3))
                 self.assertLess(float(np.max(np.abs(residual - expected) / expected)), 1e-11)
                 self.assertFalse(p.is_consistent().any())
-                self.assertLess(float(np.max(good.consistency_residual)), 1e-12)      # the library's own point
+                self.assertLess(float(np.max(good.consistency_residual / good.to_ut3().norm())), 1e-12)      # the library's own point
                 self.assertTrue(good.is_consistent(rtol=1e-12).all())
 
     def test_is_consistent_mixed_stack(self):
@@ -1040,7 +1040,7 @@ class TestUT3FrameCheckers(unittest.TestCase):
         Hc = np.array(p.centers[1])
         Hc[7] *= 1.01                                                     # one center scaled: one network is 1.01 x
         bad = self._with_centers(p, Hc)
-        self.assertLess(abs(float(bad.consistency_residual) - 0.01), 1e-10)
+        self.assertLess(abs(float(bad.consistency_residual / p.to_ut3().norm()) - 0.01), 1e-10)
         self.assertFalse(bool(bad.is_consistent()))
 
     def test_allclose(self):

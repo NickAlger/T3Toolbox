@@ -1174,15 +1174,15 @@ def check_given_base_point(
         return
     if uniform:
         base = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(data[:4], centers), data[4], ufv_masking.ufv_point_cores_masks(data[5]))
-        consistency = ufv_operations.ufv_centers_consistency_residual(data[:4], centers, data[4], data[5])
+        error, norm = ufv_operations.ufv_centers_consistency_residual(data[:4], centers, data[4], data[5])
     else:
         base = t3.TuckerTensorTrain(*fv_operations.fv_point_cores(data, centers))
-        consistency = fv_operations.fv_centers_consistency_residual(data, centers)
+        error, norm = fv_operations.fv_centers_consistency_residual(data, centers)
     rtol = safety.effective_rtol(*arrays)
     safety.require(bool(np.all(frame.is_orthogonal(atol=rtol))), '%s: the frame is not orthonormal' % who)
-    safety.require(bool(np.all(np.asarray(consistency) <= rtol)),
+    safety.require(bool(np.all(np.asarray(error) <= rtol * np.asarray(norm))),
                    '%s: the base point is not consistent (its frame and centers do not describe one point; '
-                   'consistency_residual above %.1e)' % (who, rtol))
+                   'consistency_residual above %.1e times its norm)' % (who, rtol))
     sharing = _sharing_of(geometry)
     if sharing is not None:
         safety.require(bool(np.all(base.has_shared_tucker_factors(sharing, rtol=rtol))),

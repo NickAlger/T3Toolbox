@@ -2012,7 +2012,8 @@ class TestDispatch(unittest.TestCase):
                             self.var)
         self.assert_jit_jax(lambda b: b.consistency_residual, self.p)
         self.assert_jit_jax(lambda b: b.is_consistent(), self.p)
-        for fn, args in ((fv_operations.fv_centers_consistency_residual, (self.frame.data, self.var)),):
+        relative = lambda b, c: (lambda error, norm: error / norm)(*fv_operations.fv_centers_consistency_residual(b, c))
+        for fn, args in ((relative, (self.frame.data, self.var)),):
             eager, jitted = fn(*args), jax.jit(fn)(*args)             # jax in -> jax out, eager and compiled alike
             self.assertTrue(common.is_jax_ndarray(eager))
             self.assertEqual(eager.dtype, self.frame.data[0][0].dtype)
@@ -2024,8 +2025,7 @@ class TestDispatch(unittest.TestCase):
         frame32, (Vc, Hc) = f32(self.frame.data), f32(self.var)
         big = lambda a, f: jnp.asarray(f, dtype=a.dtype) * a
         large = (tuple(big(V, 1e20) for V in Vc), (big(Hc[0], 1.001e20),) + tuple(big(H, 1e20) for H in Hc[1:]))
-        for residual in (fv_operations.fv_centers_consistency_residual(frame32, large),
-                         jax.jit(fv_operations.fv_centers_consistency_residual)(frame32, large)):
+        for residual in (relative(frame32, large), jax.jit(relative)(frame32, large)):
             self.assertEqual(residual.dtype, np.float32)
             self.assertLess(abs(float(residual) - 1e-3), 2e-5)
         self.assert_jit_jax(lambda b, v: tops.tv_gauge_residual(b, v), self.frame.data, self.var)
@@ -5143,8 +5143,8 @@ class TestJitUniformWeighted(unittest.TestCase):
         self.assert_jit_jax(lambda b, hc: ubvo.ufv_centers_consistency_residual(b.supercores, (None, hc), b.shape, b.masks.data), self.frame, Hc_sc)
         self.assert_jit_jax(lambda p: p.consistency_residual, base)
         tol = 1e-4 if self.frame.supercores[0].dtype == np.float32 else 1e-11
-        eager = ubvo.ufv_centers_consistency_residual(self.frame.supercores, (Vc_sc, Hc_sc), self.frame.shape, self.frame.masks.data)
-        jitted = jax.jit(lambda b, vc, hc: ubvo.ufv_centers_consistency_residual(b.supercores, (vc, hc), b.shape, b.masks.data))(self.frame, Vc_sc, Hc_sc)
+        fn = lambda b, vc, hc: (lambda error, norm: error / norm)(*ubvo.ufv_centers_consistency_residual(b.supercores, (vc, hc), b.shape, b.masks.data))
+        eager, jitted = fn(self.frame, Vc_sc, Hc_sc), jax.jit(fn)(self.frame, Vc_sc, Hc_sc)
         self.assertTrue(common.is_jax_ndarray(eager))
         self.assertEqual(np.shape(eager), self.frame.stack_shape)     # 0-d when unstacked
         self.assertLess(float(eager), tol)                            # the library's own centers are consistent
@@ -5154,7 +5154,6 @@ class TestJitUniformWeighted(unittest.TestCase):
         f32 = lambda a: jnp.asarray(a, dtype=jnp.float32)
         frame32 = self.ubv.UT3Frame(*(f32(sc) for sc in self.frame.supercores), self.frame.shape, self.frame.masks)
         large_Hc = jnp.concatenate([f32(Hc_sc[:1]) * f32(1.001e20), f32(Hc_sc[1:]) * f32(1e20)], axis=0)
-        fn = lambda b, vc, hc: ubvo.ufv_centers_consistency_residual(b.supercores, (vc, hc), b.shape, b.masks.data)
         for residual in (fn(frame32, f32(Vc_sc) * f32(1e20), large_Hc),
                          jax.jit(fn)(frame32, f32(Vc_sc) * f32(1e20), large_Hc)):
             self.assertEqual(residual.dtype, np.float32)
