@@ -154,6 +154,9 @@ other afterwards, and each should be the same kind of object as the whole.
 | No backend function compares the masks of two operands or refuses on what it finds. The tools that compare are public (`ut3_require_same_slots`), for a caller to use. That the masks of two boundary legs fit is a precondition: where it does not hold, what a backend function returns (the masks of a join at a seam, for one) is unspecified. | 3 |
 | The sampling engine takes supercores or a frame, closing vectors and messages. It reads the shape, and knows no masks. | 2, 3 |
 | What a function of the supercores alone does with junk in rank slots is the caller's: the masks were to be applied first. | 3, 7 |
+| A function that takes masks gives a result whose real entries do not depend on finite junk in its operands. With junk that is not finite, nothing is claimed. This is a property of its algorithm, which may need the masks at every step, as a T3-SVD does; masking once on entry does not in general give it. A function is not given masks so that it can mask: a mask applied where the computation does not need it makes the function depend on it, and is then hard to take out. | 3, 7 |
+| An argument leaves a signature, masks or any other, only when it is shown from what the function computes that the result is the same for every input that meets the stated preconditions. That it is the same for the objects the library makes, or in the tests, does not show it: a frame a user builds by hand, non-minimal and with gaps, is a valid input too. A counter-example found on the way becomes a test. | 3 |
+| Ranks given as integers that exceed a width are refused: integers are structure, and without the refusal a rank would be cut with no error. | 6 |
 
 ### In the frontend
 
@@ -161,7 +164,8 @@ other afterwards, and each should be the same kind of object as the whole.
 |---|---|---|
 | `norm`, `inner`, `allclose`, `to_dense`, the sampling operations and the rest are standalone functions with the masks as a required argument. | 4 | settled |
 | A function whose operation makes new masks (a join, a direct sum, a reversal, a widening, a truncation) returns the supercores and the masks, and the masks are `None` if none were given. One that leaves the masks as they were returns the supercores alone. So what a function returns depends on the operation, never on whether an argument was passed. | 1, 4, the rule on returns | settled |
-| On the plain class stay what holds no doubt: the shape, the widths, the stack shape, `masked`; and the operators of tangents at one frame, whose operands share one set of masks by construction. | 4 | settled |
+| On the plain class stay what holds no doubt: the shape, the widths, the stack shape, `masked`; multiples (`c * u`, `u / c`, `-u`), which are right on junk too; and the operators of tangents at one frame, whose operands share one set of masks by construction. | 4 | settled |
+| A function whose result is not supercores (a value, a covector, a tangent at the frame it was given) returns that alone. Masks come back only where the slot space is new. | the rule on returns | settled |
 | Finite junk in rank slots does not change a real output of a frontend function, because the function applies the masks. That is what tests check about junk. | 4, 7 | settled |
 | Where two boundary legs of two objects meet, the frontend function compares their real slots. That masks fit is a precondition of the same kind as an orthonormal frame: checked in the frontend, never in the backend. Unlike a numerical check it is exact and cheap, so it is made in every mode in which the masks are concrete. | 3, 4 | settled |
 | One family of functions serves both layers, as the geometries do: `norm(x)` on a ragged T3, `norm(u, m)` on a uniform one. | 4 | a lean, to be dropped if it makes trouble |
