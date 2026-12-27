@@ -66,6 +66,7 @@ __all__ = [
     'class_pattern',
     'signature_statements',
     'real_masks',
+    'masks_of_argument',
     'Statement',
     'Property',
     #
@@ -1199,7 +1200,7 @@ def real_masks(
 ) -> typ.Dict[str, typ.Tuple]:                                      # array's name -> the mask on each of its last axes, None on a mode axis
     """The masks that the ``real=`` of an object's arrays name, found by those names in the ``value=`` of the call's other arrays: which slots
     a property of the object is about. Empty where no array has a ``real=``: the property is then about every slot. A named mask that is
-    not in the call raises ``LookupError``.
+    not in the call raises ``LookupError``. An array of a part with parts of its own has the path as its name, ``'frame.left_tt_supercore'``.
 
     Examples
     --------
@@ -1226,18 +1227,59 @@ def real_masks(
         if isinstance(body, Parts) and isinstance(value, (tuple, list)) and len(value) == len(body.patterns):
             for part, v in zip(body.patterns, value):
                 collect(part, v)
+        elif isinstance(body, Alternatives):
+            for member in body.members:
+                collect(member, value)
         elif isinstance(body, Leaf) and body.mask is not None and getattr(body.mask, 'index', None) in (None, ('i', 0)):
             masks.setdefault(name(body.mask), value)
     for other, value in call:
         collect(other, value)
 
     found = {}
-    for part, p in zip(pattern.body.names, pattern.body.patterns) if isinstance(pattern.body, Parts) else ():
-        for slots in getattr(p.body, 'real', None) or ():
-            if not is_size(slots) and name(slots) not in masks:
-                raise LookupError('real= of %s names the mask %s, and no array of the call is it' % (part, name(slots)))
-            found.setdefault(part, []).append(None if is_size(slots) else masks[name(slots)])
+
+    def look_up(body, path):
+        for part, p in zip(body.names, body.patterns) if isinstance(body, Parts) else ():
+            look_up(p.body, path + part + '.')
+            for slots in getattr(p.body, 'real', None) or ():
+                if not is_size(slots) and name(slots) not in masks:
+                    raise LookupError('real= of %s names the mask %s, and no array of the call is it' % (path + part, name(slots)))
+                found.setdefault(path + part, []).append(None if is_size(slots) else masks[name(slots)])
+    look_up(pattern.body, '')
     return {part: tuple(on_axes) for part, on_axes in found.items()}
+
+
+def masks_of_argument(
+        function:  typ.Callable,               # whose signature names the masks
+        values:    typ.Mapping[str, typ.Any],  # its arguments: locals()
+        argument:  str,                        # the name of the one whose masks are wanted
+) -> typ.Optional[typ.Dict[str, typ.Tuple]]:   # as real_masks gives them; None where None was given for the masks: every slot is in use
+    """The masks on the arrays of one argument of a call, found among the other arguments as the signature says: :py:func:`real_masks`, for a
+    call. The arrays and the masks may be fields of objects.
+
+    Examples
+    --------
+    >>> import typing as typ
+    >>> import t3toolbox.ut3 as ut3
+    >>> from t3toolbox.backend.base.type_patterns import masks_of_argument
+    >>> def f(x: ut3.UT3Supercores, masks: typ.Union[ut3.UT3Masks, None]): ...
+    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> found = masks_of_argument(f, dict(x=x, masks=masks), 'x')
+    >>> print(found['tucker_supercore'][0] is masks.tucker_edge_mask, masks_of_argument(f, dict(x=x, masks=None), 'x'))
+    True None
+    """
+    patterns, objects = _read_signature(function)
+
+    def taken_apart(name):  # its pattern and its value, an object as the tuple of its fields
+        value = values[name]
+        obj, pattern = next((o for o in objects.get(name, ()) if isinstance(value, o[0].cls)), (None, patterns[name]))
+        return pattern, value if obj is None else _fields_of(value, obj, name, name)
+    try:
+        return real_masks(taken_apart(argument)[0], [taken_apart(name) for name in patterns])
+    except LookupError as e:
+        named = {getattr(slots, 'name', None) for leaf in _leaves(taken_apart(argument)[0].body) for slots in leaf.real or ()}
+        if any(values[name] is None and any(getattr(leaf.mask, 'name', None) in named - {None} for leaf in _leaves(p.body)) for name, p in patterns.items()):
+            return None
+        raise SyntaxError('%s, the annotation of %s: %s' % (function.__qualname__, argument, e)) from None
 
 
 def is_asked_for(p: Property, names: typ.Mapping[str, typ.Any], who: str, argument: str) -> bool:

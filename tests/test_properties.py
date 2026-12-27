@@ -15,6 +15,7 @@ from typing import Annotated, Optional, Union
 import numpy as np
 
 import _properties
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.manifold as t3m
@@ -441,6 +442,29 @@ class TestTheChecker(unittest.TestCase):
         for f in (gauged, unknown_condition):
             with self.subTest(f=f.__name__), self.assertRaises(SyntaxError):
                 safety.check_numerical_properties(f, dict(x=x))
+
+    def test_masks_in_another_argument(self):
+        """Two tangents, each read through the masks that the signature names: the frames are compared at the slots in use."""
+        import t3toolbox.ut3 as separate
+        c = _Case('uniform')
+        tangent = lambda v, padding=0.0: separate.UT3TangentSupercores(separate.UT3FrameSupercores(
+            *(np.where(real != 0, a, padding) for a, real in zip(v.frame.supercores, ufv_masking.ufv_apply_frame_masks(
+                tuple(map(np.ones_like, v.frame.supercores)), v.frame.shape, v.frame.masks.data))), v.frame.shape), v.coordinates)
+
+        def f(u: Annotated[separate.UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
+              v: Annotated[separate.UT3TangentSupercores, Spec(frame='F')], masks: Union[separate.UT3FrameMasks, None]):
+            match_types(f, locals())
+            safety.check_numerical_properties(f, locals())
+        masks = c.v.frame.masks
+        f(tangent(c.v), tangent(c.v, 7.0), masks)                                          # the padding is not compared
+        with self.assertRaisesRegex(ValueError, 'f, the arguments u and v: .*different frames'):
+            f(tangent(c.v), tangent(c.w), masks)
+        with self.assertRaisesRegex(ValueError, 'orthonormal frame'):
+            f(tangent(c.v, 7.0), tangent(c.v, 7.0), None)                                  # None: every slot is in use
+
+        def unnamed(u: Annotated[separate.UT3TangentSupercores, Spec(properties='orthonormal frame')]): ...
+        with self.assertRaisesRegex(SyntaxError, 'names the mask mnD, and no array of the call is it'):
+            safety.check_numerical_properties(unnamed, dict(u=tangent(c.v)))
 
     def test_a_refusal_names_the_function_and_the_arguments(self):
         c = _Case('ragged')

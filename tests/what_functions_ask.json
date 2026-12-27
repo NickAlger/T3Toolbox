@@ -464,6 +464,11 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
+  "ut3.tangent_vectors:gauged": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
   "ut3.tucker_tensor_train:rank_adjustment_sweep": {
    "x": [
     "tied if sharing"

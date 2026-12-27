@@ -746,13 +746,6 @@ def _is_orthogonal(x, masks, atol, side):
     return ut3_orthogonalization.ut3_orthogonality_residual(x.supercores, x.shape, _given(x, masks).data, side) <= atol
 
 
-def _require_tied(x, masks, sharing, who):
-    if sharing is not None and safety.checks_active(*x.supercores):
-        safety.require(bool(np.all(has_shared_tucker_factors(x, masks, sharing))),
-                       '%s: the Tucker factors of x are not tied under sharing=%r. Tie them first (TuckerTensorTrain.share, on the ragged layer), or run in unsafe '
-                       'mode (safety.unsafe()).' % (who, tuple(sharing)))
-
-
 def t3svd(
         x:      Annotated[UT3Supercores, Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')],
         masks:  Union[UT3Masks, None],  # required; None: every slot is in use
@@ -798,11 +791,7 @@ def t3svd(
     [1 2 2 1] True (4, 4)
     """
     match_types(t3svd, locals())
-    _require_tied(x, masks, sharing, 'ut3.t3svd')
-    if assume_orthogonal and safety.checks_active(*x.supercores):
-        safety.require(bool(np.all(is_right_orthogonal(x, masks))),
-                       'ut3.t3svd(assume_orthogonal=True): x is not right-orthogonal (ut3.is_right_orthogonal). Leave the argument out, or run in unsafe mode '
-                       '(safety.unsafe()).')
+    safety.check_numerical_properties(t3svd, locals())
     cores, new_masks, ss_tucker, ss_tt = ut3_svd.ut3svd(
         x.supercores, x.shape, _given(x, masks).data, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
         assume_orthogonal=assume_orthogonal, sharing=sharing)
@@ -832,7 +821,7 @@ def rank_adjustment_sweep(
     """One sweep that drops ranks the structure cannot use; the tensor stays. It reaches minimal ranks if ``x`` is orthogonal in the opposite
     direction: ``'right_to_left'`` after :py:func:`t3svd`."""
     match_types(rank_adjustment_sweep, locals())
-    _require_tied(x, masks, sharing, 'ut3.rank_adjustment_sweep')
+    safety.check_numerical_properties(rank_adjustment_sweep, locals())
     cores, new_masks = ut3_svd.ut3_rank_adjustment_sweep(x.supercores, x.shape, _given(x, masks).data, direction, sharing=sharing)
     return UT3Supercores(*cores, x.shape), UT3Masks(*new_masks)
 

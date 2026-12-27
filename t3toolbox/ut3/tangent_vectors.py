@@ -10,8 +10,11 @@ from typing import Annotated, Literal, Tuple, Union
 
 import numpy as np
 
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.base.common as common
+import t3toolbox.safety as safety
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.uniform_tangent_vectors import UT3FrameMasks
@@ -19,7 +22,7 @@ from t3toolbox.uniform_tangent_vectors import UT3FrameMasks
 if common.jax_available:
     import jax
 
-__all__ = ['UT3FrameSupercores', 'UT3FrameMasks', 'UT3TangentSupercores', 'tangent_to_dense']
+__all__ = ['UT3FrameSupercores', 'UT3FrameMasks', 'UT3TangentSupercores', 'tangent_to_dense', 'gauged']
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
@@ -159,6 +162,24 @@ def _masked(v: UT3TangentSupercores, masks: Union[UT3FrameMasks, None]):
     return utv_operations.utv_apply_masks(v.frame.supercores, v.coordinates, v.shape, _given(v.frame, masks).data)
 
 
+def _require_equal_frames(frame_a, masks_a, frame_b, masks_b, who):
+    """Safe mode: the two frames, of one structure (the parse), are equal at the slots in use."""
+    if frame_a is frame_b and all(a is b for a, b in zip(masks_a, masks_b)):
+        return
+    if not safety.frames_equal_or_skip(*(ufv_masking.ufv_apply_frame_masks(f.supercores, f.shape, m) for f, m in ((frame_a, masks_a), (frame_b, masks_b)))):
+        raise ValueError('%s: the two are at different frames. Coordinates combine at the same frame; run inside safety.unsafe() to skip this '
+                         'numerical check.' % who)
+
+
+def _require_orthogonal_frame(frame, masks, who):
+    """Safe mode: the frame is orthonormal at the slots in use, every element of the stack."""
+    if safety.checks_active(frame.supercores):
+        residual = ufv_operations.ufv_frame_orthogonality_residual(frame.supercores, frame.shape, masks)
+        safety.require((residual <= safety.effective_rtol(frame.supercores)).all(),
+                       '%s requires an orthonormal frame, and at the slots that the masks say are in use this one is not (the largest deviation is %.1e). Are '
+                       'the masks those of this frame? To skip this check, run in unsafe mode (safety.unsafe()).' % (who, residual.max()))
+
+
 def tangent_to_dense(
         v:      UT3TangentSupercores,
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
@@ -186,6 +207,36 @@ def tangent_to_dense(
     match_types(tangent_to_dense, locals())
     frame, coordinates = _masked(v, masks)
     return utv_operations.utv_to_dense(frame, coordinates, v.shape, left_boundary, right_boundary)
+
+
+
+def gauged(
+        v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged')]:
+    """The same tangent vector in gauged coordinates: ``V[i]`` is orthogonal to the frame's down core, and ``H[i]``, all but the last, to its left core. The frame and
+    the masks stay the same. The projection is along the gauge directions, those in which the coordinates change and the vector does not.
+
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+    >>> np.random.seed(0)
+    >>> p = t3t.MANIFOLD.base_point(t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+    >>> u = t3t.MANIFOLD.randn(p.frame, entrywise=True)                  # any coordinates, not gauged
+    >>> supercores, coordinates, shape, masks = ufv_conversions.t3tangent_to_ut3tangent(u.frame.data, u.coordinates)
+    >>> v, masks = ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*supercores, shape), coordinates), ut3.UT3FrameMasks(*masks)
+    >>> g = ut3.gauged(v, masks)
+    >>> print(np.allclose(ut3.tangent_to_dense(g, masks), ut3.tangent_to_dense(v, masks)))
+    True
+    >>> inner = [np.linalg.norm(w.coordinates[0] @ np.swapaxes(w.frame.down_tucker_supercore, -1, -2)) for w in (v, g)]
+    >>> print(inner[0] > 1.0, inner[1] < 1e-12)
+    True True
+    """
+    match_types(gauged, locals())
+    safety.check_numerical_properties(gauged, locals())
+    return UT3TangentSupercores(v.frame, utv_operations.utv_oblique_gauge_projection(
+        v.frame.supercores, v.coordinates, v.shape, _given(v.frame, masks).data, who='gauged'))
 
 
 if common.jax_available:

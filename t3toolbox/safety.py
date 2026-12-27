@@ -70,7 +70,7 @@ from types import ModuleType
 import numpy as np
 
 from t3toolbox.backend.base.common import NDArray, jax_available
-from t3toolbox.backend.base.type_patterns import _STRUCTURAL, Property, is_asked_for, signature_statements
+from t3toolbox.backend.base.type_patterns import _STRUCTURAL, Property, is_asked_for, masks_of_argument, signature_statements
 
 __all__ = [
     'SafetyTolerances',
@@ -330,6 +330,9 @@ def check_numerical_properties(
       left-orthogonal form. A property whose condition does not hold is not asked for:
       ``if entrywise`` reads the argument of that name, ``if sharing`` the argument of this function.
 
+    A property is about the slots in use. An object that does not hold its masks (a :py:class:`~t3toolbox.ut3.UT3Supercores`, a frame's or a tangent's) has
+    them in another argument, the one whose ``value=`` is the mask that ``real=`` names; ``None`` there says that every slot is in use.
+
     **Not checked here**: that a :py:class:`~t3toolbox.tangent_vectors.T3Tangent` is tied, which needs the base point's
     companion, so the function that has it checks; ``point=``; and what is stated of the return.
 
@@ -367,20 +370,21 @@ def check_numerical_properties(
         if stated is None:                           # the return, None, or a class of which nothing is said
             continue
         frame = getattr(value, 'frame', value)
+        masks = _separate_masks(function, values, name)    # (masks,), or () for an object that holds what it needs
         if stated.frame is not None:
-            first, other = at.setdefault(stated.frame, (name, frame))
-            if other is not frame:
-                _frames(frame)._require_equal_frames(other, frame, who if 'self' in (first, name) else
+            first, other, *other_masks = at.setdefault(stated.frame, (name, frame, *masks))
+            if first != name and (other is not frame or masks):
+                _frames(frame)._require_equal_frames(other, *other_masks, frame, *masks, who if 'self' in (first, name) else
                                                     '%s, the arguments %s and %s' % (who, first, name))
         for p in stated.properties + stated.limitations:
             if p.word in _STRUCTURAL or not is_asked_for(p, {'sharing': sharing, **values}, who, name):
                 continue
             if p.word == 'orthonormal frame':
-                _frames(frame)._require_orthogonal_frame(frame, who)
+                _frames(frame)._require_orthogonal_frame(frame, *masks, who)
             elif p.word in ('orthogonal(tt[0])', 'orthogonal(tt[d-1])'):
-                _require_canonical(value, p, who, 'the T3 itself' if name == 'self' else name)
+                _require_canonical(value, *masks, p=p, who=who, argument='the T3 itself' if name == 'self' else name)
             elif p.word == 'tied':
-                _require_tied(value, sharing, who, 'the T3 itself' if name == 'self' else name)
+                _require_tied(value, *masks, sharing=sharing, who=who, argument='the T3 itself' if name == 'self' else name)
             else:
                 raise SyntaxError('%s, the annotation of %s: %r has no check, so an argument cannot ask for it'
                                   % (who, name, p.word))
@@ -389,24 +393,47 @@ def check_numerical_properties(
 def _frames(frame: typ.Any) -> ModuleType:  # the module of a frame's layer (they import this one)
     import t3toolbox.tangent_vectors as ragged
     import t3toolbox.uniform_tangent_vectors as uniform
-    return uniform if isinstance(frame, uniform.UT3Frame) else ragged
+    import t3toolbox.ut3.tangent_vectors as separate
+    return separate if isinstance(frame, separate.UT3FrameSupercores) else uniform if isinstance(frame, uniform.UT3Frame) else ragged
 
 
-def _require_canonical(x: typ.Any, p: Property, who: str, argument: str) -> None:
-    '''Safe mode: the T3 ``x`` is in right- (``orthogonal(tt[0])``) or left-orthogonal form (``orthogonal(tt[d-1])``).'''
-    arrays = x.data[:2]
+def _separate_masks(function: typ.Callable, values: typ.Mapping[str, typ.Any], name: str) -> typ.Tuple:
+    '''The masks of the argument ``name`` where it does not hold them, a T3's two or a frame's four, as one entry; ``()`` for another object.'''
+    import t3toolbox.ut3.tangent_vectors as separate_frames
+    import t3toolbox.ut3.tucker_tensor_train as separate_t3
+    value = values[name]
+    if isinstance(value, separate_t3.UT3Supercores):
+        found = masks_of_argument(function, values, name)
+        return (separate_t3._given(value, None).data if found is None else (found['tucker_supercore'][0], found['tt_supercore'][0]),)
+    frame, path = (value.frame, 'frame.') if hasattr(value, 'frame') else (value, '')
+    if isinstance(frame, separate_frames.UT3FrameSupercores):
+        found = masks_of_argument(function, values, name)
+        return (separate_frames._given(frame, None).data if found is None else tuple(found[path + array][axis] for array, axis in (
+            ('down_tucker_supercore', 0), ('up_tt_supercore', 1), ('left_tt_supercore', 0), ('right_tt_supercore', 0))),)
+    return ()
+
+
+def _require_canonical(x: typ.Any, *masks: typ.Any, p: Property, who: str, argument: str) -> None:
+    '''Safe mode: the T3 ``x``, with its ``masks`` if it does not hold them, is in right- (``orthogonal(tt[0])``) or left-orthogonal form
+    (``orthogonal(tt[d-1])``).'''
+    import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
+    arrays = x.supercores if masks else x.data[:2]
     if checks_active(arrays):
         side = 'right' if p.word == 'orthogonal(tt[0])' else 'left'
-        good = getattr(x, 'is_%s_orthogonal' % side)(effective_rtol(arrays)).all()
+        good = (ut3_orthogonalization.ut3_orthogonality_residual(arrays, x.shape, *masks, side) <= effective_rtol(arrays) if masks else
+                getattr(x, 'is_%s_orthogonal' % side)(effective_rtol(arrays))).all()
         require(good, '%s%s requires %s in %s-orthogonal form (is_%s_orthogonal()), and it is not. %sun in unsafe mode '
                       '(safety.unsafe()).' % (who, '' if p.condition is None else '(%s=True)' % p.condition, argument, side, side,
                                               'R' if p.condition is None else 'Leave out %s, or r' % p.condition))
 
 
-def _require_tied(x: typ.Any, sharing: typ.Sequence, who: str, argument: str) -> None:
-    '''Safe mode: the Tucker cores of ``x`` (a T3, a base point's frame, a corewise vector) are equal within each group.'''
+def _require_tied(x: typ.Any, *masks: typ.Any, sharing: typ.Sequence, who: str, argument: str) -> None:
+    '''Safe mode: the Tucker cores of ``x`` (a T3, a base point's frame, a corewise vector) are equal within each group. ``masks``: of a T3 that
+    does not hold them.'''
     import t3toolbox.backend.algebra.sharing as backend_sharing
-    if hasattr(x, 'centers'):                        # a base point: its Tucker factors are the frame's down cores
+    if masks and hasattr(x, 'supercores'):
+        data = (*x.supercores, x.shape, *masks)
+    elif hasattr(x, 'centers'):                        # a base point: its Tucker factors are the frame's down cores
         data = x.frame.data
         data = (data[0], data[2]) + (() if len(data) == 4 else (data[4], (data[5][0], data[5][2])))
     elif hasattr(x, 'frame'):                        # a tangent: see check_numerical_properties

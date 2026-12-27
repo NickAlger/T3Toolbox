@@ -314,6 +314,26 @@ def random_tangent(rng, C=(), K=(), shape=SHAPE):
     return ut3.UT3TangentSupercores(frame, (array((U, modes), K), array((L[:-1], D, R[1:]), K))), ut3.UT3FrameMasks(D, U, L, R)
 
 
+def orthonormal_tangent(rng, C=(), K=()):
+    """:py:func:`random_tangent` at an orthonormal frame: each core made orthonormal by itself, on its slots in use."""
+    while True:                                                             # until the ranks allow it
+        v, m = random_tangent(rng, C, K)
+        D, U, L, R = (a.sum(axis=-1) for a in m.data)
+        if np.all(U <= L[:-1] * R[1:]) and np.all(L[1:] <= L[:-1] * D) and np.all(R[:-1] <= D * R[1:]):
+            break
+    cores = [np.array(S) for S in v.frame.supercores]
+    D, U, L, R = m.data
+    for i in range(v.d):
+        for c in np.ndindex(*C):
+            at, after = (i,) + c, (i + 1,) + c
+            modes = np.arange(v.frame.N) < v.shape[i]
+            for S, legs, out in zip(cores, ((D[at], modes), (L[at], U[at], R[after]), (L[at], D[at], L[after]), (R[at], D[at], R[after])), (0, 1, 2, 0)):
+                block = np.moveaxis(S[at][np.ix_(*legs)], out, -1)          # orthonormal over the other axes
+                Q = np.linalg.qr(block.reshape(-1, block.shape[-1]))[0]
+                S[at][np.ix_(*legs)] = np.moveaxis(Q.reshape(block.shape), -1, out)
+    return ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*cores, v.shape), v.coordinates), m
+
+
 def dense_tangent(v, masks, A, B):
     """The sum of the 2d networks, element by element of the stack, from the slots in use, the legs closed with the matrices ``A: (p, rL)`` and
     ``B: (rR, q)``: ``K + C + (p,) + shape + (q,)``."""
@@ -371,6 +391,39 @@ class TestTangents(unittest.TestCase):
             full = ut3.UT3FrameMasks(*map(np.ones_like, m.data))
             T = dense_tangent(v, full, np.ones((1, W_FRAME['L'])), np.ones((W_FRAME['R'], 1)))
             self.assert_close(ut3.tangent_to_dense(v, None), T.reshape(v.stack_shape + v.shape))
+
+    def test_gauged(self):
+        """The same tensor, and the gauge conditions, on the slots in use."""
+        for C, K in (((), ()), ((2,), (3,))):
+            with self.subTest(C=C, K=K):
+                v, m = orthonormal_tangent(self.rng, C, K)
+                g = ut3.gauged(v, m)
+                ends = np.ones((1, W_FRAME['L'])), np.ones((W_FRAME['R'], 1))
+                self.assert_close(dense_tangent(g, m, *ends), dense_tangent(v, m, *ends))
+                self.assertIs(g.frame, v.frame)
+                D, U, L, R = m.data
+                for s in np.ndindex(*v.stack_shape):
+                    c = s[len(K):]
+                    for i, N_i in enumerate(v.shape):
+                        at = (i,) + c
+                        V, H = (S[(i,) + s] for S in g.coordinates)
+                        d_core, l_core = v.frame.down_tucker_supercore[at][D[at], :N_i], v.frame.left_tt_supercore[at]
+                        np.testing.assert_allclose(V[U[at]][:, :N_i] @ d_core.T, 0.0, atol=1e-9)
+                        if i < v.d - 1:
+                            a, n, b = L[at], D[at], R[(i + 1,) + c]
+                            np.testing.assert_allclose(np.einsum('anb,anc->bc', l_core[np.ix_(a, n, L[(i + 1,) + c])], H[np.ix_(a, n, b)]), 0.0, atol=1e-9)
+
+    def test_gauged_needs_an_orthonormal_frame(self):
+        v, m = orthonormal_tangent(self.rng, (2,), (3,))
+        D, U, L, R = m.data
+        other = np.array(D)
+        other[0, 0] = ~other[0, 0]
+        w, w_m = random_tangent(self.rng)
+        for tangent, masks in ((v, None), (v, ut3.UT3FrameMasks(other, U, L, R)), (w, w_m)):
+            with self.assertRaisesRegex(ValueError, 'gauged requires an orthonormal frame'):
+                ut3.gauged(tangent, masks)
+            with safety.unsafe():
+                ut3.gauged(tangent, masks)
 
     def test_refusals(self):
         v, m = random_tangent(self.rng, (2,), (3,))
@@ -501,7 +554,7 @@ class TestRefusals(unittest.TestCase):
         with safety.unsafe():
             ut3.t3svd(self.x, self.m, assume_orthogonal=True)
         x, m = ut3.randn((5, 5, 6), (2, 2, 3), (1, 2, 3, 1))
-        with self.assertRaisesRegex(ValueError, 'not tied'):
+        with self.assertRaisesRegex(ValueError, 't3svd requires x tied'):
             ut3.t3svd(x, m, sharing=(0, 0, 1))
         B = np.array(x.tucker_supercore)
         B[1] = B[0]
