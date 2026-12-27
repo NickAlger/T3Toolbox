@@ -670,16 +670,24 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
         y = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
 
+        def down(data):
+            cores, masks = bo.ut3_down_orthogonalize_tucker_cores(data[:2], data[2], data[3])
+            return (*cores, data[2], masks)
+
+        def orth_data(data):
+            data = down(data)
+            cores, masks = bo.ut3_left_orthogonalize_tt_cores(data[:2], data[2], data[3])
+            return masked_chain((*cores, data[2], masks))
+
         # to_dense, orthogonalize, direct sum+squash, inner -- all via backend functions
         self.assertLessEqual(relerr(dense_of(ux.data), ux.to_dense()), TOL)
         self.assertLessEqual(relerr(
-            dense_of(bo.ut3_down_orthogonalize_tucker_cores(ux.data)),
+            dense_of(down(ux.data)),
             ux.down_orthogonalize_tucker_cores().to_dense()), TOL)
         summed = bl.ut3_direct_sum(masked_chain(ux.data), masked_chain(uy.data))
         self.assertLessEqual(relerr(
             ut3_to_dense(bops.ut3_squash_tails(summed), ux.shape),
             ux.direct_sum(uy).to_dense()), TOL)
-        orth_data = lambda d: masked_chain(bo.ut3_left_orthogonalize_tt_cores(bo.ut3_down_orthogonalize_tucker_cores(d)))
         self.assertLessEqual(relerr(
             bl.ut3_inner_product(orth_data(ux.data), orth_data(uy.data), ux.shape),
             ux.inner(uy)), TOL)

@@ -1086,7 +1086,7 @@ def _tied(
     import t3toolbox.backend.algebra.sharing as backend_sharing
     backend_sharing.validate_sharing(sharing, x.shape)              # structural validation
     if isinstance(x, ut3.UniformTuckerTensorTrain):
-        return ubv._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, sharing))
+        return ut3.UniformTuckerTensorTrain(*backend_sharing.ut3_tie_tucker_factors(x.supercores, x.shape, x.masks.data, sharing), x.shape, x.masks)
     return t3.TuckerTensorTrain(backend_sharing.tucker_tie_factors(x.tucker_cores, sharing), x.tt_cores)
 
 

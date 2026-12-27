@@ -52,20 +52,17 @@ def _cap_ranks(
 
 
 def ut3svd(
-        data: Annotated[
+        cores: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
                 Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                    ],
-                    Spec(name='masks')
-                ],
             ],
             Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 
         max_tucker_ranks: Union[
@@ -75,28 +72,27 @@ def ut3svd(
             None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d+1')]
         ] = None,  # one cap, one per bond, or one per bond and stack element, (d+1,)+C
 
-        assume_orthogonal:  bool = False,                                         # data is not orthogonalized first
+        assume_orthogonal:  bool = False,                                         # cores is not orthogonalized first
         sharing:            Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
 ) -> Tuple[
     Annotated[
         Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
-                ],
-                Spec(name='masks')
-            ],
         ],
-        Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if data, prefix masks')
-    ],  # at the input's padded widths and the raw sweep's ranks: not necessarily minimal under truncation. mm and mq are prefixes,
-        #   but at the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
+        Spec(properties='orthogonal(tt[d-1]), tied if sharing')
+    ],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+        ],
+        Spec(properties='squashed if masks, prefix masks')
+    ],
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
     Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
-]:
+]:  # the widths of the input, and the raw sweep's ranks: not necessarily minimal under truncation. mm and mq are prefixes, but at
+    #   the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
     """Mask-truncated T3-SVD of a uniform Tucker tensor train -- the basic algorithm, matching ragged
     ``t3svd`` on real parts. Always **left-orthogonal**; under truncation **not** necessarily minimal.
 
@@ -124,11 +120,10 @@ def ut3svd(
     """
     match_types(ut3svd, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
-        sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
-    data = ut3_masking._real_slots_first(data)
-    masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data[:2], data[2], data[3])   # guards: masks must be host
-    shape = data[2]                                                     # static int tuple
-    tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
+        sharing_module._validate_group_tucker_rank_masks(masks[0], sharing_module.validate_sharing(sharing, shape))
+    cores, masks = ut3_masking._real_slots_first(cores, masks)
+    masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(cores, shape, masks)   # guards: masks must be host
+    tucker_mask, tt_mask = masks                                        # HOST bool rank masks
 
     d = masked_tucker.shape[0]
     n, r = masked_tucker.shape[-2], masked_tt.shape[-1]
@@ -168,41 +163,39 @@ def ut3svd(
     xnp, _, _ = get_backend(False, tree_contains_jax(ss_tt))
     kth_real_slot = np.argsort(~new_masks[1], axis=-1, kind='stable')
     ss_tt = xnp.take_along_axis(ss_tt, np.argsort(kth_real_slot, axis=-1), axis=-1)  # onto the real slots: moves a leg's only
-    return (out_tucker, out_tt, shape, new_masks), ss_tucker, ss_tt
+    return (out_tucker, out_tt), new_masks, ss_tucker, ss_tt
 
 
 def ut3_rank_adjustment_sweep(
-        data: Annotated[
+        cores: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
                 Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                    ],
-                    Spec(name='masks')
-                ],
             ],
             Spec(properties='tied if sharing')
         ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
         direction:  Literal['right_to_left', 'left_to_right'] = 'right_to_left',
         sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
-            ],
-            Spec(name='masks')
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
         ],
+        Spec(properties='tied if sharing')
     ],
-    Spec(properties='tied if sharing, squashed if data, prefix masks')
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+        ],
+        Spec(properties='squashed if masks, prefix masks')
+    ],
 ]:  # at the input's padded widths, and the ranks one sweep reaches: the minimal ones if the input is orthogonal in the
     #   opposite direction. mm and mq are prefixes, but at the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
     """A single lossless directional sweep that drops structurally-redundant ranks -- the uniform analog
@@ -224,59 +217,57 @@ def ut3_rank_adjustment_sweep(
     """
     match_types(ut3_rank_adjustment_sweep, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
-        sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
-    data = ut3_masking._real_slots_first(data)
-    if np.any(np.moveaxis(data[3][0].sum(axis=-1), 0, -1) > np.asarray(data[2])):   # n_i > N_i, which the TT steps cannot see
-        n, r = data[0].shape[-2], data[1].shape[-1]
-        tk, tt, shape, masks = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data)
-        data = (*ut3_operations.ut3_widened((tk, tt), n, r), shape, ut3_masking.ut3_widened_masks(masks, n, r))
+        sharing_module._validate_group_tucker_rank_masks(masks[0], sharing_module.validate_sharing(sharing, shape))
+    cores, masks = ut3_masking._real_slots_first(cores, masks)
+    if np.any(np.moveaxis(masks[0].sum(axis=-1), 0, -1) > np.asarray(shape)):   # n_i > N_i, which the TT steps cannot see
+        n, r = cores[0].shape[-2], cores[1].shape[-1]
+        cores, masks = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(cores, shape, masks)
+        cores, masks = ut3_operations.ut3_widened(cores, n, r), ut3_masking.ut3_widened_masks(masks, n, r)
     if direction == 'right_to_left':
-        def reverse(tk, tt, shape, masks):
-            return (*ut3_operations.ut3_reverse((tk, tt)), tuple(shape)[::-1], ut3_masking.ut3_reverse_masks(masks))
+        def reverse(cores, masks):
+            return ut3_operations.ut3_reverse(cores), ut3_masking.ut3_reverse_masks(masks)
         rev_sharing = None if sharing is None else tuple(reversed(tuple(sharing)))
-        return reverse(*_reduce_left_to_right(reverse(*data), sharing=rev_sharing))
+        cores, masks = reverse(cores, masks)
+        return reverse(*_reduce_left_to_right(cores, tuple(shape)[::-1], masks, sharing=rev_sharing))
     elif direction == 'left_to_right':
-        return _reduce_left_to_right(data, sharing=sharing)
+        return _reduce_left_to_right(cores, shape, masks, sharing=sharing)
     raise ValueError("direction must be 'left_to_right' or 'right_to_left'; got %r" % (direction,))
 
 
 def _reduce_left_to_right(
-        data: Annotated[
+        cores: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
                 Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                    ],
-                    Spec(name='masks')
-                ],
             ],
             Spec(properties='tied if sharing')
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],  # mn and the interior mr prefixes
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
-            ],
-            Spec(name='masks')
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
         ],
+        Spec(properties='tied if sharing')
     ],
-    Spec(properties='tied if sharing, squashed if data, prefix masks')
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+        ],
+        Spec(properties='squashed if masks, prefix masks')
+    ],
 ]:  # at the input's padded widths and the ranks of the left-to-right pass; mq[0] = mr[0], mq[d] = mr[d]
     """Single left-to-right pass with no orthogonalization first and no caps, lossless on any input: the ranks it
     reaches (with ``sharing``, those of the grouped two-phase sweep) are in the masks, the padded widths stay."""
-    masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data[:2], data[2], data[3])   # guards: masks must be host
-    shape = data[2]                                                     # static int tuple
-    tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
+    masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(cores, shape, masks)   # guards: masks must be host
+    tucker_mask, tt_mask = masks                                        # HOST bool rank masks
     n, r = masked_tucker.shape[-2], masked_tt.shape[-1]
 
     groups = None
@@ -300,7 +291,7 @@ def _reduce_left_to_right(
             (masked_tucker, masked_tt), no_caps, groups, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
     new_masks = truncation[0], ut3_orthogonalization._rebased_bond_masks(tt_mask, new_tt, r)
-    return (out_tucker, out_tt, shape, new_masks)
+    return (out_tucker, out_tt), new_masks
 
 
 def _ut3svd_step(

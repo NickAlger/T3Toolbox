@@ -23,14 +23,18 @@ def dense(x):  # the tensor of raw data x
 
 Z = dense(z)
 
-zc, ss_tucker, ss_tt = ut3_svd.ut3svd(z, max_tucker_ranks=4, max_tt_ranks=3)
-tucker_mask, tt_mask = zc[3]
+shape = z[2]
+cores, masks, ss_tucker, ss_tt = ut3_svd.ut3svd(z[:2], shape, z[3], max_tucker_ranks=4, max_tt_ranks=3)
+tucker_mask, tt_mask = masks
+zc = (*cores, shape, masks)
 print(zc[0].shape, zc[1].shape, ss_tucker.shape, ss_tt.shape)
 print(tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1))
 print(ranks.compute_minimal_ranks(zc[2], tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)))
 
-z_min = ut3_svd.ut3_rank_adjustment_sweep(zc, 'right_to_left')
+cores_min, masks_min = ut3_svd.ut3_rank_adjustment_sweep(cores, shape, masks, 'right_to_left')
+z_min = (*cores_min, shape, masks_min)
 print(z_min[3][0].sum(axis=-1), np.allclose(dense(z_min), dense(zc)))
 
-zn = ut3_operations.ut3_narrowed(zc, n=4, r=3)
+cores_n, masks_n = ut3_operations.ut3_narrowed(cores, masks, n=4, r=3)
+zn = (*cores_n, shape, masks_n)
 print(zn[0].shape, zn[1].shape, np.allclose(dense(zn), dense(zc)))

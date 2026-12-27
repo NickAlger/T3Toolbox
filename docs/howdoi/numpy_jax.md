@@ -31,7 +31,7 @@ Backend: `x` is the raw arrays an object holds (`.data`). Every program on this 
 |---|---|---|---|
 | Compile a function | `jax.jit(f)`, objects as arguments | `jax.jit(f)`, `.data` tuples as arguments | `jax.jit(f)` on the supercores, closing over `shape` and the masks |
 | Pass a rank cap | `jax.jit(f, static_argnames='r')` | the same | the same |
-| Round under jit | [`x.t3svd(max_tt_ranks=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), caps only, [no tolerance](#rank-caps-and-tolerances) | [`t3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Round under jit | [`x.t3svd(max_tt_ranks=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), caps only, [no tolerance](#rank-caps-and-tolerances) | [`t3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3], max_tt_ranks=...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Wait for the result, to time it | [`tree_block_until_ready(z)`](#t3toolbox.backend.base.common.tree_block_until_ready) | the same | the same |
 | Batch | the stack, or [`jax.vmap` over `.data`](#vmap-and-the-stack), ragged only | `jax.vmap`, or the stack | the stack only |
 

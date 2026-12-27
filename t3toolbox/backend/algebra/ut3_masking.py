@@ -36,6 +36,8 @@ __all__ = [
     'ut3_direct_sum_masks',
     'ut3_direct_sum_stack_masks',
     'ut3_corewise_add_masks',
+    'ut3_pushforward_masks',
+    'ut3_pushforward_on_point_legs_masks',
     'ut3_widened_masks',
     'ut3_unstack_masks',
     'ut3_stack_masks',
@@ -363,6 +365,77 @@ def ut3_corewise_add_masks(
     return tuple(over_K(m) for m in masks)
 
 
+def ut3_pushforward_masks(
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        K: Annotated[Tuple[int, ...], Spec(value='K')] = (),  # the stack of the directions
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')],
+    ],
+    Spec(properties='squashed if masks')
+]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = False⊕mr[d]
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_pushforward`: every edge twice, the left leg in the first
+    block and the right leg in the second."""
+    match_types(ut3_pushforward_masks, locals())
+    tkm, ttm = ut3_corewise_add_masks(masks, K)
+    first, second = ttm.copy(), ttm.copy()
+    second[0], first[-1] = False, False
+    return np.concatenate([tkm, tkm], axis=-1), np.concatenate([first, second], axis=-1)
+
+
+def ut3_pushforward_on_point_legs_masks(
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        K: Annotated[Tuple[int, ...], Spec(value='K')] = (),  # the stack of the directions
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')],
+    ],
+    Spec(properties='squashed if masks')
+]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mr[i]⊕False at the two ends
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_pushforward_on_point_legs`: at the two ends the T3's legs, then slots
+    that are not real.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.algebra.ut3_masking import ut3_make_masks, ut3_pushforward_masks, ut3_pushforward_on_point_legs_masks
+    >>> masks = ut3_make_masks((2, 3, 2), (1, 2, 3, 2), n=3, r=3)
+    >>> for f in (ut3_pushforward_masks, ut3_pushforward_on_point_legs_masks):
+    ...     print(f(masks)[1][[0, -1]].astype(int).tolist())             # the end masks
+    [[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0]]
+    [[1, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0]]
+    """
+    match_types(ut3_pushforward_on_point_legs_masks, locals())
+    return _on_point_legs_masks(ut3_pushforward_masks(masks, K), masks[1].shape[-1])
+
+
+def _on_point_legs_masks(
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(r,)', value='mr')],
+        ],  # the left leg in the first block, the right leg in the second
+        width: int,  # of the first block
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(n,)',   value='mn')],
+    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(r,)', value='mq')],
+]:  # mq = mr, but mq[0] and mq[d] are the leg's block of mr[0] and mr[d], followed by False
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations._on_point_legs`."""
+    match_types(_on_point_legs_masks, locals())
+    tkm, ttm = masks
+    r, none = ttm.shape[-1], ((0, 0),)
+    left  = np.pad(ttm[:1, ..., :width],  none * (ttm.ndim - 1) + ((0, r - width),))
+    right = np.pad(ttm[-1:, ..., width:], none * (ttm.ndim - 1) + ((0, width),))
+    return tkm, np.concatenate([left, ttm[1:-1], right], axis=0)
+
+
 def ut3_squash_tails_masks(
         masks: Tuple[
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
@@ -430,40 +503,37 @@ def ut3_stack_masks(
 
 
 def _real_slots_first(
-        data: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
         ],
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
-            ],
-            Spec(name='masks')
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
+        ],
+        Spec(properties='orthogonal(tt[0]) if cores, orthogonal(tt[d-1]) if cores')
     ],
-    Spec(properties='orthogonal(tt[0]) if data, orthogonal(tt[d-1]) if data, squashed if data, minimal ranks if data')
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+        ],
+        Spec(properties='squashed if masks, minimal ranks if masks')
+    ],
 ]:  # mm, mq: as many real slots as mn, mr, the first ones; but mq[0] = mr[0], mq[d] = mr[d]
     """The same T3 with the real slots of every Tucker edge and interior bond moved to the front, in their order: a permutation
     of each such edge's index, so the tensor, the ranks and the orthogonality are the input's. The boundary legs are not
     touched: slot ``k`` of a leg is component ``k`` of what the caller joins to it. For the sweeps that read the masks of the edges
     they re-base as prefixes."""
-    tk, tt, shape, (tkm, ttm) = data
+    (tk, tt), (tkm, ttm) = cores, masks
     if not any(np.any(m[..., 1:] & ~m[..., :-1]) for m in (tkm, ttm[1:-1])):
-        return data
+        return cores, masks
     xnp, _, _ = get_backend(True, tree_contains_jax((tk, tt)))
     first = lambda m: np.argsort(~m, axis=-1, kind='stable')
     order_n, order_r = first(tkm), first(ttm)
@@ -472,4 +542,4 @@ def _real_slots_first(
     tt = xnp.take_along_axis(tt, order_r[:-1][..., :, None, None], axis=-3)
     tt = xnp.take_along_axis(tt, order_n[..., None, :, None], axis=-2)
     tt = xnp.take_along_axis(tt, order_r[1:][..., None, None, :], axis=-1)
-    return tk, tt, shape, (np.take_along_axis(tkm, order_n, axis=-1), np.take_along_axis(ttm, order_r, axis=-1))
+    return (tk, tt), (np.take_along_axis(tkm, order_n, axis=-1), np.take_along_axis(ttm, order_r, axis=-1))

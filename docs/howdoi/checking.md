@@ -38,7 +38,7 @@ On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.
 
 | To check | [Frontend](#check-the-properties-operations-rely-on) | Ragged backend ([T3](#ragged-cores), [tangent](#ragged-coordinates)) | Uniform backend ([T3](#uniform-supercores), [tangent](#uniform-coordinates)) |
 |---|---|---|---|
-| T3 in orthogonal form | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
+| T3 in orthogonal form | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x[:2], x[2], x[3], 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
 | Frame orthogonal | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal), [`frame.orthogonality_residual`](#t3toolbox.tangent_vectors.T3Frame.orthogonality_residual) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
 | Tangent vector gauged | [`u.is_gauged()`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.tangent_vectors.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
 | Same frame | [`frames_equal(f1.data, f2.data)`](#t3toolbox.safety.frames_equal), ragged only (uniform: mask first, as in the uniform backend) | `frames_equal(f1, f2)` | `frames_equal(ufv_apply_frame_masks(f1), ufv_apply_frame_masks(f2))` |
@@ -625,17 +625,17 @@ X, Y = ut3_to_dense(x, shape), ut3_to_dense(y, shape)
 
 s = ut3_linalg.ut3_direct_sum(x, y)
 masks = ut3_masking.ut3_squash_tails_masks(ut3_masking.ut3_direct_sum_masks(masks_x, masks_y))
-s = (*ut3_operations.ut3_squash_tails(s), shape, masks)  # raw data again: the T3-SVD needs the masks
-z, _, _ = ut3_svd.ut3svd(s)
-s_cores, z_cores = ut3_apply_masks(s[:2], shape, s[3]), ut3_apply_masks(z[:2], shape, z[3])
+s = ut3_operations.ut3_squash_tails(s)
+z, z_masks, _, _ = ut3_svd.ut3svd(s, shape, masks)  # the T3-SVD needs the masks, and makes new ones
+s_cores, z_cores = ut3_apply_masks(s, shape, masks), ut3_apply_masks(z, shape, z_masks)
 print(np.linalg.norm(ut3_to_dense(z_cores, shape) - (X + Y)) / np.linalg.norm(X + Y) < 1e-12)
-print(cw.corewise_equal(z, s), cw.corewise_equal(s, s))
+print(cw.corewise_equal((*z, shape, z_masks), (*s, shape, masks)), cw.corewise_equal((*s, shape, masks), (*s, shape, masks)))
 
 minus_s = ut3_linalg.ut3_scale(s_cores, -1.0)
 distance = ut3_linalg.ut3_norm(ut3_linalg.ut3_direct_sum(z_cores, minus_s), shape)
 print(distance <= 1e-9 * max(ut3_linalg.ut3_norm(z_cores, shape), ut3_linalg.ut3_norm(s_cores, shape)))  # allclose
 
-print(ut3_orthogonality_residual(z, 'left') < 1e-12)
+print(ut3_orthogonality_residual(z, shape, z_masks, 'left') < 1e-12)
 ```
 
 ```text

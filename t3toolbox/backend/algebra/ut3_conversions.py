@@ -169,7 +169,7 @@ def ut3_corewise_from_t3(
     >>> dB, dG = ut3_conversions.ut3_corewise_from_t3(ux.data, y.data)
     >>> print(dG.shape)
     (3, 3, 4, 3)
-    >>> back = ut3_conversions.ut3_to_t3((dB, dG) + ux.data[2:])
+    >>> back = ut3_conversions.ut3_to_t3((dB, dG), ux.shape, ux.masks.data)
     >>> print(all(np.array_equal(a, b) for a, b in zip(back[1], y.tt_cores)))
     True
     """
@@ -206,17 +206,14 @@ def ut3_corewise_from_t3(
 
 
 def ut3_to_t3(
-        x: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 ) -> Union[
     Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), if C = ()
@@ -231,7 +228,7 @@ def ut3_to_t3(
     may be gappy, after a direct sum for one (``docs/uniform_masks_vs_ranks.md``).
     """
     match_types(ut3_to_t3, locals())
-    tucker_supercore, tt_supercore, shape, (tucker_masks, tt_masks) = x
+    (tucker_supercore, tt_supercore), (tucker_masks, tt_masks) = cores, masks
 
     stack_shape = tucker_supercore.shape[1:-2]
 
@@ -254,11 +251,6 @@ def ut3_to_t3(
 
     all_t3s = []
     for ii in range(tucker_supercore.shape[1]):
-        xi = (
-            tucker_supercore[:, ii],
-            tt_supercore[:, ii],
-            shape,
-            (tucker_masks[:, ii], tt_masks[:, ii]),
-        )
-        all_t3s.append(ut3_to_t3(xi))
+        all_t3s.append(ut3_to_t3(
+            (tucker_supercore[:, ii], tt_supercore[:, ii]), shape, (tucker_masks[:, ii], tt_masks[:, ii])))
     return tuple(all_t3s)

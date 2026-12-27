@@ -42,5 +42,9 @@
  "ut3_zeros tt_ranks": "ranks are given per stack element, or as one number",
  "ut3_zeros tucker_ranks": "ranks are given per stack element, or as one number",
  "utv_align_augmented_frame tt_ranks": "ranks are given per stack element, or as one number",
- "utv_align_augmented_frame tucker_ranks": "ranks are given per stack element, or as one number"
+ "utv_align_augmented_frame tucker_ranks": "ranks are given per stack element, or as one number",
+ "ut3_down_orthogonalize_tucker_cores ->[1]": "the uniform function returns the cores and their masks; what the ragged one returns are the two families of cores",
+ "ut3_down_orthogonalize_tucker_cores cores": "the ragged one works mode by mode, so its TT cores need not form a chain; the uniform one reads the masks of the bonds",
+ "ut3_up_orthogonalize_tt_cores ->[1]": "the uniform function returns the cores and their masks; what the ragged one returns are the two families of cores",
+ "ut3_up_orthogonalize_tt_cores cores": "the ragged one works mode by mode, so its TT cores need not form a chain; the uniform one reads the masks of the bonds"
 }

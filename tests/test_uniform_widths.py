@@ -115,7 +115,8 @@ class TestWidths(unittest.TestCase):
                     with self.subTest(pattern=name, sharing=sharing, caps=caps):
                         x = _point(name, tied=sharing is not None)
                         C = x[3][0].shape[1:-1]
-                        y, ss_tucker, ss_tt = ut3_svd.ut3svd(x, sharing=sharing, **caps)
+                        cores, masks, ss_tucker, ss_tt = ut3_svd.ut3svd(x[:2], x[2], x[3], sharing=sharing, **caps)
+                        y = (*cores, SHAPE, masks)
                         self.assert_widths(y, C, n, r)
                         self.assertEqual((ss_tucker.shape, ss_tt.shape), ((3,) + C + (n,), (4,) + C + (r,)))
                         self.assertTrue(np.all(ss_tucker[~y[3][0]] == 0) and np.all(ss_tt[~y[3][1]] == 0))
@@ -134,7 +135,8 @@ class TestWidths(unittest.TestCase):
                 for direction in ('right_to_left', 'left_to_right'):
                     with self.subTest(pattern=name, sharing=sharing, direction=direction):
                         x = _point(name, tied=sharing is not None)
-                        y = ut3_svd.ut3_rank_adjustment_sweep(x, direction, sharing=sharing)
+                        cores, masks = ut3_svd.ut3_rank_adjustment_sweep(x[:2], x[2], x[3], direction, sharing=sharing)
+                        y = (*cores, SHAPE, masks)
                         self.assert_widths(y, x[3][0].shape[1:-1], *WIDTHS)
                         self.assert_same_tensor(y, [_dense(cores) for cores in _elements(x)])
 
@@ -200,11 +202,12 @@ class TestWidenedAndNarrowed(unittest.TestCase):
                 self.assert_widths(wide, C, n + 2, r + 3)
                 self.assert_same_tensor(wide, want, tol=0)
                 self.assertFalse(wide[3][0][..., n:].any() or wide[3][1][..., r:].any())
-                back = ut3_operations.ut3_narrowed(wide, n=n, r=r)
-                for a, b in zip(back[:2] + back[3], x[:2] + x[3]):
+                cores, masks = ut3_operations.ut3_narrowed(wide[:2], wide[3], n=n, r=r)
+                for a, b in zip(cores + masks, x[:2] + x[3]):
                     self.assertTrue(np.array_equal(a, b))
                 self.assert_widths(_widened(x, r=r + 1), C, n, r + 1)
-                self.assert_widths(ut3_operations.ut3_narrowed(wide, n=n + 1), C, n + 1, r + 3)
+                cores, masks = ut3_operations.ut3_narrowed(wide[:2], wide[3], n=n + 1)
+                self.assert_widths((*cores, SHAPE, masks), C, n + 1, r + 3)
 
     def test_narrowed_to_the_ranks_after_a_t3svd(self):
         for name in PATTERNS:
@@ -228,7 +231,7 @@ class TestWidenedAndNarrowed(unittest.TestCase):
         ttm = ttm.copy()
         ttm[0] = np.arange(WIDTHS[1]) == WIDTHS[1] - 1
         with self.assertRaisesRegex(ValueError, r'TT edge 0 has 1 real slot\(s\) past the width 5'):
-            ut3_operations.ut3_narrowed((tk, tt, shape, (tkm, ttm)), r=5)
+            ut3_operations.ut3_narrowed((tk, tt), (tkm, ttm), r=5)
 
     def test_wrong_way(self):
         x, (n, r) = ut3._from_data(_point('rank 1')), WIDTHS

@@ -1260,7 +1260,7 @@ class TestUniformSharedTangent(unittest.TestCase):
                     1e-9 * float(np.linalg.norm(np.asarray(y_r.to_dense()))))
                 self.assertEqual(tuple(int(v) for v in y_u.tucker_ranks), y_r.tucker_ranks)
                 self.assertEqual(tuple(int(v) for v in y_u.tt_ranks), y_r.tt_ranks)
-                self.assertEqual(float(sharing.ut3_sharing_residual(y_u_data, spec)), 0.0)
+                self.assertEqual(float(sharing.ut3_sharing_residual(y_u_data[:2], y_u_data[2], y_u_data[3], spec)), 0.0)
 
     def test_mean_post_pass_matches_ragged_slices(self):
         # the corewise twin: the uniform drift-form mean == the ragged mean on the masked slices
@@ -1698,11 +1698,11 @@ class TestUniformShared(unittest.TestCase):
         # sharing=None and all-singleton partitions run the literal unshared sweep, bit-identically
         x = t3.TuckerTensorTrain.randn((6, 5, 4), (3, 3, 2), (1, 3, 2, 1))
         u = ut3.UniformTuckerTensorTrain.from_t3(x)
-        ref, sk0, st0 = but3svd.ut3svd(u.data, max_tucker_ranks=2)
+        ref, _, sk0, st0 = but3svd.ut3svd(u.supercores, u.shape, u.masks.data, max_tucker_ranks=2)
         for spec in (None, (0, 1, 2)):
             with self.subTest(sharing=spec):
-                got, sk, st = but3svd.ut3svd(u.data, max_tucker_ranks=2, sharing=spec)
-                for a, b in zip(ref[:2], got[:2]):
+                got, _, sk, st = but3svd.ut3svd(u.supercores, u.shape, u.masks.data, max_tucker_ranks=2, sharing=spec)
+                for a, b in zip(ref, got):
                     self.assertTrue(np.array_equal(np.asarray(a), np.asarray(b)))
                 self.assertTrue(np.array_equal(np.asarray(sk0), np.asarray(sk)))
                 self.assertTrue(np.array_equal(np.asarray(st0), np.asarray(st)))

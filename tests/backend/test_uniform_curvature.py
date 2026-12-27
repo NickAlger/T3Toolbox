@@ -1898,7 +1898,7 @@ class TestUniformSharedExactNewton(unittest.TestCase):
         self.assertTrue(all(np.isfinite(row['pKp']) for row in h if not row['converged']))
         self.assertLessEqual(ub['newton_steps'], 16)
         self.assertLess(abs(ub['losses'][-1] - ragged['losses'][-1]) / ragged['losses'][-1], 1e-9)   # same minimizer
-        self.assertTrue(bool(np.all(sharing.ut3_tucker_factors_shared((xu[0], xu[1]) + ux.data[2:], (0, 0, 1)))))
+        self.assertTrue(bool(np.all(sharing.ut3_tucker_factors_shared((xu[0], xu[1]), *ux.data[2:], (0, 0, 1)))))
 
     def test_group_ceiling_restart_backend_and_frontend(self):
         problem, sample, data, weight, restart = _shared_restart_template(*_CEILING_RESTART, seed=5)
@@ -1909,7 +1909,7 @@ class TestUniformSharedExactNewton(unittest.TestCase):
         self.assertLessEqual(sum(row['tr_accepted'] is False for row in ub['history']), 2)
         self.assertLessEqual(ub['newton_steps'], 17)        # tied 6 to 13 over the rounding; the per-mode lift 22 to 32
         self.assertLess(abs(ub['losses'][-1] - ragged['losses'][-1]) / ragged['losses'][-1], 1e-9)
-        self.assertTrue(bool(np.all(sharing.ut3_tucker_factors_shared((xb[0], xb[1]) + ux.data[2:], (0, 0, 1)))))
+        self.assertTrue(bool(np.all(sharing.ut3_tucker_factors_shared((xb[0], xb[1]), *ux.data[2:], (0, 0, 1)))))
         # (the frontend-IS-the-backend check moves to the frontend's own tests with the new frontend, P16 part 4)
 
     def test_group_ceiling_full_rank_start_is_the_ragged_run(self):

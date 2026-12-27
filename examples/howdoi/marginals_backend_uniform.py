@@ -35,7 +35,7 @@ W = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws])).data  # rank-1 weights
 print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(x[:2], x[2], x[3]), ut3_apply_masks(W[:2], W[2], W[3]), x[2]), np.einsum('ijk,i,j,k->', X, *ws)))
 
-m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x), axis=1)
+m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x[:2], x[2], x[3]), axis=1)
 print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
 
 point = t3t.MANIFOLD.base_point(x_object).frame

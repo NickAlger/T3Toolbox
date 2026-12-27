@@ -710,7 +710,7 @@ def _twin(geometry, batch, x0):
     base = (t3m.COREWISE if isinstance(geometry, t3m.CorewiseGeometry)
             else t3m.MANIFOLD if isinstance(geometry, t3m.SharedManifoldGeometry) else geometry)
     if sharing is not None:                                          # the shared base point: x0 tied
-        x0 = (ut3.UniformTuckerTensorTrain(*bsharing.ut3_tie_tucker_factors(x0.data, sharing)[:3], x0.masks)
+        x0 = (ut3.UniformTuckerTensorTrain(*bsharing.ut3_tie_tucker_factors(x0.supercores, x0.shape, x0.masks.data, sharing), x0.shape, x0.masks)
               if isinstance(x0, ut3.UniformTuckerTensorTrain)
               else t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x0.tucker_cores, sharing), x0.tt_cores))
     manifold = isinstance(base, t3m.ManifoldGeometry)

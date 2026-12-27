@@ -21,13 +21,13 @@ that act on a plain tensor train, which has no class of its own.
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#backend-tucker-tensor-trains) | [Uniform backend](#backend-uniform-supercores) |
 |---|---|---|---|
 | From a tensor train | [`TuckerTensorTrain.from_tensor_train(tt)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_tensor_train), ragged only | [`t3_from_tensor_train(tt)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_tensor_train) | [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3)`(t3_from_tensor_train(tt))` |
-| To a tensor train | [`x.to_tensor_train()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_tensor_train), ragged only | [`t3_to_tensor_train(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_tensor_train), [`t3_absorb_tucker_into_tt(*x)`](#t3toolbox.backend.algebra.t3_operations.t3_absorb_tucker_into_tt) | `t3_to_tensor_train(`[`ut3_to_t3(x)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3)`)`; stacked: `t3_to_tensor_train(`[`t3_stack`](#t3toolbox.backend.algebra.t3_operations.t3_stack)`(ut3_to_t3(x)))` |
+| To a tensor train | [`x.to_tensor_train()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_tensor_train), ragged only | [`t3_to_tensor_train(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_tensor_train), [`t3_absorb_tucker_into_tt(*x)`](#t3toolbox.backend.algebra.t3_operations.t3_absorb_tucker_into_tt) | `t3_to_tensor_train(`[`ut3_to_t3(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3)`)`; stacked: `t3_to_tensor_train(`[`t3_stack`](#t3toolbox.backend.algebra.t3_operations.t3_stack)`(ut3_to_t3(x[:2], x[2], x[3])))` |
 | From a Tucker decomposition | [`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain)`(tuple(a.T for a in A), c.to_tensor_train())` with `c` from [`t3svd_dense(C)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense) | `(tuple(a.T for a in A), `[`dense_ttsvd(C)[0]`](#t3toolbox.backend.algebra.t3_svd.dense_ttsvd)`)` | [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) of the ragged result |
-| To a Tucker decomposition | [`x.tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores) transposed; core [`from_tensor_train(x.tt_cores)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_tensor_train)[`.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | `x[0]` transposed; core [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)`(t3_from_tensor_train(x[1]))` | via [`ut3_to_t3(x)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3) |
+| To a Tucker decomposition | [`x.tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores) transposed; core [`from_tensor_train(x.tt_cores)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_tensor_train)[`.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | `x[0]` transposed; core [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)`(t3_from_tensor_train(x[1]))` | via [`ut3_to_t3(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3) |
 | From a canonical (CP) decomposition | [`TuckerTensorTrain.from_canonical(F)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_canonical), ragged only | [`t3_from_canonical(F)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_canonical) | [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3)`(t3_from_canonical(F))` |
 | Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(ut3_apply_masks(x[:2], x[2], x[3]))`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), [`ut3_squash_tails_masks(x[3])`](#t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks) |
 | Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x[:2])`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse), [`ut3_reverse_masks(x[3])`](#t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks) |
-| Remove redundant rank | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Remove redundant rank | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3], ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 
 `F` holds the CP factor matrices, rank first: shape `(R, N_i)`. On a uniform object the frontend
 spelling of the first two rows is `UniformTuckerTensorTrain.from_t3(TuckerTensorTrain.from_tensor_train(tt))`
@@ -438,7 +438,7 @@ def dense(x):  # the tensor of raw data x
 
 print(x[3][1].sum(-1), np.allclose(dense(x), T))  # TT ranks from the masks
 
-tt_again = t3_conversions.t3_to_tensor_train(ut3_conversions.ut3_to_t3(x))
+tt_again = t3_conversions.t3_to_tensor_train(ut3_conversions.ut3_to_t3(x[:2], x[2], x[3]))
 print([G.shape for G in tt_again])
 ```
 
@@ -469,7 +469,7 @@ On a stacked uniform T3, `ut3_to_t3` returns a tuple of unstacked T3s; restack t
 
 ```python
 xs = ut3_conversions.t3_to_ut3(t3_conversions.t3_from_tensor_train([np.random.randn(2, *G.shape) for G in wide]))
-tts = t3_conversions.t3_to_tensor_train(t3_operations.t3_stack(ut3_conversions.ut3_to_t3(xs)))
+tts = t3_conversions.t3_to_tensor_train(t3_operations.t3_stack(ut3_conversions.ut3_to_t3(xs[:2], xs[2], xs[3])))
 print([G.shape for G in tts])
 print(np.allclose(np.einsum('...aib,...bjc,...ckd->...ijk', *tts), dense(xs)))
 ```

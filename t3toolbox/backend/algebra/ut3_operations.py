@@ -115,44 +115,25 @@ def ut3_corewise_add(
 
 
 def ut3_pushforward(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
         ],
         directions: Tuple[
-            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        ],  # of x's padded shapes
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n+n, N)',    real='(mn[i]⊕mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(q, n+n, q)', real='(mq[i], mn[i]⊕mn[i], mq[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')],
-            ],
-            Spec(name='masks')
+            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)')],
+            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)')],
         ],
-    ],
-    Spec(properties='squashed if x')
-]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = False⊕mr[d]
-    """The derivative of the uniform T3 ``x`` along core directions, as a uniform T3 of doubled ranks.
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n+n, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(q, n+n, q)')],
+]:  # q = r+r
+    """The derivative of the uniform T3 ``cores`` along core directions, as a uniform T3 of doubled ranks. The masks:
+    :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_pushforward_masks`.
 
     The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_pushforward`. Every site is the full block core
     ``[[G, dG], [0, G]]``, the end sites included, as in :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`: the left leg
-    is in the first block and the right leg in the second. Closing vectors ``a``, ``b`` of ``x`` become ``(a, 0)`` and
-    ``(0, b)`` (:py:func:`ut3_pushforward_boundaries`); :py:func:`ut3_pushforward_on_point_legs` has ``x``'s own legs, slot for slot. The
-    padding of ``x`` and of the directions is don't-care, as everywhere on this layer.
+    is in the first block and the right leg in the second. Closing vectors ``a``, ``b`` of the T3 become ``(a, 0)`` and
+    ``(0, b)`` (:py:func:`ut3_pushforward_boundaries`); :py:func:`ut3_pushforward_on_point_legs` has the T3's own legs, slot for slot.
 
     Examples
     --------
@@ -160,12 +141,14 @@ def ut3_pushforward(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> import t3toolbox.backend.algebra.t3_operations as t3_operations
+    >>> import t3toolbox.backend.algebra.ut3_masking as ut3_masking
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
     >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)) for _ in range(2))
     >>> ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
-    >>> tk, tt, shape, masks = ut3_operations.ut3_pushforward(ux.data, uy.data[:2])
-    >>> J = ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(*masks))
+    >>> cores = ut3_operations.ut3_pushforward(ux.supercores, uy.supercores)
+    >>> masks = ut3_masking.ut3_pushforward_masks(ux.masks.data)
+    >>> J = ut3.UniformTuckerTensorTrain(*cores, ux.shape, ut3.UT3Masks(*masks))
     >>> print(J.tt_ranks.tolist())
     [1, 4, 6, 1]
     >>> ragged = t3.TuckerTensorTrain(*t3_operations.t3_pushforward(x.data, y.data))
@@ -173,69 +156,30 @@ def ut3_pushforward(
     True
     """
     s = match_types(ut3_pushforward, locals())
-    B, G, shape, (tkm, ttm) = x
-    dB, dG = directions
+    (B, G), (dB, dG) = cores, directions
     xnp, _, _ = get_backend(True, tree_contains_jax((B, G, dB, dG)))
-    S, n_K = s['K'] + s['C'], len(s['K'])
-    over_K = lambda a: a.reshape(a.shape[:1] + (1,) * n_K + a.shape[1:])     # (L,)+C+... -> (L,)+(1,)*|K|+C+...
-    tucker, tt = _jet_cores(over_K(B), over_K(G), dB, dG, xnp)
-    m_tk = np.broadcast_to(over_K(tkm), tkm.shape[:1] + S + tkm.shape[-1:])
-    m_tt = np.broadcast_to(over_K(ttm), ttm.shape[:1] + S + ttm.shape[-1:])
-    first, second = m_tt.copy(), m_tt.copy()
-    second[0], first[-1] = False, False                      # the left leg is in the first block, the right leg in the second
-    return tucker, tt, shape, (np.concatenate([m_tk, m_tk], axis=-1), np.concatenate([first, second], axis=-1))
+    over_K = lambda a: a.reshape(a.shape[:1] + (1,) * len(s['K']) + a.shape[1:])     # (d,)+C+... -> (d,)+(1,)*|K|+C+...
+    return tuple(_jet_cores(over_K(B), over_K(G), dB, dG, xnp))
 
 
 def ut3_pushforward_on_point_legs(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
         ],
         directions: Tuple[
-            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        ],  # of x's padded shapes
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n+n, N)',    real='(mn[i]⊕mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(q, n+n, q)', real='(mq[i], mn[i]⊕mn[i], mq[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')],
-            ],
-            Spec(name='masks')
+            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)')],
+            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)')],
         ],
-    ],
-    Spec(properties='squashed if x')
-]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mr[i]⊕False at the two ends: x's legs, then slots that are not real
-    """:py:func:`ut3_pushforward` on the boundary legs of ``x``: slot ``k`` of a leg is slot ``k`` of ``x``'s leg. For whatever meets the legs
-    slot by slot, a projection or a comparison with ``x`` with open legs. The slots past ``x``'s width are not real.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-    >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
-    >>> np.random.seed(0)
-    >>> x, y = (ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2))) for _ in range(2))
-    >>> for f in (ut3_operations.ut3_pushforward, ut3_operations.ut3_pushforward_on_point_legs):
-    ...     print(f(x.data, y.data[:2])[3][1][[0, -1]].astype(int).tolist())             # the end masks
-    [[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0]]
-    [[1, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0]]
-    """
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n+n, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(q, n+n, q)')],
+]:  # q = r+r
+    """:py:func:`ut3_pushforward` on the boundary legs of ``cores``: slot ``k`` of a leg is slot ``k`` of its leg. For whatever meets the legs
+    slot by slot, a projection or a comparison with open legs. The masks:
+    :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_pushforward_on_point_legs_masks`."""
     match_types(ut3_pushforward_on_point_legs, locals())
-    return _on_point_legs(ut3_pushforward(x, directions), x[1].shape[-1])
+    return _on_point_legs(ut3_pushforward(cores, directions), cores[1].shape[-1])
 
 
 def ut3_pushforward_boundaries(
@@ -278,45 +222,25 @@ def ut3_pushforward_boundaries(
 
 
 def _on_point_legs(
-        chain: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)')],
         ],  # the left leg in the first block, the right leg in the second
         width: int,  # of the first block
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)', real='(mq[i], mn[i], mq[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(r,)', value='mq')],
-        ],
-        Spec(name='masks')
-    ],
-]:  # mq = mr, but mq[0] and mq[d] are the leg's block of mr[0] and mr[d], followed by False
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)')],
+]:
     """A two-block chain with each leg restricted to its block, and that block at slots ``0, 1, ...``: a fixed linear map on each
-    leg, which reads no mask. The real slots of a block keep their places in it."""
+    leg. The slots of a block keep their places in it. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking._on_point_legs_masks`."""
     match_types(_on_point_legs, locals())
-    tk, tt, shape, (tkm, ttm) = chain
+    tk, tt = cores
     xnp, _, _ = get_backend(True, tree_contains_jax(tt))
     r, none = tt.shape[-1], ((0, 0),)
     first = xnp.pad(tt[:1, ..., :width, :, :], none * (tt.ndim - 3) + ((0, r - width), (0, 0), (0, 0)))
     tt = xnp.concatenate([first, tt[1:]], axis=0)
     last = xnp.pad(tt[-1:, ..., width:], none * (tt.ndim - 1) + ((0, width),))                     # d = 1: the core just changed
-    tt = xnp.concatenate([tt[:-1], last], axis=0)
-    left  = np.pad(ttm[:1, ..., :width],  none * (ttm.ndim - 1) + ((0, r - width),))
-    right = np.pad(ttm[-1:, ..., width:], none * (ttm.ndim - 1) + ((0, width),))
-    ttm = np.concatenate([left, ttm[1:-1], right], axis=0)
-    return tk, tt, shape, (tkm, ttm)
+    return tk, xnp.concatenate([tt[:-1], last], axis=0)
 
 
 def _two_block_boundaries(
@@ -370,34 +294,31 @@ def ut3_widened(
 
 
 def ut3_narrowed(
-        data: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
         n:  Optional[int] = None,  # the padded Tucker width of the result, at most the present one (None: the present one)
         r:  Optional[int] = None,  # the padded TT width of the result,     at most the present one (None: the present one)
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
-            ],
-            Spec(name='masks')
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
         ],
+        Spec(properties='orthogonal(tt[0]) if cores, orthogonal(tt[d-1]) if cores')
     ],
-    Spec(properties='squashed if data, minimal ranks if data, prefix masks if data, orthogonal(tt[0]) if data, orthogonal(tt[d-1]) if data')
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+        ],
+        Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+    ],
 ]:  # the same tensor and the same real slots, stored at the padded widths m = n, q = r that are asked for
     """The same uniform T3 at smaller padded widths ``(n, r)``: the trailing slots of every edge are dropped, the boundary legs'
     with the bonds'. The dropped slots must be padding: a real slot past the new width raises ``ValueError``, since
@@ -414,23 +335,23 @@ def ut3_narrowed(
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> import t3toolbox.backend.algebra.ut3_svd as ut3_svd
     >>> np.random.seed(0)
-    >>> x = ut3_conversions.t3_to_ut3(t3_constructors.t3_corewise_randn((6, 7, 5), (4, 5, 3), (1, 4, 3, 1)))
-    >>> y, _, _ = ut3_svd.ut3svd(x, max_tucker_ranks=2, max_tt_ranks=2)
+    >>> *x, shape, masks = ut3_conversions.t3_to_ut3(t3_constructors.t3_corewise_randn((6, 7, 5), (4, 5, 3), (1, 4, 3, 1)))
+    >>> y, y_masks, _, _ = ut3_svd.ut3svd(tuple(x), shape, masks, max_tucker_ranks=2, max_tt_ranks=2)
     >>> print(y[0].shape, y[1].shape)                           # the widths of x
     (3, 5, 7) (3, 4, 5, 4)
-    >>> z = ut3_operations.ut3_narrowed(y, n=2, r=2)
+    >>> z, z_masks = ut3_operations.ut3_narrowed(y, y_masks, n=2, r=2)
     >>> print(z[0].shape, z[1].shape)
     (3, 2, 7) (3, 2, 2, 2)
-    >>> dense_y, dense_z = (ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(t[:2], t[2], t[3]), t[2]) for t in (y, z))
+    >>> dense_y, dense_z = (ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(t, shape, m), shape) for t, m in ((y, y_masks), (z, z_masks)))
     >>> bool(np.allclose(dense_z, dense_y))
     True
-    >>> ut3_operations.ut3_narrowed(y, r=1)
+    >>> ut3_operations.ut3_narrowed(y, y_masks, r=1)
     Traceback (most recent call last):
         ...
     ValueError: ut3_narrowed: TT edge 1 has 1 real slot(s) past the width 1; dropping them would change the tensor (t3svd lowers ranks, and moves the real slots to the front, but for a boundary leg's)
     """
     match_types(ut3_narrowed, locals())
-    tk, tt, shape, (tkm, ttm) = data
+    (tk, tt), (tkm, ttm) = cores, masks
     n0, r0 = tk.shape[-2], tt.shape[-1]
     n, r = n0 if n is None else n, r0 if r is None else r
     if not (0 <= n <= n0 and 0 <= r <= r0):
@@ -443,7 +364,7 @@ def ut3_narrowed(
             raise ValueError('ut3_narrowed: %s edge %d has %d real slot(s) past the width %d; dropping them would change the '
                              'tensor (t3svd lowers ranks, and moves the real slots to the front, but for a boundary leg\'s)'
                              % (name, ii, lost[ii], width))
-    return tk[..., :n, :], tt[..., :r, :n, :r], shape, (tkm[..., :n], ttm[..., :r])
+    return (tk[..., :n, :], tt[..., :r, :n, :r]), (tkm[..., :n], ttm[..., :r])
 
 
 def ut3_segment(

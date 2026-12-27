@@ -1951,14 +1951,14 @@ def uniform_minimal(
     """
     s = match_types(uniform_minimal, locals(), notes={'x': bgeo._CLOSE_FIRST})
     shape = s['N']
-    x = ut3_masking._real_slots_first(x)
+    cores, masks = ut3_masking._real_slots_first(x[:2], x[3])
     rank_of = lambda masks: tuple(np.asarray(m).sum(axis=-1) for m in masks)
-    if _is_minimal(shape, *rank_of(x[3]), sharing):
-        return x
-    y, _, _ = ut3_svd.ut3svd(x, sharing=sharing)
-    if _is_minimal(shape, *rank_of(y[3]), sharing):
-        return y
-    return ut3_svd.ut3_rank_adjustment_sweep(y, 'right_to_left', sharing=sharing)
+    if _is_minimal(shape, *rank_of(masks), sharing):
+        return x if masks is x[3] else (*cores, x[2], masks)
+    cores, masks, _, _ = ut3_svd.ut3svd(cores, x[2], masks, sharing=sharing)
+    if not _is_minimal(shape, *rank_of(masks), sharing):
+        cores, masks = ut3_svd.ut3_rank_adjustment_sweep(cores, x[2], masks, 'right_to_left', sharing=sharing)
+    return (*cores, x[2], masks)
 
 
 # --------------------------------------------------------------------------------------------------

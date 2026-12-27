@@ -712,7 +712,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
 
     def _to_ragged(self):
         """The ragged vector or covector of the real entries; stacked, a nested tuple shaped like the stack."""
-        tree = ut3_conversions.ut3_to_t3(self.coordinates + (self.shape, self._full_masks))
+        tree = ut3_conversions.ut3_to_t3(self.coordinates, self.shape, self._full_masks)
 
         def wrap(t):
             if common.is_ndarray(t[0][0]):

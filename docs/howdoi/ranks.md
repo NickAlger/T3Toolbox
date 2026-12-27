@@ -19,8 +19,8 @@ ranks. Backend: `x` is the raw data (`.data`).
 | Raise the ranks, same tensor | [`x.resize(x.shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only; uniform: [round trip](#uniform-tucker-tensor-trains) | [`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes) | round trip: [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3), the ragged cell, [`t3_to_ut3(x, n=, r=)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
 | Change the mode sizes | `x.resize(new_shape, n, r)`, ragged only | `tucker_change_core_shapes(tucker_cores, new_shape, n)` | round trip, as above |
 | Widen the padding only | [`x.widened(n=8, r=6)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened), uniform only | none: ragged cores have no padding | [`ut3_widened(x[:2], 8, 6)`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened), [`ut3_widened_masks(x[3], 8, 6)`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks) |
-| Drop padding, for smaller arrays | [`x.narrowed(n=5, r=3)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed), uniform only | none | [`ut3_narrowed(x, 5, 3)`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) |
-| Lower the ranks | [`x.t3svd(max_tucker_ranks=n, max_tt_ranks=r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), see [Rounding](rounding.md) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Drop padding, for smaller arrays | [`x.narrowed(n=5, r=3)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed), uniform only | none | [`ut3_narrowed(x[:2], x[3], 5, 3)`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) |
+| Lower the ranks | [`x.t3svd(max_tucker_ranks=n, max_tt_ranks=r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), see [Rounding](rounding.md) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3], ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Minimal ranks of a structure | [`TuckerTensorTrain.get_minimal_ranks(shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks), [`x.minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)`, rank arrays |
 | What a structure costs | [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size) (ragged only), [`manifold_dim(x.structure)`](#t3toolbox.manifold.manifold_dim) | [`t3_core_shapes(shape, n, r)`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes), [`compute_manifold_dim(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | `compute_manifold_dim(shape, n[:, k], r[:, k])`, one call per stack element `k` |
 | Every rank plus `p` | [`x.oversampled_ranks(p)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks) | [`oversampled_ranks(shape, n, r, p)`](#t3toolbox.backend.algebra.ranks.oversampled_ranks) | `oversampled_ranks(shape, n, r, p)`, rank arrays |
@@ -604,9 +604,10 @@ X = dense(ux)
 
 uw = (*ut3_operations.ut3_widened(ux[:2], 8, 6), ux[2], ut3_masking.ut3_widened_masks(ux[3], 8, 6))
 print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(dense(uw), X))
-print(ut3_operations.ut3_narrowed(uw, 5, 3)[0].shape)
+(narrow_tucker, narrow_tt), _ = ut3_operations.ut3_narrowed(uw[:2], uw[3], 5, 3)
+print(narrow_tucker.shape)
 
-tucker_cores, tt_cores = ut3_to_t3(uw)
+tucker_cores, tt_cores = ut3_to_t3(uw[:2], uw[2], uw[3])
 x0 = (t3_operations.tucker_change_core_shapes(tucker_cores, shape, n),
       tt_operations.tt_change_core_shapes(tt_cores, n, r))
 uy = t3_to_ut3(x0, n=8, r=6)

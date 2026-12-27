@@ -28,7 +28,7 @@ program in the section its heading links to.
 | Elementwise product, truncated | [`x.t3m(y, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3m), ragged only | [`t3m_inplace_fused(x, y, ...)`](#t3toolbox.backend.algebra.t3_linalg.t3m_inplace_fused) | none |
 | Inner product | [`x.inner(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner) | [`t3_inner_product(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | [`ut3_inner(ut3_apply_masks(x[:2], x[2], x[3]), ut3_apply_masks(y[:2], y[2], y[3]), x[2])`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
 | Norm | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x[:2], x[2], x[3]), x[2])`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
-| The same tensor at lower ranks | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| The same tensor at lower ranks | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3], ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 
 **Tangent vectors**
 
@@ -708,9 +708,9 @@ print(np.isclose(ut3_linalg.ut3_norm(x, shape), np.linalg.norm(X)))
 
 s = ut3_operations.ut3_squash_tails(s)  # the sum, its boundary TT ranks 1 again
 masks = ut3_masking.ut3_squash_tails_masks(ut3_masking.ut3_direct_sum_masks(masks_x, masks_y))
-z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd((*s, shape, masks), max_tucker_ranks=4, max_tt_ranks=3)
+z, z_masks, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd(s, shape, masks, max_tucker_ranks=4, max_tt_ranks=3)
 print(z[0].shape, z[1].shape)  # the two supercores, at the widths of the sum
-print(z[3][0].sum(axis=-1), z[3][1].sum(axis=-1))  # the ranks
+print(z_masks[0].sum(axis=-1), z_masks[1].sum(axis=-1))  # the ranks
 ```
 
 ```text

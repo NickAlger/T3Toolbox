@@ -22,11 +22,11 @@ for ragged and uniform objects except where marked. Backend: they are the raw da
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores-and-frames) |
 |---|---|---|---|
 | Enter the shared format | [`x.share(sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.share), ragged only | [`t3_share_tucker_factors(x, sharing, ...)`](#t3toolbox.backend.algebra.t3_svd.t3_share_tucker_factors) | none; share the ragged data, then [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
-| Are the factors tied? | [`x.has_shared_tucker_factors(sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors) | [`tucker_factors_shared(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_factors_shared), [`tucker_sharing_residual(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_sharing_residual) | [`ut3_tucker_factors_shared(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tucker_factors_shared), [`ut3_sharing_residual(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_sharing_residual) |
-| Tie nearly-tied factors by averaging | [`shared(COREWISE, sharing).base_point(x)`](#t3toolbox.manifold.CorewiseGeometry.base_point) | [`tucker_tie_factors(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_tie_factors) | [`ut3_tie_tucker_factors(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tie_tucker_factors) |
-| Round, and get the group spectrum | [`x.t3svd(sharing=sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Are the factors tied? | [`x.has_shared_tucker_factors(sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors) | [`tucker_factors_shared(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_factors_shared), [`tucker_sharing_residual(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_sharing_residual) | [`ut3_tucker_factors_shared(x[:2], x[2], x[3], sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tucker_factors_shared), [`ut3_sharing_residual(x[:2], x[2], x[3], sharing)`](#t3toolbox.backend.algebra.sharing.ut3_sharing_residual) |
+| Tie nearly-tied factors by averaging | [`shared(COREWISE, sharing).base_point(x)`](#t3toolbox.manifold.CorewiseGeometry.base_point) | [`tucker_tie_factors(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_tie_factors) | [`ut3_tie_tucker_factors(x[:2], x[2], x[3], sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tie_tucker_factors) |
+| Round, and get the group spectrum | [`x.t3svd(sharing=sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3], sharing=sharing, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Minimal ranks | [`x.minimal_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks) | [`compute_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | the same, rank arrays |
-| Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left', sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
+| Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left', sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x[:2], x[2], x[3], 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
 | Raise the ranks, same tensor | [`x.resize(x.shape, n, r, sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only | [`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes), then `tucker_tie_factors` | none; convert to ragged |
 | Which ranks to raise next | [`x.continuation_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks), ragged and unstacked only | [`compute_continuation_ranks(shape, ss_tucker, ss_tt, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_continuation_ranks) | none; convert to ragged |
 | Degrees of freedom | [`manifold_dim(x.structure, sharing=sharing)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | the same, one call per stack element |
@@ -781,12 +781,16 @@ labels = (0, 0, 1)
 x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1))
 ux = t3_to_ut3(x.share(labels, max_tucker_ranks=3).data)
 groups = sharing.validate_sharing(labels, ux[2])
-print(sharing.ut3_tucker_factors_shared(ux, labels), sharing.ut3_tucker_factors_shared(t3_to_ut3(x.data), labels))
-print(sharing.ut3_tucker_factors_shared(sharing.ut3_tie_tucker_factors(t3_to_ut3(x.data), labels), labels))
+print(sharing.ut3_tucker_factors_shared(ux[:2], ux[2], ux[3], labels))
+*untied, shape, masks = t3_to_ut3(x.data)
+print(sharing.ut3_tucker_factors_shared(tuple(untied), shape, masks, labels))
+tied = sharing.ut3_tie_tucker_factors(tuple(untied), shape, masks, labels)
+print(sharing.ut3_tucker_factors_shared(tied, shape, masks, labels))
 
-uy, ss_tucker, ss_tt = ut3_svd.ut3svd(ux, sharing=labels, max_tucker_ranks=2)
-print(uy[3][0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
-uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
+uy, uy_masks, ss_tucker, ss_tt = ut3_svd.ut3svd(ux[:2], ux[2], ux[3], sharing=labels, max_tucker_ranks=2)
+print(uy_masks[0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
+uz, uz_masks = ut3_svd.ut3_rank_adjustment_sweep(ux[:2], ux[2], ux[3], 'right_to_left', sharing=labels)
+uz = (*uz, ux[2], uz_masks)
 
 def dense(x):  # the tensor of raw data x
     return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
@@ -801,11 +805,12 @@ u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
 print(sharing.ufv_tied_coordinates_residual(u, frame[4], masks, sd) < 1e-12)
 
 ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]), shared_data=sd)
-print(sharing.ut3_tucker_factors_shared(ux_new, labels))
+print(sharing.ut3_tucker_factors_shared(ux_new[:2], ux_new[2], ux_new[3], labels))
 ```
 
 ```text
-True False
+True
+False
 True
 [2 2 2] True
 [3 3 2] True
@@ -825,7 +830,7 @@ c = sharing.ufv_share_tucker_coordinates_corewise(gc, ux[2], ufv_masking.ufv_cor
 print(np.allclose(c[0][0], c[0][1]))
 
 ux_c = (*ut3_operations.ut3_corewise_add(ux[:2], c), *ux[2:])  # the shape and the masks of ux
-print(sharing.ut3_tucker_factors_shared(ux_c, labels))
+print(sharing.ut3_tucker_factors_shared(ux_c[:2], ux_c[2], ux_c[3], labels))
 ```
 
 ```text

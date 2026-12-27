@@ -489,7 +489,9 @@ def utv_to_ut3_on_point_legs(
     True
     """
     match_types(utv_to_ut3_on_point_legs, locals())
-    return ut3_operations._on_point_legs(utv_to_ut3(frame_data, coordinates, shared_data=shared_data), frame_data[2].shape[-1])
+    *cores, shape, masks = utv_to_ut3(frame_data, coordinates, shared_data=shared_data)
+    rL = frame_data[2].shape[-1]
+    return (*ut3_operations._on_point_legs(tuple(cores), rL), shape, ut3_masking._on_point_legs_masks(masks, rL))
 
 
 def utv_to_ut3_boundaries(
@@ -610,8 +612,8 @@ def utv_retract(
     doubled-rank embedding (:py:func:`utv_to_ut3` with ``shared_data``) followed by the GROUPED
     mask-truncated SVD (``ut3svd(sharing=...)``), so the retracted point's factors stay exactly tied."""
     s = match_types(utv_retract, locals())
-    doubled = utv_to_ut3(frame_data, _add_point_coordinates(centers, coordinates),
-                         shared_data=shared_data)    # .data, stack K + C
+    *doubled, shape, doubled_masks = utv_to_ut3(frame_data, _add_point_coordinates(centers, coordinates),
+                                                shared_data=shared_data)    # stack K + C
     ss, n_K = s['K'] + s['C'], len(s['K'])            # K + C, the stack of the shifted UT3
 
     down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_data[5]
@@ -625,12 +627,15 @@ def utv_retract(
 
     sharing_labels = (None if shared_data is None
                       else sharing_module.groups_to_labels(shared_data.groups))
-    new_data, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
-        doubled, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
+    cores, masks, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
+        tuple(doubled), shape, doubled_masks, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
         sharing=sharing_labels)
     # From the doubled widths back to the frame's: the left leg is the first block, the right leg the second, the other edges are prefixes.
     D, _U, L, R = frame_data[:4]
-    return ut3_operations.ut3_narrowed(ut3_operations._on_point_legs(new_data, L.shape[-1]), n=D.shape[-2], r=max(L.shape[-1], R.shape[-1]))
+    rL, rR = L.shape[-1], R.shape[-1]
+    cores, masks = ut3_operations.ut3_narrowed(ut3_operations._on_point_legs(cores, rL), ut3_masking._on_point_legs_masks(masks, rL),
+                                               n=D.shape[-2], r=max(rL, rR))
+    return (*cores, shape, masks)
 
 
 def _add_point_coordinates(

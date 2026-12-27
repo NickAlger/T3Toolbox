@@ -58,6 +58,16 @@ All notable changes to T3Toolbox are documented here. The format follows
 
   `ut3_apply_masks(x)` is now `ut3_apply_masks(x[:2], x[2], x[3])`, and returns the two supercores.
 
+  **The functions that need the masks take `cores, shape, masks`, each where it is used, and return only what they make**: `ut3svd` returns `cores, masks, ss_tucker, ss_tt`;
+  `ut3_rank_adjustment_sweep`, `ut3_down_orthogonalize_tucker_cores`, `ut3_up_orthogonalize_tt_cores`, `ut3_left_orthogonalize_tt_cores`, `ut3_right_orthogonalize_tt_cores` and `ut3_narrowed`,
+  which takes no `shape`, return `cores, masks`; `ut3_tie_tucker_factors` returns the cores. So do `ut3_to_t3`, `ut3_orthogonality_residual`, `ut3_sharing_residual` and
+  `ut3_tucker_factors_shared` take them. `ut3_pushforward` and `ut3_pushforward_on_point_legs` take the cores and the directions alone; their masks are `ut3_masking.ut3_pushforward_masks(masks, K)` and
+  `ut3_pushforward_on_point_legs_masks(masks, K)`, new, with `K` the stack of directions:
+
+  ```python
+  y, y_masks, ss_tucker, ss_tt = ut3_svd.ut3svd(x[:2], x[2], x[3], max_tt_ranks=3)                # was (y, ss_tucker, ss_tt) = ut3svd(x, max_tt_ranks=3)
+  ```
+
   `ut3_concatenate` no longer pads the pieces to one width: widen them first, supercores and masks. Seams whose real slots differ are refused by `ut3_concatenate_masks`. The
   methods of `UniformTuckerTensorTrain` and of the corewise vectors are as before.
 

@@ -26,14 +26,14 @@ X, Y = ut3_to_dense(x, shape), ut3_to_dense(y, shape)
 
 s = ut3_linalg.ut3_direct_sum(x, y)
 masks = ut3_masking.ut3_squash_tails_masks(ut3_masking.ut3_direct_sum_masks(masks_x, masks_y))
-s = (*ut3_operations.ut3_squash_tails(s), shape, masks)  # raw data again: the T3-SVD needs the masks
-z, _, _ = ut3_svd.ut3svd(s)
-s_cores, z_cores = ut3_apply_masks(s[:2], shape, s[3]), ut3_apply_masks(z[:2], shape, z[3])
+s = ut3_operations.ut3_squash_tails(s)
+z, z_masks, _, _ = ut3_svd.ut3svd(s, shape, masks)  # the T3-SVD needs the masks, and makes new ones
+s_cores, z_cores = ut3_apply_masks(s, shape, masks), ut3_apply_masks(z, shape, z_masks)
 print(np.linalg.norm(ut3_to_dense(z_cores, shape) - (X + Y)) / np.linalg.norm(X + Y) < 1e-12)
-print(cw.corewise_equal(z, s), cw.corewise_equal(s, s))
+print(cw.corewise_equal((*z, shape, z_masks), (*s, shape, masks)), cw.corewise_equal((*s, shape, masks), (*s, shape, masks)))
 
 minus_s = ut3_linalg.ut3_scale(s_cores, -1.0)
 distance = ut3_linalg.ut3_norm(ut3_linalg.ut3_direct_sum(z_cores, minus_s), shape)
 print(distance <= 1e-9 * max(ut3_linalg.ut3_norm(z_cores, shape), ut3_linalg.ut3_norm(s_cores, shape)))  # allclose
 
-print(ut3_orthogonality_residual(z, 'left') < 1e-12)
+print(ut3_orthogonality_residual(z, shape, z_masks, 'left') < 1e-12)

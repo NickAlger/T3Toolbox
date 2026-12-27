@@ -415,7 +415,7 @@ def _require_tied(x: typ.Any, sharing: typ.Sequence, who: str, argument: str) ->
         data = x.coordinates + ((x.shape, x._full_masks) if hasattr(x, 'masks') else ()) if hasattr(x, 'coordinates') else x.data
     if checks_active(data[:2]):
         residual = (backend_sharing.tucker_sharing_residual(data[0], sharing) if len(data) == 2 else
-                    backend_sharing.ut3_sharing_residual(data, sharing))
+                    backend_sharing.ut3_sharing_residual(data[:2], data[2], data[3], sharing))
         require(bool((residual <= effective_rtol(data[0] if len(data) == 2 else data[:2])).all()),
                 '%s requires %s tied within each sharing group. Make a tied point with the geometry\'s base_point (or '
                 'backend.algebra.sharing.tucker_tie_factors) and a tied vector with its randn or riesz, or run in unsafe mode (safety.unsafe()).' % (who, argument))

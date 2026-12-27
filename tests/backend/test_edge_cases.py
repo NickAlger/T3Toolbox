@@ -737,9 +737,11 @@ class TestSVDs(unittest.TestCase):
                 x = UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 3, 2), stack_shape=C), n=5, r=5)
                 right = self._scattered(x.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores())
                 left = self._scattered(x.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores())
-                self.assertSameTensor(dense(ut3_svd.ut3svd(right, assume_orthogonal=True)[0]), dense(right))
+                cores, masks, _, _ = ut3_svd.ut3svd(right[:2], right[2], right[3], assume_orthogonal=True)
+                self.assertSameTensor(dense((*cores, right[2], masks)), dense(right))
                 for direction in ('left_to_right', 'right_to_left'):
-                    self.assertSameTensor(dense(ut3_svd.ut3_rank_adjustment_sweep(right, direction)), dense(right))
+                    cores, masks = ut3_svd.ut3_rank_adjustment_sweep(right[:2], right[2], right[3], direction)
+                    self.assertSameTensor(dense((*cores, right[2], masks)), dense(right))
                 frame, centers = ufv_conversions.ut3_orthogonal_representations(left, already_left_orthogonal=True)
                 p = ubv.UT3BasePoint(ubv.UT3Frame(*frame[:5], ubv.UT3FrameMasks(*frame[5])), centers)
                 self.assertLess(np.max(p.frame.orthogonality_residual), 1e-10)
@@ -840,7 +842,7 @@ class TestSVDs(unittest.TestCase):
         tk[1], tt[1], tkm[1] = tk[1][order], tt[1][:, order], tkm[1][order]
         for f in (ut3_svd.ut3svd, ut3_svd.ut3_rank_adjustment_sweep):
             with self.assertRaisesRegex(ValueError, 'rank masks'):
-                f((tk, tt, shape, (tkm, ttm)), sharing=(0, 0, 1))
+                f((tk, tt), shape, (tkm, ttm), sharing=(0, 0, 1))
 
     def test_caps(self):
         x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=(3, 3))

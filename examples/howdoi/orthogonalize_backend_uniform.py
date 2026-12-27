@@ -22,12 +22,17 @@ def dense(x):  # the tensor of raw data x
 
 X = dense(x)
 
-xl = ut3_orth.ut3_left_orthogonalize_tt_cores(ut3_orth.ut3_down_orthogonalize_tucker_cores(x))
-xr = ut3_orth.ut3_right_orthogonalize_tt_cores(ut3_orth.ut3_down_orthogonalize_tucker_cores(x))
-print(ut3_orth.ut3_orthogonality_residual(xl, 'left') < 1e-12, ut3_orth.ut3_orthogonality_residual(xr, 'right') < 1e-12)
+cores, shape, masks = x[:2], x[2], x[3]
+down, down_masks = ut3_orth.ut3_down_orthogonalize_tucker_cores(cores, shape, masks)
+left, left_masks = ut3_orth.ut3_left_orthogonalize_tt_cores(down, shape, down_masks)
+right, right_masks = ut3_orth.ut3_right_orthogonalize_tt_cores(down, shape, down_masks)
+print(ut3_orth.ut3_orthogonality_residual(left, shape, left_masks, 'left') < 1e-12,
+      ut3_orth.ut3_orthogonality_residual(right, shape, right_masks, 'right') < 1e-12)
+xl, xr = (*left, shape, left_masks), (*right, shape, right_masks)
 print(x[3][1].sum(axis=-1), xl[3][1].sum(axis=-1), xr[3][1].sum(axis=-1))
 print(np.allclose(dense(xl), X), np.isclose(np.linalg.norm(xl[1][-1]), np.linalg.norm(X)))
-print(np.allclose(dense(ut3_orth.ut3_up_orthogonalize_tt_cores(x)), X))
+up, up_masks = ut3_orth.ut3_up_orthogonalize_tt_cores(cores, shape, masks)
+print(np.allclose(dense((*up, shape, up_masks)), X))
 
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations
 

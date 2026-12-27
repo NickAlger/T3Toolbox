@@ -31,6 +31,6 @@ print(np.isclose(ut3_linalg.ut3_norm(x, shape), np.linalg.norm(X)))
 
 s = ut3_operations.ut3_squash_tails(s)  # the sum, its boundary TT ranks 1 again
 masks = ut3_masking.ut3_squash_tails_masks(ut3_masking.ut3_direct_sum_masks(masks_x, masks_y))
-z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd((*s, shape, masks), max_tucker_ranks=4, max_tt_ranks=3)
+z, z_masks, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd(s, shape, masks, max_tucker_ranks=4, max_tt_ranks=3)
 print(z[0].shape, z[1].shape)  # the two supercores, at the widths of the sum
-print(z[3][0].sum(axis=-1), z[3][1].sum(axis=-1))  # the ranks
+print(z_masks[0].sum(axis=-1), z_masks[1].sum(axis=-1))  # the ranks

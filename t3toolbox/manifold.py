@@ -175,6 +175,13 @@ def _ragged_base_point(
     return bvf.T3BasePoint(bvf.T3Frame(*frame), centers)
 
 
+def _tied_ut3(
+        x:        ut3.UniformTuckerTensorTrain,
+        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+) -> ut3.UniformTuckerTensorTrain:  # each group's Tucker factors set to their mean
+    return ut3.UniformTuckerTensorTrain(*backend_sharing.ut3_tie_tucker_factors(x.supercores, x.shape, x.masks.data, sharing), x.shape, x.masks)
+
+
 def _uniform_tangent(
         frame: ubv.UT3Frame,
         coordinates: Tuple[
@@ -858,7 +865,7 @@ class SharedManifoldGeometry:
         self.groups(x.shape)
         if isinstance(x, ut3.UniformTuckerTensorTrain):
             return ubv.ut3_orthogonal_representations(
-                ubv._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, self.sharing)))
+                _tied_ut3(x, self.sharing))
         tied = t3.TuckerTensorTrain(backend_sharing.tucker_tie_factors(x.tucker_cores, self.sharing), x.tt_cores)
         return _ragged_base_point(tied)
 
@@ -1340,7 +1347,7 @@ class CorewiseGeometry:
             return x
         self._groups(x)
         if isinstance(x, ut3.UniformTuckerTensorTrain):
-            return ubv._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, self.sharing))
+            return _tied_ut3(x, self.sharing)
         return t3.TuckerTensorTrain(backend_sharing.tucker_tie_factors(x.tucker_cores, self.sharing), x.tt_cores)
 
     @overload
@@ -1506,10 +1513,9 @@ class CorewiseGeometry:
         safety.check_numerical_properties(CorewiseGeometry.retract, locals(), sharing=self.sharing)
         if uniform:
             K = v.stack_shape[:len(v.stack_shape) - len(x.stack_shape)]
-            data = (*ut3_operations.ut3_corewise_add(x.supercores, v.coordinates), x.shape, ut3_masking.ut3_corewise_add_masks(x.masks.data, K))
-            if self.sharing is not None:
-                data = backend_sharing.ut3_tie_tucker_factors(data, self.sharing)
-            return ubv._ut3_from_data(data)
+            cores = ut3_operations.ut3_corewise_add(x.supercores, v.coordinates)
+            y = ut3.UniformTuckerTensorTrain(*cores, x.shape, ut3.UT3Masks(*ut3_masking.ut3_corewise_add_masks(x.masks.data, K)))
+            return y if self.sharing is None else _tied_ut3(y, self.sharing)
         tucker_cores, tt_cores = cw.corewise_map(lambda a, b: a + b, x.data, v.coordinates)     # C and K+C: x repeated over K
         if self.sharing is not None:
             tucker_cores = backend_sharing.tucker_tie_factors(tucker_cores, self.sharing)

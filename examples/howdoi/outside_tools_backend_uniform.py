@@ -19,7 +19,7 @@ ux = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 x = ux.data  # (tucker_supercore, tt_supercore, shape, masks)
 
-xr = ut3_to_t3(x)  # ragged cores
+xr = ut3_to_t3(x[:2], x[2], x[3])  # ragged cores
 v = t3_to_vector(xr)
 shape = tuple(B.shape[-1] for B in xr[0])
 tucker_ranks = tuple(B.shape[-2] for B in xr[0])

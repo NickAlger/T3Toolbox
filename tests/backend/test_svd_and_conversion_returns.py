@@ -4,12 +4,15 @@
 """What the raw functions of the SVDs, the orthogonalizations, the conversions and the constructors state of their returns
 (``Spec(properties=)``) is so: on ranks that are not minimal, wide legs, stacks, tied factors, and masks with gaps. The words are read from
 the signatures, and asked with ``_properties.holds``, which shares nothing with the library's checkers."""
+import functools
 import inspect
+import re
 import unittest
 
 import numpy as np
 
 import _properties
+import _signature_comments
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.t3_orthogonalization as t3_orth
 import t3toolbox.backend.algebra.t3_svd as t3_svd
@@ -35,6 +38,16 @@ def ragged(tied):
             yield (B[0], B[0] if tied else B[1], B[2]), tuple(G)
 
 
+@functools.lru_cache(maxsize=None)
+def _comments():
+    return _signature_comments.read_library()
+
+
+def comments_of(function):
+    """The types that the signature of a library function states, of its arguments and its return."""
+    return [c for c in _comments() if (c.module, c.function) == (function.__module__, function.__name__)]
+
+
 def with_gaps(x):
     """The uniform T3 of ``x`` with one slot of padding at the front of every edge and one at the back, filled with ones."""
     tucker, tt, shape, (tucker_mask, tt_mask) = ut3_conversions.t3_to_ut3(x)
@@ -48,20 +61,25 @@ def with_gaps(x):
 class TestWhatTheReturnsState(unittest.TestCase):
 
     def ask(self, function, *args, **kwargs):
-        """Each property stated of the return, or of its first part."""
+        """Each property stated of the return, or of a part of it."""
         returned = function(*args, **kwargs)
         values = inspect.signature(function).bind(*args, **kwargs).arguments
         asked = 0
+        patterns = {c.target: c.patterns[0] for c in comments_of(function) if c.patterns}
+        element = lambda target: functools.reduce(lambda y, k: y[int(k)], re.findall(r'\d+', target), returned)      # '->[0][1]'
+        call = [(p, element(t) if t[:2] == '->' else values[t]) for t, p in patterns.items() if t[:2] == '->' or t in values]
+        on_its_slots = lambda x, target: _properties.with_its_masks(x, patterns.get(target), call, values.get('shape'))
         for target, found in signature_statements(function).items():
             if not target.startswith('return'):
                 continue
-            y = returned if target == 'return' else returned[0]
+            target = '->' + target[len('return'):]
+            y = on_its_slots(element(target), target)
             for _, statement in found:
                 for p in statement.properties:
                     condition = values.get(p.condition)
                     if p.condition is None or p.condition == 'sharing' and condition is not None:
                         pass
-                    elif not isinstance(condition, tuple) or not _properties.holds(p.word, condition, SHARING):
+                    elif not isinstance(condition, tuple) or not _properties.holds(p.word, on_its_slots(condition, p.condition), SHARING):
                         continue
                     asked += 1
                     with self.subTest(function=function.__name__, word=p.word, kwargs=str(kwargs)[:80]):
@@ -72,12 +90,13 @@ class TestWhatTheReturnsState(unittest.TestCase):
         for tied in (False, True):
             sharing = dict(sharing=SHARING) if tied else {}
             for x in ragged(tied):
-                for svd, sweep, y in ((t3_svd.t3svd, t3_svd.t3_rank_adjustment_sweep, x),
-                                      (ut3_svd.ut3svd, ut3_svd.ut3_rank_adjustment_sweep, ut3_conversions.t3_to_ut3(x))):
-                    self.assertGreater(self.ask(svd, y, **sharing), 0)
-                    self.ask(svd, y, max_tucker_ranks=2, max_tt_ranks=(1, 2, 3, 1), **sharing)
+                tucker, tt, shape, masks = ut3_conversions.t3_to_ut3(x)
+                for svd, sweep, y in ((t3_svd.t3svd, t3_svd.t3_rank_adjustment_sweep, (x,)),
+                                      (ut3_svd.ut3svd, ut3_svd.ut3_rank_adjustment_sweep, ((tucker, tt), shape, masks))):
+                    self.assertGreater(self.ask(svd, *y, **sharing), 0)
+                    self.ask(svd, *y, max_tucker_ranks=2, max_tt_ranks=(1, 2, 3, 1), **sharing)
                     for direction in ('left_to_right', 'right_to_left'):
-                        self.ask(sweep, y, direction, **sharing)
+                        self.ask(sweep, *y, direction, **sharing)
                 self.ask(t3_svd.t3_share_tucker_factors, x, SHARING, 2)
         T = np.random.default_rng(0).standard_normal((2,) + SHAPE)
         self.assertEqual(self.ask(t3_svd.dense_t3svd, T, (2,), 2, 3), 2)
@@ -95,7 +114,7 @@ class TestWhatTheReturnsState(unittest.TestCase):
             for u in (ut3_conversions.t3_to_ut3(x), with_gaps(x)):
                 for f in (ut3_orth.ut3_down_orthogonalize_tucker_cores, ut3_orth.ut3_up_orthogonalize_tt_cores,
                           ut3_orth.ut3_left_orthogonalize_tt_cores, ut3_orth.ut3_right_orthogonalize_tt_cores):
-                    self.ask(f, u)
+                    self.ask(f, u[:2], u[2], u[3])
 
     def test_the_frames_and_the_conversions(self):
         for x in ragged(False):

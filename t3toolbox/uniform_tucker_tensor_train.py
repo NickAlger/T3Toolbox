@@ -659,7 +659,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 return t3.TuckerTensorTrain(*res)
             return tuple(_wrap(r) for r in res)
 
-        return _wrap(ut3_conversions.ut3_to_t3(self.data))
+        return _wrap(ut3_conversions.ut3_to_t3(self.supercores, self.shape, self.masks.data))
 
     def reverse(
             self,
@@ -1579,7 +1579,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward', 'v')
-        return _from_data(ut3_operations.ut3_pushforward(self.data, directions))
+        K = directions[0].shape[1:directions[0].ndim - 2 - len(self.stack_shape)]
+        return _from_cores_and_masks(ut3_operations.ut3_pushforward(self.supercores, directions), self.shape,
+                                     ut3_masking.ut3_pushforward_masks(self.masks.data, K))
 
     def pushforward_on_point_legs(
             self,
@@ -1614,7 +1616,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         [[1, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0]]
         """
         directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward_on_point_legs', 'v')
-        return _from_data(ut3_operations.ut3_pushforward_on_point_legs(self.data, directions))
+        K = directions[0].shape[1:directions[0].ndim - 2 - len(self.stack_shape)]
+        return _from_cores_and_masks(ut3_operations.ut3_pushforward_on_point_legs(self.supercores, directions), self.shape,
+                                     ut3_masking.ut3_pushforward_on_point_legs_masks(self.masks.data, K))
 
     def pushforward_boundaries(
             self,
@@ -1982,7 +1986,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # m[i] = min(N[i], n[i])
         """Orthogonalize the Tucker cores, pushing the remainder up into the TT cores."""
-        return _from_data(ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(self.data))
+        cores, masks = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(self.supercores, self.shape, self.masks.data)
+        return _from_cores_and_masks(cores, self.shape, masks)
 
     def up_orthogonalize_tt_cores(
             self,
@@ -1996,7 +2001,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # m[i] = min(n[i], r[i] r[i+1])
         """Up-orthogonalize the TT cores, pushing the remainder down into the Tucker cores."""
-        return _from_data(ut3_orthogonalization.ut3_up_orthogonalize_tt_cores(self.data))
+        cores, masks = ut3_orthogonalization.ut3_up_orthogonalize_tt_cores(self.supercores, self.shape, self.masks.data)
+        return _from_cores_and_masks(cores, self.shape, masks)
 
     def left_orthogonalize_tt_cores(
             self,
@@ -2010,7 +2016,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # q[0] = r[0], q[i+1] = min(q[i] n[i], r[i+1]) for i < d-1, q[d] = r[d]
         """Left-orthogonalize the TT cores."""
-        return _from_data(ut3_orthogonalization.ut3_left_orthogonalize_tt_cores(self.data))
+        cores, masks = ut3_orthogonalization.ut3_left_orthogonalize_tt_cores(self.supercores, self.shape, self.masks.data)
+        return _from_cores_and_masks(cores, self.shape, masks)
 
     def right_orthogonalize_tt_cores(
             self,
@@ -2024,7 +2031,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # q[d] = r[d], q[i] = min(n[i] q[i+1], r[i]) for i > 0, q[0] = r[0]
         """Right-orthogonalize the TT cores."""
-        return _from_data(ut3_orthogonalization.ut3_right_orthogonalize_tt_cores(self.data))
+        cores, masks = ut3_orthogonalization.ut3_right_orthogonalize_tt_cores(self.supercores, self.shape, self.masks.data)
+        return _from_cores_and_masks(cores, self.shape, masks)
 
     def is_left_orthogonal(self, atol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if in left-orthogonal form (Tucker supercores down-orthogonal AND TT
@@ -2035,7 +2043,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
         if atol is None:
             atol = safety.comparison_rtol(self.supercores)
-        return ut3_orthogonalization.ut3_orthogonality_residual(self.data, 'left') <= atol
+        return ut3_orthogonalization.ut3_orthogonality_residual(self.supercores, self.shape, self.masks.data, 'left') <= atol
 
     def is_right_orthogonal(self, atol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if in right-orthogonal form (Tucker supercores down-orthogonal AND TT
@@ -2045,7 +2053,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
         if atol is None:
             atol = safety.comparison_rtol(self.supercores)
-        return ut3_orthogonalization.ut3_orthogonality_residual(self.data, 'right') <= atol
+        return ut3_orthogonalization.ut3_orthogonality_residual(self.supercores, self.shape, self.masks.data, 'right') <= atol
 
     def minimal_ranks(
             self,
@@ -2141,10 +2149,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         are, gaps included (:doc:`/boundary_legs`), and the singular values of a leg stand on its real slots, the largest on the first."""
         match_types(UniformTuckerTensorTrain.t3svd, locals())
         safety.check_numerical_properties(UniformTuckerTensorTrain.t3svd, locals())
-        new_data, ss_tucker, ss_tt = ut3_svd.ut3svd(
-            self.data, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
+        cores, masks, ss_tucker, ss_tt = ut3_svd.ut3svd(
+            self.supercores, self.shape, self.masks.data, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
             assume_orthogonal=assume_orthogonal, sharing=sharing)
-        return _from_data(new_data), ss_tucker, ss_tt
+        return _from_cores_and_masks(cores, self.shape, masks), ss_tucker, ss_tt
 
     def has_shared_tucker_factors(
             self,
@@ -2176,7 +2184,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.has_shared_tucker_factors, locals())
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores)
-        return backend_sharing.ut3_tucker_factors_shared(self.data, sharing, rtol=rtol)
+        return backend_sharing.ut3_tucker_factors_shared(self.supercores, self.shape, self.masks.data, sharing, rtol=rtol)
 
     def rank_adjustment_sweep(
             self: Annotated['UniformTuckerTensorTrain', Spec(properties='tied if sharing')],
@@ -2230,7 +2238,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
         safety.check_numerical_properties(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
-        return _from_data(ut3_svd.ut3_rank_adjustment_sweep(self.data, direction, sharing=sharing))
+        cores, masks = ut3_svd.ut3_rank_adjustment_sweep(self.supercores, self.shape, self.masks.data, direction, sharing=sharing)
+        return _from_cores_and_masks(cores, self.shape, masks)
 
     # ----------------------------------------------------------------- padded widths
     def widened(
@@ -2297,7 +2306,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         (2, 2) True
         """
         match_types(UniformTuckerTensorTrain.narrowed, locals())
-        return _from_data(ut3_operations.ut3_narrowed(self.data, n=n, r=r))
+        cores, masks = ut3_operations.ut3_narrowed(self.supercores, self.masks.data, n=n, r=r)
+        return _from_cores_and_masks(cores, self.shape, masks)
 
     # ----------------------------------------------------------------- stacking
     def unstack(self):  # an array-like tree (shaped like C) of unstacked UT3s

@@ -19,12 +19,16 @@ labels = (0, 0, 1)
 x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1))
 ux = t3_to_ut3(x.share(labels, max_tucker_ranks=3).data)
 groups = sharing.validate_sharing(labels, ux[2])
-print(sharing.ut3_tucker_factors_shared(ux, labels), sharing.ut3_tucker_factors_shared(t3_to_ut3(x.data), labels))
-print(sharing.ut3_tucker_factors_shared(sharing.ut3_tie_tucker_factors(t3_to_ut3(x.data), labels), labels))
+print(sharing.ut3_tucker_factors_shared(ux[:2], ux[2], ux[3], labels))
+*untied, shape, masks = t3_to_ut3(x.data)
+print(sharing.ut3_tucker_factors_shared(tuple(untied), shape, masks, labels))
+tied = sharing.ut3_tie_tucker_factors(tuple(untied), shape, masks, labels)
+print(sharing.ut3_tucker_factors_shared(tied, shape, masks, labels))
 
-uy, ss_tucker, ss_tt = ut3_svd.ut3svd(ux, sharing=labels, max_tucker_ranks=2)
-print(uy[3][0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
-uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
+uy, uy_masks, ss_tucker, ss_tt = ut3_svd.ut3svd(ux[:2], ux[2], ux[3], sharing=labels, max_tucker_ranks=2)
+print(uy_masks[0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
+uz, uz_masks = ut3_svd.ut3_rank_adjustment_sweep(ux[:2], ux[2], ux[3], 'right_to_left', sharing=labels)
+uz = (*uz, ux[2], uz_masks)
 
 def dense(x):  # the tensor of raw data x
     return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
@@ -39,11 +43,11 @@ u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
 print(sharing.ufv_tied_coordinates_residual(u, frame[4], masks, sd) < 1e-12)
 
 ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]), shared_data=sd)
-print(sharing.ut3_tucker_factors_shared(ux_new, labels))
+print(sharing.ut3_tucker_factors_shared(ux_new[:2], ux_new[2], ux_new[3], labels))
 
 gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape))
 c = sharing.ufv_share_tucker_coordinates_corewise(gc, ux[2], ufv_masking.ufv_corewise_coordinate_masks(ux[3]), groups)
 print(np.allclose(c[0][0], c[0][1]))
 
 ux_c = (*ut3_operations.ut3_corewise_add(ux[:2], c), *ux[2:])  # the shape and the masks of ux
-print(sharing.ut3_tucker_factors_shared(ux_c, labels))
+print(sharing.ut3_tucker_factors_shared(ux_c[:2], ux_c[2], ux_c[3], labels))

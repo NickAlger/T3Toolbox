@@ -1064,7 +1064,7 @@ class TestTheUniformBackend(unittest.TestCase):
              'L',
              ((tight[0], tight[1], tuple(np.stack(tight[2])), tight[3]), tight_centers, tight, tight_centers, True)),
             ('F4 G a padded supercore', (self.x.data[0], G), None, False, 'G',
-             (ut3_conversions.ut3_to_t3(self.u.data), None, self.u.data, None, False)),
+             (ut3_conversions.ut3_to_t3(self.u.supercores, self.u.shape, self.u.masks.data), None, self.u.data, None, False)),
             ('F4 G one array of d cores of one shape', (tight_x.data[0], np.stack(tight_x.data[1])), None, False,
              'G',
              ((tight_x.data[0], tuple(np.stack(tight_x.data[1]))), None, tight_x.data, None, True)),

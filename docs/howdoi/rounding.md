@@ -13,10 +13,10 @@ and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Round losslessly | [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
-| Cap the ranks | `x.t3svd(max_tucker_ranks=4, max_tt_ranks=3)` | `t3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` | `ut3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` |
+| Round losslessly | [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Cap the ranks | `x.t3svd(max_tucker_ranks=4, max_tt_ranks=3)` | `t3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` | `ut3svd(x[:2], x[2], x[3], max_tucker_ranks=4, max_tt_ranks=3)` |
 | Truncate to a tolerance | `x.t3svd(rtol=1e-4)`, ragged and unstacked only | `t3svd(x, rtol=1e-4)`, unstacked only | none |
-| Make the ranks minimal after a cap | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
+| Make the ranks minimal after a cap | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x[:2], x[2], x[3], 'right_to_left')`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
 | Minimal ranks | [`x.minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
 | Is any rank numerically redundant? | [`x.has_numerically_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_numerically_minimal_ranks), ragged only | compare the ranks of `t3svd(x, rtol=1e-9)` | none |
 | Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(ut3_apply_masks(x[:2], x[2], x[3]))`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), [`ut3_squash_tails_masks(x[3])`](#t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks) |
@@ -481,16 +481,20 @@ def dense(x):  # the tensor of raw data x
 
 Z = dense(z)
 
-zc, ss_tucker, ss_tt = ut3_svd.ut3svd(z, max_tucker_ranks=4, max_tt_ranks=3)
-tucker_mask, tt_mask = zc[3]
+shape = z[2]
+cores, masks, ss_tucker, ss_tt = ut3_svd.ut3svd(z[:2], shape, z[3], max_tucker_ranks=4, max_tt_ranks=3)
+tucker_mask, tt_mask = masks
+zc = (*cores, shape, masks)
 print(zc[0].shape, zc[1].shape, ss_tucker.shape, ss_tt.shape)
 print(tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1))
 print(ranks.compute_minimal_ranks(zc[2], tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)))
 
-z_min = ut3_svd.ut3_rank_adjustment_sweep(zc, 'right_to_left')
+cores_min, masks_min = ut3_svd.ut3_rank_adjustment_sweep(cores, shape, masks, 'right_to_left')
+z_min = (*cores_min, shape, masks_min)
 print(z_min[3][0].sum(axis=-1), np.allclose(dense(z_min), dense(zc)))
 
-zn = ut3_operations.ut3_narrowed(zc, n=4, r=3)
+cores_n, masks_n = ut3_operations.ut3_narrowed(cores, masks, n=4, r=3)
+zn = (*cores_n, shape, masks_n)
 print(zn[0].shape, zn[1].shape, np.allclose(dense(zn), dense(zc)))
 ```
 

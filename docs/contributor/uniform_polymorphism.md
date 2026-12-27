@@ -23,7 +23,7 @@ ragged operation and convert back, it is left out, and the user writes those con
 | Piece | Named | What it does | Examples |
 |---|---|---|---|
 | shared kernel | the ragged name (`tt_`, `t3_`, `fv_`) | the mathematics, mask-free; reads the layout off its operand | the `tt_*` chain ops (zippers, `tt_squash_tails`, `tt_left_orthogonalize`), `t3_absorb_tucker_into_tt`, `fv_conversions.t3_orthogonal_representations` |
-| uniform twin | `ut3_`, `utv_`, `ufv_` | takes or returns `.data` with masks: masks the input, calls the kernel, builds the output masks | `ut3_orthogonal_representations`, `ut3svd` |
+| uniform twin | `ut3_`, `utv_`, `ufv_` | takes supercores, with `shape` and masks where it uses them: masks the input, calls the kernel, builds the output masks | `ut3_orthogonal_representations`, `ut3svd` |
 | sampling twins | `t3_probe` / `ut3_probe`, … | each checks its layout and makes one call to the engine, which serves both | `ut3_sampling`, `utv_sampling` |
 
 `ufv_conversions.ut3_orthogonal_representations` shows the pattern in a dozen lines: it masks the

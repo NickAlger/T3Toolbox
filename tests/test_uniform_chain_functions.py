@@ -596,7 +596,7 @@ class TestTheClosingVectorsOfATangentsChain(Case):
     def test_pushforward(self):
         for rng, d, C, K, choices in self.closing_cases():
             x, p = cores_of(rng, d, C), cores_of(rng, d, K + C)
-            z = uo.ut3_pushforward((*x, self.all_real(d, C, (0, n), (1, r))), p[:2])
+            z = (*uo.ut3_pushforward(x[:2], p[:2]), x[2])
             for a, b in itertools.product(choices(r), repeat=2):
                 left, right = uo.ut3_pushforward_boundaries(x[:2], p[:2], a, b)
                 self.assertEqual((left.shape, right.shape), (K + C + (2 * r,),) * 2)

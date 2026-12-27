@@ -15,6 +15,8 @@ from typing import Annotated, Optional, Union
 import numpy as np
 
 import _properties
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
@@ -24,7 +26,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 from t3toolbox.backend.base import common
 from t3toolbox.backend.base.type_patterns import (Property, Spec, Statement, match_types, signature_patterns,
-                                                  signature_statements)
+                                                  signature_statements, tuple_pattern)
 
 SHARING = ('a', 'a', 'b')
 STRUCTURE = ((6, 6, 8), (3, 3, 2), (1, 3, 2, 1))
@@ -306,6 +308,27 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(ValueError, 'must have prefix masks'):
                             check(z)
+
+    def test_a_property_is_about_the_slots_that_real_names(self):
+        """The cores of a T3-SVD, with junk put in the slots that are not real, are left-orthogonal on their masks and on no others."""
+        rng = np.random.default_rng(0)
+        x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3)
+        cores, masks, _, _ = ut3_svd.ut3svd(x.supercores, x.shape, x.masks.data)
+        real = ut3_masking.ut3_apply_masks(tuple(map(np.ones_like, cores)), x.shape, masks)
+        cores = tuple(np.where(m, a, rng.standard_normal(a.shape)) for a, m in zip(cores, real))
+        CORES = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N), real=(mm[i], N[i])',
+                              tt_supercore='shape=(d,)+C+(r, n, r), real=(mq[i], mm[i], mq[i+1])')
+        BARE = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N)', tt_supercore='shape=(d,)+C+(r, n, r)')
+        MASKS, OTHER = (tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=%s' % a,
+                                      tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=%s' % b) for a, b in (('mm', 'mq'), ('mn', 'mr')))
+        every = tuple(map(np.ones_like, masks))
+        left = lambda pattern, call: _properties.holds('orthogonal(tt[d-1])', _properties.with_its_masks(cores, pattern, call, x.shape))
+        self.assertTrue(left(CORES, [(MASKS, masks)]))
+        self.assertTrue(left(CORES, [(OTHER, every), (MASKS, masks)]))                    # found by the letter, not by the place
+        self.assertFalse(left(CORES, [(MASKS, every)]))                                   # the wrong masks
+        self.assertFalse(left(BARE, [(MASKS, masks)]))                                    # no real=: every slot, junk too
+        with self.assertRaisesRegex(LookupError, 'names the mask mm, and no array of the call is it'):
+            left(CORES, [(OTHER, masks)])
 
     def test_the_letters_of_another_frame(self):
         """``F`` has its class's letters; ``G`` has its own, but for ``d``, ``N`` and the stacks."""

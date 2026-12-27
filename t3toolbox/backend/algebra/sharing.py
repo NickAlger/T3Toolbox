@@ -375,17 +375,14 @@ def tucker_tie_factors(
 
 
 def ut3_tie_tucker_factors(
-        data: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 
         sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal N[i] and mn[i]
@@ -393,17 +390,9 @@ def ut3_tie_tucker_factors(
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-            ],
-            Spec(name='masks')
-        ],
     ],
     Spec(properties='tied')
-]:  # each group's Tucker slices set to the group mean; the TT supercore, shape and masks are the input's
+]:  # each group's Tucker slices set to the group mean; the TT supercore is the input's
     '''The uniform twin of :py:func:`tucker_tie_factors`: tie the Tucker factors exactly, by
     per-group arithmetic averaging of the supercore slices.
 
@@ -431,26 +420,26 @@ def ut3_tie_tucker_factors(
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
     >>> u = ut3.UniformTuckerTensorTrain.from_t3(x)                      # untied
-    >>> print(bool(sharing.ut3_sharing_residual(u.data, (0, 0, 1)) > 0.1))
+    >>> print(bool(sharing.ut3_sharing_residual(u.supercores, u.shape, u.masks.data, (0, 0, 1)) > 0.1))
     True
-    >>> tied = sharing.ut3_tie_tucker_factors(u.data, (0, 0, 1))
-    >>> print(float(sharing.ut3_sharing_residual(tied, (0, 0, 1))))
+    >>> tied = sharing.ut3_tie_tucker_factors(u.supercores, u.shape, u.masks.data, (0, 0, 1))
+    >>> print(float(sharing.ut3_sharing_residual(tied, u.shape, u.masks.data, (0, 0, 1))))
     0.0
 
-    Masks and TT cores come back untouched, and re-tying is a bitwise fixed point:
+    The TT cores come back untouched, and re-tying is a bitwise fixed point:
 
-    >>> print(bool(np.array_equal(tied[1], u.data[1])), tied[2] == u.data[2])
-    True True
-    >>> again = sharing.ut3_tie_tucker_factors(tied, (0, 0, 1))
+    >>> print(bool(np.array_equal(tied[1], u.tt_supercore)))
+    True
+    >>> again = sharing.ut3_tie_tucker_factors(tied, u.shape, u.masks.data, (0, 0, 1))
     >>> print(bool(np.array_equal(np.asarray(again[0]), np.asarray(tied[0]))))
     True
     '''
     match_types(ut3_tie_tucker_factors, locals())
-    tucker_supercore, tt_supercore, shape, masks = data
+    tucker_supercore, tt_supercore = cores
     groups = validate_sharing(sharing, shape)
     _validate_group_tucker_rank_masks(masks[0], groups)
 
-    xnp, _, _ = get_backend(True, tree_contains_jax(data[:2]))
+    xnp, _, _ = get_backend(True, tree_contains_jax(cores))
     slices = [tucker_supercore[ii] for ii in range(len(shape))]
     for group in groups:
         if len(group) < 2:
@@ -462,7 +451,7 @@ def ut3_tie_tucker_factors(
         mean = B_ref + drift / len(group)
         for ii in group:
             slices[ii] = mean
-    return xnp.stack(slices), tt_supercore, shape, masks
+    return xnp.stack(slices), tt_supercore
 
 
 @dataclass(frozen=True, eq=False)  # eq=False -> identity hash/eq (array fields; value-eq is ambiguous)
@@ -965,17 +954,14 @@ def _validate_group_tucker_rank_masks(
 
 
 def ut3_sharing_residual(
-        data: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 
         sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal N[i] and mn[i]
@@ -997,21 +983,18 @@ def ut3_sharing_residual(
     >>> tk, tt = x.data
     >>> tied = t3.TuckerTensorTrain((tk[0], tk[0], tk[2]), tt)   # tie modes 0, 1
     >>> u = ut3.UniformTuckerTensorTrain.from_t3(tied)
-    >>> print(float(sharing.ut3_sharing_residual(u.data, (0, 0, 1))))
+    >>> print(float(sharing.ut3_sharing_residual(u.supercores, u.shape, u.masks.data, (0, 0, 1))))
     0.0
     >>> u2 = ut3.UniformTuckerTensorTrain.from_t3(x)             # untied
-    >>> print(bool(sharing.ut3_sharing_residual(u2.data, (0, 0, 1)) > 0.1))
+    >>> print(bool(sharing.ut3_sharing_residual(u2.supercores, u2.shape, u2.masks.data, (0, 0, 1)) > 0.1))
     True
     '''
     match_types(ut3_sharing_residual, locals())
-    shape = data[2]
-    tucker_mask, _tt_mask = data[3]
     groups = validate_sharing(sharing, shape)
-    _validate_group_tucker_rank_masks(tucker_mask, groups)
+    _validate_group_tucker_rank_masks(masks[0], groups)
 
-    masked_tucker, _ = ut3_masking.ut3_apply_masks(data[:2], data[2], data[3])
-    use_jax = tree_contains_jax(data[:2])
-    xnp, _, _ = get_backend(True, use_jax)
+    masked_tucker, _ = ut3_masking.ut3_apply_masks(cores, shape, masks)
+    xnp, _, _ = get_backend(True, tree_contains_jax(cores))
 
     devs = []
     for group in groups:
@@ -1031,17 +1014,14 @@ def ut3_sharing_residual(
 
 
 def ut3_tucker_factors_shared(
-        data: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 
         sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal N[i] and mn[i]
@@ -1051,7 +1031,7 @@ def ut3_tucker_factors_shared(
     the uniform twin of :py:func:`tucker_factors_shared` (the boolean form of
     :py:func:`ut3_sharing_residual`; a non-enforcing checker).'''
     match_types(ut3_tucker_factors_shared, locals())
-    return ut3_sharing_residual(data, sharing) <= rtol
+    return ut3_sharing_residual(cores, shape, masks, sharing) <= rtol
 
 
 def ufv_shared_frame_data(

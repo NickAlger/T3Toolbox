@@ -14,7 +14,7 @@ coordinates at an orthogonal frame, not for coordinates in general, and never fo
 
 | To do | [Frontend](#flat-vectors) | [Ragged backend](#backend-ragged-cores-and-coordinates) | [Uniform backend](#backend-uniform-supercores) |
 |---|---|---|---|
-| T3 to a vector | [`x.to_vector()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_vector), ragged only | [`t3_to_vector(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) | `t3_to_vector(`[`ut3_to_t3(x)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3)`)` |
+| T3 to a vector | [`x.to_vector()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_vector), ragged only | [`t3_to_vector(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) | `t3_to_vector(`[`ut3_to_t3(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3)`)` |
 | Vector to a T3 | [`TuckerTensorTrain.from_vector(vec, shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_vector), ragged only | [`t3_from_vector(vec, shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_vector) | [`t3_to_ut3(`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3)`t3_from_vector(...))` |
 | Length of a T3's vector | [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size), ragged only | `sum(c.size for c in x[0] + x[1])` | via ragged |
 | Tangent vector to a vector | [`u.to_vector()`](#t3toolbox.tangent_vectors.T3Tangent.to_vector), ragged only | `t3_to_vector(u)` | `t3_to_vector(`[`ut3coordinates_to_t3coordinates(u, shape, masks)`](#t3toolbox.backend.algebra.ufv_conversions.ut3coordinates_to_t3coordinates)`)` |
@@ -678,7 +678,7 @@ ux = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 x = ux.data  # (tucker_supercore, tt_supercore, shape, masks)
 
-xr = ut3_to_t3(x)  # ragged cores
+xr = ut3_to_t3(x[:2], x[2], x[3])  # ragged cores
 v = t3_to_vector(xr)
 shape = tuple(B.shape[-1] for B in xr[0])
 tucker_ranks = tuple(B.shape[-2] for B in xr[0])

@@ -187,7 +187,8 @@ class TestWrongAnswers(_Case):
             for name, orth in (('left', ut3_orthogonalization.ut3_left_orthogonalize_tt_cores),
                                ('right', ut3_orthogonalization.ut3_right_orthogonalize_tt_cores)):
                 with self.subTest(shape=shape, C=C, sweep=name):
-                    o = orth(s.data)
+                    cores, masks = orth(s.supercores, s.shape, s.masks.data)
+                    o = (*cores, s.shape, masks)
                     o_u = UT3(o[0], o[1], o[2], ut3.UT3Masks(*o[3]))
                     np.testing.assert_allclose(_uniform_open_dense(o_u), X, atol=1e-10)
                     np.testing.assert_array_equal(o[3][1][0], s.masks.tt_edge_mask[0])

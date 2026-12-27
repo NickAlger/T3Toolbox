@@ -2826,7 +2826,7 @@ class TestDispatch(unittest.TestCase):
             self.assertLessEqual(mid - before, 1, "the shared uniform exact CG recompiled within a run")
             self.assertEqual(cg._cache_size(), mid, "the shared uniform exact CG recompiled across runs")
         self.assertTrue(bool(np.all(bsharing.ut3_tucker_factors_shared(
-            (np.asarray(x[0]), np.asarray(x[1])) + ux0.data[2:], labels))))
+            (np.asarray(x[0]), np.asarray(x[1])), *ux0.data[2:], labels))))
         y, block, _ = fitting.prepare_probe_derivative_data((order,), data)
         fbatch = fitting.ProbeBatch((order,), fitting.affine_jet(ww, pp), y, block_weight=block)
         xf, fst = topt.newton_cg(t3m.shared(t3m.MANIFOLD, labels), fbatch.pack(N=ux0.N), ux0, max_newton=2, hessian='exact', use_jit=True)
@@ -3178,7 +3178,7 @@ class TestDispatch(unittest.TestCase):
         tk_r, tt_r = xr.data
         uxt = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain((tk_r[0], tk_r[0], tk_r[2]), tt_r)).to_jax()
-        self.assert_jit_jax(lambda u: bsharing.ut3_sharing_residual(u.data, (0, 0, 1)), uxt)
+        self.assert_jit_jax(lambda u: bsharing.ut3_sharing_residual(u.supercores, u.shape, u.masks.data, (0, 0, 1)), uxt)
         self.assert_jit_uniform(
             lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2, sharing=(0, 0, 1))[0],
             uxt, returns_ut3=True)
@@ -5042,7 +5042,7 @@ class TestTracedMaskGuard(unittest.TestCase):
 
         # plain layer
         self._assert_parsed('ut3_apply_masks', lambda x: ut3_masking.ut3_apply_masks(x[:2], x[2], x[3]), ux.data)
-        self._assert_parsed('ut3_to_t3', ut3_conversions.ut3_to_t3, ux.data)
+        self._assert_parsed('ut3_to_t3', lambda x: ut3_conversions.ut3_to_t3(x[:2], x[2], x[3]), ux.data)
         self._assert_parsed('ut3_squash_tails_masks', ut3_masking.ut3_squash_tails_masks, ux.masks.data)
         # frame / coordinates (unguarded before 2026-07-15)
         self._assert_parsed('ufv_apply_frame_masks', ufv_masking.ufv_apply_frame_masks, frame.data)

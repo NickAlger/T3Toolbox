@@ -83,10 +83,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
         def weights(x):
             return x[3][0] * 1.5, x[3][1] * 1.5, x[3]
         for function, call in (
-                (ut3ops.ut3_pushforward,         lambda x: ut3ops.ut3_pushforward(x, x[:2])),
-                (ut3ops.ut3_pushforward_on_point_legs, lambda x: ut3ops.ut3_pushforward_on_point_legs(x, x[:2])),
-                (ut3ops.ut3_narrowed,            lambda x: ut3ops.ut3_narrowed((*ut3ops.ut3_widened(x[:2], 9, 6), x[2], ut3m.ut3_widened_masks(x[3], 9, 6)), 8, 5)),
-                (t3w_backend.ut3_absorb_weights,      lambda x: t3w_backend.ut3_absorb_weights(x, weights(x)))):
+                (t3w_backend.ut3_absorb_weights,      lambda x: t3w_backend.ut3_absorb_weights(x, weights(x))),):
             with self.subTest(function=function.__name__):
                 self._check(function, call, points())
 
@@ -105,7 +102,8 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                 ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x), N=7, n=8, r=4).data
                 yield from (masks for *_, masks in (ux, _with_gaps(ux)))
         for function, args in ((ut3m.ut3_widened_masks, (9, 6)), (ut3m.ut3_segment_masks, (0, 2)), (ut3m.ut3_segment_masks, (1,)),
-                               (ut3m.ut3_reverse_masks, ()), (ut3m.ut3_squash_tails_masks, ()), (ut3m.ut3_corewise_add_masks, ((3,),))):
+                               (ut3m.ut3_reverse_masks, ()), (ut3m.ut3_squash_tails_masks, ()), (ut3m.ut3_corewise_add_masks, ((3,),)),
+                               (ut3m.ut3_pushforward_masks, ((3,),)), (ut3m.ut3_pushforward_on_point_legs_masks, ())):
             with self.subTest(function=function.__name__, args=args):
                 self._check(function, lambda m: function(m, *args), points())
 
@@ -118,6 +116,8 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                 self.assertTrue(_properties.holds(left, t3ops.t3_segment(orth.t3_left_orthogonalize(x), a, b)))
                 self.assertTrue(_properties.holds(left, _halves(
                     lambda x: ut3ops.ut3_segment(x, a, b), lambda N: N[a:b], lambda m: ut3m.ut3_segment_masks(m, a, b), ux)))
+            cores, masks = ut3ops.ut3_narrowed(ut3ops.ut3_widened(ux[:2], 9, 6), ut3m.ut3_widened_masks(ux[3], 9, 6), 8, 5)
+            self.assertTrue(_properties.holds(left, (*cores, ux[2], masks)))
             self.assertTrue(_properties.holds(right, _halves(ut3ops.ut3_reverse, lambda N: N[::-1], ut3m.ut3_reverse_masks, ux)))
 
     def test_truncating_products(self):
