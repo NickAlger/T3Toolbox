@@ -58,7 +58,7 @@ def as_object(data, frame=None):
 
 def taken_apart(x, patterns=(), call=()):
     """A ``UT3Masks`` or ``UT3FrameMasks`` as its arrays, and a ``UT3Supercores`` as ``(tucker_supercore, tt_supercore, shape)``, followed by its masks where its
-    type, one of ``patterns``, names masks that are in the ``call``: without them every slot is in use. A ``UT3FrameSupercores``, ``UT3BasePointSupercores``,
+    type, one of ``patterns``, names masks that are in the ``call``: without them every slot is real. A ``UT3FrameSupercores``, ``UT3BasePointSupercores``,
     ``UT3TangentSupercores`` or ``UT3CotangentSupercores`` is the bundled frame, point, tangent or cotangent with those masks, and a
     ``UT3CorewiseTangentSupercores`` the bundled vector of the core space. Anything else as it is."""
     kind = type(x).__name__

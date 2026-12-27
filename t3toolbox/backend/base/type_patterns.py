@@ -1252,7 +1252,7 @@ def masks_of_argument(
         function:  typ.Callable,               # whose signature names the masks
         values:    typ.Mapping[str, typ.Any],  # its arguments: locals()
         argument:  str,                        # the name of the one whose masks are wanted
-) -> typ.Optional[typ.Dict[str, typ.Tuple]]:   # as real_masks gives them; None where None was given for the masks: every slot is in use
+) -> typ.Optional[typ.Dict[str, typ.Tuple]]:   # as real_masks gives them; None where None was given for the masks: every slot is real
     """The masks on the arrays of one argument of a call, found among the other arguments as the signature says: :py:func:`real_masks`, for a
     call. The arrays and the masks may be fields of objects.
 

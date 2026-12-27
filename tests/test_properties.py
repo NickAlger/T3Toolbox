@@ -444,7 +444,7 @@ class TestTheChecker(unittest.TestCase):
                 safety.check_numerical_properties(f, dict(x=x))
 
     def test_masks_in_another_argument(self):
-        """Two tangents, each read through the masks that the signature names: the frames are compared at the slots in use."""
+        """Two tangents, each read through the masks that the signature names: the frames are compared at the real slots."""
         import t3toolbox.uniform as separate
         c = _Case('uniform')
         tangent = lambda v, padding=0.0: separate.UT3TangentSupercores(separate.UT3FrameSupercores(
@@ -460,7 +460,7 @@ class TestTheChecker(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'f, the arguments u and v: .*different frames'):
             f(tangent(c.v), tangent(c.w), masks)
         with self.assertRaisesRegex(ValueError, 'orthonormal frame'):
-            f(tangent(c.v, 7.0), tangent(c.v, 7.0), None)                                  # None: every slot is in use
+            f(tangent(c.v, 7.0), tangent(c.v, 7.0), None)                                  # None: every slot is real
 
         def unnamed(u: Annotated[separate.UT3TangentSupercores, Spec(properties='orthonormal frame')]): ...
         with self.assertRaisesRegex(SyntaxError, 'names the mask mnD, and no array of the call is it'):

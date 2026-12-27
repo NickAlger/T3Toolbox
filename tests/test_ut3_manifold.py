@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The geometries of ``t3toolbox.uniform``, against dense tensors with their boundary legs open, with junk at every slot that is not in use, and two optimizers written
+"""The geometries of ``t3toolbox.uniform``, against dense tensors with their boundary legs open, with junk at every slot that is not real, and two optimizers written
 once for all of them: a trust-region Newton-CG and gradient descent."""
 import unittest
 
@@ -17,7 +17,7 @@ SHARING = (0, 0, 1)
 
 
 def with_junk(rng, x, masks):
-    """``x`` with junk at the slots that are not in use."""
+    """``x`` with junk at the slots that are not real."""
     used = ut3.apply_masks(ut3.UT3Supercores(*map(np.ones_like, x.supercores), x.shape), masks).supercores
     return ut3.UT3Supercores(*(np.where(u != 0, A, JUNK * rng.standard_normal(A.shape)) for A, u in zip(x.supercores, used)), x.shape)
 
@@ -248,7 +248,7 @@ class TestCorewise(unittest.TestCase):
 
 
     def test_groups_that_do_not_fit(self):
-        """Sizes, the number of labels, and the slots in use of a group, by every member."""
+        """Sizes, the number of labels, and the real slots of a group, by every member."""
         x, m = random_t3(self.rng, shape=(5, 5, 6))
         v, g = ut3.COREWISE.randn(x, m), ut3.UT3CorewiseCotangentSupercores(x.supercores, x.shape)
         mn = np.array(m.tucker_edge_mask)

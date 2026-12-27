@@ -50,13 +50,13 @@ __all__ = [
 
 @dataclass(frozen=True, eq=False)  # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand
 class UT3FrameMasks(common.ValueHashedMasks):
-    """The masks of a uniform frame: which slots of its padded edges are in use.
+    """The masks of a uniform frame: which slots of its padded edges are *real*, that is, hold the frame. The rest is padding.
 
     A frame has four kinds of edges: a bond of the train is a ``left`` or a ``right`` edge, and an edge between a TT core and a Tucker core a ``down``
-    or an ``up`` edge, by the family of cores it belongs to. There is a row of booleans for each edge, ``True`` where a slot is in use: ``d`` rows of
+    or an ``up`` edge, by the family of cores it belongs to. There is a row of booleans for each edge, ``True`` where a slot is real: ``d`` rows of
     ``down`` and ``up``, and ``d + 1`` of ``left`` and ``right``.
 
-    An entry of a core is in use where the slot of each of its legs is::
+    An entry of a core is real where the slot of each of its legs is::
 
         D[i]            down[i]  x  mode i
         U[i]            left[i]  x  up[i]    x  right[i+1]
@@ -71,12 +71,12 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
                           left[i+1]:   T   T   F   T
                                      +---------------
-            left[i]:   T             | u   u   .   u          u  in use
-                       F             | .   .   .   .          .  not in use: any number may be there
-                       T             | u   u   .   u
-                       T             | u   u   .   u
+            left[i]:   T             | r   r   .   r          r  real
+                       F             | .   .   .   .          .  not real: any number may be there
+                       T             | r   r   .   r
+                       T             | r   r   .   r
 
-    The slots in use need not come first. They may differ from element to element of the stack ``C``, and so may the ranks.
+    The real slots need not come first. They may differ from element to element of the stack ``C``, and so may the ranks.
 
     You rarely make one by hand: masks come with the frame, from :py:func:`~t3toolbox.uniform.tangent_vectors.orthogonal_representations` for one. The
     arrays are numpy arrays even where the cores are jax arrays; they are copied, and cannot be written to. Two objects with the same entries are
@@ -124,22 +124,22 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     @ft.cached_property
     def down_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
-        """The number of slots in use on each down edge."""
+        """The number of real slots on each down edge."""
         return self.down_mask.sum(axis=-1)
 
     @ft.cached_property
     def up_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
-        """The number of slots in use on each up edge."""
+        """The number of real slots on each up edge."""
         return self.up_mask.sum(axis=-1)
 
     @ft.cached_property
     def left_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
-        """The number of slots in use on each left edge, bond by bond."""
+        """The number of real slots on each left edge, bond by bond."""
         return self.frame_left_mask.sum(axis=-1)
 
     @ft.cached_property
     def right_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
-        """The number of slots in use on each right edge, bond by bond."""
+        """The number of real slots on each right edge, bond by bond."""
         return self.frame_right_mask.sum(axis=-1)
 
     @property
@@ -181,7 +181,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
     ) -> 'UT3FrameMasks':
         """The masks of pieces joined end to end, at their largest widths.
 
-        At a seam slot ``k`` of one piece meets slot ``k`` of the next, so the same slots must be in use in both; otherwise ``ValueError``. The number
+        At a seam slot ``k`` of one piece meets slot ``k`` of the next, so the same slots must be real in both; otherwise ``ValueError``. The number
         of them is not enough: ``[1, 0, 1]`` does not fit ``[1, 1, 0]``.
 
         Examples
@@ -209,7 +209,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
             tree,  # a nested tuple of UT3FrameMasks, of one nD, nU, rL, rR
     ) -> 'UT3FrameMasks':
         """The masks of a stack of frames, from a nested tuple of the masks of each; the inverse of :py:meth:`unstack`. They must have the same
-        widths, but the slots in use, and so the ranks, may differ."""
+        widths, but the real slots, and so the ranks, may differ."""
         sizes = {tuple(a.shape for a in m.data) for m in ut3._all_of(UT3FrameMasks, tree, 'UT3FrameMasks.stack')}
         if len(sizes) > 1:
             raise ValueError('UT3FrameMasks.stack: the elements must have one d, one nD, nU, rL, rR and one stack; got masks of the shapes %s' % sorted(sizes))

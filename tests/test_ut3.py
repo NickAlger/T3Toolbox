@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
 """``t3toolbox.uniform``: a uniform T3 as supercores and masks. Each operation is compared with the same one on dense tensors, which a plain loop over
-the slots in use builds here; every slot that is not in use holds large junk, the masks have gaps, and the ranks vary over the stack."""
+the real slots builds here; every slot that is not real holds large junk, the masks have gaps, and the ranks vary over the stack."""
 import inspect
 import os
 import tempfile
@@ -22,7 +22,7 @@ JUNK = 1e3
 
 
 def random_t3(rng, shape=SHAPE, stack=(), legs=(2, 1), n=4, r=5):
-    """A uniform T3 with random masks, gaps included, junk at every slot that is not in use, and one padded mode size more than needed."""
+    """A uniform T3 with random masks, gaps included, junk at every slot that is not real, and one padded mode size more than needed."""
     d, N = len(shape), max(shape) + 1
     def mask(width, count):
         out = np.zeros(stack + (width,), dtype=bool)
@@ -39,7 +39,7 @@ def random_t3(rng, shape=SHAPE, stack=(), legs=(2, 1), n=4, r=5):
 
 
 def dense(x, masks, a=None, b=None):
-    """The tensor, element by element of the stack, from the slots in use. ``a``, ``b``: closing vectors, ones if not given."""
+    """The tensor, element by element of the stack, from the real slots. ``a``, ``b``: closing vectors, ones if not given."""
     a, b = (np.ones(x.r) if v is None else v for v in (a, b))
     out = np.zeros(x.stack_shape + x.shape)
     for c in np.ndindex(*x.stack_shape):
@@ -173,7 +173,7 @@ class TestAgainstDense(unittest.TestCase):
 
 
 def random_vector(rng, x, masks, K=()):
-    """A vector of the core space at ``x`` with the stack ``K + C``, junk at the slots that are not in use."""
+    """A vector of the core space at ``x`` with the stack ``K + C``, junk at the slots that are not real."""
     real = ut3.apply_masks(ut3.UT3Supercores(*map(np.ones_like, x.supercores), x.shape), masks).supercores
     over_K = lambda A: np.broadcast_to(A.reshape(A.shape[:1] + (1,) * len(K) + A.shape[1:]), A.shape[:1] + K + A.shape[1:])
     return ut3.UT3CorewiseTangentSupercores(tuple(np.where(over_K(m) != 0, rng.standard_normal(over_K(m).shape), JUNK * rng.standard_normal(over_K(m).shape))
@@ -336,7 +336,7 @@ W_FRAME = dict(D=4, U=3, L=5, R=6)                                      # the pa
 
 
 def random_tangent(rng, C=(), K=(), shape=SHAPE):
-    """A tangent vector at a frame with random masks, gaps included, the two bases of different ranks, and junk at every slot that is not in use."""
+    """A tangent vector at a frame with random masks, gaps included, the two bases of different ranks, and junk at every slot that is not real."""
     d, N = len(shape), max(shape) + 1
     masks = {}
     for edge, width in W_FRAME.items():
@@ -356,7 +356,7 @@ def random_tangent(rng, C=(), K=(), shape=SHAPE):
 
 
 def orthonormal_tangent(rng, C=(), K=()):
-    """:py:func:`random_tangent` at an orthonormal frame: each core made orthonormal by itself, on its slots in use."""
+    """:py:func:`random_tangent` at an orthonormal frame: each core made orthonormal by itself, on its real slots."""
     while True:                                                             # until the ranks allow it
         v, m = random_tangent(rng, C, K)
         D, U, L, R = (a.sum(axis=-1) for a in m.data)
@@ -376,7 +376,7 @@ def orthonormal_tangent(rng, C=(), K=()):
 
 
 def dense_tangent(v, masks, A, B):
-    """The sum of the 2d networks, element by element of the stack, from the slots in use, the legs closed with the matrices ``A: (p, rL)`` and
+    """The sum of the 2d networks, element by element of the stack, from the real slots, the legs closed with the matrices ``A: (p, rL)`` and
     ``B: (rR, q)``: ``K + C + (p,) + shape + (q,)``."""
     f, C = v.frame, v.frame.stack_shape
     out = np.zeros(v.stack_shape + A.shape[:1] + v.shape + B.shape[1:])
@@ -434,7 +434,7 @@ class TestTangents(unittest.TestCase):
             self.assert_close(ut3.tangent_to_dense(v, None), T.reshape(v.stack_shape + v.shape))
 
     def test_orthogonal_representations(self):
-        """Every core of the frame is orthonormal at the slots in use, and each center, alone in its slot, gives the point, whatever closes its legs."""
+        """Every core of the frame is orthonormal at the real slots, and each center, alone in its slot, gives the point, whatever closes its legs."""
         for C in STACKS:
             with self.subTest(C=C):
                 x, x_m = random_t3(self.rng, stack=C)
@@ -579,7 +579,7 @@ class TestTangents(unittest.TestCase):
             self.assertTrue(np.all(ut3.frame_allclose(f, w.frame, w_m)))
 
     def test_a_sum_is_at_one_frame(self):
-        """The frames are compared at the slots in use, and there only."""
+        """The frames are compared at the real slots, and there only."""
         u, m = random_tangent(self.rng, (2,), (3,))
         zeros = tuple(map(np.zeros_like, u.coordinates))
         real = ufv_masking.ufv_apply_frame_masks(tuple(map(np.ones_like, u.frame.supercores)), SHAPE, m.data)
@@ -607,7 +607,7 @@ class TestTangents(unittest.TestCase):
             ut3.tangent_add(u, ut3.UT3TangentSupercores(u.frame, tuple(A[:, 0] for A in zeros)), m)      # another stack
 
     def test_gauged(self):
-        """The same tensor, and the gauge conditions, on the slots in use."""
+        """The same tensor, and the gauge conditions, on the real slots."""
         for C, K in (((), ()), ((2,), (3,))):
             with self.subTest(C=C, K=K):
                 v, m = orthonormal_tangent(self.rng, C, K)
@@ -824,7 +824,7 @@ class TestCorewiseVectors(unittest.TestCase):
         self.assertEqual(ut3.UT3CorewiseTangentSupercores.zeros(self.x, (3,)).stack_shape, (3, 2))
 
     def test_the_metric(self):
-        """The dot of the entries in use, element by element of the stack."""
+        """The dot of the real entries, element by element of the stack."""
         real = ut3.apply_masks(ut3.UT3Supercores(*map(np.ones_like, self.x.supercores), self.x.shape), self.m).supercores
         expected = sum((a * b * r[:, None]).sum(axis=(0,) + tuple(range(3, a.ndim))) for a, b, r in zip(self.u.coordinates, self.v.coordinates, real))
         np.testing.assert_allclose(ut3.coordinate_dot(self.u, self.v, self.m), expected, rtol=1e-10)
@@ -834,7 +834,7 @@ class TestCorewiseVectors(unittest.TestCase):
         np.testing.assert_allclose(ut3.coordinate_dot(self.u, self.v, None), everything, rtol=1e-10)
 
     def test_apply_masks(self):
-        """Zeros exactly at the slots that are not in use, for a stack K at a stack of points of different ranks, and the entries in use untouched."""
+        """Zeros exactly at the slots that are not real, for a stack K at a stack of points of different ranks, and the real entries untouched."""
         v = self.v
         out = ut3.corewise_apply_masks(v, self.m)
         self.assertIsInstance(out, ut3.UT3CorewiseTangentSupercores)
@@ -887,7 +887,7 @@ class TestCorewiseVectors(unittest.TestCase):
 
 
 def with_gaps(rng, x, masks, n=6, r=7):
-    """The same T3 at larger widths, the slots of every edge in another order, and junk at those that are not in use."""
+    """The same T3 at larger widths, the slots of every edge in another order, and junk at those that are not real."""
     x, masks = x.widened(n=n, r=r), masks.widened(n=n, r=r)
     B, G, mn, mr = (np.array(A) for A in (*x.supercores, *masks.data))
     k = len(x.stack_shape)
@@ -1094,7 +1094,7 @@ class TestRefusals(unittest.TestCase):
     def test_narrowed(self):
         x, m = self.x.widened(n=9, r=9), self.m.widened(n=9, r=9)
         np.testing.assert_allclose(dense(x.narrowed(n=4, r=5), m.narrowed(n=4, r=5)), dense(self.x, self.m), atol=1e-10)
-        with self.assertRaisesRegex(ValueError, 'in use'):
+        with self.assertRaisesRegex(ValueError, 'drops real slots'):
             m.narrowed(r=1)
         with self.assertRaisesRegex(ValueError, 'at most'):
             m.narrowed(n=10)

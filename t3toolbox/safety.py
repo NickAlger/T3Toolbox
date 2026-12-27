@@ -331,8 +331,8 @@ def check_numerical_properties(
       left-orthogonal form. A property whose condition does not hold is not asked for:
       ``if entrywise`` reads the argument of that name, ``if sharing`` the argument of this function.
 
-    A property is about the slots in use. An object that does not hold its masks (a :py:class:`~t3toolbox.uniform.UT3Supercores`, a frame's or a tangent's) has
-    them in another argument, the one whose ``value=`` is the mask that ``real=`` names; ``None`` there says that every slot is in use.
+    A property is about the real slots. An object that does not hold its masks (a :py:class:`~t3toolbox.uniform.UT3Supercores`, a frame's or a tangent's) has
+    them in another argument, the one whose ``value=`` is the mask that ``real=`` names; ``None`` there says that every slot is real.
 
     **Not checked here**: that a :py:class:`~t3toolbox.tangent_vectors.T3Tangent` is tied, which needs the base point's
     companion, so the function that has it checks; ``point=``; and what is stated of the return.

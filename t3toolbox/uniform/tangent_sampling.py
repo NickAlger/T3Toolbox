@@ -65,7 +65,7 @@ __all__ = [
 def tangent_entries(
         v: UT3TangentSupercores,
         index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
-        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
         incoming_left: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
@@ -107,7 +107,7 @@ def tangent_apply(
             Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],  # input jets
-        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
         order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
@@ -157,7 +157,7 @@ def tangent_probe(
             Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],  # input jets
-        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
         order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
@@ -204,7 +204,7 @@ def tangent_entries_transpose(
         frame: Annotated[UT3FrameSupercores, Spec(frame='F')],
         index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
         c: Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')],
-        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
         sum_over_samples: bool = True,  # False: W joins the stack
 
@@ -260,7 +260,7 @@ def tangent_apply_transpose(
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],  # input jets
         c: Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')],
-        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
         order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the stack
@@ -294,10 +294,10 @@ def tangent_apply_transpose(
     - ``ww``, ``order``, ``compiled`` and the closing of the legs are as in ``tangent_apply``. A leg that is open is an axis of ``c``, and is contracted.
       Of a ``BoundaryMessage`` only the ``plain`` part is read.
 
-    The coordinates of the result hold arbitrary numbers at the slots that are not in use: a norm of the raw arrays counts them, the functions that take
+    The coordinates of the result hold arbitrary numbers at the slots that are not real: a norm of the raw arrays counts them, the functions that take
     the masks do not. For raw arrays without them, take ``ut3.MANIFOLD.riesz``, then
-    :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_apply_masks`. The derivative in the cores is :py:func:`~t3toolbox.uniform.corewise_vectors.apply_corewise_transpose`; :doc:`/transposes` compares
-    the two.
+    :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_apply_masks`. The derivative in the cores is
+    :py:func:`~t3toolbox.uniform.corewise_vectors.apply_corewise_transpose`; :doc:`/transposes` compares the two.
 
     Examples
     --------
@@ -332,7 +332,7 @@ def tangent_probe_transpose(
             Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+K+C+[(rL,) if left_open]+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        masks: Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
         order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the stack

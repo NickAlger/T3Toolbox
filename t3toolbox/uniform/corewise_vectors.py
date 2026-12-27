@@ -5,7 +5,7 @@
 """The core space of a uniform T3: its vectors and covectors, and the derivatives of the sampling functions in the cores. For optimizers that move the
 cores themselves, such as Adam or L-BFGS. The public names are in :py:mod:`t3toolbox.uniform`.
 
-A point of the core space is the pair of supercores ``(B, G)`` of a T3, every entry in use an independent variable. The space is flat: a vector is a
+A point of the core space is the pair of supercores ``(B, G)`` of a T3, every real entry an independent variable. The space is flat: a vector is a
 pair of arrays ``(dB, dG)`` of the same shapes, with no frame and no gauge condition, and a covector is such a pair too, read as a function of vectors
 (:py:func:`pair`). The geometry is ``ut3.COREWISE``: its metric is :py:func:`coordinate_dot`, its retraction adds the arrays.
 
@@ -206,7 +206,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
 class UT3CorewiseTangentSupercores(_CorewiseCoordinates):
     """A vector of the core space at a point ``x``: a direction ``(dB, dG)`` in which its supercores ``(B, G)`` move.
 
-    It is read through the masks of ``x``, and like the supercores of ``x`` it may hold anything at the slots that are not in use. Sums and multiples need
+    It is read through the masks of ``x``, and like the supercores of ``x`` it may hold anything at the slots that are not real. Sums and multiples need
     no masks. ``ut3.COREWISE.randn(x, masks)`` draws one, and ``ut3.COREWISE.retract(x, v, masks)`` is the point ``x + v``.
 
     The tensor of a vector is :py:func:`pushforward`. Vectors with one tensor can still differ, by a motion of the cores that leaves the tensor of ``x``
@@ -243,7 +243,7 @@ class UT3CorewiseCotangentSupercores(_CorewiseCoordinates):
     The transposes, such as :py:func:`apply_corewise_transpose`, give covectors, and ``ut3.COREWISE.riesz(g, masks)`` the vector that represents one, the
     gradient. A covector has no tensor.
 
-    What the arrays hold at the slots that are not in use is arbitrary, also in a result of the library, and two arrays that differ only there are the same
+    What the arrays hold at the slots that are not real is arbitrary, also in a result of the library, and two arrays that differ only there are the same
     covector. An optimizer from elsewhere that takes norms or dots of the raw arrays, as line searches and BFGS do, would count it: give that one the
     vector, masked, ``corewise_apply_masks(ut3.COREWISE.riesz(g, masks), masks)`` (:py:func:`corewise_apply_masks`).
 
@@ -279,7 +279,7 @@ def _masks_over_the_stack(u, masks):
 
 
 def _dot(u, v, masks) -> Annotated[NDArray, Spec(shape='S')]:
-    """The dot of the entries in use, per stack element."""
+    """The dot of the real entries, per stack element."""
     return utv_operations.utv_corewise_inner(u.coordinates, v.coordinates, u.shape, _masks_over_the_stack(u, masks), len(u.stack_shape))
 
 
@@ -290,14 +290,14 @@ def corewise_apply_masks(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is real
 ) -> Annotated[
     UT3CorewiseTangentSupercores,
     Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
     Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """The same vector of the core space with zeros in all the padding: at the rank slots that are not in use, and past the mode sizes.
+    """The same vector of the core space with zeros in all the padding: at the rank slots that are not real, and past the mode sizes.
 
     No function here needs it first. It is for an optimizer from elsewhere that takes norms or dots of the raw arrays, as line searches and BFGS do: they
     would count the padding, and the steps would go wrong. One that treats each entry by itself, such as Adam, does not need it.
@@ -339,9 +339,9 @@ def coordinate_dot(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is real
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
-    """The metric of the core space: the sum of the products of the entries of ``u`` and ``v`` that are in use, one number for each element of the stack.
+    """The metric of the core space: the sum of the products of the real entries of ``u`` and ``v``, one number for each element of the stack.
 
     It is not the inner product of the tensors of ``u`` and ``v``, which is :py:func:`~t3toolbox.uniform.tucker_tensor_train.inner` of their
     :py:func:`pushforward`.
@@ -354,7 +354,7 @@ def coordinate_dot(
     >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
     >>> v = ut3.COREWISE.randn(x, masks)
     >>> w = v.copy()
-    >>> w.coordinates[0][0, 2] = 100.0                                             # mode 0 has Tucker rank 2: its row 2 is not in use
+    >>> w.coordinates[0][0, 2] = 100.0                                             # mode 0 has Tucker rank 2: its row 2 is not real
     >>> print(np.isclose(ut3.coordinate_dot(v, v, masks), ut3.coordinate_dot(w, w, masks)))
     True
     """
@@ -369,7 +369,7 @@ def coordinate_norm(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is real
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
     """The norm of a vector of the core space, ``sqrt(coordinate_dot(v, v, masks))``, one number for each element of the stack. It is not the norm of its
     tensor.
@@ -402,9 +402,9 @@ def pair(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is real
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
-    """The covector ``g`` applied to the vector ``v``: the sum of the products of their entries in use, one number for each element of the stack. Examples:
+    """The covector ``g`` applied to the vector ``v``: the sum of the products of their real entries, one number for each element of the stack. Examples:
     :py:class:`UT3CorewiseCotangentSupercores`, and :py:func:`apply_corewise_transpose`."""
     match_types(pair, locals())
     return _dot(g, v, masks)
@@ -413,14 +413,14 @@ def pair(
 def from_t3corewisetangent(
         v:      'cv.T3CorewiseTangent',  # of the ranks of x, the same for every element of its stack
         x:      UT3Supercores,           # the point, for the layout
-        masks:  Union[UT3Masks, None],   # required; None: every slot is in use
+        masks:  Union[UT3Masks, None],   # required; None: every slot is real
 ) -> Annotated[
     UT3CorewiseTangentSupercores,
     Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
     Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
     Spec(name='shape',          value='(N[0],...,N[d-1])')
 ]:
-    """A ragged vector of the core space as a uniform one at ``x``: its entries in the slots in use, in order, zeros elsewhere.
+    """A ragged vector of the core space as a uniform one at ``x``: its entries in the real slots, in order, zeros elsewhere.
 
     ``x`` is the uniform form of the T3 at which ``v`` stands; its ranks must be those of ``v``, the same for every element of the stack.
 
@@ -452,7 +452,7 @@ def pushforward(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
 ) -> Tuple[
     Annotated[
         UT3Supercores,
@@ -550,7 +550,7 @@ def pushforward_boundaries(
 # The derivatives of the sampling functions
 # --------------------------------------------------------------------------------------------------
 def _masked_at(x, v, masks):
-    """The arrays of a vector at ``x``, zero at the slots that are not in use."""
+    """The arrays of a vector at ``x``, zero at the slots that are not real."""
     return ut3_masking.ut3_apply_masks(v.coordinates, x.shape, _given(x, masks).data)
 
 
@@ -563,7 +563,7 @@ def entries_corewise_tangent(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
 
         incoming_left: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
@@ -611,7 +611,7 @@ def apply_corewise_tangent(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
 
         order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
@@ -666,7 +666,7 @@ def probe_corewise_tangent(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
 
         order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
@@ -713,7 +713,7 @@ def entries_corewise_transpose(
         x: UT3Supercores,
         index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
         c: Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(r,) if left_open]+[(r,) if right_open]')],
-        masks: Union[UT3Masks, None],  # x's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's; required; None: every slot is real
 
         sum_over_samples: bool = True,  # False: W joins the stack
 
@@ -764,7 +764,7 @@ def apply_corewise_transpose(
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],  # input jets
         c: Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(r,) if left_open]+[(r,) if right_open]')],
-        masks: Union[UT3Masks, None],  # x's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's; required; None: every slot is real
 
         order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the stack
@@ -792,7 +792,7 @@ def apply_corewise_transpose(
     - ``ww``, ``order``, ``compiled`` and the closing of the legs are as in ``apply``. A leg that is open is an axis of ``c``, and is contracted. Of a
       ``BoundaryMessage`` only the ``plain`` part is read.
 
-    The arrays of the result hold arbitrary numbers at the slots that are not in use. For raw arrays without them, take ``ut3.COREWISE.riesz``, then
+    The arrays of the result hold arbitrary numbers at the slots that are not real. For raw arrays without them, take ``ut3.COREWISE.riesz``, then
     :py:func:`corewise_apply_masks`. The derivative on the manifold is
     :py:func:`~t3toolbox.uniform.tangent_sampling.tangent_apply_transpose`; :doc:`/transposes` compares the two.
 
@@ -834,7 +834,7 @@ def probe_corewise_transpose(
             Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+K+C+[(r,) if left_open]+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # x's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's; required; None: every slot is real
 
         order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the stack
@@ -892,7 +892,7 @@ def entries_corewise_hessian(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
 
         sum_over_samples: bool = True,  # False: W joins the stack
 
@@ -950,7 +950,7 @@ def apply_corewise_hessian(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
 
         order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the stack
@@ -978,7 +978,7 @@ def apply_corewise_hessian(
     - ``sum_over_samples`` as in :py:func:`apply_corewise_transpose`, and ``ww``, ``order``, ``compiled`` and the legs too. Of a ``BoundaryMessage`` the
       ``plain`` and ``dot`` parts are read.
 
-    The arrays of the result hold arbitrary numbers at the slots that are not in use. The Hessian on the manifold has a further term, from its curvature
+    The arrays of the result hold arbitrary numbers at the slots that are not real. The Hessian on the manifold has a further term, from its curvature
     (:doc:`/fitting_and_optimization`).
 
     Examples
@@ -1020,7 +1020,7 @@ def probe_corewise_hessian(
             Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',          value='(N[0],...,N[d-1])')
         ],
-        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is in use
+        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
 
         order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the stack

@@ -90,7 +90,7 @@ class UT3ManifoldGeometry:
         x_new, x_new_masks                                  a T3 and its masks
 
     Between :py:meth:`base_point` and :py:meth:`retract` everything is read through the masks of the frame. Each of the two returns new masks, which
-    replace the old ones: the slots in use can move even if the ranks stay, and the ranks can drop. The masks of another step give a wrong number, with
+    replace the old ones: the real slots can move even if the ranks stay, and the ranks can drop. The masks of another step give a wrong number, with
     no error if the widths fit. Safe mode notices in most cases where a member needs an orthonormal frame, but not in :py:meth:`retract`. From the first
     retraction on the widths stay, so in a loop only the masks can change.
 
@@ -155,7 +155,7 @@ class UT3ManifoldGeometry:
     def base_point(
             self,
             x:      Annotated[UT3Supercores, Spec(point='X')],
-            masks:  Union[UT3Masks, None],  # x's; required; None: every slot is in use
+            masks:  Union[UT3Masks, None],  # x's; required; None: every slot is real
     ) -> Tuple[
         Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
         Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
@@ -182,7 +182,7 @@ class UT3ManifoldGeometry:
     def riesz(
             self,
             g:      Annotated[UT3CotangentSupercores, Spec(frame='F', properties='orthonormal frame')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged')]:
         """The vector that represents the covector ``g``: ``inner(riesz(g), v) = tangent_pair(g, v)`` for every ``v``. Of a derivative it is the gradient.
 
@@ -208,7 +208,7 @@ class UT3ManifoldGeometry:
             self,
             u:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
             v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The inner product of the tensors of two vectors at one frame, whatever their gauges. The tensors are those with their boundary legs
         (:doc:`/boundary_legs`).
@@ -239,7 +239,7 @@ class UT3ManifoldGeometry:
     def norm(
             self,
             v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The norm of the tensor of a vector, whatever its gauge: ``inner(v, v) ** 0.5``. Of a gauged vector it is the cheaper
         :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_coordinate_norm`."""
@@ -251,7 +251,7 @@ class UT3ManifoldGeometry:
             self,
             p:      Annotated[UT3BasePointSupercores, Spec(frame='F')],
             v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
     ) -> Tuple[
         Annotated[
             UT3Supercores,
@@ -266,7 +266,7 @@ class UT3ManifoldGeometry:
             Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
             Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
-    ]:  # m = nD, q = max(rL, rR); at most the point's slots in use: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
+    ]:  # m = nD, q = max(rL, rR); at most the point's real slots: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
         """The next point: the tensor ``p + v`` truncated to the ranks of ``p`` by the T3-SVD, as a T3 and its masks. Read the new T3 through these masks, not
         through those of the T3 that ``p`` came from.
 
@@ -307,7 +307,7 @@ class UT3ManifoldGeometry:
                 Spec(name='tt_supercore',     shape='(d,)+K+~C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
                 Spec(name='shape',            value='(N[0],...,N[d-1])')
             ],  # an axis of size 1 in ~C: one z for that axis of the frames
-            masks: Union[UT3FrameMasks, None],  # of the frame; required; None: every slot is in use
+            masks: Union[UT3FrameMasks, None],  # of the frame; required; None: every slot is real
             z_masks: Union[
                 Annotated[
                     UT3Masks,
@@ -315,7 +315,7 @@ class UT3ManifoldGeometry:
                     Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
                 ],
                 None
-            ],  # z's; required; None: every slot is in use
+            ],  # z's; required; None: every slot is real
 
             left_boundary:   Union[Literal['open'], Annotated[NDArray, Spec(shape='(rL, rZ) | K+C+(rL, rZ)')]] = 'open',
             right_boundary:  Union[Literal['open'], Annotated[NDArray, Spec(shape='(rR, rZ) | K+C+(rR, rZ)')]] = 'open',
@@ -328,7 +328,7 @@ class UT3ManifoldGeometry:
 
         The boundary legs of ``z`` are joined to those of the frame, and ``left_boundary`` and ``right_boundary`` say how:
 
-        - ``'open'``, the default: slot ``k`` to slot ``k``. The same slots must be in use in both (``ValueError`` otherwise).
+        - ``'open'``, the default: slot ``k`` to slot ``k``. The same slots must be real in both (``ValueError`` otherwise).
         - a matrix: its row ``k`` is the vector that closes the leg of ``z`` for slot ``k`` of the frame's leg. For the T3 of a tangent vector the two
           matrices are :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_to_ut3_boundaries` with ``'open'`` at both ends.
 
@@ -381,15 +381,15 @@ class UT3ManifoldGeometry:
                     Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')
                 ],
                 None
-            ],  # of v's frame; required; None: every slot is in use
-            masks: Union[UT3FrameMasks, None],  # of the new frame; required; None: every slot is in use
+            ],  # of v's frame; required; None: every slot is real
+            masks: Union[UT3FrameMasks, None],  # of the new frame; required; None: every slot is real
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged')]:
         """The tensor of ``v`` projected orthogonally onto the tangent space at another frame, for a method that combines vectors of two steps, such as
         momentum or nonlinear conjugate gradients.
 
         ``v_masks`` are those of the frame of ``v`` and ``masks`` those of the new frame.
 
-        The boundary legs of the two frames must have the same slots in use (``ValueError`` otherwise). If they do not, close them first, with
+        The boundary legs of the two frames must have the same real slots (``ValueError`` otherwise). If they do not, close them first, with
         :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_squash_tails` on ``v``.
 
         Examples
@@ -413,7 +413,7 @@ class UT3ManifoldGeometry:
     def randn(
             self,
             frame:      Annotated[UT3FrameSupercores, Spec(frame='F', properties='orthonormal frame if not entrywise')],
-            masks:      Union[UT3FrameMasks, None],                # the frame's; required; None: every slot is in use
+            masks:      Union[UT3FrameMasks, None],                # the frame's; required; None: every slot is real
             stack:      Annotated[Sequence[int], Spec(value='K')] = (),
             entrywise:  bool = False,                              # True: the standard normal coordinates themselves
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged if not entrywise')]:
@@ -422,7 +422,7 @@ class UT3ManifoldGeometry:
         Its tensor is the orthogonal projection of white noise, so it does not depend on the choice of the frame. The coordinates are gauged.
 
         With ``entrywise=True`` the coordinates are independent standard normal numbers instead, for a test that wants a vector in general coordinates: not
-        gauged, and not the standard Gaussian of the tangent space. The slots that are not in use then hold random numbers too.
+        gauged, and not the standard Gaussian of the tangent space. The slots that are not real then hold random numbers too.
 
         Examples
         --------
@@ -466,7 +466,7 @@ class _Sharing:
         return hash((type(self), self._partition))
 
     def _groups(self, shape, tucker_mask):
-        """The partition, checked against the mode sizes, and against the masks: tied factors have the same slots in use."""
+        """The partition, checked against the mode sizes, and against the masks: tied factors have the same real slots."""
         groups = sharing_module.validate_sharing(self.sharing, shape)
         sharing_module._validate_group_tucker_rank_masks(tucker_mask, groups)
         return groups
@@ -523,7 +523,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     def base_point(
             self,
             x:      UT3Supercores,
-            masks:  Union[UT3Masks, None],  # x's; required; None: every slot is in use
+            masks:  Union[UT3Masks, None],  # x's; required; None: every slot is real
     ) -> Tuple[
         Annotated[UT3BasePointSupercores, Spec(properties='orthonormal frame, tied')],
         Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
@@ -535,7 +535,7 @@ class UT3SharedManifoldGeometry(_Sharing):
         gives an altogether different tensor. To approximate such a tensor by one with shared factors, see
         :py:meth:`TuckerTensorTrain.share <t3toolbox.tucker_tensor_train.TuckerTensorTrain.share>`.
 
-        The factors of a group must have the same slots in use (``ValueError`` otherwise)."""
+        The factors of a group must have the same real slots (``ValueError`` otherwise)."""
         match_types(UT3SharedManifoldGeometry.base_point, locals())
         return orthogonal_representations(*_tied_t3(self, x, masks))
 
@@ -557,7 +557,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     def shared_frame_data(
             self,
             p:      Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
     ) -> Annotated[sharing_module.SharedFrameData, Spec(point='X')]:
         """The companion of the point, to pass as ``shared_data=`` to the other members at this point: the matrices ``S_i^T`` of each group and their SVD.
 
@@ -584,7 +584,7 @@ class UT3SharedManifoldGeometry(_Sharing):
             self,
             p:      Annotated[UT3BasePointSupercores, Spec(point='X', frame='F', properties='orthonormal frame, tied')],
             g:      Annotated[UT3CotangentSupercores, Spec(frame='F')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
@@ -601,7 +601,7 @@ class UT3SharedManifoldGeometry(_Sharing):
             self,
             u:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
             v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The inner product of the tensors of two vectors, tied or not: :py:meth:`UT3ManifoldGeometry.inner`. For gauged vectors, and those of this geometry
         are, it is the cheaper :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_coordinate_dot`."""
@@ -610,7 +610,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     def norm(
             self,
             v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The norm of the tensor of a vector, tied or not: :py:meth:`UT3ManifoldGeometry.norm`."""
         return MANIFOLD.norm(v, masks)
@@ -619,7 +619,7 @@ class UT3SharedManifoldGeometry(_Sharing):
             self,
             p:      Annotated[UT3BasePointSupercores, Spec(point='X', frame='F', properties='orthonormal frame, tied')],
             v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='tied')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Tuple[
@@ -636,7 +636,7 @@ class UT3SharedManifoldGeometry(_Sharing):
             Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
             Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
-    ]:  # m = nD, q = max(rL, rR); at most the point's slots in use: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
+    ]:  # m = nD, q = max(rL, rR); at most the point's real slots: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
         """The next point: the tensor ``p + v`` truncated to the ranks of ``p`` by the grouped T3-SVD, which keeps the factors tied, as a T3 and its masks.
 
         ``v`` must be tied, which is checked in safe mode; in unsafe mode any other is projected to a tied one. The vectors that this geometry gives are
@@ -665,7 +665,7 @@ class UT3SharedManifoldGeometry(_Sharing):
                 Spec(name='tt_supercore',     shape='(d,)+K+~C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
                 Spec(name='shape',            value='(N[0],...,N[d-1])')
             ],  # an axis of size 1 in ~C: one z for that axis of the frames
-            masks: Union[UT3FrameMasks, None],  # of the frame; required; None: every slot is in use
+            masks: Union[UT3FrameMasks, None],  # of the frame; required; None: every slot is real
             z_masks: Union[
                 Annotated[
                     UT3Masks,
@@ -673,7 +673,7 @@ class UT3SharedManifoldGeometry(_Sharing):
                     Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
                 ],
                 None
-            ],  # z's; required; None: every slot is in use
+            ],  # z's; required; None: every slot is real
 
             left_boundary:   Union[Literal['open'], Annotated[NDArray, Spec(shape='(rL, rZ) | K+C+(rL, rZ)')]] = 'open',
             right_boundary:  Union[Literal['open'], Annotated[NDArray, Spec(shape='(rR, rZ) | K+C+(rR, rZ)')]] = 'open',
@@ -712,8 +712,8 @@ class UT3SharedManifoldGeometry(_Sharing):
                     Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')
                 ],
                 None
-            ],  # of v's frame; required; None: every slot is in use
-            masks: Union[UT3FrameMasks, None],  # of the new frame; required; None: every slot is in use
+            ],  # of v's frame; required; None: every slot is real
+            masks: Union[UT3FrameMasks, None],  # of the new frame; required; None: every slot is real
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
@@ -730,7 +730,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     def randn(
             self,
             p:      Annotated[UT3BasePointSupercores, Spec(point='X', frame='F', properties='orthonormal frame, tied')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
@@ -748,7 +748,7 @@ class UT3SharedManifoldGeometry(_Sharing):
             self,
             p:      Annotated[UT3BasePointSupercores, Spec(point='X', frame='F', properties='orthonormal frame, tied')],
             v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
-            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+            masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
@@ -790,7 +790,7 @@ def _tied_t3(geometry, x, masks):
 class UT3CorewiseGeometry(_Sharing):
     """The flat geometry of the core space: a point is the supercores of a T3, and a vector a change of them. The instance is ``ut3.COREWISE``.
 
-    There is no frame. The metric is the dot of the entries in use, and the retraction is the sum ``x + v``. The masks are those of the point
+    There is no frame. The metric is the dot of the real entries, and the retraction is the sum ``x + v``. The masks are those of the point
     throughout, and stay the same. Members whose numbers do not depend on the masks take them too, so that a loop can call them as those of
     :py:class:`UT3ManifoldGeometry`.
 
@@ -834,7 +834,7 @@ class UT3CorewiseGeometry(_Sharing):
     def base_point(
             self,
             x:      UT3Supercores,
-            masks:  Union[UT3Masks, None],  # x's; required; None: every slot is in use
+            masks:  Union[UT3Masks, None],  # x's; required; None: every slot is real
     ) -> Tuple[
         Annotated[
             UT3Supercores,
@@ -860,7 +860,7 @@ class UT3CorewiseGeometry(_Sharing):
                 Spec(name='coordinates.dG', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',          value='(N[0],...,N[d-1])')
             ],
-            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is real
     ) -> Annotated[
         UT3CorewiseTangentSupercores,
         Spec(properties='tied if sharing'),
@@ -869,7 +869,7 @@ class UT3CorewiseGeometry(_Sharing):
         Spec(name='shape',          value='(N[0],...,N[d-1])')
     ]:
         """The vector that represents the covector ``g``: ``inner(riesz(g), v) = pair(g, v)`` for every ``v``. Of a derivative it is the gradient. It has the
-        same arrays, with what they hold at the slots that are not in use; :py:func:`~t3toolbox.uniform.corewise_vectors.corewise_apply_masks` clears those.
+        same arrays, with what they hold at the slots that are not real; :py:func:`~t3toolbox.uniform.corewise_vectors.corewise_apply_masks` clears those.
 
         Shared, the Tucker coordinates are replaced by their mean over each group. This represents ``g`` on the tied vectors.
 
@@ -910,9 +910,9 @@ class UT3CorewiseGeometry(_Sharing):
                 Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',          value='(N[0],...,N[d-1])')
             ],
-            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is real
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The dot of two vectors over the entries in use: :py:func:`~t3toolbox.uniform.corewise_vectors.coordinate_dot`. It is not the inner product of their
+        """The dot of two vectors over the real entries: :py:func:`~t3toolbox.uniform.corewise_vectors.coordinate_dot`. It is not the inner product of their
         tensors."""
         match_types(UT3CorewiseGeometry.inner, locals())
         if self.sharing is not None:
@@ -927,9 +927,9 @@ class UT3CorewiseGeometry(_Sharing):
                 Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',          value='(N[0],...,N[d-1])')
             ],
-            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is real
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The norm of a vector over the entries in use: :py:func:`~t3toolbox.uniform.corewise_vectors.coordinate_norm`. It is not the norm of its tensor."""
+        """The norm of a vector over the real entries: :py:func:`~t3toolbox.uniform.corewise_vectors.coordinate_norm`. It is not the norm of its tensor."""
         match_types(UT3CorewiseGeometry.norm, locals())
         if self.sharing is not None:
             self._groups(v.shape, _masks_over_the_stack(v, masks)[0])
@@ -945,7 +945,7 @@ class UT3CorewiseGeometry(_Sharing):
                 Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',          value='(N[0],...,N[d-1])')
             ],
-            masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is in use
+            masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
     ) -> Tuple[
         Annotated[
             UT3Supercores,
@@ -988,13 +988,13 @@ class UT3CorewiseGeometry(_Sharing):
     def randn(
             self,
             x:      UT3Supercores,
-            masks:  Union[UT3Masks, None],                          # x's; required; None: every slot is in use
+            masks:  Union[UT3Masks, None],                          # x's; required; None: every slot is real
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),
     ) -> Annotated[UT3CorewiseTangentSupercores, Spec(properties='tied if sharing')]:
         """A standard Gaussian vector of the core space at ``x``, or a stack ``K`` of them, from numpy's global random state: independent standard normal
         entries. Shared, the standard Gaussian of the tied vectors.
 
-        The slots that are not in use hold random numbers too."""
+        The slots that are not real hold random numbers too."""
         match_types(UT3CorewiseGeometry.randn, locals())
         noise = tuple(common.randn(*(A.shape[:1] + tuple(stack) + A.shape[1:]), use_jax=x.contains_jax) for A in x.supercores)
         v = UT3CorewiseTangentSupercores(noise, x.shape)
