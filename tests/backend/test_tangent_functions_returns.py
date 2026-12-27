@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 
 import _properties
-from _masking_caller import retracted, tangent_chain, tangent_chain_on_point_legs
+from _masking_caller import retracted, tangent_chain
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_conversions as t3c
@@ -113,7 +113,6 @@ class TestStatedProperties(unittest.TestCase):
     def test_doubled_and_retracted(self):
         self.assertEqual(_stated(tvo.tv_to_t3), ['tied'])
         self.assertEqual(_stated(utvo.utv_to_ut3), ['tied'])
-        self.assertEqual(_stated(utvo.utv_to_ut3_on_point_legs), ['tied'])
         self.assertEqual(_stated(tvo.tv_retract), ['orthogonal(tt[d-1])', 'tied'])
         self.assertEqual(_stated(utvo.utv_retract), ['orthogonal(tt[d-1])', 'tied', 'prefix masks'])
         for frame, centers, companion, v, _ in self._tied_points():
@@ -131,8 +130,7 @@ class TestStatedProperties(unittest.TestCase):
                         self.assertTrue(_properties.holds('orthogonal(tt[d-1])', uy))
                         self.assertTrue(_properties.holds('prefix masks', uy))
                         if shared:
-                            for x in (y, uy, tvo.tv_to_t3(frame, tied, companion), tangent_chain(uframe, uv, ucompanion),
-                                      tangent_chain_on_point_legs(uframe, uv, ucompanion)):
+                            for x in (y, uy, tvo.tv_to_t3(frame, tied, companion), tangent_chain(uframe, uv, ucompanion)):
                                 self.assertTrue(_properties.holds('tied', x, SHARING))
 
     def test_pieces(self):

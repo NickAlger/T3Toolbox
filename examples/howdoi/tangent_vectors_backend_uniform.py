@@ -53,9 +53,9 @@ print(cores_new[0].shape, cores_new[1].shape)
 x_new = (*cores_new, frame[4], masks_new)
 
 new_frame, _ = ufv_conversions.ut3_orthogonal_representations(x_new)
-u_ut3 = (*utv_operations.utv_to_ut3_on_point_legs(frame[:4], u), frame[4],  # its boundary legs in the frame's slots
-         utv_operations.utv_to_ut3_on_point_legs_masks(frame[5]))
-u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, u_ut3)
+u_ut3 = (*utv_operations.utv_to_ut3(frame[:4], u), frame[4], utv_operations.utv_to_ut3_masks(frame[5]))
+left, right = utv_operations.utv_to_ut3_boundaries(frame[:4], u, 'open', 'open')  # how it is attached to the frame's legs
+u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, u_ut3, left_boundary=left, right_boundary=right)
 print(utv_operations.utv_gauge_residual(new_frame, u_moved) < 1e-12)
 
 def randn_gauged():

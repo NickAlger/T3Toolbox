@@ -1904,49 +1904,13 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         Every TT core is ``[[L, H], [0, R]]``, so every bond has two blocks, and so have the legs: the vector's left leg, the
         frame's ``left[0]``, is in the first block of the chain's, and its right leg, ``right[d]``, in the second block. Closed with ones,
         the default, it is the vector's tensor closed with ones; :py:meth:`to_ut3_boundaries` gives its closing vectors from others.
-        :py:meth:`to_ut3_on_point_legs` has the frame's legs slot for slot, and :py:meth:`to_dense` takes and gives legs of the frame's widths.
+        :py:meth:`to_dense` takes and gives legs of the frame's widths.
 
         The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
         vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
         (:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`)."""
         cores = utv_operations.utv_to_ut3(*self._masked_data())
         masks = utv_operations.utv_to_ut3_masks(self.frame.masks.data, self.tangent_stack_shape)
-        return ut3._from_cores_and_masks(cores, self.shape, masks)
-
-    def to_ut3_on_point_legs(
-            self,
-    ) -> Annotated[
-        'ut3.UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
-        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
-        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
-    ]:  # m = nD+nU, q = rL+rR; mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = mrR[d]⊕False
-        """:py:meth:`to_ut3` on the frame's own boundary legs: slot ``k`` of its left leg is slot ``k`` of ``left[0]``, and of its right leg slot
-        ``k`` of ``right[d]``. The slots past the frame's width are not real.
-
-        For whatever meets the legs slot by slot: :py:meth:`~t3toolbox.manifold.ManifoldGeometry.project_ambient` at another frame, or an
-        ``inner`` with open legs against a tensor on those legs (:doc:`/boundary_legs`).
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.manifold as t3m
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> np.random.seed(0)
-        >>> x = t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1))))
-        >>> v = t3m.MANIFOLD.randn(x.frame)
-        >>> for z in (v.to_ut3(), v.to_ut3_on_point_legs()):
-        ...     print(z.masks.tt_edge_mask[[0, -1]].astype(int).tolist())
-        [[1, 1, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]]
-        [[1, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0]]
-        >>> bool(t3m.MANIFOLD.project_ambient(x.frame, v.to_ut3_on_point_legs()).allclose(v))
-        True
-        """
-        cores = utv_operations.utv_to_ut3_on_point_legs(*self._masked_data())
-        masks = utv_operations.utv_to_ut3_on_point_legs_masks(self.frame.masks.data, self.tangent_stack_shape)
         return ut3._from_cores_and_masks(cores, self.shape, masks)
 
     def _masked_data(self) -> Tuple[Tuple[NDArray, NDArray, NDArray, NDArray], Tuple[NDArray, NDArray]]:
@@ -1956,14 +1920,16 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def to_ut3_boundaries(
             self,
-            left_boundary:   Union[Literal['ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
-            right_boundary:  Union[Literal['ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+(q,)')],  # (a, 0)
-        Annotated[NDArray, Spec(name='right_boundary', shape='K+C+(q,)')],  # (0, b)
+        Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(rL,) if left_open]+(q,)')],   # (a, 0); open: (I, 0)
+        Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(rR,) if right_open]+(q,)')],  # (0, b); open: (0, I)
     ]:  # q = rL+rR
         """The closing vectors of :py:meth:`to_ut3`, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of the vector's own legs:
-        closed with them, it is ``to_dense(a, b)``.
+        closed with them, it is ``to_dense(a, b)``. ``'open'`` gives ``(I, 0)`` or ``(0, I)``, row ``k`` the closing vector where the environment is
+        slot ``k`` of the leg: the matrix that joins the chain to an object on the vector's own legs, as in
+        :py:meth:`~t3toolbox.manifold.ManifoldGeometry.project_ambient`.
 
         Examples
         --------

@@ -43,8 +43,6 @@ from t3toolbox.backend.base.type_patterns import Spec, match_types
 __all__ = [
     'utv_to_ut3',
     'utv_to_ut3_masks',
-    'utv_to_ut3_on_point_legs',
-    'utv_to_ut3_on_point_legs_masks',
     'utv_to_ut3_boundaries',
     'utv_retract',
     'utv_corewise_inner',
@@ -297,8 +295,8 @@ def utv_to_ut3(
     The legs are thus as wide as the bonds, and closed by ``(a, 0)`` and ``(0, b)``: :py:func:`utv_to_ut3_boundaries` gives these from
     ``a``, ``b``. **Every slot is real here**, so ``'ones'`` would close both blocks of a leg. With the masks applied
     (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`) only the leg's own block is left, and ones on it are right. For a frame
-    with masks, mask the frame and the coordinates first. Whatever meets a leg slot by slot, a projection for one, needs the frame's own
-    slots: :py:func:`utv_to_ut3_on_point_legs`.
+    with masks, mask the frame and the coordinates first. To join the chain to another object on the frame's legs, a frame in a projection
+    for one, give the matrices ``(I, 0)`` and ``(0, I)`` between the legs: the same function, with ``'open'``.
 
     The cores hold ``V / s``, ``H / s``, and the last TT core is multiplied by ``s``, the size of the coordinates, so that
     the blocks of a core have comparable sizes (as in the ragged :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_to_t3`).
@@ -374,12 +372,10 @@ def utv_to_ut3_masks(
     Examples
     --------
     >>> from t3toolbox.backend.algebra.ufv_masking import ufv_make_frame_masks
-    >>> from t3toolbox.backend.algebra.utv_operations import utv_to_ut3_masks, utv_to_ut3_on_point_legs_masks
+    >>> from t3toolbox.backend.algebra.utv_operations import utv_to_ut3_masks
     >>> frame_masks = ufv_make_frame_masks((3, 4, 3), (3, 4, 3), (2, 3, 3, 1), (2, 3, 3, 1), nD=4, nU=4, rL=3, rR=3)
-    >>> for f in (utv_to_ut3_masks, utv_to_ut3_on_point_legs_masks):
-    ...     print(f(frame_masks)[1][[0, -1]].astype(int).tolist())             # the end masks
+    >>> print(utv_to_ut3_masks(frame_masks)[1][[0, -1]].astype(int).tolist())             # the end masks
     [[1, 1, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]]
-    [[1, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0]]
     """
     s = match_types(utv_to_ut3_masks, locals())
     C, K = s['C'], tuple(K)
@@ -396,74 +392,6 @@ def utv_to_ut3_masks(
     return np.concatenate([down, up], axis=-1), np.concatenate([first, second], axis=-1)
 
 
-def utv_to_ut3_on_point_legs(
-        frame: Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
-                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
-                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
-                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
-            ],
-            Spec(properties='orthonormal frame if shared_data, tied if shared_data')
-        ],
-        coordinates: Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)')],
-                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)')],
-            ],
-            Spec(properties='tied if shared_data')
-        ],
-        shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (ufv_shared_frame_data)
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)')],
-    ],
-    Spec(properties='tied if shared_data')
-]:  # n = nD+nU, but nD+max(nD, nU) where modes are tied; r = rL+rR
-    """:py:func:`utv_to_ut3` on the boundary legs of the frame: slot ``k`` of its left leg is slot ``k`` of ``left[0]``, and of its right leg slot ``k`` of
-    ``right[d]``, each restricted to its own block. For whatever meets the legs slot by slot, a projection or a comparison with open legs.
-    It is not a chain of the block form of :py:func:`utv_to_ut3`. The masks: :py:func:`utv_to_ut3_on_point_legs_masks`.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.manifold as t3m
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-    >>> import t3toolbox.backend.algebra.utv_operations as utv_operations
-    >>> np.random.seed(0)
-    >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1)))
-    >>> frame = t3m.MANIFOLD.base_point(x).frame
-    >>> v = t3m.MANIFOLD.randn(frame)
-    >>> cores = utv_operations.utv_to_ut3_on_point_legs(frame.supercores, v.coordinates)
-    >>> masks = utv_operations.utv_to_ut3_on_point_legs_masks(frame.masks.data)
-    >>> V, H = utv_operations.utv_project_ut3_onto_tangent_space(frame.data, (*cores, frame.shape, masks))     # v is in the tangent space
-    >>> bool(np.allclose(V, v.coordinates[0]) and np.allclose(H, v.coordinates[1]))
-    True
-    """
-    match_types(utv_to_ut3_on_point_legs, locals())
-    return ut3_operations._on_point_legs(utv_to_ut3(frame, coordinates, shared_data), frame[2].shape[-1])
-
-
-def utv_to_ut3_on_point_legs_masks(
-        frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-        ],
-        K:       Annotated[Tuple[int, ...], Spec(value='K')] = (),  # the stack of the coordinates over the frame's
-        groups:  Optional[Tuple[Tuple[int, ...], ...]] = None,      # the modes tied together: the companion's groups; None if none are
-) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn')],
-    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')],
-]:  # as utv_to_ut3_masks, but mr[0] = mrL[0]⊕False and mr[d] = mrR[d]⊕False: the frame's legs, then slots that are not real
-    """The masks of :py:func:`utv_to_ut3_on_point_legs`."""
-    match_types(utv_to_ut3_on_point_legs_masks, locals())
-    return ut3_masking._on_point_legs_masks(utv_to_ut3_masks(frame_masks, K, groups), frame_masks[2].shape[-1])
-
-
 def utv_to_ut3_boundaries(
         frame: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
@@ -476,14 +404,17 @@ def utv_to_ut3_boundaries(
             Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)')],
         ],
 
-        left_boundary:   Union[Literal['ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
-        right_boundary:  Union[Literal['ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+(q,)')],  # (a, 0)
-    Annotated[NDArray, Spec(name='right_boundary', shape='K+C+(q,)')],  # (0, b)
+    Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(rL,) if left_open]+(q,)')],   # (a, 0); open: (I, 0)
+    Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(rR,) if right_open]+(q,)')],  # (0, b); open: (0, I)
 ]:  # q = rL+rR
     """The closing vectors of :py:func:`utv_to_ut3`'s chain, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of the
     frame's legs ``left[0]``, ``right[d]``: closed with them, the chain is the vector's tensor closed with ``a``, ``b``.
+
+    ``'open'`` gives the identity in place of a vector, ``(I, 0)`` or ``(0, I)``: row ``k`` closes the chain where the environment is slot ``k``
+    of the leg. It is how the chain is joined to another object on the point's legs, as the matrix between two legs.
 
     ``'ones'`` is ones on every slot of the leg (:doc:`/boundary_legs`). Of the frame and the coordinates only the TT widths and the stacks are
     read: the vectors have the chain's stack, ``K + C``.
@@ -607,6 +538,7 @@ def utv_retract(
     # From the doubled widths back to the frame's: the left leg is the first block, the right leg the second, the other edges are prefixes.
     D, _U, L, R = frame
     rL, rR = L.shape[-1], R.shape[-1]
+    # x' = [I, 0] G'[0] ... G'[d-1] [0; I], a point again: it is closed by what closes x.
     return ut3_operations.ut3_narrowed(ut3_operations._on_point_legs(cores, rL), ut3_masking._on_point_legs_masks(masks, rL),
                                        n=D.shape[-2], r=max(rL, rR))
 
@@ -1019,7 +951,9 @@ def utv_project_ut3_onto_tangent_space(
         ],
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (ufv_shared_frame_data)
 
-        who:             Optional[str] = None,                   # the caller named in an error; None: this function
+        left_boundary:   Union[Literal['open'], Annotated[NDArray, Spec(shape='(rL, rZ) | K+C+(rL, rZ)')]] = 'open',
+        right_boundary:  Union[Literal['open'], Annotated[NDArray, Spec(shape='(rR, rZ) | K+C+(rR, rZ)')]] = 'open',
+        who:             Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='gauged V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -1039,9 +973,11 @@ def utv_project_ut3_onto_tangent_space(
     :py:func:`tv_operations.tt_zipper_*` (uniform ``xscan``, mask-free since the operands are masked);
     contract each environment into the ungauged Tucker/TT coordinates (a ``d``-axis map); then gauge.
 
-    The boundary legs of ``x`` are contracted with the frame's, slot ``k`` with slot ``k``, so the same slots must be real in its
-    left leg and in ``left[0]``, and in its right leg and in ``right[d]`` (``ValueError`` otherwise). The T3 of a tangent has the frame's legs
-    in :py:func:`utv_to_ut3_on_point_legs`; those of :py:func:`utv_to_ut3` are two blocks wide, the right one in the second block.
+    The frame and ``x`` stand in one environment, and the boundary arguments say how the legs of ``x`` are attached to it. ``'open'``, the default,
+    is an ordinary T3: slot ``k`` of its leg is slot ``k`` of the frame's, so the same slots must be real in its left leg and in ``left[0]``, and in
+    its right leg and in ``right[d]`` (``ValueError`` otherwise). A matrix is taken as given: its row ``k`` closes the leg of ``x`` where the
+    environment is slot ``k`` of the frame's. The chain of a tangent, :py:func:`utv_to_ut3`, is attached by ``(I, 0)`` and ``(0, I)``,
+    which :py:func:`utv_to_ut3_boundaries` gives. The projection is orthogonal for the tensors with their legs as axes (:doc:`/boundary_legs`).
 
     ``x`` has the frame's mode sizes ``N[i]``; its padded widths, the mode axis included, may be other than the
     frame's: the narrower one reads as widened."""
@@ -1059,12 +995,19 @@ def utv_project_ut3_onto_tangent_space(
     _down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_data[5]
     left_leg, right_leg = x_data[3][1][0], x_data[3][1][-1]
     who = 'utv_project_ut3_onto_tangent_space' if who is None else who
-    ut3_masking.ut3_require_same_slots(left_leg, frame_left_mask[0], 'the left leg of the T3', 'left[0] of the frame', who)
-    ut3_masking.ut3_require_same_slots(
-        right_leg, frame_right_mask[-1], 'the right leg of the T3', 'right[d] of the frame', who,
-        hint='' if right_leg[..., :frame_right_mask.shape[-1]].any() else
-        'None of the real slots of the T3 is within the frame\'s width. That is so for the T3 of a tangent, to_ut3(), and for pushforward(), '
-        'whose right leg is in the second of two blocks; to_ut3_on_point_legs() and pushforward_on_point_legs() are on the point\'s legs.')
+    for boundary, side, frame_leg, width in ((left_boundary, 'left', 'left[0]', left_sc.shape[-1]), (right_boundary, 'right', 'right[d]', right_sc.shape[-1])):
+        if not isinstance(boundary, str) and boundary.shape[-2:] != (width, other_tt.shape[-1]):
+            raise ValueError('%s: %s_boundary has shape %s; it is the matrix from %s of the frame, %d slots wide, to the %s leg of the T3, %d slots '
+                             'wide' % (who, side, tuple(boundary.shape), frame_leg, width, side, other_tt.shape[-1]))
+    if isinstance(left_boundary, str):
+        ut3_masking.ut3_require_same_slots(left_leg, frame_left_mask[0], 'the left leg of the T3', 'left[0] of the frame', who)
+    if isinstance(right_boundary, str):
+        ut3_masking.ut3_require_same_slots(
+            right_leg, frame_right_mask[-1], 'the right leg of the T3', 'right[d] of the frame', who,
+            hint='' if right_leg[..., :frame_right_mask.shape[-1]].any() else
+            'None of the real slots of the T3 is within the frame\'s width. That is so for the T3 of a tangent, to_ut3(), and for pushforward(), '
+            'whose right leg is in the second of two blocks. Say how it is attached, with the boundary arguments: '
+            'v.to_ut3_boundaries(\'open\', \'open\') or x.pushforward_boundaries(v, \'open\', \'open\').')
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, other_tk, other_tt)))
 
     # Re-express x's TT cores in the frame's down-Tucker basis (vectorized over d).
@@ -1073,10 +1016,13 @@ def utv_project_ut3_onto_tangent_space(
 
     # Accumulate the left/right TT environments, each from its boundary matrix: x's leg against the frame's, slot k with slot k
     stack = other_tt2.shape[1:-3]                                              # K + C: the scan's carry keeps it
-    def start(mask_x, mask):   # the boundary matrix at one end, (K+C)+(rA, r_frame): the identity on the real slots, the same in both
+    def start(boundary, mask_x, mask):   # the boundary matrix at one end, (K+C)+(rA, r_frame); open: the identity on the real slots, the same in both
+        if not isinstance(boundary, str):
+            M = xnp.swapaxes(xnp.asarray(boundary, dtype=other_tt2.dtype), -1, -2)
+            return xnp.broadcast_to(M, stack + M.shape[-2:])
         M = np.eye(mask_x.shape[-1], mask.shape[-1], dtype=bool) & mask[..., None, :]
         return xnp.asarray(np.broadcast_to(M, stack + M.shape[-2:]), dtype=other_tt2.dtype)
-    first, last = start(left_leg, frame_left_mask[0]), start(right_leg, frame_right_mask[-1])
+    first, last = start(left_boundary, left_leg, frame_left_mask[0]), start(right_boundary, right_leg, frame_right_mask[-1])
     if len(other_tt2) == 1:                                                    # no bond between modes: the ends alone
         zl, zr = first[None], last[None]
     else:

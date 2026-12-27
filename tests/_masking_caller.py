@@ -68,19 +68,10 @@ def masked_sampling_variables(kind, frame, sample, want, centers=None, coordinat
 
 def tangent_chain(frame, coordinates, shared_data=None):
     """``utv_to_ut3`` at a frame with masks, given as its ``.data``: the ``.data`` of the two-block chain, its supercores masked."""
-    return _tangent_chain(utvo.utv_to_ut3, utvo.utv_to_ut3_masks, frame, coordinates, shared_data)
-
-
-def tangent_chain_on_point_legs(frame, coordinates, shared_data=None):
-    """The same for ``utv_to_ut3_on_point_legs``."""
-    return _tangent_chain(utvo.utv_to_ut3_on_point_legs, utvo.utv_to_ut3_on_point_legs_masks, frame, coordinates, shared_data)
-
-
-def _tangent_chain(on_cores, on_masks, frame, coordinates, shared_data):
     C, S = frame[0].shape[1:-2], coordinates[0].shape[1:-2]
     coordinates = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame[4], ufv_masking.ufv_coordinate_masks_over_stack(frame[5], C, S))
-    cores = on_cores(ufv_masking.ufv_apply_frame_masks(tuple(frame)), coordinates, shared_data)
-    return (*cores, frame[4], on_masks(frame[5], S[:len(S) - len(C)], None if shared_data is None else shared_data.groups))
+    cores = utvo.utv_to_ut3(ufv_masking.ufv_apply_frame_masks(tuple(frame)), coordinates, shared_data)
+    return (*cores, frame[4], utvo.utv_to_ut3_masks(frame[5], S[:len(S) - len(C)], None if shared_data is None else shared_data.groups))
 
 
 def retracted(frame, centers, coordinates, shared_data=None):

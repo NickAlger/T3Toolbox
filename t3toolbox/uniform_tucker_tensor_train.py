@@ -1558,7 +1558,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Every TT core is ``[[G, dG], [0, G]]``, so each interior slot axis has this tensor's masks twice, ``[m, m]``, and where ``x`` is
         padded the masks have gaps. The legs have two blocks like the bonds: this tensor's left leg is in the first, ``[m, False]``, and
         its right leg in the second, ``[False, m]``. :py:meth:`pushforward_boundaries` gives the closing vectors, and
-        :py:meth:`pushforward_on_point_legs` has this tensor's legs slot for slot (:doc:`/boundary_legs`). ``v`` must be a
+        the matrices that join the chain to an object on this tensor's legs (:doc:`/boundary_legs`). ``v`` must be a
         :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent` with this tensor's padded shapes and masks.
 
         Examples
@@ -1583,55 +1583,20 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return _from_cores_and_masks(ut3_operations.ut3_pushforward(self.supercores, directions), self.shape,
                                      ut3_masking.ut3_pushforward_masks(self.masks.data, K))
 
-    def pushforward_on_point_legs(
-            self,
-            v: 'cv.UT3CorewiseTangent',  # stack K+C, this tensor's masks
-    ) -> Annotated[
-        'UniformTuckerTensorTrain',
-        Spec(properties='squashed if self'),
-        Spec(name='tucker_supercore',       shape='(d,)+K+C+(n+n, N)',    real='(mn[i]⊕mn[i], N[i])'),
-        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, n+n, q)', real='(mq[i], mn[i]⊕mn[i], mq[i+1])'),
-        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
-    ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mr[i]⊕False at the two ends, this tensor's legs
-        """:py:meth:`pushforward` on this tensor's own boundary legs: slot ``k`` of a leg is slot ``k`` of this tensor's. The slots past its
-        width are not real.
-
-        For whatever meets the legs slot by slot: :py:meth:`~t3toolbox.manifold.ManifoldGeometry.project_ambient`, or an ``inner`` with open legs
-        against a tensor on those legs (:doc:`/boundary_legs`).
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.manifold as t3m
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2)))
-        >>> v = t3m.COREWISE.randn(x)
-        >>> for z in (x.pushforward(v), x.pushforward_on_point_legs(v)):
-        ...     print(z.masks.tt_edge_mask[[0, -1]].astype(int).tolist())
-        [[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0]]
-        [[1, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0]]
-        """
-        directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward_on_point_legs', 'v')
-        K = directions[0].shape[1:directions[0].ndim - 2 - len(self.stack_shape)]
-        return _from_cores_and_masks(ut3_operations.ut3_pushforward_on_point_legs(self.supercores, directions), self.shape,
-                                     ut3_masking.ut3_pushforward_on_point_legs_masks(self.masks.data, K))
-
     def pushforward_boundaries(
             self,
             v: 'cv.UT3CorewiseTangent',  # stack K+C, this tensor's masks
 
-            left_boundary:   Union[Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
-            right_boundary:  Union[Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+(q,)')],  # (a, 0)
-        Annotated[NDArray, Spec(name='right_boundary', shape='K+C+(q,)')],  # (0, b)
+        Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(r,) if left_open]+(q,)')],   # (a, 0); open: (I, 0)
+        Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(r,) if right_open]+(q,)')],  # (0, b); open: (0, I)
     ]:  # q = r+r
         """The closing vectors of ``pushforward(v)``, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of this tensor: closed with
-        them, it is the derivative of ``to_dense(a, b)`` along ``v``. Of ``v`` only the stack is read.
+        them, it is the derivative of ``to_dense(a, b)`` along ``v``. ``'open'`` gives ``(I, 0)`` or ``(0, I)``, row ``k`` the closing vector where the
+        environment is slot ``k`` of the leg: the matrix that joins the chain to an object on this tensor's legs, in :py:meth:`inner` for one.
+        Of ``v`` only the stack is read.
 
         Examples
         --------

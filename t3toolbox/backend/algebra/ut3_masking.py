@@ -37,7 +37,6 @@ __all__ = [
     'ut3_direct_sum_stack_masks',
     'ut3_corewise_add_masks',
     'ut3_pushforward_masks',
-    'ut3_pushforward_on_point_legs_masks',
     'ut3_widened_masks',
     'ut3_unstack_masks',
     'ut3_stack_masks',
@@ -385,36 +384,6 @@ def ut3_pushforward_masks(
     first, second = ttm.copy(), ttm.copy()
     second[0], first[-1] = False, False
     return np.concatenate([tkm, tkm], axis=-1), np.concatenate([first, second], axis=-1)
-
-
-def ut3_pushforward_on_point_legs_masks(
-        masks: Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-        ],
-        K: Annotated[Tuple[int, ...], Spec(value='K')] = (),  # the stack of the directions
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn')],
-        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')],
-    ],
-    Spec(properties='squashed if masks')
-]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mr[i]⊕False at the two ends
-    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_pushforward_on_point_legs`: at the two ends the T3's legs, then slots
-    that are not real.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> from t3toolbox.backend.algebra.ut3_masking import ut3_make_masks, ut3_pushforward_masks, ut3_pushforward_on_point_legs_masks
-    >>> masks = ut3_make_masks((2, 3, 2), (1, 2, 3, 2), n=3, r=3)
-    >>> for f in (ut3_pushforward_masks, ut3_pushforward_on_point_legs_masks):
-    ...     print(f(masks)[1][[0, -1]].astype(int).tolist())             # the end masks
-    [[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0]]
-    [[1, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0]]
-    """
-    match_types(ut3_pushforward_on_point_legs_masks, locals())
-    return _on_point_legs_masks(ut3_pushforward_masks(masks, K), masks[1].shape[-1])
 
 
 def _on_point_legs_masks(

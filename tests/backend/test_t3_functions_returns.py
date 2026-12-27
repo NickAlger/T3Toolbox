@@ -103,7 +103,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                 yield from (masks for *_, masks in (ux, _with_gaps(ux)))
         for function, args in ((ut3m.ut3_widened_masks, (9, 6)), (ut3m.ut3_segment_masks, (0, 2)), (ut3m.ut3_segment_masks, (1,)),
                                (ut3m.ut3_reverse_masks, ()), (ut3m.ut3_squash_tails_masks, ()), (ut3m.ut3_corewise_add_masks, ((3,),)),
-                               (ut3m.ut3_pushforward_masks, ((3,),)), (ut3m.ut3_pushforward_on_point_legs_masks, ())):
+                               (ut3m.ut3_pushforward_masks, ((3,),))):
             with self.subTest(function=function.__name__, args=args):
                 self._check(function, lambda m: function(m, *args), points())
 

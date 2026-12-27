@@ -37,7 +37,7 @@ the sections its heading links to.
 | The vector a covector represents (Riesz map) | [`MANIFOLD.riesz(c)`](#t3toolbox.manifold.ManifoldGeometry.riesz) | [`tv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
 | Convert to a T3, or dense | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3), [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_ut3(frame[:4], u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) and its masks `utv_to_ut3_masks(frame[5])`; dense as a uniform T3 |
 | Step to a new point (retract) | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract), `p` the base point | [`tv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame[:4], centers, u, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
-| Move a vector to another tangent space | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u))` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3_on_point_legs(frame, u))` |
+| Move a vector to another tangent space | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u))` | `utv_project_ut3_onto_tangent_space` of `utv_to_ut3(frame[:4], u)` with its masks, and `utv_to_ut3_boundaries(frame[:4], u, 'open', 'open')` as the boundary arguments |
 | Scale each vector to unit norm | [`u.normalized()`](#t3toolbox.tangent_vectors.T3Tangent.normalized) | [`corewise_stack_scale(u, 1 / corewise_stack_norm(tv_oblique_gauge_projection(frame, u), len(K + C)))`](#t3toolbox.backend.base.corewise.corewise_stack_scale) | `(u[0] / s[..., None, None], u[1] / s[..., None, None, None])`, `g = utv_oblique_gauge_projection(frame, u)`, `s = utv_corewise_inner(g, g, shape, masks, len(K + C)) ** 0.5`, with `shape = frame[4]`, `masks = ufv_coordinate_masks_over_stack(frame[5], C, K + C)` |
 
 The frontend sections are [frames and tangent spaces](#frames-and-tangent-spaces),
@@ -830,9 +830,9 @@ print(cores_new[0].shape, cores_new[1].shape)
 x_new = (*cores_new, frame[4], masks_new)
 
 new_frame, _ = ufv_conversions.ut3_orthogonal_representations(x_new)
-u_ut3 = (*utv_operations.utv_to_ut3_on_point_legs(frame[:4], u), frame[4],  # its boundary legs in the frame's slots
-         utv_operations.utv_to_ut3_on_point_legs_masks(frame[5]))
-u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, u_ut3)
+u_ut3 = (*utv_operations.utv_to_ut3(frame[:4], u), frame[4], utv_operations.utv_to_ut3_masks(frame[5]))
+left, right = utv_operations.utv_to_ut3_boundaries(frame[:4], u, 'open', 'open')  # how it is attached to the frame's legs
+u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, u_ut3, left_boundary=left, right_boundary=right)
 print(utv_operations.utv_gauge_residual(new_frame, u_moved) < 1e-12)
 
 def randn_gauged():
@@ -1008,7 +1008,7 @@ Backend, uniform. [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions
 [`ut3_operations.ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add),
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),
-[`utv_to_ut3_on_point_legs`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_on_point_legs),
+[`utv_to_ut3_boundaries`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_boundaries),
 [`utv_stack_tangent_stack`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack).
 [`ut3_constructors`](#t3toolbox.backend.algebra.ut3_constructors):
 [`ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn).

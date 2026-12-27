@@ -449,7 +449,7 @@ and a real slot past the other's width is a mismatch: it does not fit `[1, 0, 1,
 | Where | The two legs |
 |---|---|
 | `inner` with `'open'`, `allclose` with `'open'` | the left legs of the two T3s; the right legs |
-| `project_ambient`, `transport` | the left leg of the T3, or of the tangent, and the frame's `left[0]`; the right leg and `right[d]` |
+| `project_ambient`, `transport` | the left leg of the T3, or of the tangent's frame, and the frame's `left[0]`; the right leg and `right[d]` |
 | `concatenate` | the right leg of a piece and the left leg of the next; of frames, their left masks at the seam, and their right masks |
 
 A leg that is closed, by ones, a vector or a message, meets no other leg, and the entries of what closes it are ignored at slots that are not real. In `inner`, a matrix between two legs that do not fit says what is
@@ -480,26 +480,33 @@ A tangent vector is a sum over the site of its varied core. With `a`, `b` closin
 
 On a bond, the first block says that the varied core has not been passed yet, and the second that it has. So the chain starts in the first block and ends in the second: the
 left leg is `[a, 0]` and the right leg `[0, b]`, and at a bond where it is cut both blocks are in use. `pushforward` is the same chain with `[[G, dG], [0, G]]`. Closed with ones, the default,
-it needs nothing special, since the end masks mark only the leg's own block. For the rest there are two functions beside each:
+it needs nothing special, since the end masks mark only the leg's own block.
+
+The environment is the point's, `a` and `b`. What differs is how an object is attached to it: a point directly, the chain of a tangent by the matrices `[I, 0]` and `[0, I]`, which take `a` to
+`(a, 0)` and `b` to `(0, b)`. One function gives both:
 
 | For a tangent `v`, and a corewise vector `w` at `x` | What it gives | When |
 |---|---|---|
 | [`v.to_ut3_boundaries(a, b)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries), [`x.pushforward_boundaries(w, a, b)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward_boundaries) | the vectors `(a, 0)` and `(0, b)` that close the chain | the environment is given by closing vectors of the point |
-| [`v.to_ut3_on_point_legs()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_on_point_legs), [`x.pushforward_on_point_legs(w)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward_on_point_legs) | the same T3 with the point's legs: slot `k` is the point's slot `k`, and the slots past the point's width are not real | [another leg meets them](#where-two-legs-meet): `project_ambient`, which refuses the chain of `to_ut3`; `inner` with open legs |
+| `v.to_ut3_boundaries('open', 'open')`, `x.pushforward_boundaries(w, 'open', 'open')` | the matrices `(I, 0)` and `(0, I)`: row `k` closes the chain where the environment is slot `k` of the point's leg | the chain is joined to another object on the point's legs: the boundary arguments of `project_ambient`, and the matrix between two legs in `inner` |
+
+A retraction gives a point again, closed by what closes `x`, and `transport` a tangent at the new point, in the same environment. A projection is orthogonal for the tensors with their legs as axes: closed
+with an `a` and a `b` afterwards, it is not in general the projection of the closed tensor. For that, squash first.
 
 ```python
 >>> import t3toolbox.manifold as t3m
 >>> p = t3m.MANIFOLD.base_point(ux)                                       # legs of sizes 2 and 1
 >>> v = t3m.MANIFOLD.randn(p.frame)
->>> z, on_legs = v.to_ut3(), v.to_ut3_on_point_legs()
+>>> z = v.to_ut3()
 >>> z.masks.tt_edge_mask[[0, -1]].astype(int).tolist()                    # the first block, the second block
 [[1, 1, 0, 0], [0, 0, 1, 0]]
->>> on_legs.masks.tt_edge_mask[[0, -1]].astype(int).tolist()
-[[1, 1, 0, 0], [1, 0, 0, 0]]
 >>> a, b = np.random.randn(ux.r), np.random.randn(ux.r)
 >>> bool(np.allclose(z.to_dense(*v.to_ut3_boundaries(a, b)), v.to_dense(a, b)))
 True
->>> bool(t3m.MANIFOLD.project_ambient(p.frame, on_legs).allclose(v))      # v is in the tangent space
+>>> left, right = v.to_ut3_boundaries('open', 'open')
+>>> left.astype(int).tolist(), right.astype(int).tolist()                 # [I, 0] and [0, I]
+([[1, 0, 0, 0], [0, 1, 0, 0]], [[0, 0, 1, 0], [0, 0, 0, 1]])
+>>> bool(t3m.MANIFOLD.project_ambient(p.frame, z, left_boundary=left, right_boundary=right).allclose(v))      # v is in the tangent space
 True
 
 ```

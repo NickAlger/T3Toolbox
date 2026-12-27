@@ -1369,9 +1369,9 @@ class TestTheClassesParseTheirParts(unittest.TestCase):
 
     def test_the_backend_refuses_a_tensor_of_other_mode_sizes(self):
         import t3toolbox.backend.algebra.utv_operations as utv_operations
-        z = self.v.to_ut3_on_point_legs()
+        z, (left, right) = self.v.to_ut3(), self.v.to_ut3_boundaries('open', 'open')
         tk, tt, shape, masks = z.data
         with self.assertRaisesRegex(ValueError, r'x_data.shape and frame_data.shape disagree on N\[2\]'):
             utv_operations.utv_project_ut3_onto_tangent_space(self.frame.data, (tk, tt, shape[:-1] + (shape[-1] - 1,), masks))
-        V, H = utv_operations.utv_project_ut3_onto_tangent_space(self.frame.data, z.data)
+        V, H = utv_operations.utv_project_ut3_onto_tangent_space(self.frame.data, z.data, left_boundary=left, right_boundary=right)
         self.assertEqual(V.shape, self.v.coordinates[0].shape)
