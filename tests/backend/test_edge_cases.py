@@ -166,6 +166,21 @@ class TestWideBoundaryLegs(unittest.TestCase):
                 got = y.apply(samples, incoming_left=pad(a)[0])
                 np.testing.assert_allclose(got, np.einsum('r,crijk,wi,wj,wk->wc', a[0], X, *ww), atol=1e-11)
 
+    def test_the_scale_of_a_leg_does_not_choose_the_ranks(self):
+        """One component of the left leg made small: the stiff edges are held, as the rule on the interior edges alone says."""
+        np.random.seed(0)
+        B, G = T3.randn((8, 8, 8), (3, 3, 3), (2, 3, 3, 2)).data
+        G = [np.array(g) for g in G]
+        G[0][:, :, 2] *= 0.02
+        G[0][1] *= 1e-4
+        x = T3(B, tuple(G))
+        _, ss_tucker, ss_tt = x.t3svd()
+        kappa = [s[0] / s[-1] for s in (*ss_tucker, *ss_tt)]
+        self.assertGreater(kappa[3], 1e3)                                      # the left leg: far above every edge that can grow
+        largest = max(kappa[:3] + kappa[4:6])
+        grown = lambda k, r: r + 1 if k < largest / 10 else r
+        self.assertEqual(x.continuation_ranks(tau=10.0), (tuple(grown(k, 3) for k in kappa[:3]), (2, *(grown(k, 3) for k in kappa[4:6]), 2)))
+
     def test_the_ranks_to_grow_to_keep_the_tensor(self):
         x = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3))
         legs = dict(left_boundary='open', right_boundary='open')

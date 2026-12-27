@@ -52,6 +52,21 @@ class TestComputeContinuationRanks(unittest.TestCase):
         self.assertEqual(new_tucker, (3, 2, 3))      # boundary bonds untouched, ill edge frozen
         self.assertEqual(new_tt, (1, 3, 3, 1))
 
+    def test_a_boundary_leg_is_not_compared_with(self):
+        """A leg never grows, so its conditioning says nothing about which edges should: the ranks are those of the same T3 with legs that are well
+        conditioned. An interior edge that is stiff beside the others is held."""
+        shape = (20, 20, 20)
+        tucker_sv = [np.array([1.0, 0.005]), np.array([1.0, 0.5]), np.array([1.0, 0.5])]            # kappa 200, 2, 2
+        inner = [np.array([1.0, 0.004]), np.array([1.0, 0.4])]                                      # kappa 250, 2.5
+        for leg in ([1.0, 0.9], [1.0, 1e-4], [1.0, 1e-9], [1.0, 0.0]):
+            for left, right in ((leg, [1.0]), ([1.0], leg), (leg, leg)):
+                with self.subTest(left=left, right=right):
+                    tt_sv = [np.array(left), *inner, np.array(right)]
+                    got = ranks.compute_continuation_ranks(shape, tucker_sv, tt_sv, tau=10.0)
+                    self.assertEqual(got, ((2, 3, 3), (len(left), 2, 3, len(right))))
+                    one = ranks.compute_continuation_ranks(shape, tucker_sv, tt_sv, tau=10.0, max_grow=1)
+                    self.assertEqual(sum(one[0]) + sum(one[1]), sum(len(s) for s in tucker_sv + tt_sv) + 1)
+
     def test_n_chunk(self):
         shape = (20, 20, 20)
         tucker_sv = [np.array([1.0, 0.9]), np.array([1.0, 0.001]), np.array([1.0, 0.5])]

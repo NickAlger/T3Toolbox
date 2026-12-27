@@ -5395,7 +5395,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``resize(..., sharing=...)`` so the zero-padded warm start stays exactly tied (one array per
         group).
 
-        The boundary legs keep their sizes (:doc:`/boundary_legs`).
+        The boundary legs keep their sizes, and an edge is not compared with them (:doc:`/boundary_legs`).
 
         See Also
         --------

@@ -50,6 +50,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`consistency_residual` of a base point is the plain error `max ||T - x||`**, where it was divided by `max(1, ||x||)`, and `is_consistent(rtol=None, atol=0.0)` asks `error <= atol + rtol * ||x||`.
   So wrong centers are seen however small the point is, also those of a start given to a fit. The backend's `fv_centers_consistency_residual` and `ufv_centers_consistency_residual` return the
   pair `(error, norm)`.
+- **`continuation_ranks` does not compare an edge with the boundary legs.** A leg never grows, but its condition number counted in the largest one, so a leg with a small component let stiff
+  edges grow. With legs of size 1 nothing changes.
 - **The raw uniform backend: functions of a uniform T3 without its masks.** `ut3_reverse`, `ut3_segment`, `ut3_concatenate`, `ut3_widened`, `ut3_stack` and `ut3_unstack` take
   and return `cores = (tucker_supercore, tt_supercore)`, in which every slot of the Tucker and TT edges is real, where they took and returned the whole `.data` (`ut3_unstack` returns a tree of
   such pairs, and `ut3_stack` takes one). **A function that reads the mode sizes takes `shape`, static integers, as an argument of its own**, after the arrays: `ut3_norm(cores, shape)`, one `shape`

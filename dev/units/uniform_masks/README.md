@@ -72,8 +72,7 @@ If you notice yourself doing one of these, stop and step back to the idea at the
    - the loop: `examples/fit_varied_rank_tensor_newton_cg.py` (written out), `docs/rank_continuation.md` ("On the uniform layer": through ragged between levels), and `fit_rank_continuation_adaptive` in T3Polynomial, a downstream project that uses the recipe a lot: what it needs (selection by validation, options for each level, `padded_from=`,
      sharing) is a good test of the driver;
    - when to raise the widths: `dev/archive/performance_2026-12-25/IDEA_traced_masks_for_part2.md`, an analysis not yet measured: steps that shrink as the ranks grow, chosen so that the time wasted on padding is about the time spent compiling.
-   - **Wide boundary legs** (tried 2026-12-27): the proposal runs, and keeps the legs. But the condition number of a leg counts in the largest one, to which every edge is compared, though a leg never grows. A leg with one small component (1e-4) had condition number 1e4, and two edges of 190 then grew that are held when the legs are
-     left out. Leaving the legs out of the largest seems right; to be settled with the maintainer.
+   - wide boundary legs: the proposal keeps them, and does not compare the other edges with them.
 4. **The tests**, once the new code is all there. Today's tests of the new package are weak where nobody looked: of 24 faults planted where a gap was expected they saw one, and the old tests saw all that they were tried on. So until then "the tests pass" says less than it sounds:
    check new work against the old code and against dense tensors. `audit_2026-12-27/tests.md` has the gaps and a proposal, an adapter that runs the old test files on the new code; look at it critically before relying on it, since a fault in it can hide one in the code.
 5. **Remove the old modules**, when all of this is good; the docs pages, which describe the old classes, with it.

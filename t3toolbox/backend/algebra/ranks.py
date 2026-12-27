@@ -469,11 +469,12 @@ def compute_continuation_ranks(
         n_i' = n_i + n_chunk  if kappa^Tucker_i < kappa_max / tau  else n_i
         r_i' = r_i + n_chunk  if kappa^TT_i     < kappa_max / tau  else r_i
 
-    with ``kappa_max`` the largest (finite) edge condition number (:py:func:`edge_condition_numbers`).
+    with ``kappa_max`` the largest (finite) condition number (:py:func:`edge_condition_numbers`) of the edges that can grow: the
+    Tucker edges and the interior bonds. The boundary legs keep their sizes, and their conditioning is not compared with.
     The current ranks ``n_i = len(tucker_singular_values[i])`` and ``r_i = len(tt_singular_values[i])``
     are read off the provided singular values, so pass the structural-rank T3-SVD output (``t3svd()``
     with no truncation); a truncated SVD instead grows from the numerical rank. The boundary TT bonds
-    ``r_0, r_d`` are never grown.
+    ``r_0, r_d`` are never grown (:doc:`/boundary_legs`).
 
     .. warning::
         **Do not pass uniform (``ut3svd``) singular values here.** This is a ragged, host-side function
@@ -560,7 +561,7 @@ def compute_continuation_ranks(
                         'mode); pass the grouped t3svd singular values' % (group, group[0], jj))
 
     kappa_tucker, kappa_tt = edge_condition_numbers(tucker_singular_values, tt_singular_values)
-    finite_kappas = [k for k in (kappa_tucker + kappa_tt) if np.isfinite(k)]
+    finite_kappas = [k for k in (kappa_tucker + kappa_tt[1:-1]) if np.isfinite(k)]   # not the boundary legs, which never grow
     kappa_max = max(finite_kappas) if finite_kappas else 1.0   # +inf edges never grow, never set the max
     threshold = kappa_max / tau
 

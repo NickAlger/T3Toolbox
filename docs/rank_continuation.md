@@ -36,7 +36,7 @@ largest to the smallest *retained* singular value:
   adding more there would just fit noise.
 
 So **grow only the well-conditioned edges** — those whose `κᵢ` is at least a factor `tau` below the worst
-edge's. This brings all edges toward comparable conditioning, spending new ranks where they help. The
+edge's. (The boundary legs keep their sizes, and are left out of the comparison.) This brings all edges toward comparable conditioning, spending new ranks where they help. The
 proposed ranks are then made non-degenerate ("useless-rank removal", which only uses shape and ranks, no
 linear algebra), with a uniform bump as a fallback when every edge is already comparably conditioned (and
 to get off the ground from rank 1).
