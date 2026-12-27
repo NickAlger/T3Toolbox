@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U25: audit of steps 1 to 3 against the rewritten plan</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 64rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Audit of steps 1 to 3 against the rewritten plan</h1>
+<p class="meta">For Nick. 2026-12-26. A reviewer went through everything built on the branch since the design
+documents, against <code>STATEMENT.md</code> and your principle for the two layers. It changed nothing. The full audit,
+with every function by name and what was run, is <a href="AUDIT.md">AUDIT.md</a>; its finding numbers are the ones used
+here. It cites the statement's earlier lettered rules; I give the principle instead.</p>
+
+<p class="ask"><strong>What I need from you:</strong> two answers, at the end. Nothing has been fixed. The last table
+says in what order I would fix things once you have looked.</p>
+
+<h2>Summary</h2>
+<p>The functions of the supercores built in step 3 agree with the plan. Two places can give a user a wrong or silent
+answer. The rest is of three kinds: backend code that masks or compares on its caller's behalf, most of it older than
+this unit; promises, code and tests about what is left in junk slots; and text that describes an earlier state.</p>
+<table>
+<thead><tr><th>Kind</th><th>Findings</th></tr></thead>
+<tbody>
+<tr><td>Can give a wrong or silent answer</td><td>2</td></tr>
+<tr><td>The backend does its caller's work (principle 3)</td><td>7, covering about 50 functions</td></tr>
+<tr><td>Junk slots: promises, code and tests (principle 7)</td><td>4, covering about 20 tests</td></tr>
+<tr><td>Text that states an earlier design</td><td>6</td></tr>
+<tr><td>Leftovers and misleading names</td><td>3</td></tr>
+<tr><td>Unfinished, or odd</td><td>4</td></tr>
+</tbody>
+</table>
+
+<h2>Can give a wrong or silent answer</h2>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What happens</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>local_model(base_point=)</code></td><td>A base point whose boundary leg has another real slot than its point's is accepted (run). You decided it should be refused; it is not built.</td><td>Build the refusal. Small.</td></tr>
+<tr><td>2</td><td><code>entries</code> and its derivatives</td><td>A jax index past a mode size returns 0 with no error, concrete or traced (run). A numpy index raises.</td><td>Check a concrete jax index as a numpy one is checked; a traced one cannot be. Small.</td></tr>
+</tbody>
+</table>
+
+<h2>The backend does its caller's work</h2>
+<p>Principle 3: a backend function takes masks only where its computation needs them, assumes otherwise that they are
+applied and that real slots line up, and compares nothing on a caller's behalf.</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What is there</th><th>Built in</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td>3</td><td>The join of pieces in the function of masks; the backend projection of a T3 onto a frame; the centers at an augmented frame</td><td>Each compares boundary legs and refuses.</td><td>step 2</td><td>Move each comparison to the frontend function that calls it. Medium.</td></tr>
+<tr><td>4</td><td><code>ut3_linalg._masked_to_meet</code></td><td>Compares two open legs, masks both operands and widens them. Called by the frontend's <code>inner</code> and <code>allclose</code>, and by the experimental weighted inner product.</td><td>step 3</td><td>Move it to the frontend. Small.</td></tr>
+<tr><td>5</td><td>About 30 backend functions</td><td>They mask what they are given although the computation does not need the masks. From this unit: <code>_masked_to_meet</code>, <code>fit_variables</code> and its three helpers, <code>tangential_curvature</code>, the curvature data, the two experimental weighted functions. The rest are older.</td><td>mostly older</td><td>With the remaining parts of step 3 and with step 4, as each function is converted. Large in total.</td></tr>
+<tr><td>6</td><td>About 15 backend functions</td><td>They need the masks and also apply them to their own input. By your correction that is allowed.</td><td>older</td><td>Nothing, unless a function masks only out of habit. Looked at one by one in step 4.</td></tr>
+<tr><td>7</td><td>Backend functions that refuse on mask values</td><td>Counts, widths and sharing groups are compared and refused inside the backend.</td><td>older</td><td>Step 4.</td></tr>
+<tr><td>8</td><td>The type matcher, in six functions of the experimental weights</td><td>Two arguments under one mask letter are compared value by value. No backend function outside the experimental folder has two such arguments.</td><td>older</td><td>Settle with the type language in step 4.</td></tr>
+<tr><td>9</td><td>The two functions that give a chain's closing vectors from the point's</td><td>They take masks only to multiply the closing vector by an end mask, and promise vectors "zero at slots that are not real".</td><td>step 2</td><td><code>(a, 0)</code> and <code>(0, b)</code> need widths only: drop the masks from their signatures. Small.</td></tr>
+</tbody>
+</table>
+
+<h2>Junk slots</h2>
+<p>Principle 7: nothing is required of junk slots, checked, cleaned or promised.</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What is there</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td>10</td><td><code>utv_to_ut3</code>; the constructors</td><td>Code whose only purpose is to zero the junk of a result. With it removed, the tests the reviewer ran still pass (241 and 78).</td><td>Remove as each is converted. A <code>zero_padding=</code> argument goes in step 7.</td></tr>
+<tr><td>11</td><td>Docstrings of the T3-SVD and others</td><td>Promises such as "the singular values are zero off the masks".</td><td>Delete the clauses. Small.</td></tr>
+<tr><td>12</td><td><code>docs/uniform_equivalence_contract.md</code>, the glossary</td><td>"The fill must be finite", "zeros are the robust fill".</td><td>Say that nan or inf there is the caller's. Small.</td></tr>
+<tr><td>13</td><td>About 20 tests and helpers</td><td>They require zeros in junk slots. If the frontend's cotangents are not masked on the way out, 126 failures appear in three files although every real entry is the same.</td><td>Change them to compare real entries. Before step 4, which they would otherwise hold to the withdrawn promise. Medium.</td></tr>
+</tbody>
+</table>
+
+<h2>Text that states an earlier design</h2>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What it says</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td>14</td><td><code>CHANGELOG.md</code>, unreleased</td><td>It contradicts itself across the steps: whether the raw inner product refuses legs that do not fit; whether new ranks recompile a sampling call; whether the engine takes masks.</td><td>One entry, rewritten at the end of step 3. Fix the first contradiction now.</td></tr>
+<tr><td>15</td><td>Two pages on the raw backend under <code>jit</code></td><td>"Supercore-only operations take <code>.data[:2]</code>". Wrong since the shape moved.</td><td>Small.</td></tr>
+<tr><td>16</td><td><code>weighted_internals.md</code>, <code>testing_strategy.md</code> and others</td><td>The backend described as masking for its caller; the first is false today.</td><td>The two false pages now, the rest with the code.</td></tr>
+<tr><td>17</td><td>The user guide; a contributor page</td><td>That <code>+</code> on uniform T3s produces gappy masks. It is refused.</td><td>Small.</td></tr>
+<tr><td>18</td><td>The equivalence page, the user guide</td><td>The uniform layer defined as a faster ragged layer, "the governing correctness principle".</td><td>Step 8.</td></tr>
+<tr><td>22</td><td>Several docstrings</td><td>Small wrong statements, some older than the unit; one says <code>None</code> leaves a leg as it is, where <code>None</code> is to mean every slot.</td><td>Small.</td></tr>
+</tbody>
+</table>
+
+<h2>Leftovers, names, and what is unfinished or odd</h2>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What is there</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td>19</td><td>The conversion of a ragged frame to a uniform one</td><td>A default width that also covers the right basis at the last bond, "as a uniform frame must for the sampling engine". The engine lost that need.</td><td>Remove the special case. Small.</td></tr>
+<tr><td>20</td><td><code>ut3_leaf_structure</code>; masks of ones built to reuse a check</td><td>A public function with no caller and no test; two functions build an all-true mask only to check a closing vector's length.</td><td>Remove the first; give the length check a form that needs no mask. Small.</td></tr>
+<tr><td>21</td><td>The frontend's <code>inner</code></td><td>It names itself <code>ut3_inner_product</code> when it refuses two legs, and a docs page shows that message.</td><td>With finding 4. Small.</td></tr>
+<tr><td>23</td><td>Directions shaped like a point's cores</td><td>Three forms are in use: with the shape, without it, and as part of a bundle.</td><td>One rule, applied in the remaining parts of step 3 and in step 5.</td></tr>
+<tr><td>24</td><td>12 functions</td><td>A mode size above the stored width is accepted.</td><td>Check it once where supercores are made.</td></tr>
+<tr><td>25</td><td>The T3-SVD</td><td>The singular values of a boundary leg are computed, sorted, and placed on the leg's real slots, the largest on the first. On a boundary leg slot <code>k</code> is component <code>k</code>, and these numbers belong to no component.</td><td>Decide in step 4: leave that row sorted from slot 0, or do not report it.</td></tr>
+<tr><td>26</td><td>Tier 2, and the functions of coordinates</td><td>They still take one bundle of arrays, shape and masks.</td><td>As planned: steps 3 and 4.</td></tr>
+</tbody>
+</table>
+
+<h2>Built and not tested</h2>
+<table>
+<thead><tr><th>What</th><th>State</th></tr></thead>
+<tbody>
+<tr><td>That <code>local_model</code> compares the legs of a point and its base point</td><td>No test, and it fails (finding 1).</td></tr>
+<tr><td>That raw open legs which do not fit are summed with no error</td><td>Stated in a docstring; no test states it.</td></tr>
+<tr><td><code>ut3_zipper_boundary</code></td><td>No dense test in the file of functions of the supercores.</td></tr>
+<tr><td><code>ut3_corewise_from_t3</code>, <code>ut3_pushforward_boundaries</code></td><td>Named in no test; the second is tested through its method.</td></tr>
+<tr><td>Masking a full weight in <code>fit_variables</code></td><td>Removing it changed no test result. It goes anyway when the shape reaches the engine.</td></tr>
+</tbody>
+</table>
+
+<h2>The order I would fix things in</h2>
+<table>
+<thead><tr><th>When</th><th>What</th><th>Findings</th></tr></thead>
+<tbody>
+<tr><td>First, as one small piece</td><td>The two wrong answers; the text that is false today; the leftovers.</td><td>1, 2, 14 in part, 15, 16 in part, 17, 19, 20, 22</td></tr>
+<tr><td>Then, before step 4</td><td>The tests that require zeros in junk slots; the docstrings that promise them.</td><td>11, 12, 13</td></tr>
+<tr><td>With the remaining parts of step 3</td><td>The shape reaching sampling, which takes the masking out of <code>fit_variables</code>; the closing-vector functions; one form for a direction; the comparison of open legs moved to the frontend.</td><td>4, 5 in part, 9, 21, 23</td></tr>
+<tr><td>In step 4</td><td>The comparisons and refusals inside the backend; the code that zeroes results; the mode size against the width; the boundary leg's row of singular values.</td><td>3, 5, 6, 7, 8, 10, 24, 25, 26</td></tr>
+<tr><td>In step 8</td><td>The pages that define the uniform layer as a faster ragged layer.</td><td>18</td></tr>
+</tbody>
+</table>
+
+<h2>The two questions</h2>
+<p><strong>1. Who masks between backend calls?</strong> If a backend function assumes masked input and nothing
+promises masked output, then a chain of backend calls has to mask again wherever a step may write junk: an SVD, a
+transpose, a retraction.</p>
+<table>
+<thead><tr><th>Option</th><th>For</th><th>Against</th></tr></thead>
+<tbody>
+<tr><td>The caller masks before any backend call that needs masked input. One sentence in the backend's docs says so. (What I would do.)</td><td>One rule, no promise about junk, and applying masks is cheap and can be repeated.</td><td>A raw user masks more often than is needed.</td></tr>
+<tr><td>Each backend function says whether masked input gives masked output (the reviewer's suggestion).</td><td>A raw user masks only where needed.</td><td>It is a promise about what is left in junk slots, function by function, which is what you called a fool's errand.</td></tr>
+</tbody>
+</table>
+<p><strong>2. Is <code>fit_variables</code> the backend, or a caller that holds masks?</strong> It lives in
+<code>backend/optimization/</code>, and it masks for the sampling engine.</p>
+<table>
+<thead><tr><th>Option</th><th>For</th><th>Against</th></tr></thead>
+<tbody>
+<tr><td>A caller that holds masks: the optimization layer stands to the engine and the algebra as the frontend does. In step 5 it applies the masks once, before the loop. (What I would do.)</td><td>It is where the masks are known; the engine and the algebra stay without them.</td><td>"The backend" then means the algebra and the sampling folders, not the whole of <code>backend/</code>, and the statement should say so.</td></tr>
+<tr><td>Backend in the full sense: its own caller masks.</td><td>One meaning of "backend".</td><td>The optimizers would have to mask before every call into it.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

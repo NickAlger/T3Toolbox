@@ -16,9 +16,10 @@ never to learn what to build.
    - one rewrites the step pages `steps/S3.md` to `S8.md` against the statement, the plan and the code, and moves the old
      step pages and `S3_shape.md` to `obsolete/steps/`. When it reports: read its issues, add them to `PLAN.html`
      section 7, check `git show --stat` (only `steps/` and `obsolete/`), push.
-   - one audits what steps 1, 2 and 3 built against `STATEMENT.md`, rule by rule, and writes `reports/AUDIT.md`. When
-     it reports: write the maintainer a page of tables from it (`reports/AUDIT.html`: the findings by kind and
-     seriousness, each with what the builder would do), send it to him, and fix nothing before he has seen it.
+   - the audit of what steps 1, 2 and 3 built is DONE: `reports/AUDIT.md` (26 findings, by function name; it cites the
+     statement's earlier lettered rules) and, for the maintainer, `reports/AUDIT.html` (sent to him; it ends with the
+     order the builder would fix things in and two questions: who masks between backend calls, and whether
+     `fit_variables` is the backend or a caller that holds masks). **Nothing is fixed before he has answered.**
 3. Other folders of the unit still to bring in line or mark: `README.md` (the unit's page: its table of files and of
    steps), `proto/`, `census/`, `experiments/`, `history/` (evidence taken before the design changed: `PLAN.html`,
    section 10, says how to read each; `history/` can move under `obsolete/`), and `dev/HANDOFF.md`'s paragraph on U25.
