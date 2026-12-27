@@ -30,12 +30,12 @@ never to learn what to build.
 
 ## How the build is run
 
-| The maintainer's instruction (2026-12-25) | What it means here |
+| How | Why |
 |---|---|
-| "Please orchestrate using Opus agents so you can preserve your context as long as possible." | The orchestrator briefs, verifies and decides. Implementers are agents on the Opus model, one at a time. The orchestrator does not read large diffs: it verifies by running checks, reading `git show --stat` and the implementer's report, and seeing the new behaviour directly in a few lines of Python. |
-| "The test suite takes a long time to run. You have permission to use judgement about how much of the suite needs to be run in each piece." | A piece runs the tests its change can reach. The whole suite runs on CI at every push and before a step is called done. |
-| "This is a big arc ... try to help your future self with less context." | This page and the step pages are kept current after every piece. |
-| "I want to make sure the target is right, but I don't want to micromanage the implementation." | Decisions inside a step are the builder's. What changes the target goes to him as a question, with the builder's real view and the case that forces it. |
+| The orchestrator briefs, verifies and decides. Implementers are agents on the Opus model, one at a time. The orchestrator does not read large diffs: it verifies by running checks, reading `git show --stat` and the implementer's report, and seeing the new behaviour directly in a few lines of Python. | The arc is longer than one session's context. The orchestrator's context is what carries the design, so it is spent on decisions, not on diffs. |
+| A piece runs the tests its change can reach. The whole suite runs on CI at every push and before a step is called done. | The suite takes a quarter of an hour or more on this machine; a piece's reach is usually much smaller. |
+| This page and the step pages are kept current after every piece. | A later session starts with none of this conversation. |
+| Decisions inside a step are the builder's. What changes the target goes to the maintainer as a question, with the builder's own view and the case that forces it. | He wants the target right and does not want to manage the implementation. |
 
 **A piece** is one logical change, small enough that its diff could be read. The orchestrator writes a brief; an
 implementer builds it, tests it, commits it on the branch `uniform-masks` and reports; the orchestrator verifies and
@@ -93,15 +93,16 @@ Every brief tells the implementer to read this section and follow it, and adds o
 
 Each was learned by breaking it.
 
-| Rule | |
+| Rule | What happened without it |
 |---|---|
-| Before a push, read `git log origin/uniform-masks..HEAD` in the same command as the push, and push by commit id. | An implementer's commit made seconds earlier went out unverified three times. |
+| Read `git log origin/uniform-masks..HEAD`, then push by commit id, as two separate commands. | An implementer's commit made seconds earlier went out unverified, more than once. |
 | After a fix of your own, run `tools/run_gate.sh -n 4 affected`. | A fix checked on hand-picked tests broke another test. |
-| A push of anything outside `dev/` starts CI and cancels the run in progress on the branch. | Hold a push while a CI result is wanted. |
-| Before removing or adding a refusal, or choosing where a leg's slots go: say what the pictures of `STATEMENT.md` give, and look for a ruling. If it touches one, ask. | Three designs were built and taken out again. |
-| When the maintainer proposes a design, give your real view first, then record. | "I want your pushback and opinions on my proposal, not blanket acceptance." |
-| A relaxation of what is refused is put to him as a question, with the case that forces it. | He ruled on "widths may differ" without the case, and an implementer built the opposite and took it out. |
+| A push of anything outside `dev/` starts CI and cancels the run in progress on the branch. Hold a push while a CI result is wanted. | A wanted result was lost. |
+| Before removing or adding a refusal, or choosing where a boundary leg's slots go: work out what the principles and the pictures of `STATEMENT.md` give. If they do not settle it, ask. | Three designs were built and taken out again. |
+| When the maintainer proposes a design, test it against the facts and say what you think, including what your own alternative costs, before recording it. | A proposal was recorded unexamined; the examination, when asked for, changed the design. |
+| A relaxation of what is refused is put to him as a question, with the case that forces it. A remark made in passing is not a decision. | He ruled without the case, and an implementer built the opposite of what was needed and took it out. |
 | Nothing goes into `CLAUDE.md` before he has seen the words. | |
+| A page states the design in the builder's own words, reasoned from the principles. It does not quote the maintainer. | Words said in a conversation depend on its context; quoted in a page they are followed where they do not apply, and they stand in for reasoning that was not done. |
 | A scripted edit of a page is followed by parsing it and counting its rows. | A helper deleted table rows twice. |
 
 ## State
