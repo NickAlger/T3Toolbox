@@ -4,7 +4,7 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Structural operations on uniform supercore data.
 
-``ut3_squash_tails``/``ut3_reverse``/``ut3_segment``/``ut3_concatenate``, stack/unstack + leaf structure. A function that takes
+``ut3_squash_tails``/``ut3_reverse``/``ut3_segment``/``ut3_concatenate``, stack/unstack. A function that takes
 ``cores = (tucker_supercore, tt_supercore, shape)`` knows no masks: every slot of the Tucker and TT edges is real, and mode ``i`` has the
 size ``shape[i]``, at most the width ``N``. What is shaped like the cores, a direction or a gradient, is such a triple too. Where the masks change too, the other half is the
 function of that name with ``_masks`` in :py:mod:`~t3toolbox.backend.algebra.ut3_masking`. The per-mode objects of the uniform layer
@@ -36,20 +36,7 @@ __all__ = [
     'ut3_narrowed',
     'ut3_unstack',
     'ut3_stack',
-    'ut3_leaf_structure',
 ]
-
-
-def ut3_leaf_structure(
-        d: int,  # the number of modes
-) -> Tuple[Union[None, Tuple[None, ...]], ...]:  # the leaf-structure template for stacking.apply_func_to_leaf_subtrees
-    """Template marking one uniform-T3 ``.data`` leaf for the tree machinery in ``stacking.py``.
-
-    The leaf is ``(tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))``. The ``shape``
-    int tuple has ``d`` int leaves, so the template must encode its length: a bare ``None`` there
-    fails to match (an int tuple is a ``Sequence``, unlike the ndarray leaves, so the walker would
-    recurse into it)."""
-    return (None, None, (None,) * d, (None, None))
 
 
 def ut3_squash_tails(
@@ -90,10 +77,9 @@ def ut3_squash_tails(
     """
     s = match_types(ut3_squash_tails, locals())
     tk, tt, shape = cores
-    every_slot = np.ones(s['C'] + tt.shape[-1:], dtype=bool)
-    b_L_Cr = ut3_masking.ut3_boundary_vector(left_boundary, every_slot, 'left', tt)      # these check the lengths
-    b_R_Cr = ut3_masking.ut3_boundary_vector(right_boundary, every_slot, 'right', tt)
-    return tk, tt_squash_tails(tt, b_L_Cr, b_R_Cr), shape
+    for boundary, side in ((left_boundary, 'left'), (right_boundary, 'right')):
+        ut3_masking._require_leg_width(boundary, tt.shape[-1], s['C'], side)
+    return tk, tt_squash_tails(tt, left_boundary, right_boundary), shape
 
 
 def ut3_corewise_add(

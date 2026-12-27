@@ -123,6 +123,17 @@ def ut3_apply_masks(
     return masked_tucker_supercore, masked_tt_supercore, shape
 
 
+def _require_leg_width(
+        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],
+        r:         int,                                                          # the width of the leg
+        C:         Annotated[Tuple[int, ...], Spec(value='C')],                  # the stack
+        side:      Literal['left', 'right'],                                     # which end
+) -> None:  # raises ValueError unless k = r
+    if not isinstance(boundary, str) and boundary.shape[-1] != r:
+        raise ValueError('the %s boundary vector has shape %s; the leg is %d slots wide, real or not, so it needs shape (%d,) or '
+                         'stack_shape + (%d,) = %s' % (side, boundary.shape, r, r, r, C + (r,)))
+
+
 def ut3_boundary_vector(
         boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],  # k = r
         end_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')],  # the leg's end mask
@@ -141,9 +152,7 @@ def ut3_boundary_vector(
     real = np.asarray(end_mask).astype(like.dtype)
     if isinstance(boundary, str):
         return real
-    if s['k'] != s['r']:
-        raise ValueError('the %s boundary vector has shape %s; the leg is %d slots wide, real or not, so it needs shape (%d,) or '
-                         'stack_shape + (%d,) = %s' % (side, boundary.shape, s['r'], s['r'], s['r'], s['C'] + (s['r'],)))
+    _require_leg_width(boundary, s['r'], s['C'], side)
     xnp, _, _ = get_backend(False, tree_contains_jax((like, boundary)))
     return xnp.asarray(boundary) * real
 

@@ -123,13 +123,12 @@ def ut3_to_dense(
     """
     s = match_types(ut3_to_dense, locals())
     tk, tt, shape = cores
-    N, r = tk.shape[-1], tt.shape[-1]
+    N = tk.shape[-1]
     if max(shape) > N:
         raise ValueError('ut3_to_dense: shape=%s does not fit in the padded mode width N=%d' % (tuple(shape), N))
-    every_slot = np.ones(s['C'] + (r,), dtype=bool)
-    b_L = ut3_masking.ut3_boundary_vector(left_boundary, every_slot, 'left', tt)         # these check the lengths
-    b_R = ut3_masking.ut3_boundary_vector(right_boundary, every_slot, 'right', tt)
-    return t3_conversions.t3_to_dense_chain([B[..., :Ni] for B, Ni in zip(tk, shape)], list(tt), b_L, b_R)
+    for boundary, side in ((left_boundary, 'left'), (right_boundary, 'right')):
+        ut3_masking._require_leg_width(boundary, tt.shape[-1], s['C'], side)
+    return t3_conversions.t3_to_dense_chain([B[..., :Ni] for B, Ni in zip(tk, shape)], list(tt), left_boundary, right_boundary)
 
 
 def ut3_corewise_from_t3(
@@ -229,7 +228,7 @@ def ut3_to_t3(
     ``stack_shape``) of such pairs -- a *tree*, since a varying-rank stack has no single stacked
     ``TuckerTensorTrain`` (``docs/uniform_ranks_and_varieties.md``). The real sub-blocks are selected *through
     the rank masks* (boolean indexing, ascending order) rather than by slicing a prefix, since an edge mask
-    may be gappy after ``+``/``x`` (``docs/uniform_masks_vs_ranks.md``).
+    may be gappy, after a direct sum for one (``docs/uniform_masks_vs_ranks.md``).
     """
     match_types(ut3_to_t3, locals())
     tucker_supercore, tt_supercore, shape, (tucker_masks, tt_masks) = x
@@ -238,7 +237,7 @@ def ut3_to_t3(
 
     if not stack_shape:  # unstacked -> one ragged T3
         # Index each rank axis straight with its boolean mask: it selects the real slots in ascending
-        # order, which is what a gappy mask needs (a rank mask may scatter after +/x, so a prefix slice
+        # order, which is what a gappy mask needs (a rank mask may have gaps, so a prefix slice
         # would be wrong). The physical `shape` IS a contiguous prefix, so it slices [:Ni].
         tk_m = list(tucker_masks)
         tt_m = list(tt_masks)

@@ -23,6 +23,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   | `ut3_add`, `ut3_sum_stack`, `ut3_pad_ranks` | `ut3_direct_sum`, `ut3_direct_sum_stack`, `ut3_widened` |
   | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u))` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3_on_point_legs(frame, u))` |
   | `ut3_masking.ut3_end_slots` | removed; `np.flatnonzero` of an end mask |
+  | `ut3_operations.ut3_leaf_structure(d)` | removed; `(None, None, (None,) * d, (None, None))` |
 
   - **What meets a leg is `r` wide**: a closing vector (`left_boundary=`, `right_boundary=`, `incoming_left=`, `incoming_right=`), each part of a `BoundaryMessage`, coming in or going
     out, and an `'open'` leg, of a result or of a transpose's seed. Entries at slots that are not real are ignored, and zero in an open leg. `'ones'` is as before. A stack
