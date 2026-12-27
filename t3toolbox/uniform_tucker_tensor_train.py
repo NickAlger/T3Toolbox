@@ -411,7 +411,7 @@ def _sample_notes(
 class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See ValueHashedMasks.
     """The static rank structure of a uniform Tucker tensor train: its two boolean edge masks.
 
-    Slot ``j`` of an edge is real iff its mask is ``True`` there. The real slots are often a prefix, but need not be: after ``+`` they are gappy. Held as a
+    Slot ``j`` of an edge is real iff its mask is ``True`` there. The real slots are often a prefix, but need not be: after ``direct_sum`` they may have gaps. Held as a
     separate object so it can ride as jax ``aux_data``. Hash/eq are **value-based** (the
     :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin), so a rebuilt-but-identical holder is the
     *same* jit cache key -- no per-iteration recompile in optimization loops; see

@@ -11,7 +11,7 @@ stacked uniform T3 represents is [`../uniform_ranks_and_varieties.md`](../unifor
 
 A uniform Tucker tensor train pads each edge to a common size, so that a whole stack of T3s lives in
 one array that `lax.scan` can sweep. A mask marks which slots of each edge are real: canonically the
-prefix `[0, rank)`, gappy after `+`. The real rank may differ per edge and per stack element: fixed
+prefix `[0, rank)`, often gappy after `direct_sum`. The real rank may differ per edge and per stack element: fixed
 shape, ranks that vary, which is the determinantal variety. In the tangent and optimization layer
 the masks name the real slots: what lies in a coordinate's padded slots is not part of the tangent,
 so a step stays within the real rank.

@@ -311,7 +311,8 @@ def ufv_augmented_frame(
     tucker = _rank_array(tucker_ranks, d, C, 'tucker_ranks')
     tt = _rank_array(tt_ranks, d + 1, C, 'tt_ranks')
     if np.any(tt[0] != 1) or np.any(tt[-1] != 1):
-        raise ValueError("the target boundary TT ranks are not 1; a frame's boundary bonds are 1")
+        raise ValueError('the target boundary TT ranks are not 1. The augmented frames are built for boundary TT ranks of 1 only, a '
+                         'limitation of this implementation.')
     target = ranks.compute_orthogonal_representation_ranks(shape, tucker, tt)
     kD, kU, kL, kR = (np.asarray(t) - o for t, o in zip(target, old))   # the completion counts, HOST int
     for name, k in zip(('down', 'up', 'left', 'right'), (kD, kU, kL, kR)):
@@ -988,7 +989,8 @@ def utv_align_augmented_frame(
     if tucker_ranks is not None:
         tt = _rank_array(tt_ranks, d + 1, C, 'tt_ranks')
         if np.any(tt[0] != 1) or np.any(tt[-1] != 1):
-            raise ValueError("the output boundary TT ranks are not 1; a frame's boundary bonds are 1")
+            raise ValueError('the output boundary TT ranks are not 1. The augmented frames are built for boundary TT ranks of 1 only, a '
+                             'limitation of this implementation.')
         out = ranks.compute_orthogonal_representation_ranks(shape, _rank_array(tucker_ranks, d, C, 'tucker_ranks'), tt)
     out = tuple(np.broadcast_to(np.asarray(s), np.shape(o)) for s, o in zip(out, old))
     for store, letter, o, s1, s in zip(('down', 'up', 'left', 'right'), _STORE_LETTERS, old, out, own):
@@ -1367,7 +1369,8 @@ def ufv_aligned_augmented_frame(
     tucker = _rank_array(tucker_ranks, d, (), 'tucker_ranks')
     tt = _rank_array(tt_ranks, d + 1, (), 'tt_ranks')
     if tt[0] != 1 or tt[-1] != 1:
-        raise ValueError("the target boundary TT ranks are not 1; a frame's boundary bonds are 1")
+        raise ValueError('the target boundary TT ranks are not 1. The augmented frames are built for boundary TT ranks of 1 only, a '
+                         'limitation of this implementation.')
     target_stores = tuple(np.asarray(s) for s in ranks.compute_orthogonal_representation_ranks(shape, tucker, tt))
     for name, s, o, W in zip(('down', 'up', 'left', 'right'), target_stores, old, level_widths):
         if np.any(s < o):

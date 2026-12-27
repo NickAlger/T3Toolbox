@@ -164,7 +164,7 @@ which layer you are holding.
   (`θ̂ = L v`), `tv_corewise_lift_transpose` is its exact adjoint; the per-frame factors are `LiftFactors`
   (`fv_lift_factors`, the tied `sharing.fv_tied_lift_factors`, uniform `ufv_*`).
 - **Capability-honest tails** — `ut3_full_sum` (all modes only, vs ragged `t3_sum(axis=...)`),
-  `ut3_norm_orthogonalized` (always orthogonalizes). The uniform twin is not renamed to match
+  `ut3_norm_orthogonalized` (of a left-orthogonal T3 only; it does not orthogonalize). The uniform twin is not renamed to match
   the ragged name when it genuinely supports less.
 
 ## Index letters: stacks vs derivative order

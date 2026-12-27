@@ -8,7 +8,7 @@ Expected values come from ``np.einsum`` on ragged cores, written out here: the r
 gathered with its boolean masks (``_gather``, sharing no code with the library), the open dense tensor
 ``X[a, i0, ..., i(d-1), b]`` of that chain is one einsum, and it is then contracted with the closing vectors. Where a
 dense check would be all a ragged one repeats (the truncation tools, the corewise gradient and Hessian), the ragged
-layer is the reference. End masks with gaps come from ``+``, and from masks built by hand whose first real slot is not
+layer is the reference. End masks with gaps come from ``direct_sum``, and from masks built by hand whose first real slot is not
 slot 0 and whose padding holds junk; boundary lengths are above 1 and differ at the two ends; ``d = 1, 2, 3, 4``;
 stacked cases, one with gaps in different places per element.
 """

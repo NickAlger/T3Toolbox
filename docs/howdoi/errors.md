@@ -29,7 +29,7 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | `TuckerTensorTrain.stack: ... disagree on` | [stacking T3s of different ranks](#stack-t3s-of-different-ranks) | [`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) to common ranks, or stack uniform T3s |
 | `does not define ==` | `==` on a library object | [`allclose` or `corewise_equal`](checking.md#compare-two-t3s) |
 | `self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform)`, or the other way round | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `from_t3` or `to_t3`, as the message says |
-| `different padded mode widths N`, `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
+| `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
 | `padded size ... is too small` (from `from_t3` and the other converters to uniform) | [a padded size below the object's ranks](#different-padded-sizes) | pad up; to lower the ranks, `resize` or `t3svd` first |
 | `the two are at different frames` | [tangent vectors at different frames](#tangent-vectors-at-different-frames) | `transport` one to the other's frame, or add them as T3s |
 | `+: other.frame.down_tucker_cores[0] and self.frame.down_tucker_cores[0] disagree on` | [tangent vectors at frames of different ranks](#tangent-vectors-at-different-frames), or [the frame stack and the tangent stack confused](#the-frame-stack-and-the-tangent-stack) | as above; `C` for base points, `K` for vectors at one point |

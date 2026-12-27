@@ -83,7 +83,7 @@ parameters (traced leaves, differentiable, scale the contraction). For the same 
 doubling as an edge weight was rejected
 ([`uniform_rank_masks_rationale.md`](uniform_rank_masks_rationale.md)).
 
-So the weighting functions call no masking function. Where both need the same mechanics, they share a
+So absorbing and combining weights call no masking function. Where both need the same mechanics, they share a
 neutral helper in `backend/base/common.py`:
 
 - `prefix_mask(ranks, pad)`: `arange(pad) < ranks[..., None]`;
@@ -99,7 +99,8 @@ This separation costs nothing, because absorbing needs no mask (next).
 `absorb` is a pointwise scale along each edge axis, not a reduction: real slot `i` of the output depends
 only on slot `i` of the core and of the weight, so padding cannot reach a real slot. Padding in gives
 padding out, which is don't-care. The reductions that follow (`weighted_norm`, `weighted_inner`) are the
-plain uniform norm and inner product, which mask their own inputs. The same holds for `concatenate` and
+plain uniform norm and inner product. For a T3 those take the supercores alone, every slot as real, so the weighted functions
+mask the absorbed train before they call them. The same holds for `concatenate` and
 `kronecker`: supercores are copied or multiplied entrywise, never reduced. An entry mask in `absorb`
 would be dead work.
 

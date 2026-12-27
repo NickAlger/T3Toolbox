@@ -74,9 +74,8 @@ Two practical consequences:
 
 - **Extracting a dense real sub-block through a gappy mask** (e.g. `ut3_to_t3`) is a
   gather/`argwhere`, not a slice — or re-canonicalize via `ut3svd` first.
-- **`shape_mask` never goes gappy** — the physical shape is invariant under `direct_sum`/`×` — which is
-  exactly what lets `to_dense` take a *static* prefix-slice on the physical axes. Only the edge
-  (rank) masks go gappy.
+- **The mode axes have no mask.** The real mode sizes are the static integers `shape`, which `direct_sum` does not
+  change, so `to_dense` takes a *static* prefix-slice on the physical axes. Only the edge (rank) masks go gappy.
 
 ## Tangent masks: the frame's
 

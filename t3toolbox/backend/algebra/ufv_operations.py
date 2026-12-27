@@ -112,7 +112,7 @@ def ufv_leaf_structure(
 
     The int-tuple ``shape`` has ``d`` int leaves, so the template must spell its length out: a bare
     ``None`` there fails to match (an int tuple is a ``Sequence``, unlike the ndarray leaves, so the
-    walker would recurse into it). Mirrors ``ut3_operations.ut3_leaf_structure``.
+    walker would recurse into it).
     """
     return (None,) * 4 + ((None,) * d,) + ((None,) * N_MASKS,)
 
@@ -368,7 +368,7 @@ def ufv_squash_tails(
 
     A closing vector is as wide as the leg, its entry ``k`` closing slot ``k``, as for a uniform T3
     (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`); a closed leg is left with one real slot,
-    slot 0. The supercores are masked first. ``None`` leaves a leg as it is.
+    slot 0. The supercores are masked first. ``'open'`` leaves a leg as it is.
     """
     match_types(ufv_squash_tails, locals())
     D, U, L, R, shape, (dm, um, lm, rm) = frame_data

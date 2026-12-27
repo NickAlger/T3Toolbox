@@ -37,8 +37,8 @@ Every function here that calls the engine takes ``incoming_left=`` and ``incomin
 the network contributes at the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default); a
 vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a :py:class:`~t3toolbox.backend.sampling.sampling_variables.BoundaryMessage`,
 what a neighbouring piece sends; or ``'open'``, the leg open.
-In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
-a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
+In the shapes, ``[(r,) if left_open]`` and ``[(r,) if right_open]`` are the open legs, of the padded width, present only where that leg is
+open: the left one before a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
 """
 from typing import Annotated, Literal, Tuple, Union
 

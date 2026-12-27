@@ -674,7 +674,7 @@ Everything used on this page.
 [`tucker_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_ranks),
 [`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks),
 [`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack),
-[`+`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__add__);
+[`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum);
 the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
 
 [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):

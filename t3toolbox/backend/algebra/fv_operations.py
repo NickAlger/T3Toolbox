@@ -248,7 +248,7 @@ def fv_squash_tails(
     ``L[0]`` and ``U[0]`` on the left leg ``rL[0]``, ``R[d-1]`` and ``U[d-1]`` on the right leg ``rR[d]``.
 
     Each closed leg is left with size 1, as by :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_squash_tails`;
-    ``None`` leaves a leg as it is, and the far legs ``rR[0]``, ``rL[d]`` are untouched: the result's left and right
+    ``'open'`` leaves a leg as it is, and the far legs ``rR[0]``, ``rL[d]`` are untouched: the result's left and right
     ranks ``sL``, ``sR`` are ``rL``, ``rR`` except ``sL[0] = 1`` at a closed left end and ``sR[d] = 1`` at a closed
     right end. Every tensor at the frame, closed with ones afterwards, is the tensor closed with the vectors before.
     On a leg wider than 1 the squashed end cores are not orthonormal. The coordinates' twin is

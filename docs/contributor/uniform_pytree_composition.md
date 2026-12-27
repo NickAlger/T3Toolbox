@@ -67,8 +67,9 @@ into leaves, so they cannot be traced or differentiated. It is also more than a 
 it is the rank structure, and `tucker_ranks`, `tt_ranks` and the rest are read from it.
 
 The backend keeps the same split without the holder. Backend functions take `.data =
-(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`: supercore-only
-operations use `.data[:2]`, `shape` is `.data[2]`, and the masks are `.data[3]`. A user on raw
+(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`, or a part of it: an operation on the
+supercores alone takes `.data[:3]`, the `shape` included (the sampling functions only the two arrays), and the masks
+are `.data[3]`. A user on raw
 `.data` never meets the holder. The backend optimization geometry holds the masks as value-hashed
 fields instead ([`parameters_not_closures.md`](parameters_not_closures.md)).
 

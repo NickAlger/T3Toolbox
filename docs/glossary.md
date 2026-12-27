@@ -169,9 +169,6 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **segment** (`segment`, `concatenate`; also: piece, cut and join). The sites `start .. stop-1` of a T3, frame, base
   point, tangent or cotangent, every store sliced; `concatenate` joins pieces whose bases agree at each seam.
   [Cut and join](boundary_legs.md#cut-and-join)
-- **shape mask** (`shape_mask`). The `(d, N)` mask of real entries along each padded mode axis, rebuilt on the host
-  from the static `shape` ints rather than stored. Always a prefix: the shape never changes under arithmetic.
-  [Canonical form vs working form](uniform_masks_vs_ranks.md#canonical-form-vs-working-form)
 - **share** (`x.share(sharing)`). Project a T3 onto the shared-factor format: each group's factor is the dominant
   subspace of its concatenated matricizations, then grouped T3-SVD rounding.
   [The format](sharing.md#the-format-an-ordinary-t3-with-tied-factors)

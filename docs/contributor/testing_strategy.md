@@ -42,8 +42,8 @@ optimization) does the wrong thing without any error.
 
 This happened. `utv_to_ut3` built the doubled-rank tensor with `ones` boundary masks, claiming rank
 `rR+rL` at a boundary whose supercore is rank one and zeros. Every dense test passed at about 1e-16.
-Only re-deriving the construction from the paper (Appendix A.3.1, eqs 49–52) caught it; the code now
-builds `zeros` boundaries that respect the block structure.
+Only re-deriving the construction from the paper (Appendix A.3.1, eqs 49–52) caught it; in the code now
+the end masks mark one block of each boundary leg.
 
 ## The two tools that close it
 
@@ -72,13 +72,13 @@ on a clean one. The shared test helpers put finite junk in the padding by defaul
 `tests/test_uniform_manifold.py` has its own `_corrupt`). This catches two things:
 
 - an operation whose real entries depend on the padding of its input;
-- a too-permissive output mask over padding that comes from the input. An operation that builds from
-  raw supercores carries the input's junk into that padding (`utv_to_ut3` does not mask its inputs; it
-  relies on its output masks), so a too-permissive mask there lets the junk into the dense, and the
+- a too-permissive output mask over padding that comes from the input. An operation on the
+  supercores alone carries the input's junk into that padding (`ut3_direct_sum`, whose masks are
+  `ut3_direct_sum_masks`), so a too-permissive mask there lets the junk into the dense, and the
   junk and clean results differ.
 
-The two tools complement each other. The phantom boundary in `utv_to_ut3` is a region the operation
-fills with zeros itself, not one derived from the input, so input junk never reaches it: only the
+The two tools complement each other. Where a phantom rank lies over a region that the operation fills
+with zeros itself, not one derived from the input, input junk never reaches it: only the
 exact-mask assertion sees it.
 
 What to know when writing junk tests:

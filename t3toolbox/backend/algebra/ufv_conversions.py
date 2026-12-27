@@ -296,9 +296,9 @@ def t3frame_to_ut3frame(
     ``stack``-ing a heterogeneous tree). Pads each family to common dims (default: max over modes; pass
     ``N``/``nD``/``nU``/``rL``/``rR`` to force larger) and records the real extents as prefix masks
     (``ufv_make_frame_masks``; the real content lands in the upper-left, so the prefix masks are correct). The default
-    left width also covers the right basis's size at bond ``d``, as a uniform frame must for the sampling engine to
-    read its base point (:py:mod:`~t3toolbox.backend.sampling.sampling_variables`, "Masking on the uniform layout");
-    :py:func:`t3coordinates_to_ut3coordinates` covers it too.
+    left width also covers the right basis's size at bond ``d``, which at the frame of a T3 is at least the left basis's
+    there. So :py:func:`t3coordinates_to_ut3coordinates`, whose arrays show the size of the left basis at the bonds ``0, ..., d-1``
+    only, has the same default widths.
     '''
     s = match_types(t3frame_to_ut3frame, locals())
     down_cores, up_cores, left_cores, right_cores = frame_data
@@ -309,7 +309,7 @@ def t3frame_to_ut3frame(
     N  = max(shape)       if N  is None else N
     nD = max(1, *down_ranks)  if nD is None else nD                    # a width is at least 1, also where every rank is 0
     nU = max(1, *up_ranks)    if nU is None else nU
-    rL = max(1, *left_ranks, right_ranks[-1]) if rL is None else rL    # covers the right basis at bond d
+    rL = max(1, *left_ranks, right_ranks[-1]) if rL is None else rL    # covers rL[d], which is at most rR[d]
     rR = max(1, *right_ranks) if rR is None else rR
     require_pads_cover([('N', N, max(shape)), ('nD', nD, max(down_ranks)), ('nU', nU, max(up_ranks)),
                         ('rL', rL, max(left_ranks)), ('rR', rR, max(right_ranks))])
@@ -415,7 +415,7 @@ def t3coordinates_to_ut3coordinates(
     N  = max(shape)       if N  is None else N
     nD = max(1, *down_ranks)  if nD is None else nD                    # a width is at least 1, also where every rank is 0
     nU = max(1, *up_ranks)    if nU is None else nU
-    rL = max(1, *left_ranks, right_ranks[-1]) if rL is None else rL    # covers the right basis at bond d
+    rL = max(1, *left_ranks, right_ranks[-1]) if rL is None else rL    # covers rL[d], which is at most rR[d]
     rR = max(1, *right_ranks) if rR is None else rR
     require_pads_cover([('N', N, max(shape)), ('nD', nD, max(down_ranks)), ('nU', nU, max(up_ranks)),
                         ('rL', rL, max(left_ranks)), ('rR', rR, max(right_ranks))])

@@ -296,7 +296,7 @@ def t3_sum(
 
     Summing every mode gives the tensor closed as the boundary arguments say (:doc:`/boundary_legs`), an
     array of shape ``C+[(r[0],)]+[(r[d],)]``, with the open legs as its last axes, left before right. Summing some
-    gives a T3 over the rest, a chain: an array is contracted into its end core, while ``'ones'`` and ``None``
+    gives a T3 over the rest, a chain: an array is contracted into its end core, while ``'ones'`` and ``'open'``
     leave the leg as it is.
     """
     s = match_types(t3_sum, locals())
