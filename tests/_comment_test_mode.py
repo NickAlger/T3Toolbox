@@ -270,6 +270,7 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
         at = {}                                      # frame letter -> the frame of an argument
         call = [(p, values[name]) for name, c in spec.inputs.items() if name in values for p in c.patterns]
         call += [(p, _element(result, c.target)) for c in spec.returns for p in c.patterns]
+        call = [(p, _properties.taken_apart(v)) for p, v in call]
 
         def is_coordinates(comment):                 # a pair (V, H), by the names its signature gives the parts
             return any(isinstance(p.body, Parts) and len(p.body.names) == 2 and not p.body.names[0].startswith(('tucker_core', 'tucker_supercore'))
@@ -277,6 +278,7 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
 
         def has(p, x, comment):
             word = p.word
+            x = _properties.taken_apart(x, comment.patterns if comment else (), call)
             if p.sizes is not None:                  # masks, with the mode sizes named beside the word
                 x = _properties.masks_at_shape(x, _properties.shape_named(p.sizes, call))
             if word == 'tied' and isinstance(x, (tuple, list)) and is_coordinates(comment):

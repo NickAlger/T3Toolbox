@@ -1,0 +1,916 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+# Documentation: https://nickalger.github.io/T3Toolbox/index.html
+"""Uniform Tucker tensor trains as two parts: :py:class:`UT3Supercores`, the arrays, and :py:class:`UT3Masks`, which say which slots of
+the padded edges are in use. Neither is a tensor alone.
+
+What needs both parts is a function here, and the masks are a required argument of it: ``ut3.norm(x, masks)``. ``None`` in their place says that every
+slot is in use. What can be done to each part by itself is a method of both, of one name: ``x.segment(1, 3)`` and ``masks.segment(1, 3)``.
+
+>>> import numpy as np
+>>> import t3toolbox as t3t
+>>> import t3toolbox.ut3 as ut3
+>>> np.random.seed(0)
+>>> a, b = (t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+>>> x, x_masks = ut3.from_t3(a)
+>>> y, y_masks = ut3.from_t3(b)
+>>> print(np.isclose(ut3.inner(x, y, x_masks, y_masks), a.inner(b)))
+True
+>>> z, z_masks = x.direct_sum(2.0 * y), x_masks.direct_sum(y_masks)            # a + 2 b
+>>> print(np.allclose(ut3.to_dense(z, z_masks), a.to_dense() + 2.0 * b.to_dense()))
+True
+"""
+import math
+import os
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Annotated, BinaryIO, Literal, NoReturn, Optional, Sequence, Tuple, Union
+
+import numpy as np
+
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.ut3_constructors as ut3_constructors
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
+import t3toolbox.backend.algebra.ut3_svd as ut3_svd
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.base.corewise as corewise
+import t3toolbox.backend.sampling.data_preparation as data_preparation
+import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
+import t3toolbox.safety as safety
+import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.backend.base.common import NDArray
+from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _require_packed
+
+if common.jax_available:
+    import jax
+
+__all__ = [
+    'UT3Supercores', 'UT3Masks', 'PackedVectors',
+    'from_t3', 'to_t3', 'zeros', 'ones', 'randn', 'save', 'load',
+    'apply_masks', 'to_dense', 'norm', 'inner', 'allclose', 'corewise_equal', 'sum', 'data_size',
+    'squash_tails', 'down_orthogonalize_tucker_cores', 'up_orthogonalize_tt_cores', 'left_orthogonalize_tt_cores',
+    'right_orthogonalize_tt_cores', 'is_left_orthogonal', 'is_right_orthogonal', 't3svd', 'rank_adjustment_sweep',
+    'has_shared_tucker_factors', 'minimal_ranks', 'has_minimal_ranks', 'oversampled_ranks',
+]
+
+
+@dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
+class UT3Supercores(common.ExplicitEquality):
+    """The arrays of a uniform Tucker tensor train: its Tucker cores and its TT cores, each family padded and stacked into one supercore, and the
+    tensor's ``shape``. A tensor only with a :py:class:`UT3Masks`, which says which rank slots are in use.
+
+    The mode index ``d`` leads, then the stack ``C``. ``shape`` has the real mode sizes; ``N``, ``n`` and ``r`` are the padded widths. What is in a slot
+    that is not in use is arbitrary. The methods are the operations that need no masks; a method of the same name on the masks
+    gives the masks of the result, where they are not the ones before."""
+    tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')]
+    tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')]
+    shape:             Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]
+
+    def validate(self) -> None:
+        """Check that the parts fit together: one ``d``, one stack, one ``n``, and ``shape`` within the padded ``N``."""
+        match_types(UT3Supercores.validate, locals(), who='UT3Supercores')
+
+    def __post_init__(self):
+        self.validate()
+        object.__setattr__(self, 'shape', tuple(int(N) for N in self.shape))         # Python ints: a static key
+
+    def __repr__(self) -> str:
+        ss = ', stack_shape=%s' % (self.stack_shape,) if self.stack_shape else ''
+        return 'UT3Supercores(shape=%s, N=%d, n=%d, r=%d%s)' % (self.shape, self.N, self.n, self.r, ss)
+
+    # ---- structure
+    @property
+    def supercores(self) -> Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
+    ]:
+        """The two arrays, ``(tucker_supercore, tt_supercore)``, as the backend's functions take them."""
+        return self.tucker_supercore, self.tt_supercore
+
+    @property
+    def d(self) -> int:
+        """The number of modes."""
+        return self.tucker_supercore.shape[0]
+
+    @property
+    def N(self) -> int:
+        """The padded mode size."""
+        return self.tucker_supercore.shape[-1]
+
+    @property
+    def n(self) -> int:
+        """The padded Tucker rank."""
+        return self.tucker_supercore.shape[-2]
+
+    @property
+    def r(self) -> int:
+        """The padded TT rank, the width of the boundary legs too."""
+        return self.tt_supercore.shape[-1]
+
+    @property
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
+        """The stack ``C``; ``()`` if there is none."""
+        return self.tucker_supercore.shape[1:-2]
+
+    @property
+    def uniform_structure(self) -> Tuple[int, int, int, int, Tuple[int, ...]]:
+        """The padded sizes, ``(d, N, n, r, stack_shape)``."""
+        return self.d, self.N, self.n, self.r, self.stack_shape
+
+    @property
+    def size(self) -> int:
+        """The number of entries of the dense tensor, one element of the stack."""
+        return math.prod(self.shape)
+
+    # ---- numpy and jax
+    @cached_property
+    def contains_jax(self) -> bool:
+        return common.tree_contains_jax(self.supercores)
+
+    def to_jax(self) -> 'UT3Supercores':
+        return UT3Supercores(*(common.to_jax(A) for A in self.supercores), self.shape)
+
+    def to_numpy(self) -> 'UT3Supercores':
+        return UT3Supercores(*(common.to_numpy(A) for A in self.supercores), self.shape)
+
+    def copy(self) -> 'UT3Supercores':
+        return UT3Supercores(*(A.copy() for A in self.supercores), self.shape)
+
+    # ---- the masks stay the same
+    def __mul__(
+            self,
+            s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+    ) -> 'UT3Supercores':
+        """The tensor times a number, or each tensor of a stack times its own, lined up with the stack axes. The masks stay the same.
+
+        >>> import numpy as np
+        >>> import t3toolbox.ut3 as ut3
+        >>> np.random.seed(0)
+        >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(3,))
+        >>> s = np.array([2.0, -1.0, 0.5])
+        >>> print(np.allclose(ut3.to_dense(x * s, masks), s[:, None, None, None] * ut3.to_dense(x, masks)))
+        True
+        """
+        if not (np.isscalar(s) or common.is_ndarray(s)) or np.shape(s) not in ((), self.stack_shape):
+            raise TypeError('UT3Supercores times a number, or one number per stack element (shape %s); got %s of shape %s. The elementwise product of two '
+                            'tensors is a ragged operation: convert with ut3.to_t3.' % (self.stack_shape, type(s).__name__, getattr(s, 'shape', None)))
+        return UT3Supercores(*ut3_linalg.ut3_scale(self.supercores, s), self.shape)
+
+    __rmul__ = __mul__
+    __array_ufunc__ = None  # an array on the left, s * x, defers to __rmul__ and is not broadcast by numpy
+
+    def __truediv__(
+            self,
+            s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+    ) -> 'UT3Supercores':
+        """The tensor times ``1/s``, as in ``s * x``."""
+        return self * (1.0 / s)
+
+    def __neg__(self) -> 'UT3Supercores':
+        return self * (-1.0)
+
+    def _refuse_sum(self, other) -> NoReturn:
+        raise TypeError('The sum of two uniform T3s is x.direct_sum(y), with x_masks.direct_sum(y_masks) for its masks, and the difference x.direct_sum(-y): its '
+                        'boundary legs are those of both, and ut3.squash_tails closes them (docs/boundary_legs.md).')
+
+    __add__ = __radd__ = __sub__ = __rsub__ = _refuse_sum
+
+    def unscale_modes(
+            self,
+            scales: PackedVectors,  # as given to the rescaling, packed at this N
+    ) -> 'UT3Supercores':
+        """The tensor of a fit in rescaled mode coordinates, as a function of the original ones: the uniform twin of
+        :py:meth:`TuckerTensorTrain.unscale_modes <t3toolbox.tucker_tensor_train.TuckerTensorTrain.unscale_modes>`. The masks stay the same."""
+        scales = _require_packed(scales, 'scales', 'UT3Supercores.unscale_modes', 'this tensor', self.shape, self.N)
+        return UT3Supercores(*data_preparation.ut3_unscale_modes(self.supercores, scales), self.shape)
+
+    # ---- the masks have the same method
+    def direct_sum(
+            self,
+            other: Annotated[
+                'UT3Supercores',
+                Spec(name='tucker_supercore', shape='(d,)+C+(ny, Ny)',     real='(mny[i], N[i])'),
+                Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)', real='(mry[i], mny[i], mry[i+1])'),
+                Spec(name='shape',            value='(N[0],...,N[d-1])')
+            ],
+    ) -> Annotated[
+        'UT3Supercores',
+        Spec(name='tucker_supercore', shape='(d,)+C+(n+ny, M)',          real='(mn[i]⊕mny[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r+ry, n+ny, r+ry)', real='(mr[i]⊕mry[i], mn[i]⊕mny[i], mr[i+1]⊕mry[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ]:  # M = max(N, Ny)
+        """The direct sum of two chains, which is how uniform T3s are added: their bonds and boundary legs joined end to end, ``self``'s slots
+        first. With its legs closed with ones, the default everywhere, it is the sum of the two tensors.
+
+        Where ``x`` stands in the environment ``a_x``, ``b_x`` and ``y`` in ``a_y``, ``b_y``, close the sum with ``(a_x, a_y)`` and ``(b_x, b_y)``
+        (:doc:`/boundary_legs`). The masks: :py:meth:`UT3Masks.direct_sum`."""
+        match_types(UT3Supercores.direct_sum, locals())
+        N = max(self.N, other.N)
+        x, y = ((ut3_operations._widen_modes(z.tucker_supercore, N), z.tt_supercore) for z in (self, other))
+        return UT3Supercores(*ut3_linalg.ut3_direct_sum(x, y), self.shape)
+
+    def direct_sum_stack(
+            self,
+            axis: Union[int, Sequence[int], None] = None,  # stack axis or axes to sum over. None: the whole stack
+    ) -> Annotated[
+        'UT3Supercores',
+        Spec(name='tucker_supercore', shape='(d,)+S+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+S+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ]:  # S what is kept of C; m = k n, q = k r, k the elements summed
+        """The direct sum of the elements of the stack over one or more of its axes, the last varying fastest. The masks:
+        :py:meth:`UT3Masks.direct_sum_stack`."""
+        return UT3Supercores(*ut3_linalg.ut3_direct_sum_stack(self.supercores, axis), self.shape)
+
+    def reverse(self) -> Annotated[
+        'UT3Supercores',
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], M[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            value='(M[0],...,M[d-1])')
+    ]:  # M[i] = N[d-1-i]
+        """The modes in the other order. The masks: :py:meth:`UT3Masks.reverse`."""
+        return UT3Supercores(*ut3_operations.ut3_reverse(self.supercores), self.shape[::-1])
+
+    def segment(
+            self,
+            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+    ) -> Annotated[
+        'UT3Supercores',
+        Spec(name='tucker_supercore', shape='(e,)+C+(n, N)',    real='(mm[i], M[i])'),
+        Spec(name='tt_supercore',     shape='(e,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            len='e')
+    ]:  # e = stop - start; M[i] = N[start+i]
+        """The piece at the sites ``start, ..., stop - 1``, at the same widths. Its boundary legs are the cut bonds. The masks: :py:meth:`UT3Masks.segment`.
+
+        >>> import numpy as np
+        >>> import t3toolbox.ut3 as ut3
+        >>> np.random.seed(0)
+        >>> x, masks = ut3.randn((4, 5, 6, 7), (2, 3, 2, 3), (1, 3, 2, 3, 1))
+        >>> a, b = (x.segment(*sites) for sites in ((0, 2), (2, 4)))
+        >>> a_masks, b_masks = (masks.segment(*sites) for sites in ((0, 2), (2, 4)))
+        >>> print(a_masks.tt_ranks, b_masks.tt_ranks)
+        [1 3 2] [2 3 1]
+        >>> y, y_masks = ut3.UT3Supercores.concatenate([a, b]), ut3.UT3Masks.concatenate([a_masks, b_masks])
+        >>> print(np.allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x, masks)))
+        True
+        """
+        return UT3Supercores(*ut3_operations.ut3_segment(self.supercores, start, stop), self.shape[start:stop])
+
+    @staticmethod
+    def concatenate(
+            pieces: Sequence['UT3Supercores'],  # in order, with one stack
+    ) -> 'UT3Supercores':                       # the joined chain, at the largest widths of the pieces
+        """The pieces joined end to end; the inverse of :py:meth:`segment`. The masks: :py:meth:`UT3Masks.concatenate`, which refuses a seam whose
+        real slots differ."""
+        pieces = list(pieces)
+        N, n, r = (max((getattr(x, width) for x in pieces), default=0) for width in ('N', 'n', 'r'))    # no piece: refused below
+        cores = [ut3_operations.ut3_widened(x.supercores, n=n, r=r) for x in pieces]
+        return UT3Supercores(*ut3_operations.ut3_concatenate([(ut3_operations._widen_modes(B, N), G) for B, G in cores]),
+                             tuple(N_i for x in pieces for N_i in x.shape))
+
+    def widened(
+            self,
+            n:  Optional[int] = None,  # the padded Tucker width of the result, at least self.n (None: self.n)
+            r:  Optional[int] = None,  # the padded TT width of the result,     at least self.r (None: self.r)
+    ) -> Annotated[
+        'UT3Supercores',
+        Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ]:  # m = n, q = r, the widths asked for
+        """The same tensor at larger padded widths. The masks: :py:meth:`UT3Masks.widened`."""
+        return UT3Supercores(*ut3_operations.ut3_widened(self.supercores, n=n, r=r), self.shape)
+
+    def narrowed(
+            self,
+            n:  Optional[int] = None,  # the padded Tucker width of the result, at most self.n (None: self.n)
+            r:  Optional[int] = None,  # the padded TT width of the result,     at most self.r (None: self.r)
+    ) -> Annotated[
+        'UT3Supercores',
+        Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ]:  # m = n, q = r, the widths asked for
+        """The same tensor at smaller padded widths, the last slots of every edge dropped. The masks: :py:meth:`UT3Masks.narrowed`, which refuses if one
+        of those slots is in use.
+
+        The functions that lower ranks keep the widths, so this is how to get smaller arrays afterwards.
+
+        >>> import numpy as np
+        >>> import t3toolbox.ut3 as ut3
+        >>> np.random.seed(0)
+        >>> x, masks = ut3.randn((6, 7, 5), (4, 5, 3), (1, 4, 3, 1))
+        >>> y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=2, max_tt_ranks=2)
+        >>> z, z_masks = y.narrowed(n=2, r=2), y_masks.narrowed(n=2, r=2)
+        >>> print((y.n, y.r), (z.n, z.r), np.allclose(ut3.to_dense(z, z_masks), ut3.to_dense(y, y_masks)))
+        (5, 4) (2, 2) True
+        """
+        n, r = _narrower('UT3Supercores.narrowed', n, r, self.n, self.r)
+        return UT3Supercores(self.tucker_supercore[..., :n, :], self.tt_supercore[..., :r, :n, :r], self.shape)
+
+    def unstack(self):  # a nested tuple shaped like C of UT3Supercores without a stack
+        """The elements of the stack, in a nested tuple of its shape. The masks: :py:meth:`UT3Masks.unstack`."""
+        return _map_leaves(lambda cores: UT3Supercores(*cores, self.shape), ut3_operations.ut3_unstack(self.supercores), len(self.stack_shape))
+
+    @staticmethod
+    def stack(
+            tree,  # a nested tuple of UT3Supercores, of one shape and one N, n, r
+    ) -> 'UT3Supercores':
+        """The inverse of :py:meth:`unstack`. The masks: :py:meth:`UT3Masks.stack`; the ranks may differ from element to element."""
+        layouts = set()
+        stacking.apply_func_to_leaf_subtrees(tree, lambda x: layouts.add((x.shape, x.N, x.n, x.r)), None)
+        if len(layouts) > 1:
+            raise ValueError('UT3Supercores.stack: the elements must have one shape and one N, n, r; got %s. Widen the narrower ones first: x.widened(n=, r=), '
+                             'or ut3.from_t3(x, N=) for N.' % sorted(layouts))
+        cores = ut3_operations.ut3_stack(stacking.apply_func_to_leaf_subtrees(tree, lambda x: x.supercores, None))
+        return UT3Supercores(*cores, *(shape for shape, *_ in layouts))
+
+
+def _narrower(who, n, r, n0, r0):
+    """The widths asked for, checked: at least 1 and at most the present ones."""
+    n, r = n0 if n is None else int(n), r0 if r is None else int(r)
+    if not (1 <= n <= n0 and 1 <= r <= r0):
+        raise ValueError('%s: the widths n=%d, r=%d must be at least 1 and at most the present ones, n=%d, r=%d' % (who, n, r, n0, r0))
+    return n, r
+
+
+def _map_leaves(func, tree, levels):
+    """``func`` of each leaf of nested tuples ``levels`` deep, whose leaves are tuples themselves."""
+    return func(tree) if levels == 0 else tuple(_map_leaves(func, branch, levels - 1) for branch in tree)
+
+
+def _given(x: UT3Supercores, masks: Union[UT3Masks, None]) -> UT3Masks:
+    """The masks, or for ``None`` those on which every slot is in use."""
+    if masks is not None:
+        return masks
+    B, G = x.supercores
+    return UT3Masks(np.ones(B.shape[:-1], dtype=bool), np.ones((x.d + 1,) + G.shape[1:-3] + (x.r,), dtype=bool))
+
+
+def _masked(x: UT3Supercores, masks: Union[UT3Masks, None]) -> Tuple[NDArray, NDArray]:
+    """The supercores of ``x``, zero at the slots that are not in use."""
+    return ut3_masking.ut3_apply_masks(x.supercores, x.shape, _given(x, masks).data)
+
+
+# --------------------------------------------------------------------------------------------------
+# Conversions, constructors, files
+# --------------------------------------------------------------------------------------------------
+def from_t3(
+        x:  't3.TuckerTensorTrain',
+        N:  Optional[int] = None,  # padded mode size   (default max(N[i])); pass to force a larger pad
+        n:  Optional[int] = None,  # padded Tucker rank (default max(n[i]))
+        r:  Optional[int] = None,  # padded TT rank     (default max(r[i]))
+) -> Tuple[
+    Annotated[UT3Supercores, Spec(properties='orthogonal(tt[0]) if x, orthogonal(tt[d-1]) if x')],
+    Annotated[UT3Masks, Spec(properties='squashed if x, prefix masks')],
+]:
+    """A ragged Tucker tensor train as a uniform one: its supercores and its masks. A padded size below the size it is to hold raises ``ValueError``."""
+    match_types(from_t3, locals())
+    cores, shape, masks = ut3_conversions.t3_to_ut3(x.data, N=N, n=n, r=r)
+    return UT3Supercores(*cores, shape), UT3Masks(*masks)
+
+
+def to_t3(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+):  # a TuckerTensorTrain if C = (), else a nested tuple (shaped like C) of them
+    """The ragged Tucker tensor train; of a stack, whose elements may differ in rank, a nested tuple of them."""
+    match_types(to_t3, locals())
+    return _map_leaves(lambda cores: t3.TuckerTensorTrain(*cores), ut3_conversions.ut3_to_t3(x.supercores, x.shape, _given(x, masks).data), len(x.stack_shape))
+
+
+def zeros(
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # None: all 1
+        tt_ranks:      Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # None: all 1
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+        use_jax:       bool = False,                                                                        # the supercores' type
+) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='prefix masks')]]:
+    """The zero tensor at the given ranks. Ranks are one number, one per edge, or arrays ``(d,)+C``, ``(d+1,)+C``, which may vary over the stack."""
+    cores, masks = ut3_constructors.ut3_zeros(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
+    return UT3Supercores(*cores, shape), UT3Masks(*masks)
+
+
+def ones(
+        shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
+        use_jax:      bool = False,  # the supercores' type
+) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='squashed, prefix masks')]]:
+    """The tensor of ones, at ranks 1."""
+    cores, masks = ut3_constructors.ut3_ones(shape, tuple(stack_shape), use_jax=use_jax)
+    return UT3Supercores(*cores, shape), UT3Masks(*masks)
+
+
+def randn(
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # as in zeros
+        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # as in zeros
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+        use_jax:       bool = False,                                                           # the supercores' type
+) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='prefix masks')]]:
+    """A uniform T3 whose core entries are standard normal, from numpy's global state."""
+    cores, masks = ut3_constructors.ut3_corewise_randn(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
+    return UT3Supercores(*cores, shape), UT3Masks(*masks)
+
+
+def save(
+        file:   Union[str, os.PathLike, BinaryIO],  # path or open file object to write the .npz to
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],              # required; None: every slot is in use
+) -> None:
+    """Save the supercores, the shape and the masks to a ``.npz`` file; :py:func:`load` reads it."""
+    match_types(save, locals())
+    ut3_constructors.ut3_save(file, x.supercores, x.shape, _given(x, masks).data)
+
+
+def load(
+        file:     Union[str, os.PathLike, BinaryIO],  # path or open file object to read the .npz from
+        use_jax:  bool = False,                       # the supercores' type
+) -> Tuple[UT3Supercores, UT3Masks]:
+    """What :py:func:`save` saved."""
+    cores, shape, masks = ut3_constructors.ut3_load(file, use_jax=use_jax)
+    return UT3Supercores(*cores, shape), UT3Masks(*masks)
+
+
+# --------------------------------------------------------------------------------------------------
+# Values
+# --------------------------------------------------------------------------------------------------
+def apply_masks(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+) -> UT3Supercores:
+    """The supercores with zeros at the slots that are not in use, and past the real mode sizes."""
+    match_types(apply_masks, locals())
+    return UT3Supercores(*_masked(x, masks), x.shape)
+
+
+def to_dense(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+) -> Annotated[NDArray, Spec(shape='C+[(r,) if left_open]+(N[0],...,N[d-1])+[(r,) if right_open]')]:
+    """The dense tensor. A boundary leg is closed with ones, or with a given vector whose entry ``k`` closes slot ``k``; ``'open'`` makes it an axis of
+    length ``r``, zero at the slots that are not in use (:doc:`/boundary_legs`)."""
+    match_types(to_dense, locals())
+    return ut3_conversions.ut3_to_dense(_masked(x, masks), x.shape, left_boundary, right_boundary)
+
+
+def norm(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+
+        *,
+        use_orthogonalization: bool = True,  # for numerical stability
+) -> Annotated[NDArray, Spec(shape='C')]:
+    """The Hilbert-Schmidt norm of the tensor, ``np.linalg.norm(ut3.to_dense(x, masks, a, b))``, an open leg being an axis. It orthogonalizes a copy
+    first; ``use_orthogonalization=False`` is the root of ``<x, x>``, right only where the square of the norm is representable."""
+    match_types(norm, locals())
+    return ut3_linalg.ut3_norm(_masked(x, masks), x.shape, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
+
+
+def inner(
+        x: UT3Supercores,
+        y: Annotated[
+            UT3Supercores,
+            Spec(name='tucker_supercore', shape='(d,)+C+(ny, Ny)',     real='(mny[i], N[i])'),
+            Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)', real='(mry[i], mny[i], mry[i+1])'),
+            Spec(name='shape',            value='(N[0],...,N[d-1])')
+        ],
+        x_masks: Union[UT3Masks, None],  # required; None: every slot is in use
+        y_masks: Union[
+            Annotated[
+                UT3Masks,
+                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(ny,)',   value='mny'),
+                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(ry,)', value='mry')
+            ],
+            None
+        ],                               # required; None: every slot is in use
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, ry) | C+(r, ry)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, ry) | C+(r, ry)')]] = 'ones',
+
+        *,
+        use_orthogonalization: bool = True,  # for numerical stability
+) -> Annotated[NDArray, Spec(shape='C')]:
+    """The Hilbert-Schmidt inner product of the two tensors.
+
+    ``'ones'`` closes the leg of each with ones, a matrix stands between the two legs, and ``'open'`` contracts them, slot ``k`` with slot ``k``: the same
+    slots must then be in use in both, ``ValueError`` otherwise (:doc:`/boundary_legs`). The widths may differ."""
+    match_types(inner, locals())
+    x_cores, y_cores, *legs = _to_meet(x, y, x_masks, y_masks, left_boundary, right_boundary, 'ut3.inner')
+    return ut3_linalg.ut3_inner(x_cores, y_cores, x.shape, *legs, use_orthogonalization=use_orthogonalization)
+
+
+def _to_meet(x, y, x_masks, y_masks, left_boundary, right_boundary, who):
+    """The masked supercores of two T3s of one shape, at one mode width, and the boundary arguments for them."""
+    return ut3_linalg._masked_to_meet(*((*z.supercores, z.shape, _given(z, m).data) for z, m in ((x, x_masks), (y, y_masks))),
+                                      left_boundary, right_boundary, who)
+
+
+def allclose(
+        x: UT3Supercores,
+        y: Annotated[
+            UT3Supercores,
+            Spec(name='tucker_supercore', shape='(d,)+C+(ny, Ny)',     real='(mny[i], N[i])'),
+            Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)', real='(mry[i], mny[i], mry[i+1])'),
+            Spec(name='shape',            value='(N[0],...,N[d-1])')
+        ],
+        x_masks: Union[UT3Masks, None],  # required; None: every slot is in use
+        y_masks: Union[
+            Annotated[
+                UT3Masks,
+                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(ny,)',   value='mny'),
+                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(ry,)', value='mry')
+            ],
+            None
+        ],                               # required; None: every slot is in use
+
+        rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+        atol:  Optional[float] = None,  # None: 0.0
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
+    """True where the two tensors are numerically equal, ``||x - y|| <= atol + rtol * max(||x||, ||y||)``. The boundary arguments are those of
+    :py:func:`to_dense`, for both; with ``'open'`` the same slots must be in use in both."""
+    match_types(allclose, locals())
+    rtol = safety.comparison_rtol(x.supercores + y.supercores) if rtol is None else rtol
+    atol = 0.0 if atol is None else atol
+    (x, x_masks), (y, y_masks) = (squash_tails(z, m, left_boundary, right_boundary) for z, m in ((x, x_masks), (y, y_masks)))
+    xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
+    x_cores, y_cores, *_ = _to_meet(x, y, x_masks, y_masks, 'open', 'open', 'ut3.allclose')
+    difference = ut3_linalg._ut3_difference_norm(x_cores, y_cores, x.shape)
+    return difference <= atol + rtol * xnp.maximum(norm(x, x_masks, 'open', 'open'), norm(y, y_masks, 'open', 'open'))
+
+
+def corewise_equal(
+        x: UT3Supercores,
+        y: Annotated[
+            UT3Supercores,
+            Spec(name='tucker_supercore', shape='(dy,)+Cy+(ny, Ny)',     real='(mny[i], Ny[i])'),
+            Spec(name='tt_supercore',     shape='(dy,)+Cy+(ry, ny, ry)', real='(mry[i], mny[i], mry[i+1])'),
+            Spec(name='shape',            len='dy')
+        ],  # of any sizes
+        x_masks: Union[UT3Masks, None],  # required; None: every slot is in use
+        y_masks: Union[
+            Annotated[
+                UT3Masks,
+                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(dy,)+Cy+(ny,)',   value='mny'),
+                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(dy+1,)+Cy+(ry,)', value='mry')
+            ],
+            None
+        ],                               # required; None: every slot is in use
+) -> bool:
+    """Whether the two are stored alike: one shape, equal masks, and equal supercores at the slots in use, bit by bit. ``False`` on any mismatch, never
+    an error. For equality of the tensors, :py:func:`allclose`."""
+    if x.shape != y.shape or x.uniform_structure != y.uniform_structure:
+        return False
+    x_masks, y_masks = _given(x, x_masks).data, _given(y, y_masks).data
+    return bool(corewise.corewise_equal(x_masks, y_masks) and corewise.corewise_equal(
+        x.supercores, y.supercores, mask=common._supercore_real_slots(ut3_masking.ut3_apply_masks, x.supercores, (x.shape, x_masks))))
+
+
+def sum(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='C')]:
+    """The sum of all entries of the tensor, its boundary legs closed with ones. For a sum over some of the modes, convert with :py:func:`to_t3`."""
+    match_types(sum, locals())
+    return ut3_sampling.ut3_full_sum(_masked(x, masks))
+
+
+def data_size(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+) -> int:
+    """The number of core entries in use, over the whole stack: what the ragged cores would store."""
+    match_types(data_size, locals())
+    masks = _given(x, masks)
+    n, r, N = masks.tucker_ranks, masks.tt_ranks, np.reshape(x.shape, (x.d,) + (1,) * len(x.stack_shape))
+    return int(np.sum(n * N) + np.sum(r[:-1] * n * r[1:]))
+
+
+# --------------------------------------------------------------------------------------------------
+# New uniform T3s: the supercores and the masks
+# --------------------------------------------------------------------------------------------------
+def squash_tails(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='prefix masks if masks'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+    ],
+]:  # q = r; a closed end has the one real slot 0, an open one its slots
+    """The closing vectors contracted into the end TT cores, so that a closed leg has one slot in use, the first. The closed tensor is the same
+    (:doc:`/boundary_legs`).
+
+    >>> import numpy as np
+    >>> import t3toolbox.ut3 as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (2, 4, 4, 2))
+    >>> a = np.random.randn(x.r)
+    >>> y, y_masks = ut3.squash_tails(x, masks, a)
+    >>> print(masks.tt_ranks, y_masks.tt_ranks, np.allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x, masks, a)))
+    [2 4 4 2] [1 4 4 1] True
+    """
+    match_types(squash_tails, locals())
+    return (UT3Supercores(*ut3_operations.ut3_squash_tails(_masked(x, masks), left_boundary, right_boundary), x.shape),
+            UT3Masks(*ut3_masking.ut3_squash_tails_masks(_given(x, masks).data, left_boundary, right_boundary)))
+
+
+def _orthogonalized(step, x, masks):
+    cores, masks = step(x.supercores, x.shape, _given(x, masks).data)
+    return UT3Supercores(*cores, x.shape), UT3Masks(*masks)
+
+
+def down_orthogonalize_tucker_cores(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
+    ],
+]:  # m[i] = min(N[i], n[i])
+    """The Tucker cores with orthonormal rows, what remains pushed up into the TT cores."""
+    match_types(down_orthogonalize_tucker_cores, locals())
+    return _orthogonalized(ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores, x, masks)
+
+
+def up_orthogonalize_tt_cores(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
+    ],
+]:  # m[i] = min(n[i], r[i] r[i+1])
+    """The TT cores orthonormal over their Tucker edge, what remains pushed down into the Tucker cores."""
+    match_types(up_orthogonalize_tt_cores, locals())
+    return _orthogonalized(ut3_orthogonalization.ut3_up_orthogonalize_tt_cores, x, masks)
+
+
+def left_orthogonalize_tt_cores(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+    ],
+]:  # q[0] = r[0], q[i+1] = min(q[i] n[i], r[i+1]) for i < d-1, q[d] = r[d]
+    """The TT cores left-orthogonal, all but the last."""
+    match_types(left_orthogonalize_tt_cores, locals())
+    return _orthogonalized(ut3_orthogonalization.ut3_left_orthogonalize_tt_cores, x, masks)
+
+
+def right_orthogonalize_tt_cores(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+    ],
+]:  # q[d] = r[d], q[i] = min(n[i] q[i+1], r[i]) for i > 0, q[0] = r[0]
+    """The TT cores right-orthogonal, all but the first."""
+    match_types(right_orthogonalize_tt_cores, locals())
+    return _orthogonalized(ut3_orthogonalization.ut3_right_orthogonalize_tt_cores, x, masks)
+
+
+def is_left_orthogonal(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],   # required; None: every slot is in use
+        atol:   Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """Whether the Tucker cores have orthonormal rows and the TT cores are left-orthogonal, as :py:func:`t3svd` returns them."""
+    match_types(is_left_orthogonal, locals())
+    return _is_orthogonal(x, masks, atol, 'left')
+
+
+def is_right_orthogonal(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],   # required; None: every slot is in use
+        atol:   Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """Whether the Tucker cores have orthonormal rows and the TT cores are right-orthogonal."""
+    match_types(is_right_orthogonal, locals())
+    return _is_orthogonal(x, masks, atol, 'right')
+
+
+def _is_orthogonal(x, masks, atol, side):
+    atol = safety.comparison_rtol(x.supercores) if atol is None else atol
+    return ut3_orthogonalization.ut3_orthogonality_residual(x.supercores, x.shape, _given(x, masks).data, side) <= atol
+
+
+def _require_tied(x, masks, sharing, who):
+    if sharing is not None and safety.checks_active(*x.supercores):
+        safety.require(bool(np.all(has_shared_tucker_factors(x, masks, sharing))),
+                       '%s: the Tucker factors of x are not tied under sharing=%r. Tie them first (TuckerTensorTrain.share, on the ragged layer), or run in unsafe '
+                       'mode (safety.unsafe()).' % (who, tuple(sharing)))
+
+
+def t3svd(
+        x:      Annotated[UT3Supercores, Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')],
+        masks:  Union[UT3Masks, None],  # required; None: every slot is in use
+
+        max_tt_ranks: Union[
+            None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d+1')]
+        ] = None,  # one cap, one per bond, or one per bond and stack element, (d+1,)+C
+        max_tucker_ranks: Union[
+            None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d')]
+        ] = None,  # one cap, one per mode, or one per mode and stack element, (d,)+C
+
+        assume_orthogonal:  bool = False,                                         # x is right-orthogonal already: skip that sweep
+        sharing:            Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(properties='orthogonal(tt[d-1]), tied if sharing'),
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='prefix masks, squashed if masks'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
+    ],
+    Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
+    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
+]:  # the new masks have their real slots first, but on the boundary legs, which keep theirs
+    """The T3-SVD, truncated to the given ranks: the new supercores, their masks, and the singular values of the Tucker edges and of the bonds.
+
+    The ranks are capped and not chosen by a tolerance, so that they do not depend on the numbers. The widths stay; :py:meth:`UT3Supercores.narrowed` gives
+    smaller arrays. A truncated result need not have minimal ranks (:py:func:`rank_adjustment_sweep`). The boundary legs are kept and never
+    truncated. With ``sharing``, the modes of a group get one basis; their factors must be tied.
+
+    >>> import numpy as np
+    >>> import t3toolbox.ut3 as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((6, 7, 8), (4, 5, 4), (1, 4, 4, 1))
+    >>> y, y_masks, ss_tucker, ss_tt = ut3.t3svd(x, masks, max_tt_ranks=2)
+    >>> print(y_masks.tt_ranks, bool(ut3.is_left_orthogonal(y, y_masks)), ss_tt.shape)
+    [1 2 2 1] True (4, 4)
+    """
+    match_types(t3svd, locals())
+    _require_tied(x, masks, sharing, 'ut3.t3svd')
+    if assume_orthogonal and safety.checks_active(*x.supercores):
+        safety.require(bool(np.all(is_right_orthogonal(x, masks))),
+                       'ut3.t3svd(assume_orthogonal=True): x is not right-orthogonal (ut3.is_right_orthogonal). Leave the argument out, or run in unsafe mode '
+                       '(safety.unsafe()).')
+    cores, new_masks, ss_tucker, ss_tt = ut3_svd.ut3svd(
+        x.supercores, x.shape, _given(x, masks).data, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
+        assume_orthogonal=assume_orthogonal, sharing=sharing)
+    return UT3Supercores(*cores, x.shape), UT3Masks(*new_masks), ss_tucker, ss_tt
+
+
+def rank_adjustment_sweep(
+        x:          Annotated[UT3Supercores, Spec(properties='tied if sharing')],
+        masks:      Union[UT3Masks, None],                                # required; None: every slot is in use
+        direction:  Literal['right_to_left', 'left_to_right'] = 'right_to_left',
+        sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(properties='tied if sharing'),
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='prefix masks, squashed if masks'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
+    ],
+]:
+    """One sweep that drops ranks the structure cannot use; the tensor stays. It reaches minimal ranks if ``x`` is orthogonal in the opposite
+    direction: ``'right_to_left'`` after :py:func:`t3svd`."""
+    match_types(rank_adjustment_sweep, locals())
+    _require_tied(x, masks, sharing, 'ut3.rank_adjustment_sweep')
+    cores, new_masks = ut3_svd.ut3_rank_adjustment_sweep(x.supercores, x.shape, _given(x, masks).data, direction, sharing=sharing)
+    return UT3Supercores(*cores, x.shape), UT3Masks(*new_masks)
+
+
+def has_shared_tucker_factors(
+        x:        UT3Supercores,
+        masks:    Union[UT3Masks, None],               # required; None: every slot is in use
+        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+        rtol:     Optional[float] = None,              # None: by the precision of the arrays (safety.comparison_rtol)
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """Whether the Tucker factors are tied within every group of modes. Modes of one group with unequal sizes or masks raise ``ValueError``."""
+    match_types(has_shared_tucker_factors, locals())
+    rtol = safety.comparison_rtol(x.supercores) if rtol is None else rtol
+    return sharing_module.ut3_tucker_factors_shared(x.supercores, x.shape, _given(x, masks).data, sharing, rtol=rtol)
+
+
+# --------------------------------------------------------------------------------------------------
+# Ranks, which depend on the masks and on the shape
+# --------------------------------------------------------------------------------------------------
+def minimal_ranks(
+        x:        UT3Supercores,
+        masks:    Union[UT3Masks, None],                                # required; None: every slot is in use
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', shape='(d,)+C')],
+    Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', shape='(d+1,)+C')],
+]:
+    """The largest ranks, at most the present ones, that the structure can use. The boundary legs keep their sizes. With ``sharing``, for tied factors."""
+    match_types(minimal_ranks, locals())
+    masks = _given(x, masks)
+    return ranks.compute_minimal_ranks(x.shape, masks.tucker_ranks, masks.tt_ranks, sharing=sharing, use_jax=False)
+
+
+def has_minimal_ranks(
+        x:        UT3Supercores,
+        masks:    Union[UT3Masks, None],                                # required; None: every slot is in use
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """Whether the ranks are the minimal ones, per stack element."""
+    match_types(has_minimal_ranks, locals())
+    masks = _given(x, masks)
+    return ranks.has_minimal_ranks(x.shape, masks.tucker_ranks, masks.tt_ranks, sharing=sharing)
+
+
+def oversampled_ranks(
+        x:        UT3Supercores,
+        masks:    Union[UT3Masks, None],                                # required; None: every slot is in use
+        p:        int,                                                  # the rank increment, p >= 0
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', shape='(d,)+C')],
+    Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', shape='(d+1,)+C')],
+]:
+    """The ranks plus ``p``, as far as the structure can use them, and never below the present ones. The boundary legs keep their sizes."""
+    match_types(oversampled_ranks, locals())
+    masks = _given(x, masks)
+    return ranks.oversampled_ranks(x.shape, masks.tucker_ranks, masks.tt_ranks, p, sharing)
+
+
+if common.jax_available:
+    jax.tree_util.register_pytree_node(                # the arrays are traced; the shape is static, a key by value
+        UT3Supercores,
+        lambda x: (x.supercores, x.shape),
+        lambda shape, cores: common._rebuilt(UT3Supercores, cores, dict(tucker_supercore=cores[0], tt_supercore=cores[1], shape=shape)),
+    )

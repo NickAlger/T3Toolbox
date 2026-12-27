@@ -437,6 +437,133 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         """The two raw rank-mask arrays, ``(tucker_edge_mask, tt_edge_mask)``."""
         return self.tucker_edge_mask, self.tt_edge_mask
 
+    @cached_property
+    def tucker_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
+        """The number of slots in use on each Tucker edge."""
+        return self.tucker_edge_mask.sum(axis=-1)
+
+    @cached_property
+    def tt_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
+        """The number of slots in use on each TT edge, the two boundary legs among them."""
+        return self.tt_edge_mask.sum(axis=-1)
+
+    @property
+    def n(self) -> int:
+        """The padded Tucker rank."""
+        return self.tucker_edge_mask.shape[-1]
+
+    @property
+    def r(self) -> int:
+        """The padded TT rank."""
+        return self.tt_edge_mask.shape[-1]
+
+    @property
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
+        """The stack ``C``; ``()`` if there is none."""
+        return self.tucker_edge_mask.shape[1:-1]
+
+    # ---- each of these is the masks of the result of the method of its name on the supercores
+    def direct_sum(
+            self,
+            other: Annotated[
+                'UT3Masks',
+                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(ny,)',   value='mny'),
+                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(ry,)', value='mry')
+            ],
+    ) -> Annotated[
+        'UT3Masks',
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n+ny,)',   value='mn⊕mny'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r+ry,)', value='mr⊕mry')
+    ]:
+        """The masks of ``x.direct_sum(y)``: those of the two joined end to end."""
+        return UT3Masks(*ut3_masking.ut3_direct_sum_masks(self.data, other.data))
+
+    def direct_sum_stack(
+            self,
+            axis: Union[int, Sequence[int], None] = None,  # stack axis or axes to sum over. None: the whole stack
+    ) -> Annotated[
+        'UT3Masks',
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(q,)', value='mq')
+    ]:  # S what is kept of C; m = k n, q = k r, k the elements summed
+        """The masks of ``x.direct_sum_stack(axis)``."""
+        return UT3Masks(*ut3_masking.ut3_direct_sum_stack_masks(self.data, axis))
+
+    def reverse(self) -> Annotated[
+        'UT3Masks',
+        Spec(properties='squashed if self, prefix masks if self'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
+    ]:  # mm[i] = mn[d-1-i], mq[i] = mr[d-i]
+        """The masks of ``x.reverse()``."""
+        return UT3Masks(*ut3_masking.ut3_reverse_masks(self.data))
+
+    def segment(
+            self,
+            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+    ) -> Annotated[
+        'UT3Masks',
+        Spec(properties='prefix masks if self'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(e,)+C+(n,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(e+1,)+C+(r,)', value='mq')
+    ]:  # e = stop - start; mm[i] = mn[start+i], mq[i] = mr[start+i]
+        """The masks of ``x.segment(start, stop)``: the Tucker mask at its sites, the TT mask at its bonds, one more."""
+        return UT3Masks(*ut3_masking.ut3_segment_masks(self.data, start, stop))
+
+    @staticmethod
+    def concatenate(
+            pieces: Sequence['UT3Masks'],  # in order, with one stack
+    ) -> 'UT3Masks':
+        """The masks of the pieces joined, at their largest widths. At a seam two legs are joined, slot ``k`` with slot ``k``, so the same slots must be in
+        use in both, ``ValueError`` otherwise."""
+        pieces = list(pieces)
+        n, r = (max((getattr(m, width) for m in pieces), default=0) for width in ('n', 'r'))        # no piece: refused below
+        return UT3Masks(*ut3_masking.ut3_concatenate_masks([m.widened(n=n, r=r).data for m in pieces]))
+
+    def widened(
+            self,
+            n:  Optional[int] = None,  # the padded Tucker width of the result, at least self.n (None: self.n)
+            r:  Optional[int] = None,  # the padded TT width of the result,     at least self.r (None: self.r)
+    ) -> Annotated[
+        'UT3Masks',
+        Spec(properties='squashed if self, prefix masks if self'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+    ]:  # m = n, q = r, the widths asked for; the same slots in use
+        """The masks of ``x.widened(n, r)``: the new slots are not in use."""
+        return UT3Masks(*ut3_masking.ut3_widened_masks(self.data, n=n, r=r))
+
+    def narrowed(
+            self,
+            n:  Optional[int] = None,  # the padded Tucker width of the result, at most self.n (None: self.n)
+            r:  Optional[int] = None,  # the padded TT width of the result,     at most self.r (None: self.r)
+    ) -> Annotated[
+        'UT3Masks',
+        Spec(properties='squashed if self, prefix masks if self'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+    ]:  # m = n, q = r, the widths asked for; the same slots in use
+        """The masks of ``x.narrowed(n, r)``. A slot in use past the new width raises ``ValueError``: dropping it would change the tensor."""
+        for name, new, mask in (('n', n, self.tucker_edge_mask), ('r', r, self.tt_edge_mask)):
+            if new is not None and not 1 <= new <= mask.shape[-1]:
+                raise ValueError('UT3Masks.narrowed: %s=%d must be at least 1 and at most the present width %d' % (name, new, mask.shape[-1]))
+            if new is not None and mask[..., new:].any():
+                raise ValueError('UT3Masks.narrowed: %s=%d drops slots that are in use; the last one in use is slot %d'
+                                 % (name, new, np.flatnonzero(mask.reshape(-1, mask.shape[-1]).any(axis=0))[-1]))
+        return UT3Masks(self.tucker_edge_mask[..., :n], self.tt_edge_mask[..., :r])
+
+    def unstack(self):  # a nested tuple shaped like C of UT3Masks without a stack
+        """The masks of the elements of ``x.unstack()``."""
+        return _map_leaf_pairs(lambda masks, _: UT3Masks(*masks), *(ut3_masking.ut3_unstack_masks(self.data),) * 2, len(self.stack_shape))
+
+    @staticmethod
+    def stack(
+            tree,  # a nested tuple of UT3Masks, of one n and r
+    ) -> 'UT3Masks':
+        """The inverse of :py:meth:`unstack`. The masks of the elements may differ, and so may their ranks."""
+        return UT3Masks(*ut3_masking.ut3_stack_masks(stacking.apply_func_to_leaf_subtrees(tree, lambda m: m.data, None)))
+
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class UniformTuckerTensorTrain(common.ExplicitEquality):

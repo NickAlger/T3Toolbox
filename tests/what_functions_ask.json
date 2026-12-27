@@ -463,6 +463,17 @@
     "tied if sharing",
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
+  },
+  "ut3:rank_adjustment_sweep": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
+  "ut3:t3svd": {
+   "x": [
+    "tied if sharing",
+    "orthogonal(tt[0]) if assume_orthogonal"
+   ]
   }
  },
  "limitations": {

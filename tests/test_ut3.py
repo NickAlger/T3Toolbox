@@ -1,0 +1,262 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# https://github.com/NickAlger/T3Toolbox
+"""``t3toolbox.ut3``: a uniform T3 as supercores and masks. Each operation is compared with the same one on dense tensors, which a plain loop over
+the slots in use builds here; every slot that is not in use holds large junk, the masks have gaps, and the ranks vary over the stack."""
+import inspect
+import os
+import tempfile
+import unittest
+
+import numpy as np
+
+import t3toolbox as t3t
+import t3toolbox.safety as safety
+import t3toolbox.ut3 as ut3
+from t3toolbox.backend.base import common
+
+SHAPE = (4, 5, 6)
+STACKS = ((), (2,), (2, 3))
+JUNK = 1e3
+
+
+def random_t3(rng, shape=SHAPE, stack=(), legs=(2, 1), n=4, r=5):
+    """A uniform T3 with random masks, gaps included, junk at every slot that is not in use, and one padded mode size more than needed."""
+    d, N = len(shape), max(shape) + 1
+    def mask(width, count):
+        out = np.zeros(stack + (width,), dtype=bool)
+        for index in np.ndindex(*stack):
+            out[index][rng.choice(width, count if count else rng.integers(1, width), replace=False)] = True
+        return out
+    mn = np.stack([mask(n, 0) for _ in range(d)])
+    mr = np.stack([mask(r, legs[0])] + [mask(r, 0) for _ in range(d - 1)] + [mask(r, legs[1])])
+    in_shape = np.array([np.arange(N) < N_i for N_i in shape]).reshape((d,) + (1,) * len(stack) + (1, N))
+    real_B = mn[..., :, None] & in_shape
+    real_G = mr[:-1][..., :, None, None] & mn[..., None, :, None] & mr[1:][..., None, None, :]
+    B, G = (np.where(real, rng.standard_normal(real.shape), JUNK * rng.standard_normal(real.shape)) for real in (real_B, real_G))
+    return ut3.UT3Supercores(B, G, shape), ut3.UT3Masks(mn, mr)
+
+
+def dense(x, masks, a=None, b=None):
+    """The tensor, element by element of the stack, from the slots in use. ``a``, ``b``: closing vectors, ones if not given."""
+    a, b = (np.ones(x.r) if v is None else v for v in (a, b))
+    out = np.zeros(x.stack_shape + x.shape)
+    for c in np.ndindex(*x.stack_shape):
+        mn, mr = (np.ones((x.d, x.n), bool), np.ones((x.d + 1, x.r), bool)) if masks is None else (
+            m[(slice(None),) + c] for m in (masks.tucker_edge_mask, masks.tt_edge_mask))
+        T = (a * mr[0])[:, None]                                                      # (r, entries so far)
+        for i, N_i in enumerate(x.shape):
+            B, G = x.tucker_supercore[(i,) + c][mn[i]][:, :N_i], x.tt_supercore[(i,) + c][:, mn[i]]
+            T = np.einsum('ae,anb,no->beo', T[mr[i]], G[mr[i]], B).reshape(x.r, -1)
+            T[~mr[i + 1]] = 0.0
+        out[c] = np.einsum('be,b->e', T, b * mr[-1]).reshape(x.shape)
+    return out
+
+
+def norms(T):
+    return np.sqrt((T ** 2).sum(axis=(-3, -2, -1)))
+
+
+class TestAgainstDense(unittest.TestCase):
+
+    def setUp(self):
+        self.rng = np.random.default_rng(0)
+
+    def cases(self, **options):
+        for stack in STACKS:
+            with self.subTest(stack=stack):
+                yield random_t3(self.rng, stack=stack, **options)
+
+    def assert_dense(self, x, masks, T):
+        np.testing.assert_allclose(dense(x, masks), T, atol=1e-9 * (1.0 + np.abs(T).max()))
+
+    def test_values(self):
+        for x, m in self.cases():
+            T, a = dense(x, m), self.rng.standard_normal(x.r)
+            np.testing.assert_allclose(ut3.to_dense(x, m), T, atol=1e-10)
+            np.testing.assert_allclose(ut3.to_dense(x, m, a), dense(x, m, a), atol=1e-10)
+            np.testing.assert_allclose(ut3.norm(x, m), norms(T), rtol=1e-10)
+            np.testing.assert_allclose(ut3.norm(x, m, a), norms(dense(x, m, a)), rtol=1e-10)
+            np.testing.assert_allclose(ut3.sum(x, m), T.sum(axis=(-3, -2, -1)), rtol=1e-9)
+            y, y_m = random_t3(self.rng, stack=x.stack_shape, legs=(3, 2), n=3, r=6)
+            np.testing.assert_allclose(ut3.inner(x, y, m, y_m), (T * dense(y, y_m)).sum(axis=(-3, -2, -1)), rtol=1e-8)
+            masked = ut3.apply_masks(x, m)
+            self.assertLess(max(np.abs(A).max() for A in masked.supercores), 100.0)
+            np.testing.assert_allclose(ut3.norm(masked, None), norms(T), rtol=1e-10)         # masked: every slot may be read
+
+    def test_none_reads_every_slot(self):
+        for x, m in self.cases():
+            np.testing.assert_allclose(ut3.norm(x, None), norms(dense(x, None)), rtol=1e-10)
+            self.assertTrue(np.all(ut3.norm(x, None) > 100 * ut3.norm(x, m)))
+            self.assertEqual(ut3.minimal_ranks(x, None)[0].tolist(), ut3.minimal_ranks(x, ut3.UT3Masks(*map(np.ones_like, m.data)))[0].tolist())
+
+    def test_scaling(self):
+        for x, m in self.cases():
+            s, T = self.rng.standard_normal(x.stack_shape), dense(x, m)
+            self.assert_dense(-2.5 * x / 5.0, m, -0.5 * T)
+            self.assert_dense(-x, m, -T)
+            self.assert_dense(s * x if s.shape else float(s) * x, m, s[..., None, None, None] * T)
+
+    def test_the_methods_of_both(self):
+        for x, m in self.cases():
+            T = dense(x, m)
+            y, y_m = random_t3(self.rng, stack=x.stack_shape, n=3, r=6)
+            self.assert_dense(x.direct_sum(y), m.direct_sum(y_m), T + dense(y, y_m))
+            k = len(x.stack_shape)
+            self.assert_dense(x.reverse(), m.reverse(), T.transpose(tuple(range(k)) + (k + 2, k + 1, k)))
+            self.assert_dense(x.widened(n=7, r=6), m.widened(n=7, r=6), T)
+            self.assert_dense(ut3.UT3Supercores.concatenate([x.segment(0, 1), x.segment(1)]), ut3.UT3Masks.concatenate([m.segment(0, 1), m.segment(1)]), T)
+            if k:
+                self.assert_dense(x.direct_sum_stack(0), m.direct_sum_stack(0), T.sum(axis=0))
+                self.assert_dense(ut3.UT3Supercores.stack(x.unstack()), ut3.UT3Masks.stack(m.unstack()), T)
+                (x_1, m_1) = x.unstack()[1], m.unstack()[1]
+                if k == 1:
+                    self.assert_dense(x_1, m_1, T[1])
+
+    def test_a_piece_has_its_legs_open(self):
+        x, m = random_t3(self.rng)
+        left, right = x.segment(0, 2), x.segment(2, 3)
+        T = np.einsum('ijb,bk->ijk', ut3.to_dense(left, m.segment(0, 2), right_boundary='open'), ut3.to_dense(right, m.segment(2, 3), 'open'))
+        np.testing.assert_allclose(T, dense(x, m), atol=1e-10)
+
+    def test_functions_that_return_a_t3(self):
+        for x, m in self.cases():
+            T, a = dense(x, m), self.rng.standard_normal(x.r)
+            y, y_m = ut3.squash_tails(x, m, a)
+            self.assert_dense(y, y_m, dense(x, m, a))
+            self.assertTrue(np.all(y_m.tt_ranks[[0, -1]] == 1))
+            for step in (ut3.down_orthogonalize_tucker_cores, ut3.up_orthogonalize_tt_cores, ut3.left_orthogonalize_tt_cores, ut3.right_orthogonalize_tt_cores):
+                self.assert_dense(*step(x, m), T)
+            y, y_m, ss_tucker, ss_tt = ut3.t3svd(x, m)
+            self.assert_dense(y, y_m, T)
+            self.assertTrue(np.all(ut3.is_left_orthogonal(y, y_m)) and not np.any(ut3.is_left_orthogonal(x, m)))
+            z, z_m = ut3.rank_adjustment_sweep(y, y_m)
+            self.assert_dense(z, z_m, T)
+            self.assertTrue(np.all(ut3.has_minimal_ranks(z, z_m)) and np.all(ut3.is_right_orthogonal(z, z_m)))
+            self.assertEqual([r.tolist() for r in ut3.minimal_ranks(z, z_m)], [z_m.tucker_ranks.tolist(), z_m.tt_ranks.tolist()])
+
+    def test_truncation_as_the_ragged_one(self):
+        x, m = random_t3(self.rng)
+        y, y_m, ss_tucker, ss_tt = ut3.t3svd(x, m, max_tucker_ranks=2, max_tt_ranks=2)
+        ragged, s_tucker, s_tt = ut3.to_t3(x, m).t3svd(max_tucker_ranks=2, max_tt_ranks=2)
+        self.assert_dense(y, y_m, ragged.to_dense())
+        for i, s in enumerate(s_tt):
+            np.testing.assert_allclose(ss_tt[i][y_m.tt_edge_mask[i]], np.asarray(s)[:y_m.tt_ranks[i]], rtol=1e-8)
+
+    def test_allclose(self):
+        for x, m in self.cases():
+            y, y_m, _, _ = ut3.t3svd(x, m)                                           # another representation of the same tensor
+            self.assertTrue(np.all(ut3.allclose(x, y, m, y_m)))
+            self.assertFalse(np.any(ut3.allclose(x, 1.01 * y, m, y_m)))
+            self.assertTrue(ut3.corewise_equal(x, ut3.apply_masks(x, m), m, m))      # junk is not compared
+            self.assertFalse(ut3.corewise_equal(x, ut3.apply_masks(x, m), None, None))
+            self.assertFalse(ut3.corewise_equal(x, y, m, y_m))
+
+    def test_ragged_and_back(self):
+        x, m = random_t3(self.rng)
+        a = ut3.to_t3(x, m)
+        np.testing.assert_allclose(a.to_dense(), dense(x, m), atol=1e-10)
+        self.assertEqual((a.tucker_ranks, a.tt_ranks, a.data_size), (tuple(m.tucker_ranks), tuple(m.tt_ranks), ut3.data_size(x, m)))
+        self.assert_dense(*ut3.from_t3(a, N=8, n=6, r=7), a.to_dense())
+        x, m = random_t3(self.rng, stack=(2, 3))
+        np.testing.assert_allclose([[a.to_dense() for a in row] for row in ut3.to_t3(x, m)], dense(x, m), atol=1e-10)
+
+    def test_constructors_and_files(self):
+        self.assert_dense(*ut3.zeros(SHAPE, (2, 3, 2), (1, 2, 2, 1), (2,)), np.zeros((2,) + SHAPE))
+        self.assert_dense(*ut3.ones(SHAPE), np.ones(SHAPE))
+        x, m = random_t3(self.rng, stack=(2,))
+        with tempfile.TemporaryDirectory() as folder:
+            ut3.save(os.path.join(folder, 'x.npz'), x, m)
+            y, y_m = ut3.load(os.path.join(folder, 'x.npz'))
+        self.assertTrue(ut3.corewise_equal(x, y, m, y_m))
+
+
+class TestRefusals(unittest.TestCase):
+
+    def setUp(self):
+        self.rng = np.random.default_rng(1)
+        self.x, self.m = random_t3(self.rng)
+
+    def test_masks_left_out(self):
+        """Every function that reads masks requires them."""
+        found = 0
+        for name in ut3.__all__:
+            function = getattr(ut3, name)
+            if inspect.isfunction(function):
+                for p in inspect.signature(function).parameters.values():
+                    if p.name in ('masks', 'x_masks', 'y_masks'):
+                        found += 1
+                        self.assertIs(p.default, inspect.Parameter.empty, name)
+        self.assertGreater(found, 20)
+        with self.assertRaisesRegex(TypeError, "missing 1 required positional argument: 'masks'"):
+            ut3.norm(self.x)
+
+    def test_masks_of_something_else(self):
+        for masks in (self.m.widened(n=7), self.m.segment(0, 2)):
+            with self.assertRaisesRegex(ValueError, 'norm: '):
+                ut3.norm(self.x, masks)
+
+    def test_operands_that_do_not_go_together(self):
+        y, y_m = random_t3(self.rng, shape=(4, 5, 5))
+        for call in (lambda: ut3.inner(self.x, y, self.m, y_m), lambda: self.x.direct_sum(y)):
+            with self.assertRaisesRegex(ValueError, r'N\[2\]'):
+                call()
+        with self.assertRaisesRegex(TypeError, 'UT3Supercores'):
+            ut3.norm(ut3.to_t3(self.x, self.m), self.m)
+        with self.assertRaisesRegex(TypeError, 'direct_sum'):
+            self.x + self.x
+        with self.assertRaisesRegex(TypeError, 'ragged operation'):
+            self.x * self.x
+
+    def test_slots_that_do_not_fit(self):
+        a, b = self.m.segment(0, 2), self.m.segment(2, 3)
+        other = np.array(b.tt_edge_mask)
+        other[0] = ~other[0]
+        with self.assertRaisesRegex(ValueError, 'at bond 2'):
+            ut3.UT3Masks.concatenate([a, ut3.UT3Masks(b.tucker_edge_mask, other)])
+        legs = np.array(self.m.tt_edge_mask)
+        legs[0] = ~legs[0]
+        with self.assertRaisesRegex(ValueError, 'ut3.inner'):
+            ut3.inner(self.x, self.x, self.m, ut3.UT3Masks(self.m.tucker_edge_mask, legs), 'open')
+
+    def test_narrowed(self):
+        x, m = self.x.widened(n=9, r=9), self.m.widened(n=9, r=9)
+        np.testing.assert_allclose(dense(x.narrowed(n=4, r=5), m.narrowed(n=4, r=5)), dense(self.x, self.m), atol=1e-10)
+        with self.assertRaisesRegex(ValueError, 'in use'):
+            m.narrowed(r=1)
+        with self.assertRaisesRegex(ValueError, 'at most'):
+            m.narrowed(n=10)
+        with self.assertRaisesRegex(ValueError, 'at most'):
+            x.narrowed(n=10)
+
+    def test_numerical_preconditions(self):
+        with self.assertRaisesRegex(ValueError, 'right-orthogonal'):
+            ut3.t3svd(self.x, self.m, assume_orthogonal=True)
+        with safety.unsafe():
+            ut3.t3svd(self.x, self.m, assume_orthogonal=True)
+        x, m = ut3.randn((5, 5, 6), (2, 2, 3), (1, 2, 3, 1))
+        with self.assertRaisesRegex(ValueError, 'not tied'):
+            ut3.t3svd(x, m, sharing=(0, 0, 1))
+        B = np.array(x.tucker_supercore)
+        B[1] = B[0]
+        tied = ut3.UT3Supercores(B, x.tt_supercore, x.shape)
+        y, y_m, _, _ = ut3.t3svd(tied, m, sharing=(0, 0, 1))
+        self.assertTrue(ut3.has_shared_tucker_factors(y, y_m, (0, 0, 1)))
+
+
+@unittest.skipUnless(common.jax_available, 'needs jax')
+class TestJax(unittest.TestCase):
+
+    def test_jit(self):
+        """The supercores are traced; the shape is static, and the masks are closed over."""
+        import jax
+        x, m = random_t3(np.random.default_rng(2), stack=(2,))
+        xj = x.to_jax()
+        self.assertTrue(xj.contains_jax and not x.contains_jax)
+        for f in (lambda z: ut3.norm(z, m), lambda z: ut3.to_dense(2.0 * z.direct_sum(z), m.direct_sum(m)), lambda z: ut3.norm(*ut3.t3svd(z, m, max_tt_ranks=2)[:2])):
+            np.testing.assert_allclose(jax.jit(f)(xj), f(x), rtol=1e-3)
+        self.assertIsInstance(jax.jit(lambda z: z.reverse())(xj), ut3.UT3Supercores)
+
+
+if __name__ == '__main__':
+    unittest.main()

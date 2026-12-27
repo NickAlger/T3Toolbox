@@ -55,6 +55,25 @@ def as_object(data, frame=None):
     raise LookupError('data of %d parts: which object it is, is not known here' % len(data))
 
 
+def taken_apart(x, patterns=(), call=()):
+    """A ``UT3Masks`` as its two arrays, and a ``UT3Supercores`` as ``(tucker_supercore, tt_supercore, shape)``, followed by its masks where its type, one of
+    ``patterns``, names masks that are in the ``call``: without them every slot is in use. Anything else as it is."""
+    kind = type(x).__name__
+    if kind == 'UT3Masks':
+        return x.data
+    if kind != 'UT3Supercores':
+        return x
+    data = (*x.supercores, x.shape)
+    for pattern in patterns:
+        try:
+            masks = real_masks(pattern, call)
+        except LookupError:                          # None was given for them
+            continue
+        if masks:
+            return (*data, (masks['tucker_supercore'][0], masks['tt_supercore'][0]))
+    return data
+
+
 def shape_named(sizes, call):
     """The shape whose ``value=`` names the mode sizes ``sizes``, found in the ``call``, the pairs of a pattern and a value."""
     def search(pattern, value):
