@@ -84,6 +84,8 @@ Beside the units: `dev/paper/` (the math notes' deferred glossary rows and the r
 
 ## Standing facts
 
+- **Noted for later, from U25:** the ragged layer builds the T3 of a tangent (`tv_to_t3`) in the block order `[[R, 0], [H, L]]`, while its `t3_pushforward` and the whole uniform layer use `[[L, H], [0, R]]` (the left boundary leg in the first block, the right in the second). One order should be used throughout; nothing depends on the ragged one today.
+
 - The check after a change is `tools/run_gate.sh affected` (add `docs-check` when docs or docstrings changed); four
   workers (`-n 4`) on the maintainer's laptop; one heavy run at a time. The full suite takes about half an hour
   there; before a push, run at least the test files of every module touched.

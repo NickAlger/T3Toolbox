@@ -141,6 +141,7 @@ other afterwards, and each should be the same kind of object as the whole.
 | A width is never chosen from the values of a mask. A function returns arrays whose widths come from its inputs' widths and from explicit integers. | 6 |
 | No function promises zeros in the junk slots of its result, and no test asserts what is left there or puts nan or inf there. | 7 |
 | A check that reads values (mask values, an index) is made where they are concrete and skipped where they are traced. | 3, 4 |
+| A function returns what it computes or changes, and not what it was given unchanged. A returned value says "this is new"; an input handed back makes a reader wonder whether it changed, and makes every caller unpack and discard it. So a backend function of the supercores returns its arrays alone when the shape is the one it was given, and returns a shape only when it made one (a reversal, a cut, a join). A direction, a gradient or a Hessian shaped like the supercores is a bare pair of arrays, read with the point's shape. A frontend object that holds its shape is one new object, and is not a case of this. | a rule of its own, for both layers |
 
 ### In the backend
 
@@ -150,7 +151,7 @@ other afterwards, and each should be the same kind of object as the whole.
 | Functions take masks where the result depends on which slots are real: an orthonormal basis or a verdict about one; a change of form (to or from ragged, a count); a change of ranks; the few operations that are not zero at zero (the reciprocal of a weight). It is a matter of the result, not of the method: `norm` orthogonalizes inside and takes no masks. | 3 |
 | An operation that returns supercores and changes the slot space has two functions, one of the supercores and one of the masks (`ut3_reverse`, `ut3_reverse_masks`). | 1, 3 |
 | A function of the supercores alone needs the array shapes it needs: where two operands meet, one width. A caller who holds masks widens first. | 3, 6 |
-| No backend function compares the masks of two operands or refuses on what it finds. The tools that compare are public (`ut3_require_same_slots`), for a caller to use. | 3 |
+| No backend function compares the masks of two operands or refuses on what it finds. The tools that compare are public (`ut3_require_same_slots`), for a caller to use. That the masks of two boundary legs fit is a precondition: where it does not hold, what a backend function returns (the masks of a join at a seam, for one) is unspecified. | 3 |
 | The sampling engine takes supercores or a frame, closing vectors and messages. It reads the shape, and knows no masks. | 2, 3 |
 | What a function of the supercores alone does with junk in rank slots is the caller's: the masks were to be applied first. | 3, 7 |
 
@@ -162,7 +163,7 @@ other afterwards, and each should be the same kind of object as the whole.
 | A function that returns supercores always returns the supercores and their masks; the masks are `None` if none were given. So what a function returns does not depend on whether an argument was passed. | 1, 4 | settled |
 | On the plain class stay what holds no doubt: the shape, the widths, the stack shape, `masked`; and the operators of tangents at one frame, whose operands share one set of masks by construction. | 4 | settled |
 | Finite junk in rank slots does not change a real output of a frontend function, because the function applies the masks. That is what tests check about junk. | 4, 7 | settled |
-| Where two boundary legs of two objects meet, the frontend function compares their real slots. That masks fit is a precondition of the same kind as an orthonormal frame: checked in the frontend, never in the backend. | 3, 4 | settled |
+| Where two boundary legs of two objects meet, the frontend function compares their real slots. That masks fit is a precondition of the same kind as an orthonormal frame: checked in the frontend, never in the backend. Unlike a numerical check it is exact and cheap, so it is made in every mode in which the masks are concrete. | 3, 4 | settled |
 | One family of functions serves both layers, as the geometries do: `norm(x)` on a ragged T3, `norm(u, m)` on a uniform one. | 4 | a lean, to be dropped if it makes trouble |
 | The names of the classes and of the functions. `UniformTuckerTensorTrain` does not fit a class that holds only supercores. | | open: a naming pass with the maintainer |
 
