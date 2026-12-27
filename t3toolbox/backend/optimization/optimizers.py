@@ -1058,7 +1058,7 @@ class NewtonInfo:
     gnorm:        float            # ‖g‖ = ‖riesz(g)‖ (the Riemannian gradient's norm, geom.inner)
     g0norm:       float            # ‖g₀‖ Newton-stop reference in effect (its kind: g0_reference)
     converged:    bool             # gnorm <= gtol_rel*g0norm -- this is the final line (step fields None)
-    x_cores:      Optional[Tuple[RaggedOrUniform, RaggedOrUniform]] = None   # the point BEFORE the step (its cores)
+    x_cores:      Optional[Tuple] = None           # the point BEFORE the step, in the form of x0: its cores, or (cores, masks)
     lm:           Optional[bfit.LocalModel] = None          # the LocalModel at x (batch/frame/held)
     misfit:       Optional[float] = None               # ½‖ω⊙r‖² data-misfit part of the objective
     regularization: Optional[float] = None             # ρ(X) regularization part (None when no regularizer is attached)

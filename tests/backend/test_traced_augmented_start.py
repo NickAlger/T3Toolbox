@@ -67,12 +67,15 @@ class TestMasksAsData(unittest.TestCase):
         batch, x = problem(seed=1)
         batch, x, programs = common_batch(batch), common.tree_to_jax(x), []
         monitoring.register_event_duration_secs_listener(lambda event, seconds, **kwargs: programs.append(event) if 'backend_compile' in event else None)
-        for i, (old, new) in enumerate(zip(LEVELS, LEVELS[1:])):
-            del programs[:]
-            masks = common.tree_to_jax(ut3_masking.ut3_make_masks(*old, 4, 4))
-            bfit.augmented_start(batch, (*x, SHAPE, masks), *new, use_jit=True)
-            if i:
-                self.assertEqual(len(programs), 0, new)
+        nothing = (0,) * 4, (1, 0, 0, 0, 1)                                                      # the zero tensor: its masks are made anew
+        for from_zero in (False, True):
+            for i, (old, new) in enumerate(zip(LEVELS, LEVELS[1:])):
+                del programs[:]
+                masks = common.tree_to_jax(ut3_masking.ut3_make_masks(*(nothing if from_zero else old), 4, 4))
+                (frame, _), _, _ = bfit.augmented_start(batch, (*x, SHAPE, masks), *new, use_jit=True)
+                self.assertTrue(all(common.is_jax_ndarray(m) for m in frame[5]))
+                if i:
+                    self.assertEqual(len(programs), 0, (from_zero, new))
 
 
 def common_batch(batch):

@@ -157,6 +157,20 @@ class TestLocalModel(unittest.TestCase):
             np.testing.assert_allclose(compiled(x, masks), t3m.MANIFOLD.norm(t3m.MANIFOLD.riesz(model.gradient)), rtol=1e-3)
         self.assertEqual(len(count), 1)
 
+    @unittest.skipUnless(common.jax_available, 'jax not available')
+    def test_back_to_numpy(self):
+        """The result of a compiled fit is on jax with its masks, and both come back to float64 together."""
+        batch, x0, _ = problem('apply')
+        (x, masks), _ = optimizers.newton_cg(ut3.MANIFOLD, batch.pack(), ut3.from_t3(x0), max_newton=2, use_jit=True)
+        self.assertTrue(common.is_jax_ndarray(masks.tt_edge_mask) and common.is_jax_ndarray(masks.to_jax().tt_edge_mask))
+        x, masks = x.to_numpy(), masks.to_numpy()
+        x = ut3.UT3Supercores(*(a.astype(float) for a in x.supercores), x.shape)
+        (y, y_masks), _ = optimizers.newton_cg(ut3.MANIFOLD, batch.pack(), (x, masks), max_newton=2)
+        self.assertEqual((type(y.tt_supercore), y.tt_supercore.dtype), (np.ndarray, np.float64))
+        self.assertIsInstance(y_masks.tt_edge_mask, np.ndarray)
+        frame_masks = ut3.MANIFOLD.base_point(x, masks)[1]
+        self.assertEqual(frame_masks.to_jax().to_numpy(), frame_masks)
+
 
 class TestOptimizers(unittest.TestCase):
 

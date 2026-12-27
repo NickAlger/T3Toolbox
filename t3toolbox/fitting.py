@@ -1368,7 +1368,7 @@ def check_given_base_point(
     if pair:
         _matched_frame_masks(*frame, who)
         if safety.checks_active(*frame[0].supercores):   # on the host: on jax each small step of the check would be compiled
-            frame, x = ((arrays.to_numpy(), type(masks)(*common.tree_to_numpy(masks.data))) for arrays, masks in (frame, x))
+            frame, x = ((arrays.to_numpy(), masks.to_numpy()) for arrays, masks in (frame, x))
             centers = common.tree_to_numpy(tuple(centers))
     data = frame_data_of(frame)
     if uniform:

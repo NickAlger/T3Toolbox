@@ -504,6 +504,14 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         """The two arrays, ``(tucker_edge_mask, tt_edge_mask)``, as the backend's functions take them."""
         return self.tucker_edge_mask, self.tt_edge_mask
 
+    def to_jax(self) -> 'UT3Masks':
+        """The masks on jax. Inside a compiled function called with them they are data either way; outside, what they meet is computed on jax."""
+        return UT3Masks(*common.tree_to_jax(self.data))
+
+    def to_numpy(self) -> 'UT3Masks':
+        """The masks on the host. Take them back with the arrays: numpy arrays read through masks on jax give results on jax, in its precision."""
+        return UT3Masks(*(np.asarray(m) for m in self.data))
+
     @cached_property
     def tucker_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]:
         """The Tucker ranks: the number of real slots on each Tucker edge, per stack element."""

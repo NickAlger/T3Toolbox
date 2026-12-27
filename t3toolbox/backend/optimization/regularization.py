@@ -45,7 +45,8 @@ class Regularizer:
     vector. ``geom`` is a :py:mod:`t3toolbox.backend.optimization.geometry`'s geometry classes; ``frame`` =
     ``(D,U,L,R)`` and ``centers`` = ``(Vc, Hc)``, the point at that frame (a corewise frame is the point, with
     ``centers=None``); ``p`` the gauged coordinates ``(tucker_var, tt_var)`` of a vector (tied on a shared
-    geometry), as the model's members require; ``x_cores`` = ``(tucker_cores, tt_cores)``."""
+    geometry), as the model's members require; ``x_cores`` = ``(tucker_cores, tt_cores)``, or the
+    pair ``(cores, masks)`` where the geometry's points carry their masks."""
     def value(
             self,
             geom: GeometryOps,

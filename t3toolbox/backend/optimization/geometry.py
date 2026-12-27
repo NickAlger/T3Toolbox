@@ -275,7 +275,7 @@ def _require_aux(
 
 
 class GeometryOps(ValueHashedFields):
-    """A geometry: where a fit is optimized. The base class of the four geometries, and the type of ``geom`` in the
+    """A geometry: where a fit is optimized. The base class of the six geometries, and the type of ``geom`` in the
     fitting layer and the optimizers, which use a geometry only through these members. It is not meant for writing a
     geometry of your own.
 
@@ -304,7 +304,11 @@ class GeometryOps(ValueHashedFields):
     ``with_sharing(sharing, shape)``                                  this geometry with tied Tucker factors
     ================================================================  ====================================================
 
-    The module docstring says more of each. A manifold geometry also has ``require_frame_structure(x_cores, frame)``."""
+    ``x_cores`` is a point: its cores, or for the two geometries whose points carry their masks, ``(cores, masks)``. The module docstring says more of each member. A manifold geometry
+    also has ``require_frame_structure(x_cores, frame)``."""
+
+    def _who(self, member: str) -> str:  # for messages: shared members are called by the name of the user's class
+        return '%s.%s' % (type(self).__name__, member)
 
 
 @dc.dataclass(frozen=True, eq=False)   # eq=False + ValueHashedFields: value hash/eq, see the module docstring
@@ -1236,7 +1240,7 @@ class _UniformManifoldMembers(GeometryOps):
             sharing: Optional[Annotated[Sequence, Spec(len='d')]],  # a hashable group label per mode; None = unshared
     ) -> '_UniformManifoldMembers':
         """This geometry restricted to tied Tucker factors (``sharing=None`` gives it back unshared)."""
-        match_types(_UniformManifoldMembers.with_sharing, locals())
+        match_types(_UniformManifoldMembers.with_sharing, locals(), who=self._who('with_sharing'))
         return dc.replace(self, groups=canonical_groups(sharing, self.shape))
 
     def point_cores(
@@ -1268,7 +1272,7 @@ class _UniformManifoldMembers(GeometryOps):
         """The point's cores as a bare supercore pair
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`). A frame of another form raises
         (structural)."""
-        match_types(_UniformManifoldMembers.point_cores, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformManifoldMembers.point_cores, locals(), who=self._who('point_cores'), notes=_FRAME_DATA_NOTE)
         return ufv_operations.ufv_point_cores(frame_data[:4], centers)
 
     def precompute(
@@ -1296,7 +1300,7 @@ class _UniformManifoldMembers(GeometryOps):
     ) -> Optional[sharing_module.SharedFrameData]:   # the per-frame companion; None when there is none
         """The per-frame SF-T3 companion when tied, ``None`` otherwise (see
         :py:meth:`ManifoldGeometryOps.precompute`)."""
-        match_types(_UniformManifoldMembers.precompute, locals())
+        match_types(_UniformManifoldMembers.precompute, locals(), who=self._who('precompute'))
         if not self.groups:
             return None
         return sharing_module.ufv_shared_frame_data(frame_data[:4], centers, frame_data[4], frame_data[5], self.groups)
@@ -1337,11 +1341,11 @@ class _UniformManifoldMembers(GeometryOps):
         """The Riesz map ``Pi`` (see :py:meth:`ManifoldGeometryOps.riesz`; the tied post-pass when shared, which
         needs ``aux``, this frame's :py:meth:`precompute` companion); bare pair in and out, read through the frame's
         masks."""
-        match_types(_UniformManifoldMembers.riesz, locals())
+        match_types(_UniformManifoldMembers.riesz, locals(), who=self._who('riesz'))
         if not self.groups:
             return utv_ops.utv_orthogonal_gauge_projection(frame_data[:4], var_sc, frame_data[4], frame_data[5])
         return utv_ops.utv_orthogonal_gauge_projection(
-            frame_data[:4], var_sc, frame_data[4], frame_data[5], shared_data=_require_aux(aux, '_UniformManifoldMembers.riesz'))
+            frame_data[:4], var_sc, frame_data[4], frame_data[5], shared_data=_require_aux(aux, self._who('riesz')))
 
     def inner(
             self,
@@ -1376,7 +1380,7 @@ class _UniformManifoldMembers(GeometryOps):
         """The metric of the tangent space at ``frame_data``, as the ragged twin: the MASKED dot product, over bare coordinate pairs read
         through the frame's coordinate masks (padding is never summed); **per-element over the leading stacks**
         (``K + C``), as the ragged twin."""
-        s = match_types(_UniformManifoldMembers.inner, locals())
+        s = match_types(_UniformManifoldMembers.inner, locals(), who=self._who('inner'))
         masks = _coordinate_masks_for(ufv_masking.ufv_coordinate_masks(frame_data[5]), a_sc)
         return utv_ops.utv_corewise_inner(a_sc, b_sc, self.shape, masks, len(s['K']) + len(s['C']))
 
@@ -1409,7 +1413,7 @@ class _UniformManifoldMembers(GeometryOps):
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """A covector applied to a vector at ``frame_data``, per element of ``K + C``. A derivative with respect to coordinates is such a covector.
         It needs no metric: only that ``vector`` is gauged, or that ``covector`` vanishes on the gauge directions."""
-        s = match_types(_UniformManifoldMembers.pair, locals())
+        s = match_types(_UniformManifoldMembers.pair, locals(), who=self._who('pair'))
         masks = _coordinate_masks_for(ufv_masking.ufv_coordinate_masks(frame_data[5]), covector)
         return utv_ops.utv_corewise_inner(covector, vector, self.shape, masks, len(s['K']) + len(s['C']))
 
@@ -1445,7 +1449,7 @@ class _UniformManifoldMembers(GeometryOps):
         """The point as a gauged tangent ``v_X`` at its frame
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`). A frame of another form raises
         (structural)."""
-        match_types(_UniformManifoldMembers.point_tangent, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformManifoldMembers.point_tangent, locals(), who=self._who('point_tangent'), notes=_FRAME_DATA_NOTE)
         return ufv_operations.ufv_point_coordinates(centers)
 
     def zero_base_point(
@@ -1498,7 +1502,7 @@ class _UniformManifoldMembers(GeometryOps):
         :py:meth:`ManifoldGeometryOps.zero_base_point`). The frame's real blocks are the ragged construction's, so
         the reference is layer-independent: :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_zero_point_frame`.
         Host-side and eager."""
-        match_types(_UniformManifoldMembers.zero_base_point, locals())
+        match_types(_UniformManifoldMembers.zero_base_point, locals(), who=self._who('zero_base_point'))
         frame0 = (*ufv_operations.ufv_zero_point_frame(frame_data[:4], *frame_data[4:], self.groups), *frame_data[4:])
         return frame0, uniform_augmented_frames.ufv_augmented_centers(None, frame0[:4], frame0[4], None, frame0[5])
 
@@ -1548,7 +1552,7 @@ class _UniformManifoldMembers(GeometryOps):
         padded ``s_g`` levels by the frame's masks (an SVD does not guarantee exact zeros there), and
         ``sigma_min`` reads the group's REAL ``s_g`` levels in place of its modes' own spectra. A zero-padded
         restart's new levels are real and filter to exactly 0, as on the ragged layer."""
-        match_types(_UniformManifoldMembers.curvature_precompute, locals())
+        match_types(_UniformManifoldMembers.curvature_precompute, locals(), who=self._who('curvature_precompute'))
         cd = DEFAULT_CURVATURE_DAMPING if curvature_damping is None else curvature_damping
         if not np.all(np.asarray(cd) >= 0.0):
             raise ValueError('curvature_damping must be >= 0 (it is relative to ||X||_HS); got %r'
@@ -1595,7 +1599,7 @@ class _UniformManifoldMembers(GeometryOps):
         supercore pairs (stack ``K + C``): :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift`, masked on
         entry with the frame's coordinate masks and re-masked on exit with the point's masks, in the layout of
         :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`."""
-        match_types(_UniformManifoldMembers.lift, locals())
+        match_types(_UniformManifoldMembers.lift, locals(), who=self._who('lift'))
         return utv_ops.utv_corewise_lift(var_sc, curvature_data.lift_factors, frame_data[4], frame_data[5])
 
     def lift_transpose(
@@ -1627,7 +1631,7 @@ class _UniformManifoldMembers(GeometryOps):
     ]:
         """A covector of the core space -> UNGAUGED coordinates, ``L^T y`` (the exact adjoint of :py:meth:`lift`), on bare
         supercore pairs: :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift_transpose`."""
-        match_types(_UniformManifoldMembers.lift_transpose, locals())
+        match_types(_UniformManifoldMembers.lift_transpose, locals(), who=self._who('lift_transpose'))
         return utv_ops.utv_corewise_lift_transpose(core_directions, curvature_data.lift_factors, frame_data[4], frame_data[5])
 
     def tangential_curvature(
@@ -1663,7 +1667,7 @@ class _UniformManifoldMembers(GeometryOps):
         """``K_{grad f} theta_hat`` at the point the curvature data holds, on bare supercore pairs: the uniform T3-T3
         two-hole (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`),
         ``theta_hat`` and the result masked with the masks of that point. The frame is orthonormal, as for the ragged twin."""
-        match_types(_UniformManifoldMembers.tangential_curvature, locals())
+        match_types(_UniformManifoldMembers.tangential_curvature, locals(), who=self._who('tangential_curvature'))
         z, point = curvature_data.z, curvature_data.point
         *_, shape, point_masks = point
         theta_hat = ut3_masking.ut3_apply_masks(core_directions, shape, point_masks)
@@ -2016,7 +2020,7 @@ class _UniformCorewiseMembers(GeometryOps):
             sharing: Optional[Annotated[Sequence, Spec(len='d')]],  # a hashable group label per mode; None = unshared
     ) -> '_UniformCorewiseMembers':
         """This geometry restricted to tied Tucker factors (``sharing=None`` gives it back unshared)."""
-        match_types(_UniformCorewiseMembers.with_sharing, locals())
+        match_types(_UniformCorewiseMembers.with_sharing, locals(), who=self._who('with_sharing'))
         return dc.replace(self, groups=canonical_groups(sharing, self.shape))
 
     def point_cores(
@@ -2041,7 +2045,7 @@ class _UniformCorewiseMembers(GeometryOps):
         """The bare supercore pair ``(B, G)``: the frame's two supercores; ``centers`` is ``None`` here. Any other form
         raises (structural): the old six-element frame ``(B, G, G, G, shape, masks)`` among them. ``point_tangent`` and
         ``retract`` read the frame through this member."""
-        match_types(_UniformCorewiseMembers.point_cores, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.point_cores, locals(), who=self._who('point_cores'), notes=_FRAME_DATA_NOTE)
         return (frame_data[0], frame_data[1])
 
     def precompute(
@@ -2061,7 +2065,7 @@ class _UniformCorewiseMembers(GeometryOps):
             centers: None,  # a corewise frame has none
     ) -> None:
         """No per-frame companion on this geometry."""
-        match_types(_UniformCorewiseMembers.precompute, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.precompute, locals(), who=self._who('precompute'), notes=_FRAME_DATA_NOTE)
         return None
 
     def riesz(
@@ -2088,7 +2092,7 @@ class _UniformCorewiseMembers(GeometryOps):
         Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:  # a new direction
         """The Riesz map: the identity (Euclidean core space), or the per-group mean when tied; a new direction."""
-        match_types(_UniformCorewiseMembers.riesz, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.riesz, locals(), who=self._who('riesz'), notes=_FRAME_DATA_NOTE)
         masks = _coordinate_masks_for(ufv_masking.ufv_corewise_coordinate_masks(frame_data[3]), var_sc)
         if self.groups:
             var_sc = sharing_module.ufv_share_tucker_coordinates_corewise(var_sc, self.shape, masks, self.groups)
@@ -2119,7 +2123,7 @@ class _UniformCorewiseMembers(GeometryOps):
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The MASKED coordinate ``<.,.>`` (the Euclidean metric here) on variations of the point ``frame_data``, read
         through the point's masks; per-element over ``K + C``."""
-        s = match_types(_UniformCorewiseMembers.inner, locals())
+        s = match_types(_UniformCorewiseMembers.inner, locals(), who=self._who('inner'))
         masks = _coordinate_masks_for(ufv_masking.ufv_corewise_coordinate_masks(frame_data[3]), a_sc)
         return utv_ops.utv_corewise_inner(a_sc, b_sc, self.shape, masks, len(s['K']) + len(s['C']))
 
@@ -2148,7 +2152,7 @@ class _UniformCorewiseMembers(GeometryOps):
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """A covector applied to a vector at ``frame_data``, per element of ``K + C``. It needs no metric; in the core space it is the same sum
         as :py:meth:`inner`."""
-        s = match_types(_UniformCorewiseMembers.pair, locals())
+        s = match_types(_UniformCorewiseMembers.pair, locals(), who=self._who('pair'))
         masks = _coordinate_masks_for(ufv_masking.ufv_corewise_coordinate_masks(frame_data[3]), covector)
         return utv_ops.utv_corewise_inner(covector, vector, self.shape, masks, len(s['K']) + len(s['C']))
 
@@ -2172,7 +2176,7 @@ class _UniformCorewiseMembers(GeometryOps):
         Annotated[NDArray, Spec(name='tt_supercore',     space='X', shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:  # the cores as a vector of the core space
         """The cores ``(B, G)`` as a tangent."""
-        match_types(_UniformCorewiseMembers.point_tangent, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.point_tangent, locals(), who=self._who('point_tangent'), notes=_FRAME_DATA_NOTE)
         return self.point_cores(frame_data, centers)
 
     def zero_base_point(
@@ -2192,7 +2196,7 @@ class _UniformCorewiseMembers(GeometryOps):
     ) -> None:
         """``None``: no zero-point reference on a corewise geometry (see
         :py:meth:`CorewiseGeometryOps.zero_base_point`)."""
-        match_types(_UniformCorewiseMembers.zero_base_point, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.zero_base_point, locals(), who=self._who('zero_base_point'), notes=_FRAME_DATA_NOTE)
         return None
 
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
@@ -2222,7 +2226,7 @@ class _UniformCorewiseMembers(GeometryOps):
         """``()``, as :py:meth:`CorewiseGeometryOps.curvature_precompute` (no lift, no tangential term; a
         non-``None`` ``curvature_damping`` raises). Shared (``groups``) as well: the exact Hessian is then the
         per-group mean of the plain one (the Riesz map applied to it), with nothing per frame."""
-        match_types(_UniformCorewiseMembers.curvature_precompute, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.curvature_precompute, locals(), who=self._who('curvature_precompute'), notes=_FRAME_DATA_NOTE)
         if curvature_damping is not None:
             raise ValueError("curvature_damping has no effect on a corewise geometry (there is no lift to damp)")
         return ()
@@ -2251,7 +2255,7 @@ class _UniformCorewiseMembers(GeometryOps):
         Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:  # the same object
         """The identity: the corewise coordinates ARE raw core variations (the kind's two-hole masks them)."""
-        match_types(_UniformCorewiseMembers.lift, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.lift, locals(), who=self._who('lift'), notes=_FRAME_DATA_NOTE)
         return var_sc
 
     def lift_transpose(
@@ -2278,7 +2282,7 @@ class _UniformCorewiseMembers(GeometryOps):
         Annotated[NDArray, Spec(name='G_dot', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:  # the same object
         """The identity (see :py:meth:`lift`)."""
-        match_types(_UniformCorewiseMembers.lift_transpose, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.lift_transpose, locals(), who=self._who('lift_transpose'), notes=_FRAME_DATA_NOTE)
         return core_directions
 
     def tangential_curvature(
@@ -2302,7 +2306,7 @@ class _UniformCorewiseMembers(GeometryOps):
             curvature_data: Tuple[()],
     ) -> None:
         """``None``: no tangential term (the corewise Hessian is the plain Hessian of ``f o Phi``)."""
-        match_types(_UniformCorewiseMembers.tangential_curvature, locals(), notes=_FRAME_DATA_NOTE)
+        match_types(_UniformCorewiseMembers.tangential_curvature, locals(), who=self._who('tangential_curvature'), notes=_FRAME_DATA_NOTE)
         return None
 
 
@@ -2711,6 +2715,8 @@ class UT3ManifoldGeometryOps(_UniformManifoldMembers):
         fix = "Pass a frame of this point: its base_point(x), or its aligned augmented frame"
         if len(frame) != 6:
             raise ValueError('start frame: expected uniform frame data (down, up, left, right, shape, masks), got %d parts. %s' % (len(frame), fix))
+        self.stack_shape(x)                                   # the masks fit the cores
+        _require_closed_legs(x[1], 'UT3ManifoldGeometryOps')
         (B, _), (_, bonds) = x
         if tuple(frame[4]) != tuple(self.shape):
             raise ValueError("start frame: shape %r, the geometry's %r. %s" % (tuple(frame[4]), self.shape, fix))

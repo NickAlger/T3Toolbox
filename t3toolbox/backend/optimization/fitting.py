@@ -2094,6 +2094,8 @@ def augmented_start(
         if zero:
             legs = x_old[3][1][0], x_old[3][1][-1]
             old_frame, frame_masks = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), use_jax, legs)
+            if tree_contains_jax(x_old[3]):                                    # the masks stay data where they are
+                frame_masks = tree_to_jax(tuple(frame_masks))
         else:
             compiled = bool(use_jit) and tree_contains_jax(x_old[3])          # with the masks as data, the program that newton_cg runs too
             (*old_frame, _, frame_masks), old_centers = bgeo._member(

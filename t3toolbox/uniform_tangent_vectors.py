@@ -129,6 +129,14 @@ class UT3FrameMasks(common.ValueHashedMasks):
         """The four arrays, ``(down_mask, up_mask, frame_left_mask, frame_right_mask)``, as the backend's functions take them."""
         return self.down_mask, self.up_mask, self.frame_left_mask, self.frame_right_mask
 
+    def to_jax(self) -> 'UT3FrameMasks':
+        """The masks on jax. Inside a compiled function called with them they are data either way; outside, what they meet is computed on jax."""
+        return UT3FrameMasks(*common.tree_to_jax(self.data))
+
+    def to_numpy(self) -> 'UT3FrameMasks':
+        """The masks on the host. Take them back with the arrays: numpy arrays read through masks on jax give results on jax, in its precision."""
+        return UT3FrameMasks(*(np.asarray(m) for m in self.data))
+
     @ft.cached_property
     def down_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]:
         """The number of real slots on each down edge."""

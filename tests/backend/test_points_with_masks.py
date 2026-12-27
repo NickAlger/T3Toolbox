@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.backend.algebra.sharing as sharing
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ut3_constructors as ut3_constructors
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
@@ -138,6 +139,13 @@ class TestRanks(unittest.TestCase):
                 run()
         frame, centers = geom.base_point(x0)
         bfit.local_model(geom, batch, x0, base_point=(frame, centers))
+        cores, masks = wide
+        wide_frame, wide_centers = ufv_conversions.ut3_orthogonal_representations(cores, SHAPE, masks)[::2]
+        wide_masks = ufv_conversions.ut3_orthogonal_representations(cores, SHAPE, masks)[1]
+        with self.assertRaisesRegex(ValueError, 'boundary legs of sizes 2 and 1'):
+            bfit.local_model(geom, batch, wide, base_point=((*wide_frame, SHAPE, wide_masks), wide_centers))
+        with self.assertRaisesRegex(ValueError, 'masks'):                                          # masks of another width than the cores
+            bfit.local_model(geom, batch, (x0[0], ut3_masking.ut3_make_masks(*RANKS, 5, 5)), base_point=(frame, centers))
         with self.assertRaisesRegex(ValueError, 'start frame'):
             bfit.local_model(geom, batch, x0, base_point=(frame[:4] + ((6, 6, 4),) + frame[5:], centers))
 

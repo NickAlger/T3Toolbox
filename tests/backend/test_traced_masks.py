@@ -32,6 +32,7 @@ LABELS = (0, 0, 1)
 
 # taken with host masks only
 NOT_TRACED = {
+    'ut3_continuation_ranks': 'Python ints, a decision between fits',
     'ut3_to_t3': 'ragged cores have the ranks as sizes', 'ut3frame_to_t3frame': 'as ut3_to_t3', 'ut3tangent_to_t3tangent': 'as ut3_to_t3',
     'ut3coordinates_to_t3coordinates': 'as ut3_to_t3', 'ut3_corewise_from_t3': 'from ragged cores, whose ranks it compares',
     't3_to_ut3': 'takes no masks', 't3frame_to_ut3frame': 'takes no masks', 't3tangent_to_ut3tangent': 'takes no masks',
@@ -113,6 +114,7 @@ CALLS = {
     'ut3_left_orthogonalize_tt_cores': lambda q: ut3_orthogonalization.ut3_left_orthogonalize_tt_cores(q['cores'], SHAPE, q['masks']),
     'ut3_right_orthogonalize_tt_cores': lambda q: ut3_orthogonalization.ut3_right_orthogonalize_tt_cores(q['cores'], SHAPE, q['masks']),
     'ut3_orthogonality_residual': lambda q: ut3_orthogonalization.ut3_orthogonality_residual(q['cores'], SHAPE, q['masks'], 'left'),
+    'ut3_resized': lambda q: ut3_operations.ut3_resized(q['cores'], SHAPE, q['masks'], (2, 1, 2), (1, 2, 1, 1)),
     'ut3svd': lambda q: ut3_svd.ut3svd(q['cores'], SHAPE, q['masks'], max_tucker_ranks=2, max_tt_ranks=2),
     'ut3svd, ranks of the masks': lambda q: ut3_svd.ut3svd(q['cores'], SHAPE, q['masks']),
     'ut3svd, shared': lambda q: ut3_svd.ut3svd(q['cores'], SHAPE, q['masks'], max_tucker_ranks=2, sharing=LABELS),
