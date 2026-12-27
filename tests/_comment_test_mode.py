@@ -272,6 +272,10 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
         call += [(p, _element(result, c.target)) for c in spec.returns for p in c.patterns]
         call = [(p, _properties.taken_apart(v)) for p, v in call]
 
+        def frame_with_masks(x, comment):           # its frame, one that holds its masks: where they are another argument, with them
+            x = _properties.taken_apart(x, comment.patterns if comment else (), call)
+            return getattr(x, 'frame', x)
+
         def is_coordinates(comment):                 # a pair (V, H), by the names its signature gives the parts
             return any(isinstance(p.body, Parts) and len(p.body.names) == 2 and not p.body.names[0].startswith(('tucker_core', 'tucker_supercore'))
                        for p in (comment.patterns if comment else ()))
@@ -305,7 +309,7 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
         for name, found in signature_statements(function).items():
             for classes, statement in found if not name.startswith('return') else ():
                 if isinstance(values.get(name), classes):
-                    at.setdefault(statement.frame, getattr(values[name], 'frame', values[name]))
+                    at.setdefault(statement.frame, (getattr(values[name], 'frame', values[name]), frame_with_masks(values[name], spec.inputs.get(name))))
         _ASKED[spec.name] += 1
         for target, found in stated.items():
             y = _element(result, '->' + target[6:])
@@ -314,7 +318,8 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                     continue
                 if statement.frame in at and statement.frame is not None:
                     frame = getattr(y, 'frame', y)
-                    if frame is not at[statement.frame] and not np.all(np.asarray(frame.allclose(at[statement.frame]))):
+                    given, bundled = at[statement.frame]
+                    if frame is not given and not np.all(np.asarray(frame_with_masks(y, next((c for c in spec.returns if c.target == '->' + target[6:]), None)).allclose(bundled))):
                         _record(spec, 'returns refused', '%s: %s is not at the frame %s' % (spec.who, target, statement.frame), None)
                 for p in statement.properties:
                     given = flags.get(p.condition)

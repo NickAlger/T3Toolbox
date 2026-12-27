@@ -212,7 +212,7 @@ def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional
     if word == 'tied' and type(x).__name__ in ('T3Tangent', 'UT3Tangent'):
         raise LookupError('a tied tangent is one its shared geometry leaves alone: ask with its base point')
     out = []
-    for e in elements(getattr(x, 'frame', x) if word == 'orthonormal frame' else x):
+    for e in elements(getattr(x, 'frame', x) if word in ('orthonormal frame', 'squashed') else x):
         point = e.to_t3() if type(e).__name__ == 'T3BasePoint' else e
         if word == 'orthonormal frame':
             out.append(_orthonormal_frame(e) <= tolerance)

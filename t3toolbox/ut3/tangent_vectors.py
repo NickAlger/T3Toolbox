@@ -10,6 +10,7 @@ from typing import Annotated, Literal, NoReturn, Optional, Sequence, Tuple, Unio
 
 import numpy as np
 
+import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -18,16 +19,27 @@ import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.safety as safety
+import t3toolbox.tangent_vectors as bvf
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.uniform_tangent_vectors import UT3FrameMasks
-from t3toolbox.ut3.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3, _map_leaves
+from t3toolbox.ut3.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3, _map_leaves, randn, t3svd
 
 if common.jax_available:
     import jax
 
-__all__ = ['UT3FrameSupercores', 'UT3FrameMasks', 'UT3BasePointSupercores', 'UT3TangentSupercores', 'UT3CotangentSupercores',
-           'orthogonal_representations', 'tangent_to_dense', 'tangent_add', 'cotangent_add', 'stack_tangents', 'gauged']
+__all__ = [
+    'UT3FrameSupercores', 'UT3FrameMasks', 'UT3BasePointSupercores', 'UT3TangentSupercores', 'UT3CotangentSupercores',
+    'from_t3frame', 'to_t3frame', 'from_t3basepoint', 'to_t3basepoint', 'from_t3tangent', 'to_t3tangent',
+    'from_t3cotangent', 'to_t3cotangent', 'orthogonal_representations', 't3svd_orthogonal_representations',
+    'random_orthogonal_frame', 'base_point_to_ut3', 'base_point_consistency_residual', 'base_point_is_consistent',
+    'frame_apply_masks', 'frame_orthogonality_residual', 'frame_is_orthogonal', 'frame_allclose', 'base_point_allclose',
+    'frame_minimal_ranks', 'frame_has_minimal_ranks', 'tangent_space_dimension', 'frame_squash_tails',
+    'base_point_squash_tails', 'tangent_apply_masks', 'tangent_unit', 'tangent_squash_tails', 'tangent_to_ut3',
+    'tangent_to_ut3_boundaries', 'tangent_to_dense', 'tangent_add', 'stack_tangents', 'gauged', 'gauge_residual',
+    'is_gauged', 'tangent_coordinate_dot', 'tangent_coordinate_norm', 'normalized', 'tangent_allclose', 'tangent_pair',
+    'cotangent_add', 'cotangent_coordinate_dot', 'cotangent_allclose',
+]
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
@@ -115,7 +127,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
     # ---- the masks have the same method
     def reverse(self) -> Annotated[
         'UT3FrameSupercores',
-        Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, M)',      real='(mmD[i], M[i])'),
+        Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, M)',  real='(mmD[i], M[i])'),
         Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
         Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
@@ -131,7 +143,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
             stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
     ) -> Annotated[
         'UT3FrameSupercores',
-        Spec(name='down_tucker_supercore', shape='(e,)+C+(mD, M)',      real='(mmD[i], M[i])'),
+        Spec(name='down_tucker_supercore', shape='(e,)+C+(mD, M)',  real='(mmD[i], M[i])'),
         Spec(name='up_tt_supercore',       shape='(e,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
         Spec(name='left_tt_supercore',     shape='(e,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
         Spec(name='right_tt_supercore',    shape='(e,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
@@ -334,7 +346,7 @@ class UT3BasePointSupercores(_AtFrame):
     :py:func:`orthogonal_representations` makes one from a :py:class:`~t3toolbox.ut3.UT3Supercores`."""
     frame: UT3FrameSupercores
     centers: Tuple[
-        Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',  real='(mnU[i], N[i])')],
         Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ]
 
@@ -400,9 +412,9 @@ def _given(frame: UT3FrameSupercores, masks: Union[UT3FrameMasks, None]) -> UT3F
                            for length, width in ((d, frame.nD), (d, frame.nU), (d + 1, frame.rL), (d + 1, frame.rR))))
 
 
-def _masked(v: UT3TangentSupercores, masks: Union[UT3FrameMasks, None]):
-    """The frame's four supercores and the coordinates of ``v``, zero at the slots that are not in use."""
-    return utv_operations.utv_apply_masks(v.frame.supercores, v.coordinates, v.shape, _given(v.frame, masks).data)
+def _masked(x: _AtFrame, masks: Union[UT3FrameMasks, None]):
+    """The frame's four supercores and the pair of arrays at it, zero at the slots that are not in use."""
+    return utv_operations.utv_apply_masks(x.frame.supercores, x._pair, x.shape, _given(x.frame, masks).data)
 
 
 def _require_equal_frames(frame_a, masks_a, frame_b, masks_b, who):
@@ -423,6 +435,126 @@ def _require_orthogonal_frame(frame, masks, who):
                        'the masks those of this frame? To skip this check, run in unsafe mode (safety.unsafe()).' % (who, residual.max()))
 
 
+# --------------------------------------------------------------------------------------------------
+# Ragged and uniform
+# --------------------------------------------------------------------------------------------------
+def from_t3frame(
+        frame:  'bvf.T3Frame',
+        N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
+        nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
+        nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
+        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+        rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
+) -> Tuple[
+    Annotated[UT3FrameSupercores, Spec(properties='orthonormal frame if frame')],
+    Annotated[UT3FrameMasks, Spec(properties='squashed if frame, prefix masks')],
+]:
+    """A ragged frame as a uniform one: its supercores and its masks. A padded size below the size it is to hold raises ``ValueError``."""
+    match_types(from_t3frame, locals())
+    supercores, shape, masks = ufv_conversions.t3frame_to_ut3frame(frame.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+    return UT3FrameSupercores(*supercores, shape), UT3FrameMasks(*masks)
+
+
+def to_t3frame(
+        frame:  UT3FrameSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+):  # a T3Frame if C = (), else a nested tuple (shaped like C) of them
+    """The ragged frame; of a stack, whose elements may differ in rank, a nested tuple of them."""
+    match_types(to_t3frame, locals())
+    return _map_leaves(lambda cores: bvf.T3Frame(*cores), ufv_conversions.ut3frame_to_t3frame(frame.supercores, frame.shape, _given(frame, masks).data),
+                       len(frame.stack_shape))
+
+
+def _from_ragged(cls, x, pair, widths):
+    """A ragged point, vector or covector, whose arrays at its frame are ``pair``, as an object of ``cls`` and masks."""
+    frame, pair, shape, masks = ufv_conversions.t3tangent_to_ut3tangent(x.frame.data, pair, **widths)
+    return cls(UT3FrameSupercores(*frame, shape), pair), UT3FrameMasks(*masks)
+
+
+def _to_ragged(cls, x, masks):
+    """The ragged object of ``cls``, or for a stack ``K + C`` a nested tuple of them."""
+    tree = ufv_conversions.ut3tangent_to_t3tangent(x.frame.supercores, x._pair, x.shape, _given(x.frame, masks).data)
+    return _map_leaves(lambda leaf: cls(bvf.T3Frame(*leaf[0]), leaf[1]), tree, len(x.stack_shape))
+
+
+def from_t3basepoint(
+        p:      'bvf.T3BasePoint',
+        N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
+        nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
+        nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
+        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+        rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
+) -> Tuple[
+    Annotated[UT3BasePointSupercores, Spec(properties='orthonormal frame if p')],
+    Annotated[UT3FrameMasks, Spec(properties='squashed if p, prefix masks')],
+]:
+    """A ragged point as a uniform one: its supercores, and the masks of its frame. A padded size below the size it is to hold raises ``ValueError``."""
+    match_types(from_t3basepoint, locals())
+    return _from_ragged(UT3BasePointSupercores, p, p.centers, dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR))
+
+
+def to_t3basepoint(
+        p:      UT3BasePointSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+):  # a T3BasePoint if unstacked, else a nested tuple (shaped like the stack) of them
+    """The ragged point; of a stack, a nested tuple of them."""
+    match_types(to_t3basepoint, locals())
+    return _to_ragged(bvf.T3BasePoint, p, masks)
+
+
+def from_t3tangent(
+        v:      'bvf.T3Tangent',
+        N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
+        nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
+        nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
+        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+        rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
+) -> Tuple[
+    Annotated[UT3TangentSupercores, Spec(properties='orthonormal frame if v')],
+    Annotated[UT3FrameMasks, Spec(properties='squashed if v, prefix masks')],
+]:
+    """A ragged tangent vector as a uniform one: its supercores, and the masks of its frame. A padded size below the size it is to hold raises ``ValueError``."""
+    match_types(from_t3tangent, locals())
+    return _from_ragged(UT3TangentSupercores, v, v.coordinates, dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR))
+
+
+def to_t3tangent(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+):  # a T3Tangent if unstacked, else a nested tuple (shaped like the stack) of them
+    """The ragged tangent vector; of a stack, a nested tuple of them."""
+    match_types(to_t3tangent, locals())
+    return _to_ragged(bvf.T3Tangent, v, masks)
+
+
+def from_t3cotangent(
+        g:      'bvf.T3Cotangent',
+        N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
+        nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
+        nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
+        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+        rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
+) -> Tuple[
+    Annotated[UT3CotangentSupercores, Spec(properties='orthonormal frame if g')],
+    Annotated[UT3FrameMasks, Spec(properties='squashed if g, prefix masks')],
+]:
+    """A ragged covector as a uniform one: its supercores, and the masks of its frame. A padded size below the size it is to hold raises ``ValueError``."""
+    match_types(from_t3cotangent, locals())
+    return _from_ragged(UT3CotangentSupercores, g, g.coordinates, dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR))
+
+
+def to_t3cotangent(
+        g:      UT3CotangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+):  # a T3Cotangent if unstacked, else a nested tuple (shaped like the stack) of them
+    """The ragged covector; of a stack, a nested tuple of them."""
+    match_types(to_t3cotangent, locals())
+    return _to_ragged(bvf.T3Cotangent, g, masks)
+
+
+# --------------------------------------------------------------------------------------------------
+# Points and their frames
+# --------------------------------------------------------------------------------------------------
 def orthogonal_representations(
         x:      Annotated[UT3Supercores, Spec(point='X', properties='orthogonal(tt[d-1]) if already_left_orthogonal')],
         masks:  Union[UT3Masks, None],           # x's; required; None: every slot is in use
@@ -455,6 +587,359 @@ def orthogonal_representations(
     frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(
         x.supercores, x.shape, _given_of_t3(x, masks).data, already_left_orthogonal=already_left_orthogonal)
     return UT3BasePointSupercores(UT3FrameSupercores(*frame, x.shape), centers), UT3FrameMasks(*frame_masks)
+
+
+def t3svd_orthogonal_representations(
+        x:               UT3Supercores,
+        masks:           Union[UT3Masks, None],  # x's; required; None: every slot is in use
+        **t3svd_kwargs,                          # passed to t3svd: max_tt_ranks, max_tucker_ranks, assume_orthogonal, sharing
+) -> Tuple[
+    Annotated[UT3BasePointSupercores, Spec(properties='orthonormal frame')],
+    Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
+    Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)')],
+    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)')],
+]:  # the singular values as t3svd returns them, in the slots of its masks
+    """The T3-SVD of ``x``, truncated as :py:func:`~t3toolbox.ut3.t3svd` is asked to, with an orthonormal frame at it whose Tucker basis is the singular one; the masks of the
+    frame; and the singular values of the Tucker edges and of the bonds."""
+    match_types(t3svd_orthogonal_representations, locals())
+    y, y_masks, ss_tucker, ss_tt = t3svd(x, masks, **t3svd_kwargs)
+    return (*orthogonal_representations(y, y_masks, already_left_orthogonal=True), ss_tucker, ss_tt)
+
+
+def random_orthogonal_frame(
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # one, per mode, or (d,)+C
+        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # one, per bond, or (d+1,)+C
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+        use_jax:       bool = False,                                                           # the supercores' type
+) -> Tuple[
+    Annotated[UT3FrameSupercores, Spec(properties='orthonormal frame')],
+    Annotated[UT3FrameMasks, Spec(properties='prefix masks')],
+]:
+    """A random orthonormal frame: that of ``ut3.randn(shape, tucker_ranks, tt_ranks)``."""
+    match_types(random_orthogonal_frame, locals())
+    p, masks = orthogonal_representations(*randn(shape, tucker_ranks, tt_ranks, stack_shape, use_jax=use_jax))
+    return p.frame, masks
+
+
+def base_point_to_ut3(
+        p:      Annotated[UT3BasePointSupercores, Spec(point='X')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(point='X'),
+        Spec(name='tucker_supercore', shape='(d,)+C+(nD, N)',    real='(mnD[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(q, nD, q)', real='(mq[i], mnD[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nD,)',  value='mnD'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+    ],
+]:  # mq[i] = mrL[i] for i < d, mq[d] = mrR[d]; q = max(rL, rR)
+    """The point as a uniform T3 and its masks, in left-canonical form: the frame's down and left cores, with the center ``Hc[d-1]`` at the end."""
+    match_types(base_point_to_ut3, locals())
+    return (UT3Supercores(*ufv_operations.ufv_point_cores(p.frame.supercores, p.centers), p.shape),
+            UT3Masks(*ufv_masking.ufv_point_cores_masks(_given(p.frame, masks).data)))
+
+
+def base_point_consistency_residual(
+        p:      UT3BasePointSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='C')]:
+    """How far the ``2d`` centers are from describing one point, relative to its norm."""
+    match_types(base_point_consistency_residual, locals())
+    return ufv_operations.ufv_centers_consistency_residual(p.frame.supercores, p.centers, p.shape, _given(p.frame, masks).data)
+
+
+def base_point_is_consistent(
+        p:      UT3BasePointSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        rtol:   Optional[float] = None,      # None: by the precision of the arrays (safety.comparison_rtol)
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """Whether the ``2d`` centers describe one point: :py:func:`base_point_consistency_residual` is at most ``rtol``."""
+    match_types(base_point_is_consistent, locals())
+    return base_point_consistency_residual(p, masks) <= (safety.comparison_rtol(p.frame.supercores + p.centers) if rtol is None else rtol)
+
+
+# --------------------------------------------------------------------------------------------------
+# Frames
+# --------------------------------------------------------------------------------------------------
+def frame_apply_masks(
+        frame:  UT3FrameSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> UT3FrameSupercores:
+    """The frame with zeros at the slots that are not in use, and past the real mode sizes."""
+    match_types(frame_apply_masks, locals())
+    return UT3FrameSupercores(*ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), frame.shape)
+
+
+def frame_orthogonality_residual(
+        frame:  UT3FrameSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='C')]:
+    """The largest deviation of a core of the frame from orthonormal, at the slots in use."""
+    match_types(frame_orthogonality_residual, locals())
+    return ufv_operations.ufv_frame_orthogonality_residual(frame.supercores, frame.shape, _given(frame, masks).data)
+
+
+def frame_is_orthogonal(
+        frame:  UT3FrameSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        atol:   Optional[float] = None,      # None: by the precision of the arrays (safety.comparison_rtol)
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """Whether every core of the frame is orthonormal: :py:func:`frame_orthogonality_residual` is at most ``atol``."""
+    match_types(frame_is_orthogonal, locals())
+    return frame_orthogonality_residual(frame, masks) <= (safety.comparison_rtol(frame.supercores) if atol is None else atol)
+
+
+def frame_allclose(
+        f:      UT3FrameSupercores,
+        g:      UT3FrameSupercores,
+        masks:  Union[UT3FrameMasks, None],  # of both; required; None: every slot is in use
+
+        rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+        atol:  float = 0.0,
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """True where the cores of the two frames are numerically equal at the slots in use: ``||f - g|| <= atol + rtol * max(||f||, ||g||)``, all four families together."""
+    match_types(frame_allclose, locals())
+    rtol = safety.comparison_rtol(f.supercores + g.supercores) if rtol is None else rtol
+    a, b = (frame_apply_masks(frame, masks).supercores for frame in (f, g))
+    return ufv_operations.ufv_supercores_allclose(a, b, len(f.stack_shape), rtol, atol)
+
+
+def base_point_allclose(
+        p:      UT3BasePointSupercores,
+        q:      UT3BasePointSupercores,
+        masks:  Union[UT3FrameMasks, None],  # of both frames; required; None: every slot is in use
+
+        rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+        atol:  float = 0.0,
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """True where the frames and the centers are numerically equal at the slots in use. Whether two are the same point, in any frame, is
+    :py:func:`~t3toolbox.ut3.allclose` of their :py:func:`base_point_to_ut3`."""
+    match_types(base_point_allclose, locals())
+    rtol = safety.comparison_rtol(p.frame.supercores + p.centers + q.frame.supercores + q.centers) if rtol is None else rtol
+    a, b = (_masked(x, masks)[1] for x in (p, q))
+    return frame_allclose(p.frame, q.frame, masks, rtol, atol) & ufv_operations.ufv_supercores_allclose(a, b, len(p.stack_shape), rtol, atol)
+
+
+def _tensor_tt_ranks(masks):
+    """The TT ranks of the tensors at a frame: those of the left basis at bonds ``0, ..., d-1``, of the right one at ``d``."""
+    return np.concatenate([masks.left_ranks[:-1], masks.right_ranks[-1:]])
+
+
+def frame_minimal_ranks(
+        frame:    UT3FrameSupercores,
+        masks:    Union[UT3FrameMasks, None],                           # the frame's; required; None: every slot is in use
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', shape='(d,)+C')],
+    Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', shape='(d+1,)+C')],
+]:
+    """The minimal ranks of the tensors at the frame, as :py:func:`~t3toolbox.ut3.minimal_ranks` gives those of a T3."""
+    match_types(frame_minimal_ranks, locals())
+    masks = _given(frame, masks)
+    return ranks.compute_minimal_ranks(frame.shape, masks.down_ranks, _tensor_tt_ranks(masks), sharing=sharing, use_jax=False)
+
+
+def frame_has_minimal_ranks(
+        frame:    UT3FrameSupercores,
+        masks:    Union[UT3FrameMasks, None],                           # the frame's; required; None: every slot is in use
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    """Whether the ranks of the frame are those of an orthonormal frame at a T3 of minimal ranks. No function needs it."""
+    match_types(frame_has_minimal_ranks, locals())
+    masks = _given(frame, masks)
+    return ranks.frame_has_minimal_ranks(frame.shape, masks.down_ranks, masks.up_ranks, masks.left_ranks, masks.right_ranks, sharing=sharing)
+
+
+def tangent_space_dimension(
+        frame:    UT3FrameSupercores,
+        masks:    Union[UT3FrameMasks, None],                           # the frame's; required; None: every slot is in use
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Union[int, Annotated[NDArray, Spec(tags='HOST int', shape='C')]]:  # an int where C = ()
+    """The dimension of the tangent space at the frame: that of the manifold of Tucker tensor trains of its shape and ranks, reduced to minimal ones. With ``sharing``,
+    that of the tied vectors."""
+    match_types(tangent_space_dimension, locals())
+    masks = _given(frame, masks)
+    return ranks.compute_manifold_dim(frame.shape, masks.down_ranks, _tensor_tt_ranks(masks), sharing=sharing)
+
+
+def frame_squash_tails(
+        frame:  UT3FrameSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+) -> Tuple[
+    Annotated[
+        UT3FrameSupercores,
+        Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',       real='(mnD[i], N[i])'),
+        Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)',  real='(msL[i], mnU[i], msR[i+1])'),
+        Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)',  real='(msL[i], mnD[i], msL[i+1])'),
+        Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)',  real='(msR[i], mnD[i], msR[i+1])'),
+        Spec(name='shape',                 value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3FrameMasks,
+        Spec(properties='prefix masks if masks'),
+        Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='msR')
+    ],
+]:  # msL, msR are mrL, mrR, but at a closed left end msL[0] has the one slot 0, and at a closed right end msR[d]
+    """The frame with its boundary legs, ``left[0]`` and ``right[d]``, closed, and its masks. A leg is closed with ones, or with a given vector whose entry ``k``
+    closes slot ``k``, and then has one slot in use, slot 0; ``'open'`` leaves it."""
+    match_types(frame_squash_tails, locals())
+    masks = _given(frame, masks)
+    supercores = ufv_operations.ufv_squash_tails(frame_apply_masks(frame, masks).supercores, left_boundary, right_boundary)
+    return UT3FrameSupercores(*supercores, frame.shape), UT3FrameMasks(*ufv_masking.ufv_squash_tails_masks(masks.data, left_boundary, right_boundary))
+
+
+def base_point_squash_tails(
+        p:      UT3BasePointSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+) -> Tuple[
+    Annotated[
+        UT3BasePointSupercores,
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(nD, N)',       real='(mnD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)',  real='(msL[i], mnU[i], msR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)',  real='(msL[i], mnD[i], msL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)',  real='(msR[i], mnD[i], msR[i+1])'),
+        Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
+        Spec(name='centers.Vc',                  shape='(d,)+C+(nU, N)',       real='(mnU[i], N[i])'),
+        Spec(name='centers.Hc',                  shape='(d,)+C+(rL, nD, rR)',  real='(msL[i], mnD[i], msR[i+1])')
+    ],
+    Annotated[
+        UT3FrameMasks,
+        Spec(properties='prefix masks if masks'),
+        Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='msR')
+    ],
+]:  # msL, msR are mrL, mrR, but at a closed left end msL[0] has the one slot 0, and at a closed right end msR[d]
+    """The point with its boundary legs closed, its frame and centers with them: as :py:func:`frame_squash_tails`. The frame need not stay orthonormal."""
+    match_types(base_point_squash_tails, locals())
+    return _squashed(p, masks, left_boundary, right_boundary)
+
+
+def _squashed(x, masks, left_boundary, right_boundary):
+    """What stands at a frame, with the legs closed, and the new masks."""
+    frame, pair = utv_operations.utv_squash_tails(*_masked(x, masks), left_boundary, right_boundary)
+    return (type(x)(UT3FrameSupercores(*frame, x.shape), pair),
+            UT3FrameMasks(*ufv_masking.ufv_squash_tails_masks(_given(x.frame, masks).data, left_boundary, right_boundary)))
+
+
+# --------------------------------------------------------------------------------------------------
+# Tangent vectors
+# --------------------------------------------------------------------------------------------------
+def tangent_apply_masks(
+        v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[UT3TangentSupercores, Spec(frame='F')]:
+    """The vector and its frame with zeros at the slots that are not in use, and past the real mode sizes."""
+    match_types(tangent_apply_masks, locals())
+    frame, coordinates = _masked(v, masks)
+    return UT3TangentSupercores(UT3FrameSupercores(*frame, v.shape), coordinates)
+
+
+def tangent_unit(
+        frame:  Annotated[UT3FrameSupercores, Spec(frame='F')],
+        index:  Tuple[bool, int, Sequence[int]],  # whether a TT coordinate, the site i, the index within the padded slot
+        masks:  Union[UT3FrameMasks, None],       # the frame's; required; None: every slot is in use
+) -> Annotated[UT3TangentSupercores, Spec(frame='F')]:
+    """The vector whose coordinates are zero except one, 1, on every element of the stack. An index that is not in use raises ``ValueError``."""
+    match_types(tangent_unit, locals())
+    return UT3TangentSupercores(frame, ufv_operations.ufv_coordinates_unit(frame.supercores, frame.shape, _given(frame, masks).data, index, who='tangent_unit'))
+
+
+def tangent_squash_tails(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+) -> Tuple[
+    Annotated[
+        UT3TangentSupercores,
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(nD, N)',         real='(mnD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)',    real='(msL[i], mnU[i], msR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)',    real='(msL[i], mnD[i], msL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)',    real='(msR[i], mnD[i], msR[i+1])'),
+        Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
+        Spec(name='coordinates.V',               shape='(d,)+K+C+(nU, N)',       real='(mnU[i], N[i])'),
+        Spec(name='coordinates.H',               shape='(d,)+K+C+(rL, nD, rR)',  real='(msL[i], mnD[i], msR[i+1])')
+    ],
+    Annotated[
+        UT3FrameMasks,
+        Spec(properties='prefix masks if masks'),
+        Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD'),
+        Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU'),
+        Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='msR')
+    ],
+]:  # msL, msR are mrL, mrR, but at a closed left end msL[0] has the one slot 0, and at a closed right end msR[d]
+    """The vector with its boundary legs closed, at the frame with them closed: as :py:func:`frame_squash_tails`. Its tensor is
+    ``tangent_to_dense(v, masks, left_boundary, right_boundary)``."""
+    match_types(tangent_squash_tails, locals())
+    return _squashed(v, masks, left_boundary, right_boundary)
+
+
+def tangent_to_ut3(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(name='tucker_supercore', shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+    ],
+]:  # m = nD+nU, q = rL+rR; mm = mnD⊕mnU, mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = False⊕mrR[d]
+    """The tensor of a tangent vector as a uniform T3 of doubled ranks, and its masks. Closed with ones it is the vector's tensor closed with ones;
+    :py:func:`tangent_to_ut3_boundaries` gives its closing vectors from others.
+
+    >>> import numpy as np
+    >>> import t3toolbox.ut3 as ut3
+    >>> np.random.seed(0)
+    >>> p, masks = ut3.orthogonal_representations(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+    >>> v = ut3.UT3TangentSupercores(p.frame, tuple(np.random.randn(*A.shape) for A in p.centers))
+    >>> x_plus_v = ut3.tangent_to_ut3(ut3.tangent_add(p.as_tangent(), v, masks), masks)
+    >>> print(np.allclose(ut3.to_dense(*x_plus_v), ut3.to_dense(*ut3.base_point_to_ut3(p, masks)) + ut3.tangent_to_dense(v, masks)))
+    True
+    """
+    match_types(tangent_to_ut3, locals())
+    return (UT3Supercores(*utv_operations.utv_to_ut3(*_masked(v, masks)), v.shape),
+            UT3Masks(*utv_operations.utv_to_ut3_masks(_given(v.frame, masks).data, v.tangent_stack_shape)))
+
+
+def tangent_to_ut3_boundaries(
+        v: UT3TangentSupercores,
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(rL,) if left_open]+(q,)')],   # (a, 0); open: (I, 0)
+    Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(rR,) if right_open]+(q,)')],  # (0, b); open: (0, I)
+]:  # q = rL+rR
+    """The closing vectors of :py:func:`tangent_to_ut3`, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of the vector's own legs. ``'open'`` gives the matrix
+    ``(I, 0)`` or ``(0, I)``, which joins the T3 to an object on the vector's own leg. The masks do not matter here."""
+    match_types(tangent_to_ut3_boundaries, locals())
+    return utv_operations.utv_to_ut3_boundaries(v.frame.supercores, v.coordinates, left_boundary, right_boundary)
 
 
 def tangent_to_dense(
@@ -508,17 +993,6 @@ def tangent_add(
     return UT3TangentSupercores(u.frame, corewise.corewise_add(u.coordinates, v.coordinates))
 
 
-def cotangent_add(
-        g:      Annotated[UT3CotangentSupercores, Spec(frame='F')],
-        h:      Annotated[UT3CotangentSupercores, Spec(frame='F')],
-        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
-) -> Annotated[UT3CotangentSupercores, Spec(frame='F')]:
-    """The sum of two covectors at one frame, as :py:func:`tangent_add` is that of two vectors."""
-    match_types(cotangent_add, locals())
-    safety.check_numerical_properties(cotangent_add, locals())
-    return UT3CotangentSupercores(g.frame, corewise.corewise_add(g.coordinates, h.coordinates))
-
-
 def stack_tangents(
         tree,                                # a nested tuple of vectors, or of covectors, all at one frame and of one stack
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
@@ -563,6 +1037,136 @@ def gauged(
     safety.check_numerical_properties(gauged, locals())
     return UT3TangentSupercores(v.frame, utv_operations.utv_oblique_gauge_projection(
         v.frame.supercores, v.coordinates, v.shape, _given(v.frame, masks).data, who='gauged'))
+
+
+def gauge_residual(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='K+C')]:
+    """The largest violation of the gauge conditions, relative to the norm of the coordinates. A zero vector is gauged."""
+    match_types(gauge_residual, locals())
+    return utv_operations.utv_gauge_residual(v.frame.supercores, v.coordinates, v.shape, _given(v.frame, masks).data, who='gauge_residual')
+
+
+def is_gauged(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+        atol:   Optional[float] = None,      # None: by the precision of the arrays (safety.comparison_rtol)
+) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
+    """Whether the coordinates are gauged: :py:func:`gauge_residual` is at most ``atol``."""
+    match_types(is_gauged, locals())
+    return gauge_residual(v, masks) <= (safety.comparison_rtol(v.frame.supercores + v.coordinates) if atol is None else atol)
+
+
+def _over_stack(x, masks):
+    """The masks of the four kinds of edges the coordinates of ``x`` stand on, over its stack ``K + C``."""
+    return ufv_masking.ufv_coordinate_masks_over_stack(_given(x.frame, masks).data, x.frame.stack_shape, x.stack_shape)
+
+
+def _dot(u, v, masks):
+    """The dot of the coordinates at the slots in use, for each element of the stack."""
+    return utv_operations.utv_corewise_inner(u.coordinates, v.coordinates, u.shape, _over_stack(u, masks), len(u.stack_shape))
+
+
+def tangent_coordinate_dot(
+        u:      Annotated[UT3TangentSupercores, Spec(frame='F')],
+        v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='K+C')]:
+    """The dot of the coordinates of two vectors at one frame. At an orthonormal frame it is the inner product of the tensors if both are gauged."""
+    match_types(tangent_coordinate_dot, locals())
+    safety.check_numerical_properties(tangent_coordinate_dot, locals())
+    return _dot(u, v, masks)
+
+
+def tangent_coordinate_norm(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='K+C')]:
+    """The norm of the coordinates of a vector. At an orthonormal frame it is the norm of the tensor if the vector is gauged."""
+    match_types(tangent_coordinate_norm, locals())
+    return utv_operations._utv_corewise_norm(v.coordinates, v.shape, _over_stack(v, masks), len(v.stack_shape))
+
+
+def normalized(
+        v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[UT3TangentSupercores, Spec(frame='F')]:
+    """Each vector divided by the norm of its tensor. The coordinates are gauged if those of ``v`` are."""
+    match_types(normalized, locals())
+    safety.check_numerical_properties(normalized, locals())
+    return UT3TangentSupercores(v.frame, utv_operations.utv_scale(v.coordinates, 1.0 / tangent_coordinate_norm(gauged(v, masks), masks)))
+
+
+def tangent_allclose(
+        u:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
+        v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+
+        rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+        atol:  float = 0.0,
+) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
+    """True where the two are the same vector, ``||u - v|| <= atol + rtol * max(||u||, ||v||)`` in the norms of the tensors, whatever their gauges."""
+    match_types(tangent_allclose, locals())
+    safety.check_numerical_properties(tangent_allclose, locals())
+    project = lambda w: utv_operations.utv_oblique_gauge_projection(w.frame.supercores, w.coordinates, w.shape, _given(w.frame, masks).data)
+    return _coordinates_allclose(project(u), project(v), u.stack_shape, rtol, atol)
+
+
+def _coordinates_allclose(a, b, stack, rtol, atol):
+    """Closeness of gauged coordinates, which the projections return masked."""
+    return ufv_operations.ufv_supercores_allclose(a, b, len(stack), safety.comparison_rtol(a + b) if rtol is None else rtol, atol)
+
+
+# --------------------------------------------------------------------------------------------------
+# Covectors
+# --------------------------------------------------------------------------------------------------
+def tangent_pair(
+        g:      Annotated[UT3CotangentSupercores, Spec(frame='F', properties='orthonormal frame')],
+        v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='K+C')]:
+    """The covector ``g`` applied to the vector ``v``: the dot of its coordinates with those of ``v``, gauged."""
+    match_types(tangent_pair, locals())
+    safety.check_numerical_properties(tangent_pair, locals())
+    return _dot(g, gauged(v, masks), masks)
+
+
+def cotangent_add(
+        g:      Annotated[UT3CotangentSupercores, Spec(frame='F')],
+        h:      Annotated[UT3CotangentSupercores, Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[UT3CotangentSupercores, Spec(frame='F')]:
+    """The sum of two covectors at one frame, as :py:func:`tangent_add` is that of two vectors."""
+    match_types(cotangent_add, locals())
+    safety.check_numerical_properties(cotangent_add, locals())
+    return UT3CotangentSupercores(g.frame, corewise.corewise_add(g.coordinates, h.coordinates))
+
+
+def cotangent_coordinate_dot(
+        g:      Annotated[UT3CotangentSupercores, Spec(frame='F')],
+        v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='K+C')]:
+    """The dot of the coordinates of a covector and a vector at one frame. It is :py:func:`tangent_pair` if ``v`` is gauged, or if ``g`` came from a transpose."""
+    match_types(cotangent_coordinate_dot, locals())
+    safety.check_numerical_properties(cotangent_coordinate_dot, locals())
+    return _dot(g, v, masks)
+
+
+def cotangent_allclose(
+        g:      Annotated[UT3CotangentSupercores, Spec(frame='F', properties='orthonormal frame')],
+        h:      Annotated[UT3CotangentSupercores, Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+
+        rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+        atol:  float = 0.0,
+) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
+    """True where the two are the same covector: they agree on all gauged vectors, to ``atol + rtol * max(||g||, ||h||)`` in the dual norm."""
+    match_types(cotangent_allclose, locals())
+    safety.check_numerical_properties(cotangent_allclose, locals())
+    project = lambda w: utv_operations.utv_orthogonal_gauge_projection(w.frame.supercores, w.coordinates, w.shape, _given(w.frame, masks).data)
+    return _coordinates_allclose(project(g), project(h), g.stack_shape, rtol, atol)
 
 
 if common.jax_available:

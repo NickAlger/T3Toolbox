@@ -464,7 +464,17 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
+  "ut3.tangent_vectors:cotangent_allclose": {
+   "g": [
+    "orthonormal frame"
+   ]
+  },
   "ut3.tangent_vectors:gauged": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.tangent_vectors:normalized": {
    "v": [
     "orthonormal frame"
    ]
@@ -472,6 +482,16 @@
   "ut3.tangent_vectors:orthogonal_representations": {
    "x": [
     "orthogonal(tt[d-1]) if already_left_orthogonal"
+   ]
+  },
+  "ut3.tangent_vectors:tangent_allclose": {
+   "u": [
+    "orthonormal frame"
+   ]
+  },
+  "ut3.tangent_vectors:tangent_pair": {
+   "g": [
+    "orthonormal frame"
    ]
   },
   "ut3.tucker_tensor_train:rank_adjustment_sweep": {

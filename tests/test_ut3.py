@@ -520,6 +520,24 @@ class TestTangents(unittest.TestCase):
         self.assert_close(tensor(ut3.UT3BasePointSupercores.concatenate([p.segment(0, 2), p.segment(2)]), m), dense(x, x_m, a, b))
         self.assertEqual([r.tolist() for r in (m.down_ranks, m.up_ranks, m.left_ranks, m.right_ranks)], [M.sum(axis=-1).tolist() for M in m.data])
 
+    def test_other_forms(self):
+        """As a T3 and with the legs closed: the same tensor."""
+        for v, m in self.cases():
+            A, B = self.ends()
+            T, k = dense_tangent(v, m, A, B), len(v.stack_shape)
+            x, x_m = ut3.tangent_to_ut3(v, m)
+            a, b = ut3.tangent_to_ut3_boundaries(v, A[0], B[:, 0])
+            self.assert_close(ut3.to_dense(x, x_m, a, b), T.squeeze((k, k + 4)))
+            self.assert_close(ut3.to_dense(x, x_m), dense_tangent(v, m, np.ones_like(A), np.ones_like(B)).squeeze((k, k + 4)))
+            w, w_m = ut3.tangent_squash_tails(v, m, A[0], B[:, 0])
+            self.assertTrue(np.all(w_m.left_ranks[0] == 1) and np.all(w_m.right_ranks[-1] == 1))
+            self.assert_close(dense_tangent(w, w_m, np.ones_like(A), np.ones_like(B)), T)
+            w, w_m = ut3.tangent_squash_tails(v, m, 'open', B[:, 0])
+            self.assert_close(dense_tangent(w, w_m, A, np.ones_like(B)), T)
+            f, f_m = ut3.frame_squash_tails(v.frame, m, 'open', B[:, 0])
+            self.assertEqual(f_m, w_m)
+            self.assertTrue(np.all(ut3.frame_allclose(f, w.frame, w_m)))
+
     def test_a_sum_is_at_one_frame(self):
         """The frames are compared at the slots in use, and there only."""
         u, m = random_tangent(self.rng, (2,), (3,))
@@ -592,6 +610,163 @@ class TestTangents(unittest.TestCase):
             ut3.UT3FrameSupercores(v.frame.down_tucker_supercore[..., :-1, :], *v.frame.supercores[1:], SHAPE)
         with self.assertRaisesRegex(ValueError, 'UT3TangentSupercores: '):
             ut3.UT3TangentSupercores(v.frame, (v.coordinates[0][..., :-1], v.coordinates[1]))
+
+
+class TestFramesAndPoints(unittest.TestCase):
+
+    def setUp(self):
+        self.rng = np.random.default_rng(8)
+        self.a, self.b = self.rng.standard_normal(W_FRAME['L']), self.rng.standard_normal(W_FRAME['R'])
+        self.ends = self.a[None], self.b[:, None]
+
+    def assert_close(self, a, b):
+        self.assertEqual(np.shape(a), np.shape(b))
+        np.testing.assert_allclose(a, b, atol=1e-9 * (1.0 + np.abs(b).max()))
+
+    def test_ragged_and_back(self):
+        x = t3t.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (2, 2, 3, 1), stack_shape=(2,))
+        p = t3t.MANIFOLD.base_point(x)
+        u = t3t.MANIFOLD.randn(p.frame, (3,), entrywise=True)
+        g = t3t.T3Cotangent(p.frame, u.coordinates)
+        v, m = ut3.from_t3tangent(u, N=8, rL=4)
+        self.assert_close(ut3.tangent_to_dense(v, m), u.to_dense())
+        q, q_m = ut3.from_t3basepoint(p)
+        self.assert_close(ut3.to_dense(*ut3.base_point_to_ut3(q, q_m)), x.to_dense())
+        f, f_m = ut3.from_t3frame(p.frame, N=8, rL=4)
+        self.assertEqual(f_m, m)
+        self.assertTrue(np.all(ut3.frame_allclose(f, v.frame, m)))
+        self.assertIsInstance(ut3.from_t3cotangent(g)[0], ut3.UT3CotangentSupercores)
+        with self.assertRaisesRegex(ValueError, 'rL'):
+            ut3.from_t3tangent(u, rL=1)
+        back = ut3.to_t3tangent(v, m)                                          # nested as K + C
+        self.assertEqual((len(back), len(back[0])), (3, 2))
+        self.assert_close([[w.to_dense() for w in row] for row in back], u.to_dense())
+        self.assert_close([w.to_t3().to_dense() for w in ut3.to_t3basepoint(q, q_m)], x.to_dense())
+        self.assertIsInstance(ut3.to_t3cotangent(*ut3.from_t3cotangent(g))[0][0], t3t.T3Cotangent)
+        w, w_m = random_tangent(self.rng)                                      # gaps, and two bases of different ranks
+        self.assert_close(ut3.to_t3tangent(w, w_m).to_dense(), dense_tangent(w, w_m, np.ones((1, 5)), np.ones((6, 1)))[0, ..., 0])
+        self.assertEqual(ut3.to_t3frame(w.frame, w_m).up_ranks, tuple(w_m.up_ranks))
+
+    def test_a_point(self):
+        for C in STACKS:
+            x, x_m = random_t3(self.rng, stack=C)
+            p, m = ut3.orthogonal_representations(x, x_m)
+            junk = lambda A, like: np.where(like != 0, A, JUNK)
+            frame, centers = (ut3.frame_apply_masks(p.frame, m), p.centers)
+            real = ut3.tangent_apply_masks(ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*map(np.ones_like, frame.supercores), SHAPE), tuple(map(np.ones_like, centers))), m)
+            p = ut3.UT3BasePointSupercores(ut3.UT3FrameSupercores(*map(junk, frame.supercores, real.frame.supercores), SHAPE), tuple(map(junk, centers, real.coordinates)))
+            y, y_m = ut3.base_point_to_ut3(p, m)
+            self.assert_close(dense(y, y_m, self.a, self.b[:x.r]), dense(x, x_m, self.a, self.b[:x.r]))
+            self.assertTrue(np.all(ut3.base_point_is_consistent(p, m)) and np.all(ut3.frame_is_orthogonal(p.frame, m)))
+            self.assertFalse(np.any(ut3.frame_is_orthogonal(p.frame, None)))
+            q = ut3.UT3BasePointSupercores(p.frame, (1.5 * p.centers[0], p.centers[1]))
+            np.testing.assert_allclose(ut3.base_point_consistency_residual(q, m), 0.5)
+            self.assertFalse(np.any(ut3.base_point_allclose(p, q, m)))
+            self.assertTrue(np.all(ut3.base_point_allclose(p, ut3.UT3BasePointSupercores(frame, centers), m)))       # junk is not compared
+            y, y_m = ut3.base_point_to_ut3(*ut3.base_point_squash_tails(p, m, self.a, self.b[:x.r]))
+            self.assertTrue(np.all(y_m.tt_ranks[[0, -1]] == 1))
+            self.assert_close(dense(y, y_m), dense(x, x_m, self.a, self.b[:x.r]))
+
+    def test_the_point_of_a_truncation(self):
+        x, x_m = random_t3(self.rng, stack=(2,))
+        y, y_m, *ss = ut3.t3svd(x, x_m, max_tucker_ranks=2, max_tt_ranks=2)
+        p, m, *ss_p = ut3.t3svd_orthogonal_representations(x, x_m, max_tucker_ranks=2, max_tt_ranks=2)
+        self.assert_close(ut3.to_dense(*ut3.base_point_to_ut3(p, m)), dense(y, y_m))
+        for a, b in zip(ss, ss_p):
+            np.testing.assert_array_equal(a, b)
+        f, m = ut3.random_orthogonal_frame(SHAPE, 2, (1, 2, 2, 1), (3,))
+        self.assertTrue(np.all(ut3.frame_is_orthogonal(f, m)))
+        self.assertEqual((f.stack_shape, m.down_ranks[:, 0].tolist()), ((3,), [2, 2, 2]))
+
+    def test_frames_compared_at_the_slots_in_use(self):
+        v, m = random_tangent(self.rng, (2,))
+        f, clean = v.frame, ut3.frame_apply_masks(v.frame, m)
+        self.assertTrue(np.all(ut3.frame_allclose(f, clean, m)))
+        self.assertFalse(np.any(ut3.frame_allclose(f, clean, None)))
+        self.assertLess(max(np.abs(A).max() for A in clean.supercores), 100.0)
+        L = np.array(clean.left_tt_supercore)
+        L[1, 1] *= 1.01                                                                    # one element of the stack
+        self.assertEqual(ut3.frame_allclose(f, ut3.UT3FrameSupercores(*clean.supercores[:2], L, clean.right_tt_supercore, SHAPE), m).tolist(), [True, False])
+
+    def test_ranks_as_the_ragged_frame(self):
+        minimal = ut3.orthogonal_representations(*ut3.rank_adjustment_sweep(*ut3.t3svd(*random_t3(self.rng, stack=(3,), legs=(1, 1)))[:2]))
+        for frame, m in ((minimal[0].frame, minimal[1]), *((v.frame, m) for v, m in (random_tangent(self.rng, (4,)) for _ in range(3)))):
+            tucker, tt = ut3.frame_minimal_ranks(frame, m)
+            dims, has = ut3.tangent_space_dimension(frame, m), ut3.frame_has_minimal_ranks(frame, m)
+            for c, f in enumerate(ut3.to_t3frame(frame, m)):
+                self.assertEqual((tuple(tucker[:, c]), tuple(tt[:, c])), f.minimal_ranks())
+                self.assertEqual((dims[c], has[c]), (f.tangent_space_dimension(), f.has_minimal_ranks()))
+        self.assertTrue(np.all(ut3.frame_has_minimal_ranks(minimal[0].frame, minimal[1])))
+
+
+class TestMetric(unittest.TestCase):
+    """At an orthonormal frame, against the tensors with their boundary legs open."""
+
+    def setUp(self):
+        self.rng = np.random.default_rng(9)
+        self.v, self.m = orthonormal_tangent(self.rng, (2,), (3,))
+        self.u = self.another()
+        self.T_u, self.T_v = (self.tensor(w) for w in (self.u, self.v))
+
+    def another(self):
+        return ut3.UT3TangentSupercores(self.v.frame, tuple(self.rng.standard_normal(A.shape) for A in self.v.coordinates))
+
+    def tensor(self, v):
+        return dense_tangent(v, self.m, np.eye(W_FRAME['L']), np.eye(W_FRAME['R'])).reshape(v.stack_shape + (-1,))
+
+    def test_gauge(self):
+        g = ut3.gauged(self.v, self.m)
+        self.assertTrue(np.all(ut3.is_gauged(g, self.m)) and not np.any(ut3.is_gauged(self.v, self.m)))
+        self.assertTrue(np.all(ut3.gauge_residual(self.v, self.m) > 1e-3))
+
+    def test_dots_and_norms(self):
+        u, v, m = self.u, self.v, self.m
+        g, h = ut3.gauged(u, m), ut3.gauged(v, m)
+        inner = (self.T_u * self.T_v).sum(axis=-1)
+        np.testing.assert_allclose(ut3.tangent_coordinate_dot(g, h, m), inner, atol=1e-8)
+        np.testing.assert_allclose(ut3.tangent_coordinate_norm(g, m), np.linalg.norm(self.T_u, axis=-1))
+        np.testing.assert_allclose(np.linalg.norm(self.tensor(ut3.normalized(v, m)), axis=-1), 1.0)
+        c = ut3.UT3CotangentSupercores(v.frame, g.coordinates)                             # the covector <u, .>
+        np.testing.assert_allclose(ut3.tangent_pair(c, v, m), inner, atol=1e-8)
+        np.testing.assert_allclose(ut3.cotangent_coordinate_dot(c, h, m), inner, atol=1e-8)
+
+    def test_closeness(self):
+        u, v, m = self.u, self.v, self.m
+        g = ut3.gauged(v, m)
+        self.assertTrue(np.all(ut3.tangent_allclose(v, g, m)) and not np.any(ut3.tangent_allclose(v, 1.01 * g, m)))
+        self.assertTrue(np.all(ut3.tangent_allclose(v, 1.01 * g, m, rtol=0.02)))
+        c, d = (ut3.UT3CotangentSupercores(v.frame, w.coordinates) for w in (v, ut3.gauged(v, m)))
+        along = np.einsum('dkcuD,dcDo->dkcuo', self.rng.standard_normal((3, 3, 2, W_FRAME['U'], W_FRAME['D'])), ut3.frame_apply_masks(v.frame, m).down_tucker_supercore)
+        e = ut3.UT3CotangentSupercores(v.frame, (c.coordinates[0] + along, c.coordinates[1]))      # no gauged vector sees the difference
+        self.assertTrue(np.all(ut3.cotangent_allclose(c, e, m)))
+        self.assertFalse(np.any(ut3.cotangent_allclose(c, 1.01 * c, m)))
+        np.testing.assert_allclose(ut3.tangent_pair(c, u, m), ut3.tangent_pair(e, u, m), atol=1e-8)
+
+    def test_what_needs_an_orthonormal_frame_or_one_frame(self):
+        w, m = random_tangent(self.rng, (2,), (3,))
+        c = ut3.UT3CotangentSupercores(w.frame, w.coordinates)
+        for call in (lambda: ut3.normalized(w, m), lambda: ut3.tangent_allclose(w, w, m), lambda: ut3.tangent_pair(c, w, m), lambda: ut3.cotangent_allclose(c, c, m)):
+            with self.assertRaisesRegex(ValueError, 'requires an orthonormal frame'):
+                call()
+        moved = ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*(1.1 * A for A in w.frame.supercores), SHAPE), w.coordinates)
+        for call in (lambda: ut3.tangent_coordinate_dot(w, moved, m), lambda: ut3.cotangent_coordinate_dot(c, moved, m)):
+            with self.assertRaisesRegex(ValueError, 'different frames'):
+                call()
+
+    def test_units(self):
+        v, m = random_tangent(self.rng, (), (3,))
+        for tt, i, shape in ((False, 1, (W_FRAME['U'], 7)), (True, 2, (W_FRAME['L'], W_FRAME['D'], W_FRAME['R']))):
+            in_use = refused = 0
+            for within in np.ndindex(*shape):
+                try:
+                    e = ut3.tangent_unit(v.frame, (tt, i, within), m)
+                except ValueError as error:
+                    self.assertRegex(str(error), 'tangent_unit: .*padding')
+                    refused += 1
+                    continue
+                in_use += 1
+                np.testing.assert_allclose(ut3.tangent_coordinate_dot(e, v.sum_tangents(), m), v.coordinates[tt][i][(slice(None),) + within].sum(axis=0))
+            self.assertTrue(in_use > 0 and refused > 0)
 
 
 class TestCorewiseVectors(unittest.TestCase):

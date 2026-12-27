@@ -581,6 +581,8 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'as tv_gauge_residual: any array that numpy broadcasts to the stack K+C; checked in the body',
         't3toolbox.uniform_tangent_vectors:ufv_aligned_augmented_frame hint: may be an array, and has no pattern':
             "opaque: anything project takes, so its type is project's",
+        't3toolbox.ut3.tangent_vectors:t3svd_orthogonal_representations t3svd_kwargs: may be an array, and has no pattern':
+            'passed on to ut3.t3svd, which parses them',
         't3toolbox.uniform_tangent_vectors:ut3svd_orthogonal_representations t3svd_kwargs: may be an array, and has '
         'no pattern':
             'passed on to UniformTuckerTensorTrain.t3svd, which parses them',
