@@ -22,22 +22,10 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   the Cauchy length. Faults found and fixed: the retraction's loss of accuracy with the tensor's norm, a ragged fit with six modes,
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
-- **The uniform layer with masks as data is being built: U25** (`dev/units/uniform_masks/`). Read its `README.md`, then
-  `STATEMENT.md` (seven principles, each with its reason), `PLAN.html` and `BUILD.md`, whose "Next action" says exactly
-  where the work stopped. In one sentence: a uniform T3 is supercores (the arrays and the shape of the tensor) given
-  meaning by masks (the rank slots in use, as data); no object holds both; the backend computes on what it is given, and
-  the frontend's functions take the masks wherever masking is meaningful.
-  - **Built:** steps 1 (widths) and 2 (boundary legs), merged into `graded-messages`; most of step 3 (the backend's
-    multilinear functions take the supercores alone; the sampling engine takes no masks; the shape is on the supercores
-    and off the masks for the algebra; a function returns a shape or masks only when it makes them), on the branch
-    `uniform-masks`, pushed, not merged.
-  - **Stopped 2026-12-27, at the maintainer's word,** with questions open with him: above all whether the shape should be an
-    argument of its own in the backend, which the next piece of step 3 waits on. The others are listed in `BUILD.md`
-    and in `PLAN.html`, section 7.
-  - **The plan was rewritten on 2026-12-26** as a direction with no history. The earlier statement, plan, build log and
-    step pages are in the unit's `obsolete/` folder and are not to be planned from. An audit of what steps 1 to 3 built
-    against the rewritten plan is in the unit's `reports/` (`AUDIT.html`); its small fixes are built, and the rest is
-    scheduled in the step pages.
+- **In progress: U25, masks unbundled from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md`: one page, with the
+  idea, how we work, and what is next. The orchestrated build of 2026-12-25 and 26 and all its plans are archived and are not to be worked from.
+  **In flight on 2026-12-27:** the first half of the frames piece (the functions that read a frame) is written and in the working tree, its wider check running; it is to be committed
+  when that passes. Two commits before it (the block order of `tv_to_t3`, the how-do-I page on closing tangents) are not pushed: CI was still running on `b0b331607`.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
@@ -57,7 +45,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer with masks as data | being built since 2026-12-25 on the branch `uniform-masks`: steps 1 (widths) and 2 (boundary legs) merged, each with a report in the unit's `reports/`; step 3 (the backend's functions of the supercores) mostly built on the branch, stopped 2026-12-27 with questions open with the maintainer; the state and the next action are in the unit's `BUILD.md` | nothing | steps 1, 2, 7 with him; the others plan, then build | `units/uniform_masks/` |
+| Now | U25 The uniform layer: masks unbundled from supercores | in progress on `uniform-masks`; the backend is nearly done, the frontend split is next | nothing | in conversation with him | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
@@ -92,8 +80,6 @@ Beside the units: `dev/paper/` (the math notes' deferred glossary rows and the r
 (ideas waiting on a use case).
 
 ## Standing facts
-
-- **Noted for later, from U25:** the ragged layer builds the T3 of a tangent (`tv_to_t3`) in the block order `[[R, 0], [H, L]]`, while its `t3_pushforward` and the whole uniform layer use `[[L, H], [0, R]]` (the left boundary leg in the first block, the right in the second). One order should be used throughout; nothing depends on the ragged one today.
 
 - The check after a change is `tools/run_gate.sh affected` (add `docs-check` when docs or docstrings changed); four
   workers (`-n 4`) on the maintainer's laptop; one heavy run at a time. The full suite takes about half an hour
