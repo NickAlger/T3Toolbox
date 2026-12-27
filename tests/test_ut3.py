@@ -393,6 +393,55 @@ class TestTangents(unittest.TestCase):
             T = dense_tangent(v, full, np.ones((1, W_FRAME['L'])), np.ones((W_FRAME['R'], 1)))
             self.assert_close(ut3.tangent_to_dense(v, None), T.reshape(v.stack_shape + v.shape))
 
+    def test_orthogonal_representations(self):
+        """Every core of the frame is orthonormal at the slots in use, and each center, alone in its slot, gives the point, whatever closes its legs."""
+        for C in STACKS:
+            with self.subTest(C=C):
+                x, x_m = random_t3(self.rng, stack=C)
+                a, b = self.rng.standard_normal((2, x.r))
+                for y, y_m, options in ((x, x_m, {}), (*ut3.t3svd(x, x_m)[:2], dict(already_left_orthogonal=True))):
+                    p, m = ut3.orthogonal_representations(y, y_m, **options)
+                    self.assertEqual((p.stack_shape, p.shape, p.frame.rL, p.frame.rR), (C, SHAPE, x.r, x.r))
+                    np.testing.assert_array_equal(m.frame_left_mask[0], x_m.tt_edge_mask[0])
+                    np.testing.assert_array_equal(m.frame_right_mask[-1], x_m.tt_edge_mask[-1])
+                    self.assert_orthonormal(p.frame, m)
+                    for family in (0, 1):
+                        for i in range(p.d):
+                            slots = [np.zeros_like(A) for A in p.centers]
+                            slots[family][i] = p.centers[family][i]
+                            T = dense_tangent(ut3.UT3TangentSupercores(p.frame, tuple(slots)), m, a[None], b[:, None])
+                            self.assert_close(T.reshape(C + SHAPE), dense(x, x_m, a, b))
+
+    def assert_orthonormal(self, frame, masks):
+        D, U, L, R = masks.data
+        for i in range(frame.d):
+            for c in np.ndindex(*frame.stack_shape):
+                at, after = (i,) + c, (i + 1,) + c
+                modes = np.arange(frame.N) < frame.shape[i]
+                for S, legs, out in zip(frame.supercores, ((D[at], modes), (L[at], U[at], R[after]), (L[at], D[at], L[after]), (R[at], D[at], R[after])), (0, 1, 2, 0)):
+                    block = np.moveaxis(S[at][np.ix_(*legs)], out, 0).reshape(legs[out].sum(), -1)
+                    np.testing.assert_allclose(block @ block.T, np.eye(len(block)), atol=1e-10)
+
+    def test_orthogonal_representations_with_every_slot_in_use(self):
+        x, m = random_t3(self.rng, stack=(2,))
+        p, p_m = ut3.orthogonal_representations(ut3.apply_masks(x, m), None)
+        slots = tuple(np.where(np.arange(p.d).reshape((-1,) + (1,) * (A.ndim - 1)) == 1, A, 0.0) for A in p.centers)
+        half = ut3.UT3TangentSupercores(p.frame, slots)                                    # two centers: twice the point
+        self.assert_close(ut3.tangent_to_dense(half, p_m), 2.0 * dense(x, m))
+
+    def test_a_claim_of_orthogonality_is_checked(self):
+        x, m = random_t3(self.rng, stack=(2,))
+        with self.assertRaisesRegex(ValueError, 'orthogonal_representations.*left-orthogonal'):
+            ut3.orthogonal_representations(x, m, already_left_orthogonal=True)
+        y, y_m, _, _ = ut3.t3svd(x, m)
+        with self.assertRaisesRegex(ValueError, 'orthogonal_representations.*left-orthogonal'):
+            ut3.orthogonal_representations(y, m, already_left_orthogonal=True)             # the masks of x, not of y
+        with safety.unsafe():
+            ut3.orthogonal_representations(x, m, already_left_orthogonal=True)
+        p, _ = ut3.orthogonal_representations(y, y_m)
+        with self.assertRaisesRegex(TypeError, 'got a UT3Masks'):
+            ut3.tangent_to_dense(ut3.UT3TangentSupercores(p.frame, p.centers), y_m)
+
     def test_linear_combinations(self):
         ends = np.ones((1, W_FRAME['L'])), np.ones((W_FRAME['R'], 1))
         for u, m in self.cases():
@@ -624,6 +673,13 @@ class TestJax(unittest.TestCase):
         vj = jax.tree_util.tree_map(common.to_jax, v)
         self.assertTrue(vj.contains_jax and not v.contains_jax)
         np.testing.assert_allclose(jax.jit(f)(vj), f(v), atol=1e-3 * np.abs(f(v)).max())
+        x, x_m = ut3.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1))
+        p = jax.jit(lambda z: ut3.orthogonal_representations(z, x_m)[0])(x.to_jax())         # a point crosses the boundary of a jit
+        self.assertIsInstance(p, ut3.UT3BasePointSupercores)
+        _, p_m = ut3.orthogonal_representations(x, x_m)
+        slots = tuple(A.at[1:].set(0.0) for A in p.centers)
+        T = ut3.tangent_to_dense(ut3.UT3TangentSupercores(p.frame, slots), p_m) / 2.0
+        np.testing.assert_allclose(T, ut3.to_dense(x, x_m), atol=1e-3)
 
 
 if __name__ == '__main__':

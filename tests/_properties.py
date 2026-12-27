@@ -57,12 +57,12 @@ def as_object(data, frame=None):
 
 def taken_apart(x, patterns=(), call=()):
     """A ``UT3Masks`` or ``UT3FrameMasks`` as its arrays, and a ``UT3Supercores`` as ``(tucker_supercore, tt_supercore, shape)``, followed by its masks where its
-    type, one of ``patterns``, names masks that are in the ``call``: without them every slot is in use. A ``UT3FrameSupercores`` or ``UT3TangentSupercores``
-    is the bundled frame or tangent with those masks. Anything else as it is."""
+    type, one of ``patterns``, names masks that are in the ``call``: without them every slot is in use. A ``UT3FrameSupercores``, ``UT3BasePointSupercores`` or
+    ``UT3TangentSupercores`` is the bundled frame, point or tangent with those masks. Anything else as it is."""
     kind = type(x).__name__
     if kind in ('UT3Masks', 'UT3FrameMasks'):
         return x.data
-    if kind in ('UT3FrameSupercores', 'UT3TangentSupercores'):
+    if kind in ('UT3FrameSupercores', 'UT3BasePointSupercores', 'UT3TangentSupercores'):
         frame, path = (x, '') if kind == 'UT3FrameSupercores' else (x.frame, 'frame.')
         masks = as_object(frame.supercores).masks.data
         for pattern in patterns:
@@ -73,7 +73,7 @@ def taken_apart(x, patterns=(), call=()):
             if found:
                 masks = [found[path + name][axis] for name, axis in zip(FRAME, (0, 1, 0, 0))]
         frame = ubv.UT3Frame(*frame.supercores, frame.shape, ubv.UT3FrameMasks(*masks))
-        return frame if path == '' else ubv.UT3Tangent(frame, x.coordinates)
+        return frame if path == '' else ubv.UT3BasePoint(frame, x.centers) if hasattr(x, 'centers') else ubv.UT3Tangent(frame, x.coordinates)
     if kind != 'UT3Supercores':
         return x
     data = (*x.supercores, x.shape)

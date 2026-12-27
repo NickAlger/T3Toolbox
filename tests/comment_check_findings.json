@@ -225,6 +225,7 @@
   "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.up_orthogonalize_tt_cores": "intended: an SVD or a QR keeps a rank no input determines; the note says how it is tied to the input's",
   "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.widened": "intended: the same real slots at other padded widths, so new masks",
   "t3toolbox.ut3.corewise_vectors:pushforward": "intended: every edge twice, the legs in one block each, so new masks; the note says which",
+  "t3toolbox.ut3.tangent_vectors:orthogonal_representations": "intended: the frame's rank stores are its own, those of an orthonormal frame of the tensor; the return comment says the widths",
   "t3toolbox.ut3.tucker_tensor_train:UT3Supercores.direct_sum_stack": "intended: the widths are multiples of the input's, by the number of elements summed; the note says it",
   "t3toolbox.ut3.tucker_tensor_train:UT3Supercores.narrowed": "intended: the same slots in use at other padded widths, so new masks",
   "t3toolbox.ut3.tucker_tensor_train:UT3Supercores.reverse": "intended: the input's in reverse order; the language indexes no family from the end, so the note says it",
