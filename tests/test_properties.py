@@ -248,6 +248,66 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'n\[0\] = 4 is more than r\[0\]\*r\[1\] allows'):
             shared(x)
 
+    MASKS = typing.Tuple[Annotated[np.ndarray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)', value='mn')],
+                         Annotated[np.ndarray, Spec(name='tt_edge_mask', tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')]]
+    SHAPE = Annotated[typing.Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]
+
+    def test_masks_have_minimal_ranks_for_a_shape(self):
+        """``minimal ranks(N[i])`` on masks that stand alone, checked against the rank function: one pair of masks, several shapes."""
+        def f(masks: Annotated[self.MASKS, Spec(limitations='minimal ranks(N[i])')], shape: self.SHAPE):
+            return match_types(f, locals())
+        verdicts = set()
+        for n, r in (((2, 3, 2), (1, 2, 2, 1)), ((3, 3, 2), (1, 3, 2, 1)), ((2, 2, 2), (2, 2, 2, 1))):
+            masks = ut3_masking.ut3_make_masks(np.array(n), np.array(r), 4, 5)
+            for shape in ((5, 6, 7), (2, 6, 7), (5, 2, 7), (3, 3, 1)):
+                good = compute_minimal_ranks(shape, n, r) == (n, r)
+                verdicts.add((n, good))
+                with self.subTest(n=n, r=r, shape=shape):
+                    self.assertEqual(_properties.holds('minimal ranks', _properties.masks_at_shape(masks, shape)), good)
+                    if good:
+                        f(masks, shape)
+                    else:
+                        with self.assertRaisesRegex(ValueError, r'masks must have minimal ranks, a limitation.*: [nr]\[\d\] = \d+ is more than'):
+                            f(masks, shape)
+        self.assertIn(((2, 3, 2), True), verdicts)              # the same masks, minimal for one shape and not for another
+        self.assertIn(((2, 3, 2), False), verdicts)
+
+    def test_minimal_ranks_of_masks_name_the_mode_sizes(self):
+        """A signature cannot say it of masks without a shape, nor name mode sizes beside an object that has its own."""
+        def no_sizes(masks: Annotated[self.MASKS, Spec(properties='minimal ranks')], shape: self.SHAPE): ...
+        def no_shape(masks: Annotated[self.MASKS, Spec(properties='minimal ranks(N[i])')]): ...
+        def cores(x: Annotated[typing.Tuple[
+                Annotated[typing.Sequence[np.ndarray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[typing.Sequence[np.ndarray], Spec(name='tt_cores', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ], Spec(properties='minimal ranks(N[i])')]): ...
+        for f, message in ((no_sizes, 'for some mode sizes'), (no_shape, 'no value of the signature is'), (cores, 'for some mode sizes')):
+            with self.subTest(f=f.__name__), self.assertRaisesRegex(SyntaxError, message):
+                signature_statements(f)
+        with self.assertRaisesRegex(SyntaxError, 'is not a property'):                  # no other word takes them
+            Spec(properties='squashed(N[i])')
+
+    def test_masks_alone_are_squashed(self):
+        """One real slot on each boundary leg, whichever it is; of a T3's two masks and of a frame's four."""
+        frame_masks = typing.Tuple[tuple(Annotated[np.ndarray, Spec(name=name, tags='HOST bool', shape=shape, value=value)] for name, shape, value in (
+            ('down_mask', '(d,)+C+(nD,)', 'mnD'), ('up_mask', '(d,)+C+(nU,)', 'mnU'),
+            ('frame_left_mask', '(d+1,)+C+(rL,)', 'mrL'), ('frame_right_mask', '(d+1,)+C+(rR,)', 'mrR')))]
+
+        def point(masks: Annotated[self.MASKS, Spec(limitations='squashed')]):
+            return match_types(point, locals())
+
+        def frame(masks: Annotated[frame_masks, Spec(limitations='squashed')]):
+            return match_types(frame, locals())
+        for first, last, good in (((1, 0, 0), (1, 0, 0), True), ((0, 1, 0), (0, 0, 1), True), ((1, 1, 0), (1, 0, 0), False), ((1, 0, 0), (0, 1, 1), False)):
+            mn, mr = np.ones((2, 4), dtype=bool), np.array([first, (1, 1, 1), last], dtype=bool)
+            left, right = np.array([first, (1, 1, 1), (1, 1, 1)], dtype=bool), np.array([(1, 1, 1), (1, 1, 1), last], dtype=bool)
+            for f, masks in ((point, (mn, mr)), (frame, (mn, mn, left, right))):
+                with self.subTest(f=f.__name__, first=first, last=last):
+                    if good:
+                        f(masks)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'must be squashed'):
+                            f(masks)
+
     def test_squashed(self):
         """Both boundary legs of size 1: a T3, a frame and a base point, of both layers, an object or its data."""
         P = Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, bvf.T3Frame, ubv.UT3Frame, bvf.T3BasePoint,

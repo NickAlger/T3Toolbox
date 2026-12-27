@@ -197,7 +197,7 @@ def ut3_down_orthogonalize_tucker_cores(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
-        Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+        Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks')
     ],
 ]:  # m[i] = min(N[i], n[i])
     """Orthogonalize the Tucker cores (rows orthonormal over the mode index), pushing the remainder up
@@ -280,7 +280,7 @@ def ut3_up_orthogonalize_tt_cores(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
-        Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+        Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks')
     ],
 ]:  # m[i] = min(n[i], r[i] r[i+1])
     """Up-orthogonalize the TT cores (mode index orthonormal over the bonds), pushing the remainder down
@@ -335,7 +335,7 @@ def ut3_left_orthogonalize_tt_cores(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
         ],
-        Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+        Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks')
     ],
 ]:  # q[0] = r[0], q[i+1] = min(q[i] n[i], r[i+1]) for i < d-1, q[d] = r[d]
     """Left-orthogonalize the TT cores (shared polymorphic sweep). Bond ranks: L->R recurrence."""
@@ -371,7 +371,7 @@ def ut3_right_orthogonalize_tt_cores(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
         ],
-        Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+        Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks')
     ],
 ]:  # q[d] = r[d], q[i] = min(n[i] q[i+1], r[i]) for i > 0, q[0] = r[0]
     """Right-orthogonalize the TT cores (shared polymorphic sweep). Bond ranks: R->L recurrence."""

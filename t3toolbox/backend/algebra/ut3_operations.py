@@ -304,7 +304,7 @@ def ut3_narrowed(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
         ],
-        Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+        Spec(properties='squashed if masks, prefix masks if masks')
     ],
 ]:  # the same tensor and the same real slots, stored at the padded widths m = n, q = r that are asked for
     """The same uniform T3 at smaller padded widths ``(n, r)``: the trailing slots of every edge are dropped, the boundary legs'

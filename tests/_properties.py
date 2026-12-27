@@ -15,7 +15,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
-from t3toolbox.backend.base.type_patterns import real_masks
+from t3toolbox.backend.base.type_patterns import Parts, Whole, real_masks
 
 
 FRAME = ('down_tucker_supercore', 'up_tt_supercore', 'left_tt_supercore', 'right_tt_supercore')
@@ -53,6 +53,26 @@ def as_object(data, frame=None):
     if len(data) == 6:
         return ubv.UT3Frame(*data[:5], ubv.UT3FrameMasks(*data[5]))
     raise LookupError('data of %d parts: which object it is, is not known here' % len(data))
+
+
+def shape_named(sizes, call):
+    """The shape whose ``value=`` names the mode sizes ``sizes``, found in the ``call``, the pairs of a pattern and a value."""
+    def search(pattern, value):
+        body = pattern.body
+        if isinstance(body, Parts) and isinstance(value, (tuple, list)) and len(value) == len(body.patterns):
+            return next((found for p, v in zip(body.patterns, value) for found in [search(p, v)] if found is not None), None)
+        return tuple(value) if getattr(body, 'keyword', None) == 'value' and getattr(body.expr, '__len__', None) and any(
+            isinstance(term, Whole) and term.name == sizes for term in body.expr) else None
+    found = next((shape for p, v in call for shape in [search(p, v)] if shape is not None), None)
+    if found is None:
+        raise LookupError('no shape of the call has the mode sizes %s' % sizes)
+    return found
+
+
+def masks_at_shape(masks, shape):
+    """The zero T3 of mode sizes ``shape`` on the two masks: what ``minimal ranks(N[i])`` of masks is asked of."""
+    (tkm, ttm), r = masks, masks[1].shape[-1]
+    return np.zeros(tkm.shape + (max(shape),)), np.zeros(tkm.shape[:-1] + (r, tkm.shape[-1], r)), tuple(shape), (tkm, ttm)
 
 
 def with_its_masks(x, pattern, call, shape=None):

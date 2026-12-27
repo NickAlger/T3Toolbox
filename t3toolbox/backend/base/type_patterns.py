@@ -1015,13 +1015,15 @@ class Spec:
 #: likewise. ``tied``: tied within each sharing group, the Tucker factors of a point, or a vector. ``minimal ranks`` and
 #: ``prefix masks`` (the real slots of every Tucker edge and interior bond come first; the slots of the two boundary legs are the
 #: caller's, and not asked about) are read from shapes and masks, and so is ``squashed`` (both boundary legs have size 1, whichever
-#: slot that is): :py:func:`match_types` checks them. A property is about the slots that ``real=`` names, and about every slot where
+#: slot that is): :py:func:`match_types` checks them. These three are about ranks, which on the uniform layer the masks hold, so where the masks
+#: are a value of their own the words stand on them. Minimal ranks depend on the mode sizes too: beside masks alone it is written
+#: ``minimal ranks(N[i])``, with the name that the ``value=`` of a shape in the same signature gives them. A property is about the slots that ``real=`` names, and about every slot where
 #: there is no ``real=`` (:py:func:`real_masks`). ``Spec(limitations=)`` has the same words.
 PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])', 'tied', 'gauged', 'minimal ranks',
-              'prefix masks', 'squashed')
+              'minimal ranks(N[i])', 'prefix masks', 'squashed')
 
 _STATEMENT = ('frame', 'point', 'properties', 'limitations')
-_PROPERTY = re.compile(r'(?P<word>orthogonal\((?:tt|tucker)\[[\w+\- ]+\]\)|[a-z]+(?: (?!if )[a-z]+)*)'
+_PROPERTY = re.compile(r'(?P<word>orthogonal\((?:tt|tucker)\[[\w+\- ]+\]\)|[a-z]+(?: (?!if )[a-z]+)*)(?:\((?P<sizes>\w+)\[i\]\))?'
                        r'(?: if (?P<negated>not )?(?P<condition>(?!not$)\w+))?')
 
 
@@ -1030,6 +1032,7 @@ class Property(typ.NamedTuple):
     word:       str
     condition:  typ.Optional[str] = None             # the name after ``if``: a flag, or an argument that has the property
     negated:    bool = False                         # ``if not``
+    sizes:      typ.Optional[str] = None             # ``minimal ranks(N[i])``: the name of the mode sizes, 'N'
 
 
 class Statement(typ.NamedTuple):
@@ -1064,10 +1067,10 @@ def _read_statement(spec: Spec) -> Statement:
         found = []
         for text in _split_top(field, ',') if field is not None else ():
             m = _PROPERTY.fullmatch(text.strip())
-            if (m and re.sub(r'\[.*\]', '[i]', m['word'])) not in PROPERTIES:
+            if (m and re.sub(r'\[.*\]', '[i]', m['word'])) not in PROPERTIES or m['sizes'] and m['word'] != 'minimal ranks':
                 refuse('%r is not a property. The properties are %s; one may end in a condition, "gauged if not entrywise"'
                        % (text.strip(), ', '.join(PROPERTIES)))
-            found.append(Property(m['word'], m['condition'], bool(m['negated'])))
+            found.append(Property(m['word'], m['condition'], bool(m['negated']), m['sizes']))
         return tuple(found)
 
     return Statement(spec.frame, spec.point, read(spec.properties), read(spec.limitations))
@@ -1098,7 +1101,13 @@ def _statements(annotation, namespace) -> typ.List[typ.Tuple[typ.Tuple[type, ...
         return _statements(typ.get_args(annotation)[0], namespace)
     classes = tuple(_evaluated(c, namespace) for c in _union_members(_evaluated(typ.get_args(annotation)[0], namespace)))
     if len(specs) == 1 and all(typ.get_origin(c) is tuple for c in classes) and specs[0].frame is specs[0].point is None:
-        return [((tuple, list), _read_statement(specs[0]))]                      # the data of an object, spelled out
+        statement = _read_statement(specs[0])                                    # the data of an object, spelled out
+        only_masks = all('bool' in (spec.tags or '') for c in classes for spec in _specs(c))
+        for p in statement.properties + statement.limitations:
+            if p.word == 'minimal ranks' and only_masks != (p.sizes is not None):
+                raise SyntaxError('%r: masks alone have minimal ranks for some mode sizes, "minimal ranks(N[i])"; an object that has its shape, '
+                                  '"minimal ranks"' % (specs[0],))
+        return [((tuple, list), statement)]
     if len(specs) > 1 or not all(isinstance(c, type) and dataclasses.is_dataclass(c) for c in classes):
         raise SyntaxError('%r stands beside a class, a Union of classes or (without a frame or a point) a tuple of parts, and once; the Python type beside it is %s'
                           % (specs[0], typ.get_args(annotation)[0]))
@@ -1150,12 +1159,14 @@ def _above_minimal(fields: typ.Sequence, sharing: typ.Optional[typ.Sequence]) ->
 def _wide_legs(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
     """Says which sizes the boundary legs of a T3 or a frame have, or of an object that holds a frame first; ``None`` if both
     are 1 (0 for a rank-0 end)."""
+    if getattr(fields[0], 'dtype', None) == bool:                                 # masks alone
+        fields = (None, None, None, fields)
     # an object that holds a frame first: a ragged frame is tuples of cores; a uniform one has six fields, its masks last (the six
     # Tucker cores of a T3 with d = 6 are arrays to the last)
     if isinstance(fields[0], (tuple, list)) and (isinstance(fields[0][0], (tuple, list))
                                                  or (len(fields[0]) == 6 and isinstance(fields[0][-1], (tuple, list)))):
         return _wide_legs(fields[0])
-    first, last = (fields[1], fields[1]) if len(fields) == 2 or len(fields[3]) == 2 else (fields[2], fields[3])
+    first, last = (None, None) if fields[0] is None else (fields[1], fields[1]) if len(fields) == 2 or len(fields[3]) == 2 else (fields[2], fields[3])
     if len(fields) in (2, 4) and isinstance(first, (tuple, list)):                # ragged
         legs = first[0].shape[-3], last[-1].shape[-1]
     else:
@@ -1240,15 +1251,16 @@ def is_asked_for(p: Property, names: typ.Mapping[str, typ.Any], who: str, argume
     return (value is not None and value is not False) != p.negated
 
 
-def _check_structural_properties(function, values, fields: typ.Mapping[str, typ.Any], who: str) -> None:
+def _check_structural_properties(function, values, fields: typ.Mapping[str, typ.Any], who: str, sizes: typ.Mapping[str, typ.Any]) -> None:
     """The properties and limitations of the arguments that shapes and masks decide (:py:data:`_STRUCTURAL`). ``fields``: the
-    arguments, an object taken apart. An argument named ``sharing`` is the group label of each mode."""
+    arguments, an object taken apart; ``sizes``: what the letters of the signature are in this call. An argument named ``sharing`` is
+    the group label of each mode."""
     for name, found in signature_statements(function).items():
         for classes, statement in found if name in fields else ():
             for p in statement.properties + statement.limitations if isinstance(values[name], classes) else ():
                 if p.word in _STRUCTURAL and is_asked_for(p, values, who, name):
                     must, why_not = _STRUCTURAL[p.word]
-                    why = why_not(fields[name], values.get('sharing'))
+                    why = why_not(fields[name] if p.sizes is None else (None, None, sizes[p.sizes], fields[name]), values.get('sharing'))
                     if why is not None:
                         raise _Refusal(ValueError, (name,), '%s must %s%s: %s.' % (
                             name, must, ', a limitation of this implementation' if p in statement.limitations else '', why))
@@ -1289,6 +1301,12 @@ def signature_statements(
                 raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
             if stated:
                 found[name] = stated
+        for name, stated in found.items():           # minimal ranks(N[i]): N is the name of a shape
+            for p in (p for _, statement in stated for p in statement.properties + statement.limitations if p.sizes is not None):
+                if not any((spec.value or '').startswith('(%s[0],' % p.sizes) for a in inner.__annotations__.values()
+                           for spec in _specs(_evaluated(a, inner.__globals__))):
+                    raise SyntaxError('%s, the annotation of %s: "minimal ranks(%s[i])", and no value of the signature is (%s[0],...,%s[d-1])'
+                                      % (inner.__qualname__, name, p.sizes, p.sizes, p.sizes))
         _STATEMENTS[function] = types.MappingProxyType(found)
     return _STATEMENTS[function]
 
@@ -2719,7 +2737,7 @@ def match_types(
     try:
         result = _match(given, arguments) if hit is None else hit
         if values is not None and structural:        # after the parse: the objects are well formed
-            _check_structural_properties(function, values, structural, who)
+            _check_structural_properties(function, values, structural, who, result)
     except _Refusal as refusal:
         hint = _order_hint(given, arguments) if refusal.arguments and refusal.kind is not SyntaxError else None
         raise _refused(refusal, who or function, notes, hint) from None

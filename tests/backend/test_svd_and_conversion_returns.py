@@ -69,6 +69,7 @@ class TestWhatTheReturnsState(unittest.TestCase):
         element = lambda target: functools.reduce(lambda y, k: y[int(k)], re.findall(r'\d+', target), returned)      # '->[0][1]'
         call = [(p, element(t) if t[:2] == '->' else values[t]) for t, p in patterns.items() if t[:2] == '->' or t in values]
         on_its_slots = lambda x, target: _properties.with_its_masks(x, patterns.get(target), call, values.get('shape'))
+        sized = lambda p, x: x if p.sizes is None else _properties.masks_at_shape(x, _properties.shape_named(p.sizes, call))
         for target, found in signature_statements(function).items():
             if not target.startswith('return'):
                 continue
@@ -79,11 +80,11 @@ class TestWhatTheReturnsState(unittest.TestCase):
                     condition = values.get(p.condition)
                     if p.condition is None or p.condition == 'sharing' and condition is not None:
                         pass
-                    elif not isinstance(condition, tuple) or not _properties.holds(p.word, on_its_slots(condition, p.condition), SHARING):
+                    elif not isinstance(condition, tuple) or not _properties.holds(p.word, sized(p, on_its_slots(condition, p.condition)), SHARING):
                         continue
                     asked += 1
                     with self.subTest(function=function.__name__, word=p.word, kwargs=str(kwargs)[:80]):
-                        self.assertTrue(_properties.holds(p.word, y, SHARING, i_d=values.get('ii')))
+                        self.assertTrue(_properties.holds(p.word, sized(p, y), SHARING, i_d=values.get('ii')))
         return asked
 
     def test_the_svds(self):

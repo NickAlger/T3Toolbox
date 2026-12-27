@@ -230,7 +230,7 @@ def ut3_widened_masks(
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
     ],
-    Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+    Spec(properties='squashed if masks, prefix masks if masks')
 ]:  # m = n, q = r, the widths that are asked for; the same real slots
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_widened`: the new slots of every edge are not real."""
     match_types(ut3_widened_masks, locals())
@@ -253,7 +253,7 @@ def ut3_segment_masks(
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(e,)+C+(n,)',   value='mm')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(e+1,)+C+(r,)', value='mq')],
     ],
-    Spec(properties='minimal ranks if masks, prefix masks if masks')
+    Spec(properties='prefix masks if masks')
 ]:  # e = stop - start; mm[i] = mn[start+i], mq[i] = mr[start+i]
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_segment`: the Tucker mask at the sites
     ``start, ..., stop - 1``, the TT mask at the bonds ``start, ..., stop``."""
@@ -354,7 +354,7 @@ def ut3_corewise_add_masks(
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')],
     ],
-    Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+    Spec(properties='squashed if masks, prefix masks if masks')
 ]:  # read-only broadcast views
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add`: the T3's own, the same for each of the ``K``
     directions."""
@@ -440,7 +440,7 @@ def ut3_reverse_masks(
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
     ],
-    Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+    Spec(properties='squashed if masks, prefix masks if masks')
 ]:  # mm[i] = mn[d-1-i], mq[i] = mr[d-i]
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_reverse`: the sites and the bonds in the other
     order."""
@@ -493,7 +493,7 @@ def _real_slots_first(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
         ],
-        Spec(properties='squashed if masks, minimal ranks if masks')
+        Spec(properties='squashed if masks')
     ],
 ]:  # mm, mq: as many real slots as mn, mr, the first ones; but mq[0] = mr[0], mq[d] = mr[d]
     """The same T3 with the real slots of every Tucker edge and interior bond moved to the front, in their order: a permutation

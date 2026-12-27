@@ -472,8 +472,9 @@ def riesz(
 | `tied` | a T3, a frame, a base point, a tangent, a corewise vector | tied within each sharing group |
 | `gauged` | a tangent | its coordinates satisfy the gauge conditions |
 | `minimal ranks` | a T3 | its ranks are the structural minimum, its boundary legs as they are (with sharing, the shared one) |
-| `prefix masks` | a uniform object | on every Tucker edge and interior bond the real slots come first, and the padding after them. The two boundary legs may have their real slots anywhere (of a frame: `left[0]` and `right[d]`) |
-| `squashed` | a T3, a frame, a base point | both boundary legs have size 1, whichever slot that is on the uniform layer |
+| `minimal ranks(N[i])` | the masks of a T3, alone | the ranks they mark are minimal for the mode sizes `N[i]`: the shape of the same signature with `value='(N[0],...,N[d-1])'` |
+| `prefix masks` | a uniform object, or its masks | on every Tucker edge and interior bond the real slots come first, and the padding after them. The two boundary legs may have their real slots anywhere (of a frame: `left[0]` and `right[d]`) |
+| `squashed` | a T3, a frame, a base point, or the masks of one | both boundary legs have size 1, whichever slot that is on the uniform layer |
 
 **A property is about the slots that `real=` names.** Without `real=`, it is about every slot. So a function may take or return the cores and their
 masks as separate values, and still say that the cores are orthogonal: `real='(mq[i], mm[i], mq[i+1])'` names the masks, and the arrays with
@@ -498,6 +499,10 @@ def ut3svd(...) -> Tuple[
 `prefix masks` leaves the boundary legs out because their slots are not the library's to order. An interior edge is a basis that an
 SVD may choose, so a function can put its real slots first, and can ask for it. Slot `k` of a leg is component `k` of what the caller
 joins to it ([Boundary legs](boundary_legs.md)).
+
+On the uniform layer the masks hold the ranks. So where the arrays and the masks are values of their own, `squashed`, `prefix masks` and
+`minimal ranks(N[i])` stand on the masks, and what is about the numbers, `tied`, `gauged` and the orthogonality, on the arrays. Whether ranks are
+minimal depends on the mode sizes as well, which masks do not have; the name says where they are.
 
 A property may end in a condition: `gauged if not entrywise` reads the argument `entrywise`, and on a return
 `minimal ranks if x` says that the result has the property if the argument `x` has it. An argument that is not a flag counts

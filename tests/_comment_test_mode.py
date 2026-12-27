@@ -275,12 +275,15 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
             return any(isinstance(p.body, Parts) and len(p.body.names) == 2 and not p.body.names[0].startswith(('tucker_core', 'tucker_supercore'))
                        for p in (comment.patterns if comment else ()))
 
-        def has(word, x, comment):
+        def has(p, x, comment):
+            word = p.word
+            if p.sizes is not None:                  # masks, with the mode sizes named beside the word
+                x = _properties.masks_at_shape(x, _properties.shape_named(p.sizes, call))
             if word == 'tied' and isinstance(x, (tuple, list)) and is_coordinates(comment):
                 raise LookupError('tied coordinates are those their shared geometry leaves alone: ask with the base point')
             if isinstance(x, (tuple, list)):         # raw data: the object it is, on the slots that real= names
-                for p in comment.patterns if comment else ():
-                    x = _properties.with_its_masks(x, p, call, values.get('shape'))
+                for pattern in comment.patterns if comment else ():
+                    x = _properties.with_its_masks(x, pattern, call, values.get('shape'))
                 frame = next((v for name, v in values.items() if isinstance(v, tuple) and 'masks' not in name
                               and (len(v) == 6 or len(v) == 4 and (isinstance(v[0], tuple) or name == 'frame'))), None)
                 for p in spec.inputs['frame'].patterns if frame is not None and frame is values.get('frame') else ():
@@ -314,11 +317,11 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                 for p in statement.properties:
                     given = flags.get(p.condition)
                     if not p.negated and (hasattr(given, 'data') or isinstance(given, tuple) and p.condition != 'sharing'):   # it has it if the argument has
-                        if not has(p.word, given, spec.inputs.get(p.condition)):
+                        if not has(p, given, spec.inputs.get(p.condition)):
                             continue
                     elif not is_asked_for(p, flags, spec.who, target):
                         continue
-                    if not has(p.word, y, next((c for c in spec.returns if c.target == '->' + target[6:]), None)):
+                    if not has(p, y, next((c for c in spec.returns if c.target == '->' + target[6:]), None)):
                         _record(spec, 'returns refused', '%s: %s does not have what its type states: %s'
                                 % (spec.who, target, p.word), None)
     except Exception as e:                           # noqa: BLE001 (the tool never raises)
