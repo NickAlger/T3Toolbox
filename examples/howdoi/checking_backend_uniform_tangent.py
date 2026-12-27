@@ -26,12 +26,12 @@ z_u, z_v = utv_operations.utv_to_ut3(frame[:4], u), utv_operations.utv_to_ut3(fr
 z_masks = utv_operations.utv_to_ut3_masks(frame[5])                                         # the masks of both
 U, V = (ut3_to_dense(ut3_apply_masks(z, frame[4], z_masks), frame[4]) for z in (z_u, z_v))
 
-print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
-print(utv_operations.utv_gauge_residual(frame, u) < 1e-12)
+print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) < 1e-12)
+print(utv_operations.utv_gauge_residual(frame[:4], u, frame[4], frame[5]) < 1e-12)
 
 w = (u[0] - v[0], u[1] - v[1])  # the difference
 print(np.isclose(utv_operations.utv_corewise_inner(w, w, frame[4], masks, 0) ** 0.5,  # 0: no stack axes
                  np.linalg.norm(U - V)))
 
-masked = ufv_masking.ufv_apply_frame_masks(frame)
-print(safety.frames_equal(masked, ufv_masking.ufv_apply_frame_masks(point.data)))
+masked = ufv_masking.ufv_apply_frame_masks(frame[:4], frame[4], frame[5])
+print(safety.frames_equal(masked, ufv_masking.ufv_apply_frame_masks(point.supercores, point.shape, point.masks.data)))

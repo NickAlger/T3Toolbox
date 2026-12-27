@@ -817,7 +817,7 @@ class TestTransposesOnTheRealSlots(unittest.TestCase):
     def _assert_needs_the_masks(self, op, out, dirty, ind):
         """The negative control: where the method masks nothing on entry, (c) fails on the garbage."""
         with unittest.mock.patch.object(ut3_masking, 'ut3_apply_masks', lambda cores, shape, masks: cores), \
-                unittest.mock.patch.object(ufv_masking, 'ufv_apply_frame_masks', lambda frame: tuple(frame[:4])):
+                unittest.mock.patch.object(ufv_masking, 'ufv_apply_frame_masks', lambda frame, shape, frame_masks: frame):
             unmasked = op(dirty)
         with self.assertRaisesRegex(AssertionError, 'garbage leaked'):
             self._assert_garbage_robust(out, ind, unmasked)

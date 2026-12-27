@@ -245,7 +245,7 @@ class TestLayerGaps(unittest.TestCase):
                 frame = M.base_point(T3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=C)).frame
                 v = M.randn(frame, K)
                 uframe, uv = ufv_conversions.t3tangent_to_ut3tangent(frame.data, v.coordinates, nU=5, rR=4)
-                back = ufv_conversions.ut3tangent_to_t3tangent(uframe, uv)
+                back = ufv_conversions.ut3tangent_to_t3tangent(uframe[:4], uv, uframe[4], uframe[5])
                 for index in np.ndindex(*K, *C):
                     f, w = functools.reduce(lambda tree, i: tree[i], index, back)
                     for got, whole in zip(f, frame.data):
@@ -647,12 +647,12 @@ class TestTangents(unittest.TestCase):
         groups = ((0, 1), (2,))
         for nD, nU in ((3, 2), (3, 5), (2, 4), (4, 4)):
             up, uv = ubv.UT3BasePoint.from_t3basepoint(p, nD=nD, nU=nU), ubv.UT3Tangent.from_t3tangent(v, nD=nD, nU=nU)
-            aux = sharing.ufv_shared_frame_data(up.frame.data, up.centers, groups)
+            aux = sharing.ufv_shared_frame_data(up.frame.supercores, up.centers, up.frame.shape, up.frame.masks.data, groups)
             with self.subTest(nD=nD, nU=nU):
                 out = retracted(up.frame.data, up.centers, uv.coordinates, shared_data=aux)
                 np.testing.assert_allclose(dense(out), expected, atol=1e-10)
         up, uv = ubv.UT3BasePoint.from_t3basepoint(p, nD=3), ubv.UT3Tangent.from_t3tangent(v, nD=3)
-        aux = sharing.ufv_shared_frame_data(up.frame.data, up.centers, groups)
+        aux = sharing.ufv_shared_frame_data(up.frame.supercores, up.centers, up.frame.shape, up.frame.masks.data, groups)
         D, U, L, R, shape, masks = up.frame.data
         D, L, R, down = (np.array(a) for a in (D, L, R, masks[0]))
         (Vc, Hc), (V, H), move = up.centers, uv.coordinates, [0, 2, 1]
@@ -696,11 +696,11 @@ class TestSharedFactors(unittest.TestCase):
     def test_the_modes_of_a_group_have_their_slots_in_the_same_places(self):
         p = ubv.UT3BasePoint.from_t3basepoint(t3m.shared(M, (0, 0, 1)).base_point(self._tied(())), nD=3)
         D, U, L, R, shape, masks = p.frame.data
-        sharing.ufv_shared_frame_data(p.frame.data, p.centers, self.GROUPS)
+        sharing.ufv_shared_frame_data(p.frame.supercores, p.centers, p.frame.shape, p.frame.masks.data, self.GROUPS)
         down = masks[0].copy()
         down[1] = down[1][[0, 2, 1]]
         with self.assertRaisesRegex(ValueError, 'rank masks'):
-            sharing.ufv_shared_frame_data((D, U, L, R, shape, (down,) + masks[1:]), p.centers, self.GROUPS)
+            sharing.ufv_shared_frame_data((D, U, L, R), p.centers, shape, (down,) + masks[1:], self.GROUPS)
 
 
 class TestSVDs(unittest.TestCase):

@@ -280,7 +280,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
         self.assertEqual([m.shape for m in masks], [(3,) + C + (nD,), (3,) + C + (nU,), (4,) + C + (rL,), (4,) + C + (rR,)])
         self.assertTrue(np.array_equal(masks[0].sum(axis=-1), target[0]))
         self.assertTrue(np.array_equal(masks[2].sum(axis=-1)[:-1], target[1][:-1]))
-        D, U, L, R = ufv_masking.ufv_apply_frame_masks(frame)
+        D, U, L, R = ufv_masking.ufv_apply_frame_masks(frame[:4], frame[4], frame[5])
         for i, *c in np.ndindex((3,) + C):
             at = (i,) + tuple(c)
             d, u, l, r, l1, r1 = (m[j][tuple(c)] for m, j in zip(masks + masks[2:], (i, i, i, i, i + 1, i + 1)))
@@ -320,7 +320,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
             frame, split = uniform_augmented_frames.ufv_augmented_frame(old[1], *target, sharing=sharing, tucker_block=4,
                                                                         tt_block=5)
             nT, rT = frame[0].shape[-2], frame[2].shape[-1]
-            v = tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame))
+            v = tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
             own = tuple(m.sum(axis=-1) for m in old[0][3])
             for ranks in ((None, None), own):
                 got, _ = uniform_augmented_frames.utv_align_augmented_frame(frame, v, split, *ranks, sharing=sharing)
@@ -338,7 +338,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
 
                 def project(frame, hint):
                     seen.append((frame[0].shape, frame[2].shape))
-                    return tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame))
+                    return tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
                 with self.subTest(increase=name, oversampling=oversampling):
                     frame, _ = uniform_augmented_frames.ufv_aligned_augmented_frame(
                         old[1], *target, None, project, level, oversampling=oversampling, max_passes=5, tol=0.0)

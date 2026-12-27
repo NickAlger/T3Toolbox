@@ -37,6 +37,6 @@ print(np.allclose(dense((*up, shape, up_masks)), X))
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
-print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
+print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) < 1e-12)
 print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in centers[1]],
       [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in centers[0]])

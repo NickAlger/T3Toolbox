@@ -19,6 +19,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import project_onto
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
@@ -119,7 +120,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         UF, um = ubv.ufv_aligned_augmented_frame(ubv._frame_of(uold), *TARGET, uhint, t3m.MANIFOLD.project_ambient,
                                               widths, **kw)
         UFb, umb = uniform_augmented_frames.ufv_aligned_augmented_frame(uold, *TARGET, uhint.data,
-                                                                  utvo.utv_project_ut3_onto_tangent_space, widths, **kw)
+                                                                  project_onto, widths, **kw)
         self.assertTrue(equal_trees(UF.data, UFb) and np.array_equal(um, umb))
 
     def test_align_augmented_depends_on_the_tangent_only(self):

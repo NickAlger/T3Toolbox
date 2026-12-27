@@ -329,7 +329,7 @@ def ufv_augmented_frame(
                              'the old block). Give a larger %s, or widen the old point first: x_old.widened(n=, r=).'
                              % (name, k.max(), option, width, option))
     nT, rT = Na + Ka, Rb + Kb
-    D0, U0, L0, R0 = ufv_masking.ufv_apply_frame_masks(old_frame_data)              # masked once
+    D0, U0, L0, R0 = ufv_masking.ufv_apply_frame_masks(old_frame_data[:4], shape, masks)              # masked once
     D0, U0 = _pad_trailing(D0, (Na, N)), _pad_trailing(U0, (Rb, Na, Rb))
     L0, R0 = _pad_trailing(L0, (Rb, Na, Rb)), _pad_trailing(R0, (Rb, Na, Rb))
     mD0, mU0, mL0, mR0 = _pad_mask(mD0, Na), _pad_mask(mU0, Na), _pad_mask(mL0, Rb), _pad_mask(mR0, Rb)
@@ -448,7 +448,7 @@ def ufv_augmented_centers(
     match_types(ufv_augmented_centers, locals())
     xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
     dtype = frame_data[0].dtype
-    shapes = ufv_operations.ufv_coordinate_shapes(frame_data)
+    shapes = ufv_operations.ufv_coordinate_shapes(frame_data[:4])
     if old_centers is None:
         return tuple(xnp.zeros(s, dtype=dtype) for s in shapes)
     new_masks = ufv_masking.ufv_coordinate_masks(frame_data[5])
@@ -829,7 +829,7 @@ def _utv_align_kernel(
     dtype = xnp.result_type(D, V)
     zeros = lambda *s: xnp.zeros(s, dtype=dtype)
 
-    D, U, L, R = ufv_masking.ufv_apply_frame_masks((D, U, L, R, shape, masks))            # masked once
+    D, U, L, R = ufv_masking.ufv_apply_frame_masks((D, U, L, R), shape, masks)            # masked once
     V, H = ufv_masking.ufv_apply_coordinates_masks((V, H), shape, ufv_masking.ufv_coordinate_masks(masks))
 
     # -- step 1: far-side messages at the old frames
@@ -1108,7 +1108,7 @@ def ufv_compact_frame(
     L = take(take(take(L, a3(iL[:-1]), -3), b3(iD), -2), c3(iL[1:]), -1)
     R = take(take(take(R, a3(iR[:-1]), -3), b3(iD), -2), c3(iR[1:]), -1)
     masks = _level_masks(counts, masks[2][0], masks[3][-1], (WD, WU, WL, WR))
-    return ufv_masking.ufv_apply_frame_masks((D, U, L, R, shape, masks)) + (tuple(shape), masks)
+    return ufv_masking.ufv_apply_frame_masks((D, U, L, R), shape, masks) + (tuple(shape), masks)
 
 
 def _record(

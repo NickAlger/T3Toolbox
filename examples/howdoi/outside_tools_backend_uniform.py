@@ -39,7 +39,7 @@ masks = ufv_masking.ufv_coordinate_masks(frame[5])     # what the coordinates ar
 u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
 
 c = t3_to_vector(ufv_conversions.ut3coordinates_to_t3coordinates(u, frame[4], masks))
-shapes = fv_operations.fv_coordinate_shapes(ufv_conversions.ut3frame_to_t3frame(frame))
+shapes = fv_operations.fv_coordinate_shapes(ufv_conversions.ut3frame_to_t3frame(frame[:4], frame[4], frame[5]))
 nU, N = u[0].shape[-2:]
 rL, nD, rR = u[1].shape[-3:]
 u_again = ufv_conversions.t3coordinates_to_ut3coordinates(

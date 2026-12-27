@@ -1035,28 +1035,25 @@ def ut3_tucker_factors_shared(
 
 
 def ufv_shared_frame_data(
-        frame_data: Annotated[
+        frame: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
                 Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
                 Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
                 Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Sequence[int], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                    ],
-                    Spec(name='masks')
-                ],
             ],
             Spec(properties='orthonormal frame')
         ],
         centers: Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         groups: Tuple[Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
 ) -> 'SharedFrameData':
@@ -1075,10 +1072,10 @@ def ufv_shared_frame_data(
     dims (frame stack ``C`` leading; ``row_splits`` are multiples of the padded ``nU``).
     '''
     match_types(ufv_shared_frame_data, locals())
-    _validate_group_tucker_rank_masks(frame_data[5][0], groups)
-    masked_centers = ufv_masking.ufv_apply_coordinates_masks(centers, frame_data[4],
-                                                             ufv_masking.ufv_coordinate_masks(frame_data[5]))
-    ragged_form = fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), masked_centers, groups)
+    _validate_group_tucker_rank_masks(frame_masks[0], groups)
+    masked_centers = ufv_masking.ufv_apply_coordinates_masks(centers, shape,
+                                                             ufv_masking.ufv_coordinate_masks(frame_masks))
+    ragged_form = fv_shared_frame_data(ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks), masked_centers, groups)
     return dc.replace(ragged_form, layout='uniform')
 
 

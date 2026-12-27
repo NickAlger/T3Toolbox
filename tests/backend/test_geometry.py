@@ -455,7 +455,7 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
                 for a, b in zip(_leaves(frame[:4]) + list(centers), _leaves(ref_frame[:4]) + list(ref_coordinates[:2])):
                     self.assertTrue(np.array_equal(a, b))
                 self.assertEqual(frame[4], ref_frame[4])
-                residual = np.asarray(ufv_centers_consistency_residual(frame, centers))
+                residual = np.asarray(ufv_centers_consistency_residual(frame[:4], centers, frame[4], frame[5]))
                 self.assertLess(float(residual.max()), 1e-12)
                 cgeom = bgeo.UniformCorewiseGeometryOps.from_point(xu.data)
                 cframe, ccenters = cgeom.base_point((xu.data[0], xu.data[1]))

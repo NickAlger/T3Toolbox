@@ -12,7 +12,7 @@ four supercores, ``frame = (down, up, left, right)``, and the bare coordinates `
 ``utv_probe`` returns the packed form.
 
 **Every slot is real**, as in :py:mod:`~t3toolbox.backend.sampling.ut3_sampling`. For a frame with masks, ``f = (down, up, left, right, shape, masks)``,
-give ``ufv_masking.ufv_apply_frame_masks(f)``, and mask the coordinates and what a transpose returns with
+give ``ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)``, and mask the coordinates and what a transpose returns with
 :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_apply_coordinates_masks`, by the frame's masks over the stack ``K``
 (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks_over_stack`). A negative entries index is first brought into range by the
 mode sizes (:py:func:`~t3toolbox.backend.sampling.sampling_variables.uniform_index`).

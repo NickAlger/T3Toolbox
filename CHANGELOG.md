@@ -76,6 +76,17 @@ All notable changes to T3Toolbox are documented here. The format follows
   `shared_data` where there is one. The end masks say which block a leg is in, so apply the masks before closing with ones, or close with `utv_to_ut3_boundaries`.
   `utv_retract(frame, centers, coordinates, shape, frame_masks)` returns `cores, masks`.
 
+  The functions that read a frame take `frame`, its four supercores `(D, U, L, R)`, then what stands at it, then `shape` and `frame_masks`, each where it is used, in place of one tuple of six:
+
+  | Function | Now |
+  |---|---|
+  | `ufv_apply_frame_masks`, `ut3frame_to_t3frame`, `ufv_frame_orthogonality_residual` | `(frame, shape, frame_masks)` |
+  | `utv_orthogonal_gauge_projection`, `utv_oblique_gauge_projection`, `utv_gauge_residual`, `ut3tangent_to_t3tangent` | `(frame, coordinates, shape, frame_masks, ...)` |
+  | `ufv_centers_consistency_residual`, `ufv_lift_factors`, `ufv_tied_lift_factors`, `sharing.ufv_shared_frame_data` | `(frame, centers, shape, frame_masks, ...)` |
+  | `utv_project_ut3_onto_tangent_space` | `(frame, x, shape, frame_masks, x_masks, ...)`, `x` the two supercores |
+  | `utv_corewise_lift`, `utv_corewise_lift_transpose` | `(coordinates, lift_factors, shape, frame_masks)`, `(core_directions, lift_factors, shape, frame_masks)`: they never read the frame |
+  | `ufv_coordinate_shapes`, `utv_unstack_tangent_stack` | `(frame)`, `(frame, coordinates)`: neither shape nor masks |
+
   `ut3_concatenate` no longer pads the pieces to one width: widen them first, supercores and masks. Seams whose real slots differ are refused by `ut3_concatenate_masks`. The
   methods of `UniformTuckerTensorTrain` and of the corewise vectors are as before.
 

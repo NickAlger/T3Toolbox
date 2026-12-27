@@ -47,7 +47,7 @@ and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
 | One SVD at one edge | [`x.down_svd_tucker_core(i)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.down_svd_tucker_core), [`left_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.left_svd_tt_core), [`right_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.right_svd_tt_core), [`up_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.up_svd_tt_core), ragged only | [`t3_down_svd_tucker_core(x, i)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_down_svd_tucker_core), [`t3_left_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_left_svd_tt_core), [`t3_right_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_right_svd_tt_core), [`t3_up_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_up_svd_tt_core) | none |
 | Is it in left or right form? | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x[:2], x[2], x[3], 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
 | All four forms at once: the frame | [`t3_orthogonal_representations(x).frame`](#t3toolbox.tangent_vectors.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
-| Is the frame orthogonal? | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
+| Is the frame orthogonal? | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5])`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
 
 On uniform objects the frame is a `UT3Frame`, built with
 [`ut3_orthogonal_representations(x).frame`](#t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations)
@@ -669,7 +669,7 @@ index `k` leading each, so `[1][k]` is the non-orthogonal core of the form ortho
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
-print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
+print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) < 1e-12)
 print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in centers[1]],
       [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in centers[0]])
 ```

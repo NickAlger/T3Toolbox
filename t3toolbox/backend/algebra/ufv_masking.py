@@ -160,21 +160,18 @@ def ufv_make_frame_masks(
 
 
 def ufv_apply_frame_masks(
-        data: Tuple[
+        frame: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
             Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
             Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
             Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Sequence[int], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -186,8 +183,8 @@ def ufv_apply_frame_masks(
     ``shape_mask`` is reconstructed on the host from the static ``shape`` ints (``np``, never ``jnp`` --
     a traced mask breaks the layer; see ``docs/contributor/uniform_pytree_composition.md``)."""
     match_types(ufv_apply_frame_masks, locals())
-    (down_tucker_supercore, up_tt_supercore, left_tt_supercore, right_tt_supercore,
-     shape, (down_mask, up_mask, frame_left_mask, frame_right_mask)) = data
+    down_tucker_supercore, up_tt_supercore, left_tt_supercore, right_tt_supercore = frame
+    down_mask, up_mask, frame_left_mask, frame_right_mask = frame_masks
 
     d = down_tucker_supercore.shape[0]
     ss = down_tucker_supercore.shape[1:-2]

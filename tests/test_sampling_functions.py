@@ -744,7 +744,7 @@ class TestTheUniformTwins(unittest.TestCase):
                                 xu, s, cu, du, sum_over_samples=sos, **kw)), Kp)
 
     def test_the_tangent_twins(self):
-        rf, uf, rv, uv = self.rf.data, masking.ufv_apply_frame_masks(self.uf.data), self.rv, self.masked_coordinates(self.uv.coordinates)
+        rf, uf, rv, uv = self.rf.data, masking.ufv_apply_frame_masks(self.uf.supercores, self.uf.shape, self.uf.masks.data), self.rv, self.masked_coordinates(self.uv.coordinates)
         for kind in KINDS:
             for order in ORDERS[kind]:
                 kw = order_kw(kind, order)

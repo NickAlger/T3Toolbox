@@ -22,9 +22,9 @@ g = t3t.MANIFOLD.randn(F, entrywise=True).coordinates  # not gauged
 
 if safety.checks_active(frame[:4], u, g):
     tol = safety.effective_rtol(frame[:4], u, g)
-    print(ufv_operations.ufv_frame_orthogonality_residual(frame) <= tol)
-    print(utv_operations.utv_gauge_residual(frame, u) <= tol,
-          utv_operations.utv_gauge_residual(frame, g) <= tol)
+    print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) <= tol)
+    print(utv_operations.utv_gauge_residual(frame[:4], u, frame[4], frame[5]) <= tol,
+          utv_operations.utv_gauge_residual(frame[:4], g, frame[4], frame[5]) <= tol)
 
-masked = ufv_masking.ufv_apply_frame_masks(frame)
+masked = ufv_masking.ufv_apply_frame_masks(frame[:4], frame[4], frame[5])
 print(safety.frames_equal(masked, masked))

@@ -38,7 +38,7 @@ program in the section its heading links to.
 | Scalar multiple | [`2.5 * u`](#t3toolbox.tangent_vectors.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1])` |
 | Inner product (backend: of gauged coordinates) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, shape, masks, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `shape = frame[4]`, `masks = ufv_coordinate_masks(frame[5])` |
 | Norm (backend: of gauged coordinates) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, shape, masks, 0) ** 0.5` |
-| Gauge a vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Gauge a vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame[:4], g, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
 | Convert to a T3 | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame[:4], u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 
 On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.to_ut3()`.
@@ -846,7 +846,7 @@ print(np.isclose(utv_operations.utv_corewise_inner(u, v, shape, masks, 0), np.su
 print(np.isclose(utv_operations.utv_corewise_inner(u, u, shape, masks, 0) ** 0.5, np.linalg.norm(U)))
 
 print(np.isclose(utv_operations.utv_corewise_inner(u, g, shape, masks, 0), np.sum(U * G)))  # not gauged: wrong
-g_gauged = utv_operations.utv_oblique_gauge_projection(frame, g)
+g_gauged = utv_operations.utv_oblique_gauge_projection(frame[:4], g, frame[4], frame[5])
 print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, shape, masks, 0), np.sum(U * G)))
 
 Vc, Hc = centers  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)

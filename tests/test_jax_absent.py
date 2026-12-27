@@ -269,7 +269,7 @@ with warnings.catch_warnings():
     _up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
     uframe, ucenters = _up.frame, _up.centers
     residuals = [fvo.fv_centers_consistency_residual(frame.data, centers),
-                 ufvo.ufv_centers_consistency_residual(uframe.data, tuple(ucenters)),
+                 ufvo.ufv_centers_consistency_residual(uframe.supercores, tuple(ucenters), uframe.shape, uframe.masks.data),
                  _p.consistency_residual, _up.consistency_residual]
     for residual in residuals:
         assert isinstance(residual, np.ndarray) and residual.shape == (2,) and np.all(residual < 1e-12), residual

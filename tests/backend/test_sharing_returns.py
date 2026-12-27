@@ -47,7 +47,7 @@ class TestTiedAndGaugedCoordinates(unittest.TestCase):
                 uframe, ucenters = ufvc.t3frame_to_ut3frame(frame, **WIDTHS), ufvc.t3coordinates_to_ut3coordinates(centers, **WIDTHS)
                 masks = tuple(np.broadcast_to(m[:, None], (3, 4) + m.shape[1:]) for m in ufv_masking.ufv_coordinate_masks(uframe[5]))
                 uV, uH = sharing.ufv_share_tucker_coordinates(ufvc.t3coordinates_to_ut3coordinates(gauged, **WIDTHS), SHAPE, masks,
-                                                              sharing.ufv_shared_frame_data(uframe, ucenters, GROUPS))
+                                                              sharing.ufv_shared_frame_data(uframe[:4], ucenters, uframe[4], uframe[5], GROUPS))
                 uV = [uV[i][..., :V[i].shape[-2], :SHAPE[i]] for i in range(3)]
 
                 self.assertGreater(_distance_to_tied([W[0] for W in gauged[0]], frame, centers), 1e-3)     # untied before

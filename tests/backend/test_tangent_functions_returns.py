@@ -104,9 +104,10 @@ class TestStatedProperties(unittest.TestCase):
             uframe = ufvc.t3frame_to_ut3frame(frame, **PAD)
             uc, uv = (ufvc.t3coordinates_to_ut3coordinates(c, **PAD) for c in (centers, v))
             uz = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*z), N=9, n=5, r=6).data
-            ucompanion = sharing.ufv_shared_frame_data(uframe, uc, companion.groups)
-            for function, x in ((utvo.utv_orthogonal_gauge_projection, uv), (utvo.utv_project_ut3_onto_tangent_space, uz)):
-                tied = _real_slots(frame, function(uframe, x, ucompanion))
+            ucompanion = sharing.ufv_shared_frame_data(uframe[:4], uc, uframe[4], uframe[5], companion.groups)
+            for tied in (utvo.utv_orthogonal_gauge_projection(uframe[:4], uv, *uframe[4:], ucompanion),
+                         utvo.utv_project_ut3_onto_tangent_space(uframe[:4], uz[:2], *uframe[4:], uz[3], ucompanion)):
+                tied = _real_slots(frame, tied)
                 self.assertLess(_gauge_residual(frame, tied), 1e-10)
                 self.assertLess(_untied(frame, centers, tied[0]), 1e-10)
 
@@ -121,7 +122,7 @@ class TestStatedProperties(unittest.TestCase):
             for gaps in (False, True):
                 if gaps:
                     uframe, uc, uv = _with_gaps(uframe, uc, uv)
-                ucompanion = sharing.ufv_shared_frame_data(uframe, uc, companion.groups)
+                ucompanion = sharing.ufv_shared_frame_data(uframe[:4], uc, uframe[4], uframe[5], companion.groups)
                 for shared in (False, True):
                     with self.subTest(gaps=gaps, shared=shared):
                         y = tvo.tv_retract(frame, centers, tied, companion if shared else None)
@@ -152,7 +153,7 @@ class TestStatedProperties(unittest.TestCase):
     def test_the_frame_must_be_orthonormal(self):
         """What the signatures ask of the frame: at a frame that is not orthonormal the projections do not gauge."""
         for f, argument in ((tvo.tv_orthogonal_gauge_projection, 'frame'), (tvo.tv_oblique_gauge_projection, 'frame'),
-                            (utvo.utv_orthogonal_gauge_projection, 'frame_data'), (utvo.utv_oblique_gauge_projection, 'frame_data')):
+                            (utvo.utv_orthogonal_gauge_projection, 'frame'), (utvo.utv_oblique_gauge_projection, 'frame')):
             self.assertIn('orthonormal frame', _stated(f, argument))
         for frame, _, _, v, _ in self._tied_points():
             skewed = tuple(tuple(np.random.randn(*c.shape) for c in store) for store in frame)

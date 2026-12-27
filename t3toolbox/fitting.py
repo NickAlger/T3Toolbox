@@ -810,7 +810,7 @@ class LocalModel:
                 safety._require_tied(p, self.geometry.sharing, 'LocalModel', 'the trial vector')
             return self.backend.riesz(raw)
         if _is_uniform_frame(self._frame):
-            gauged = utv_operations.utv_oblique_gauge_projection(self._frame.data, p.coordinates)
+            gauged = utv_operations.utv_oblique_gauge_projection(self._frame.supercores, p.coordinates, self._frame.shape, self._frame.masks.data)
         else:
             gauged = tv_operations.tv_oblique_gauge_projection(self._frame.data, raw)
         if isinstance(self.geometry, t3m.SharedManifoldGeometry):     # safe mode: a tangent of the shared manifold
@@ -1174,7 +1174,7 @@ def check_given_base_point(
         return
     if uniform:
         base = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(data[:4], centers), data[4], ufv_masking.ufv_point_cores_masks(data[5]))
-        consistency = ufv_operations.ufv_centers_consistency_residual(data, centers)
+        consistency = ufv_operations.ufv_centers_consistency_residual(data[:4], centers, data[4], data[5])
     else:
         base = t3.TuckerTensorTrain(*fv_operations.fv_point_cores(data, centers))
         consistency = fv_operations.fv_centers_consistency_residual(data, centers)

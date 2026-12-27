@@ -63,7 +63,7 @@ import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _masking_caller import dense_of, retracted
+from _masking_caller import dense_of, project_onto, retracted
 import _augmented_frame_oracles as oracles
 import _uniform_augmented_frame_testing as testing
 import test_augmented_frame as ragged_tests                 # T1's cases and setup (as a module: no re-collection)
@@ -723,7 +723,7 @@ class TestLoopAgainstRagged(unittest.TestCase):
                                                                      tvo.tv_project_t3_onto_tangent_space,
                                                                      sharing=sharing, **kw)
                 Fu, mu = uniform_augmented_frames.ufv_aligned_augmented_frame(
-                    uold, *target, uhint.data, utvo.utv_project_ut3_onto_tangent_space, widths, sharing=sharing, **kw)
+                    uold, *target, uhint.data, project_onto, widths, sharing=sharing, **kw)
                 self.assertEqual(np.shape(mu), (len(movements),))                   # one per pass run
                 self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(mu, movements)), 1e-12)
                 self.assertLessEqual(frame_distance(testing.ragged(Fu), F), 1e-9)
@@ -764,7 +764,7 @@ class TestLoopAgainstRagged(unittest.TestCase):
         _, _, uold, _, uhint, widths = loop_case(shape, ((2, 3, 3, 2), (1, 2, 3, 2, 1)), target)
         with self.assertRaisesRegex(ValueError, 'ufv_aligned_augmented_frame: old_frame_data(.|\\n)*one at a time'):
             uniform_augmented_frames.ufv_aligned_augmented_frame(testing.stack_frames([uold, uold]), *target, uhint.data,
-                                                           utvo.utv_project_ut3_onto_tangent_space, widths)
+                                                           project_onto, widths)
 
 
 class TestLoopSchedule(unittest.TestCase):
@@ -774,7 +774,7 @@ class TestLoopSchedule(unittest.TestCase):
     def setUp(self):
         self.shape, self.target = (4, 5, 4, 3), ((3, 3, 3, 2), (1, 3, 3, 2, 1))
         _, _, self.old, _, self.hint, self.widths = loop_case(self.shape, ((2, 2, 2, 2), (1, 2, 2, 2, 1)), self.target)
-        self.project = utvo.utv_project_ut3_onto_tangent_space
+        self.project = project_onto
 
     def run_recorded(self, **kw):
         """[(update, output Tucker ranks or None)] per pass."""

@@ -302,7 +302,7 @@ class TestVectorSpace(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
         ones = tuple(np.ones_like(c) for c in B.data[:4])
-        ind = ufv_masking.ufv_apply_frame_masks(ones + (B.shape, B.masks.data))   # 1 on real slots, 0 on pad
+        ind = ufv_masking.ufv_apply_frame_masks(ones, B.shape, B.masks.data)   # 1 on real slots, 0 on pad
         garbage = tuple(c * i + 999.0 * (1.0 - i) for c, i in zip(B.data[:4], ind))
         B2 = ubv.UT3Frame(*garbage, B.shape, B.masks)
         v = ubv.UT3Tangent(B, V)
@@ -832,7 +832,7 @@ class TestExactMasks(unittest.TestCase):
         for which in ('utv_orthogonal_gauge_projection', 'utv_oblique_gauge_projection'):
             for ss, K, fp in _CONFIGS:
                 v = _make_tangent(ss, K, fp)
-                gd = getattr(self.utv_operations, which)(v.frame.data, v.coordinates)
+                gd = getattr(self.utv_operations, which)(v.frame.supercores, v.coordinates, v.frame.shape, v.frame.masks.data)
                 with self.subTest(which=which, ss=ss, K=K, fp=fp):
                     # gauge stays at the frame: bare coordinates of the same shapes, read through its masks
                     self.assertEqual([np.shape(a) for a in gd], [np.shape(a) for a in v.coordinates])
@@ -842,7 +842,7 @@ class TestExactMasks(unittest.TestCase):
             B, _ = _frame(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss), force_pad=fp)
             xu = (ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss), **_PAD_T3)
                   if fp else ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss)))
-            pv = self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)
+            pv = self.utv_operations.utv_project_ut3_onto_tangent_space(B.supercores, xu.supercores, B.shape, B.masks.data, xu.masks.data)
             with self.subTest(ss=ss, fp=fp):
                 self.assertEqual([np.shape(a) for a in pv], [np.shape(a) for a in ubv.UT3Tangent.zeros(B).coordinates])
 
@@ -905,9 +905,9 @@ class TestGarbageInputRobustness(unittest.TestCase):
                 v = _make_tangent(ss, K, fp)
                 vc = _corrupt(v)
                 proj = getattr(self.utv_operations, which)
-                clean = np.asarray(ubv.UT3Tangent(v.frame, proj(v.frame.data, v.coordinates)).to_dense())
+                clean = np.asarray(ubv.UT3Tangent(v.frame, proj(v.frame.supercores, v.coordinates, v.frame.shape, v.frame.masks.data)).to_dense())
                 dirty = np.asarray(ubv.UT3Tangent(
-                    v.frame, proj(vc.frame.data, vc.coordinates)).to_dense())
+                    v.frame, proj(vc.frame.supercores, vc.coordinates, vc.frame.shape, vc.frame.masks.data)).to_dense())
                 with self.subTest(which=which, ss=ss, K=K, fp=fp):
                     self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
 
@@ -915,8 +915,8 @@ class TestGarbageInputRobustness(unittest.TestCase):
         for ss, K, fp in _CONFIGS:
             v = _make_tangent(ss, K, fp)
             vc = _corrupt(v)
-            clean = np.asarray(self.utv_operations.utv_gauge_residual(v.frame.data, v.coordinates))
-            dirty = np.asarray(self.utv_operations.utv_gauge_residual(vc.frame.data, vc.coordinates))
+            clean = np.asarray(self.utv_operations.utv_gauge_residual(v.frame.supercores, v.coordinates, v.frame.shape, v.frame.masks.data))
+            dirty = np.asarray(self.utv_operations.utv_gauge_residual(vc.frame.supercores, vc.coordinates, vc.frame.shape, vc.frame.masks.data))
             with self.subTest(ss=ss, K=K, fp=fp):
                 self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
 
@@ -925,9 +925,9 @@ class TestGarbageInputRobustness(unittest.TestCase):
             B, _ = _frame(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss), force_pad=fp)
             xt = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss)
             xu = ut3.UniformTuckerTensorTrain.from_t3(xt, **_PAD_T3) if fp else ut3.UniformTuckerTensorTrain.from_t3(xt)
-            clean = np.asarray(ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2]).to_dense())
+            clean = np.asarray(ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.supercores, xu.supercores, B.shape, B.masks.data, xu.masks.data)[:2]).to_dense())
             Bc = _corrupt(B)
-            dirty = np.asarray(ubv.UT3Tangent(Bc, self.utv_operations.utv_project_ut3_onto_tangent_space(Bc.data, _corrupt(xu).data)[:2]).to_dense())
+            dirty = np.asarray(ubv.UT3Tangent(Bc, self.utv_operations.utv_project_ut3_onto_tangent_space(Bc.supercores, _corrupt(xu).supercores, Bc.shape, Bc.masks.data, xu.masks.data)[:2]).to_dense())
             with self.subTest(ss=ss, fp=fp):
                 self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
 
@@ -1013,7 +1013,7 @@ class TestGauge(unittest.TestCase):
 
     def _gauged_tangent(self, v, which):  # apply a backend gauge projection -> a new UT3Tangent
         proj = getattr(self.utv_operations, which)
-        return ubv.UT3Tangent(v.frame, proj(v.frame.data, v.coordinates))
+        return ubv.UT3Tangent(v.frame, proj(v.frame.supercores, v.coordinates, v.frame.shape, v.frame.masks.data))
 
     def _ragged(self, leaf):
         return leaf.to_t3tangent()
@@ -1090,7 +1090,7 @@ class TestGauge(unittest.TestCase):
 
         def f(u, dn, lt, rt, tk, tt):
             bd = (u, dn, lt, rt, bsh, bmk)
-            vd = self.utv_operations.utv_oblique_gauge_projection(bd, (tk, tt))
+            vd = self.utv_operations.utv_oblique_gauge_projection(bd[:4], (tk, tt), bd[4], bd[5])
             return ubv.UT3Tangent(ubv._frame_of(bd), tuple(vd[:2])).to_dense()
 
         dense = np.asarray(jax.jit(f)(Bj.data[0], Bj.data[1], Bj.data[2], Bj.data[3], Vj[0], Vj[1]))
@@ -1110,7 +1110,7 @@ class TestProjectOntoTangent(unittest.TestCase):
     def _check_pair(self, p, x):  # p, x: ragged TuckerTensorTrains (same shape); project x onto tangent at p's frame
         B = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(p)).frame
         xu = ut3.UniformTuckerTensorTrain.from_t3(x)
-        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
+        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.supercores, xu.supercores, B.shape, B.masks.data, xu.masks.data)[:2])
         rb = B.to_t3frame()
         rvar = self.tops.tv_project_t3_onto_tangent_space(rb.data, x.data)
         rd = bvf.T3Tangent(rb, tuple(rvar)).to_dense()
@@ -1132,7 +1132,7 @@ class TestProjectOntoTangent(unittest.TestCase):
             ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(S, (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,)))).frame
         xs = t3.TuckerTensorTrain.randn(S, (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
         xu = ut3.UniformTuckerTensorTrain.from_t3(xs)
-        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
+        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.supercores, xu.supercores, B.shape, B.masks.data, xu.masks.data)[:2])
         ud = np.asarray(uv.to_dense())
         rb_tree, x_tree = B.to_t3frame(), xs.unstack()
         for i in range(2):
@@ -1152,7 +1152,7 @@ class TestProjectOntoTangent(unittest.TestCase):
             xs.append((ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=3), x))
         B = ubv.UT3Frame.stack(bases)
         xu = ut3.UniformTuckerTensorTrain.stack([xe[0] for xe in xs])
-        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
+        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.supercores, xu.supercores, B.shape, B.masks.data, xu.masks.data)[:2])
         ud = np.asarray(uv.to_dense())
         for i in range(2):
             rvar = self.tops.tv_project_t3_onto_tangent_space(bases[i].to_t3frame().data, xs[i][1].data)
@@ -1168,12 +1168,12 @@ class TestProjectOntoTangent(unittest.TestCase):
         bsh, bmk, xsh, xmk = B.data[4], B.data[5], xu.data[2], xu.data[3]
 
         def f(u, dn, lt, rt, xtk, xtt):
-            vd = self.utv_operations.utv_project_ut3_onto_tangent_space((u, dn, lt, rt, bsh, bmk), (xtk, xtt, xsh, xmk))
+            vd = self.utv_operations.utv_project_ut3_onto_tangent_space((u, dn, lt, rt), (xtk, xtt), bsh, bmk, xmk)
             return ubv.UT3Tangent(ubv._frame_of((u, dn, lt, rt, bsh, bmk)), tuple(vd[:2])).to_dense()
 
         dense = np.asarray(jax.jit(f)(B.data[0], B.data[1], B.data[2], B.data[3], xu.data[0], xu.data[1]))
         ref = np.asarray(ubv.UT3Tangent(B.to_numpy(), self.utv_operations.utv_project_ut3_onto_tangent_space(
-            B.to_numpy().data, xu.to_numpy().data)[:2]).to_dense())
+            B.to_numpy().supercores, xu.to_numpy().supercores, B.shape, B.masks.data, xu.masks.data)[:2]).to_dense())
         self.assertTrue(np.allclose(dense, ref, rtol=1e-3, atol=1e-3))
 
 
@@ -1609,7 +1609,7 @@ def _utv_gauge_residual_b6ad78b(frame_data, coordinates_data):
     """Reference implementation: the pre-S7b ``utv_gauge_residual`` body (b6ad78b, numpy branch). The
     ``scale=None`` path must match it to roundoff (bitwise at S7b, checked once out-of-tree; a permanent bitwise
     test would pin the float summation order and fail on any harmless refactor)."""
-    down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
+    down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data[:4], frame_data[4], frame_data[5])
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data, frame_data[4],
                                                        ufv_masking.ufv_coordinate_masks_over_stack(
                                                            frame_data[5], frame_data[0].shape[1:-2],
@@ -1643,29 +1643,29 @@ class TestUniformGaugeResidualBackend(unittest.TestCase):
                     v = ubv.UT3Tangent.zeros(v.frame, tangent_stack_shape=K)
                 with self.subTest(ss=ss, K=K, fp=fp, which=which):
                     ref = _utv_gauge_residual_b6ad78b(v.frame.data, v.coordinates)
-                    default = utv_operations.utv_gauge_residual(v.frame.data, v.coordinates)
+                    default = utv_operations.utv_gauge_residual(v.frame.supercores, v.coordinates, v.frame.shape, v.frame.masks.data)
                     self.assertEqual(np.shape(default), v.stack_shape)
                     self.assertTrue(np.allclose(default, ref, rtol=1e-13, atol=0.0))
-                    for got in (utv_operations.utv_gauge_residual(v.frame.data, v.coordinates, scale=None),
+                    for got in (utv_operations.utv_gauge_residual(v.frame.supercores, v.coordinates, v.frame.shape, v.frame.masks.data, scale=None),
                                 v.gauge_residual()):                          # the frontend: the same code path
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(default).tobytes())
 
     def test_explicit_scale_floor_and_shape_check(self):
         v = _make_tangent((2,), (3,), True)                                      # K+C = (3, 2), forced pad
         fd, vd = v.frame.data, v.coordinates
-        default = utv_operations.utv_gauge_residual(fd, vd)
+        default = utv_operations.utv_gauge_residual(fd[:4], vd, fd[4], fd[5])
         own = np.asarray(v.coordinate_norm())
-        self.assertTrue(np.array_equal(utv_operations.utv_gauge_residual(fd, vd, scale=0.0), default))
-        self.assertTrue(np.array_equal(utv_operations.utv_gauge_residual(fd, vd, scale=0.5 * own), default))
+        self.assertTrue(np.array_equal(utv_operations.utv_gauge_residual(fd[:4], vd, fd[4], fd[5], scale=0.0), default))
+        self.assertTrue(np.array_equal(utv_operations.utv_gauge_residual(fd[:4], vd, fd[4], fd[5], scale=0.5 * own), default))
         big = 1e6 * own
-        self.assertTrue(np.allclose(utv_operations.utv_gauge_residual(fd, vd, scale=big), default * own / big,
+        self.assertTrue(np.allclose(utv_operations.utv_gauge_residual(fd[:4], vd, fd[4], fd[5], scale=big), default * own / big,
                                     rtol=1e-12, atol=0.0))
-        self.assertTrue(np.array_equal(utv_operations.utv_gauge_residual(fd, vd, scale=np.full((2,), 1e6)),
-                                       utv_operations.utv_gauge_residual(fd, vd, scale=np.full((3, 2), 1e6))))
+        self.assertTrue(np.array_equal(utv_operations.utv_gauge_residual(fd[:4], vd, fd[4], fd[5], scale=np.full((2,), 1e6)),
+                                       utv_operations.utv_gauge_residual(fd[:4], vd, fd[4], fd[5], scale=np.full((3, 2), 1e6))))
         for bad in (np.ones(3), np.ones((4, 3, 2))):
             with self.subTest(shape=bad.shape):
                 with self.assertRaises(ValueError):
-                    utv_operations.utv_gauge_residual(fd, vd, scale=bad)
+                    utv_operations.utv_gauge_residual(fd[:4], vd, fd[4], fd[5], scale=bad)
 
 
 class TestUniformNoGaugePrecondition(unittest.TestCase):

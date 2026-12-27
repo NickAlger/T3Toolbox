@@ -31,7 +31,7 @@ def dense(frame, u):
 U = dense(frame, u)
 print(frame[0].shape[1:-2], u[0].shape[1:-2], U.shape)
 
-uu = utv_operations.utv_unstack_tangent_stack(frame, u)
+uu = utv_operations.utv_unstack_tangent_stack(frame[:4], u)
 print(len(uu), np.allclose(dense(frame, utv_operations.utv_stack_tangent_stack(uu)), U))
 
 ff = utv_operations.utv_unstack_frame_stack(frame, u)

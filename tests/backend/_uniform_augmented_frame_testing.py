@@ -107,4 +107,4 @@ def element(frame, e):
 
 def ragged(frame):
     """The real parts of an unstacked uniform frame (any mask pattern), in mask order."""
-    return ufc.ut3frame_to_t3frame(tuple(np.asarray(a) for a in frame[:4]) + tuple(frame[4:]))
+    return ufc.ut3frame_to_t3frame(tuple(np.asarray(a) for a in frame[:4]), *frame[4:])

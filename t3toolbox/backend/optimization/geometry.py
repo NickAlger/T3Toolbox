@@ -1205,10 +1205,10 @@ def _uniform_manifold_curvature_data(
     boundary legs must have size 1, as for the ragged twin."""
     match_types(_uniform_manifold_curvature_data, locals(), who='UniformManifoldGeometryOps.curvature_precompute')
     if shared_data is None:
-        lift_factors = ufv_operations.ufv_lift_factors(frame_data, centers, curvature_damping,
+        lift_factors = ufv_operations.ufv_lift_factors(frame_data[:4], centers, frame_data[4], frame_data[5], curvature_damping,
                                                        who='UniformManifoldGeometryOps.curvature_precompute')
     else:
-        lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, centers, curvature_damping, shared_data)
+        lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data[:4], centers, frame_data[4], frame_data[5], curvature_damping, shared_data)
     shape, frame_masks = frame_data[4:]
     gradient = ufv_masking.ufv_apply_coordinates_masks(tuple(misfit_riemannian_gradient), shape, ufv_masking.ufv_coordinate_masks(frame_masks))
     z_masks = utv_ops.utv_to_ut3_masks(frame_masks)
@@ -1460,7 +1460,7 @@ class UniformManifoldGeometryOps(GeometryOps):
         match_types(UniformManifoldGeometryOps.precompute, locals())
         if not self.groups:
             return None
-        return sharing_module.ufv_shared_frame_data(frame_data, centers, self.groups)
+        return sharing_module.ufv_shared_frame_data(frame_data[:4], centers, frame_data[4], frame_data[5], self.groups)
 
     def riesz(
             self,
@@ -1500,9 +1500,9 @@ class UniformManifoldGeometryOps(GeometryOps):
         masks."""
         match_types(UniformManifoldGeometryOps.riesz, locals())
         if not self.groups:
-            return utv_ops.utv_orthogonal_gauge_projection(frame_data, var_sc)
+            return utv_ops.utv_orthogonal_gauge_projection(frame_data[:4], var_sc, frame_data[4], frame_data[5])
         return utv_ops.utv_orthogonal_gauge_projection(
-            frame_data, var_sc, shared_data=_require_aux(aux, 'UniformManifoldGeometryOps.riesz'))
+            frame_data[:4], var_sc, frame_data[4], frame_data[5], shared_data=_require_aux(aux, 'UniformManifoldGeometryOps.riesz'))
 
     def retract(
             self,
@@ -1880,7 +1880,7 @@ class UniformManifoldGeometryOps(GeometryOps):
         entry with the frame's coordinate masks and re-masked on exit with the point's masks, in the layout of
         :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`."""
         match_types(UniformManifoldGeometryOps.lift, locals())
-        return utv_ops.utv_corewise_lift(frame_data, var_sc, curvature_data.lift_factors)
+        return utv_ops.utv_corewise_lift(var_sc, curvature_data.lift_factors, frame_data[4], frame_data[5])
 
     def lift_transpose(
             self,
@@ -1912,7 +1912,7 @@ class UniformManifoldGeometryOps(GeometryOps):
         """A covector of the core space -> UNGAUGED coordinates, ``L^T y`` (the exact adjoint of :py:meth:`lift`), on bare
         supercore pairs: :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift_transpose`."""
         match_types(UniformManifoldGeometryOps.lift_transpose, locals())
-        return utv_ops.utv_corewise_lift_transpose(frame_data, core_directions, curvature_data.lift_factors)
+        return utv_ops.utv_corewise_lift_transpose(core_directions, curvature_data.lift_factors, frame_data[4], frame_data[5])
 
     def tangential_curvature(
             self,

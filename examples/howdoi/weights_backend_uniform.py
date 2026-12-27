@@ -57,8 +57,8 @@ shape, masks = frame[4], ufv_masking.ufv_coordinate_masks(frame[5])  # what the 
 fw = t3w_backend.ufv_weights_from_ut3_weights(w)
 
 def randn_gauged():
-    g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(frame))
-    return utv_operations.utv_orthogonal_gauge_projection(frame, g)
+    g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
+    return utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])
 
 u, v = randn_gauged(), randn_gauged()
 uw, vw = t3w_backend.ufv_absorb_weights(u, masks, fw), t3w_backend.ufv_absorb_weights(v, masks, fw)

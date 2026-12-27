@@ -33,7 +33,7 @@
    ]
   },
   "backend.algebra.sharing:ufv_shared_frame_data": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame"
    ]
   },
@@ -155,24 +155,24 @@
    ]
   },
   "backend.algebra.utv_operations:_orthogonal_gauge_projection": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame",
     "tied if shared_data"
    ]
   },
   "backend.algebra.utv_operations:utv_oblique_gauge_projection": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame"
    ]
   },
   "backend.algebra.utv_operations:utv_orthogonal_gauge_projection": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame",
     "tied if shared_data"
    ]
   },
   "backend.algebra.utv_operations:utv_project_ut3_onto_tangent_space": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame",
     "tied if shared_data"
    ]
@@ -512,12 +512,12 @@
    ]
   },
   "backend.algebra.ufv_operations:ufv_lift_factors": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame"
    ]
   },
   "backend.algebra.ufv_operations:ufv_tied_lift_factors": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame"
    ]
   },
@@ -539,11 +539,6 @@
   "backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": {
    "frame_data": [
     "squashed"
-   ]
-  },
-  "backend.algebra.utv_operations:utv_corewise_lift": {
-   "frame_data": [
-    "orthonormal frame"
    ]
   },
   "backend.optimization.fitting:ragged_minimal": {

@@ -664,7 +664,7 @@ def fit_variables(
         coordinates = None
     uniform, sample, full_weight, with_masks = is_ndarray(frame[0]), batch.sample, batch.full_weight, frame
     if uniform:                                         # the engine takes every slot as real: what goes in is masked
-        frame = (ufv_masking.ufv_apply_frame_masks(with_masks) if call == 'manifold' else
+        frame = (ufv_masking.ufv_apply_frame_masks(with_masks[:4], with_masks[4], with_masks[5]) if call == 'manifold' else
                  ut3_masking.ut3_apply_masks(with_masks[:2], with_masks[2], with_masks[3]))
         centers = None if centers is None else _masked_coordinates(with_masks, centers)
         coordinates = None if coordinates is None else _masked_coordinates(with_masks, coordinates)

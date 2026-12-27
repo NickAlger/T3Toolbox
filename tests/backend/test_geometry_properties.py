@@ -60,7 +60,7 @@ class TestSharedManifoldGeometry(unittest.TestCase):
                 frame, centers = geom.base_point(x[:2])
                 aux = geom.precompute(frame, centers)
                 v = geom.riesz(frame, randn_like(centers), aux)
-                self.assertLess(np.max(utv_gauge_residual(frame, v)), 1e-10)
+                self.assertLess(np.max(utv_gauge_residual(frame[:4], v, frame[4], frame[5])), 1e-10)
                 y = geom.point_data(geom.retract(frame, centers, v, aux))
                 for word in ('tied', 'orthogonal(tt[d-1])', 'minimal ranks'):
                     self.assertTrue(_properties.holds(word, y, SHARING), word)

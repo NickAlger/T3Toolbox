@@ -53,7 +53,7 @@ def _uniform(coordinates):
 
 
 def _companion(uframe, centers, companion):   # the uniform companion of the point with these centers
-    return None if companion is None else sharing.ufv_shared_frame_data(uframe, _uniform(centers), companion.groups)
+    return None if companion is None else sharing.ufv_shared_frame_data(uframe[:4], _uniform(centers), uframe[4], uframe[5], companion.groups)
 
 
 def _network(tucker, tt):
@@ -134,7 +134,7 @@ class TestScale(unittest.TestCase):
             for c in (1e-30, 1e25, 1e30):
                 with self.subTest(tied=tied, c=c):
                     uc, up = _uniform(single(_scaled(c, centers))), _uniform(single(_scaled(c, p)))
-                    ucompanion = companion and sharing.ufv_shared_frame_data(uframe, uc, companion.groups)
+                    ucompanion = companion and sharing.ufv_shared_frame_data(uframe[:4], uc, uframe[4], uframe[5], companion.groups)
                     tucker, tt, shape, masks = retracted(uframe, uc, up, ucompanion)
                     self.assertEqual(tt.dtype, np.float32)
                     tt = tt.astype(np.float64)

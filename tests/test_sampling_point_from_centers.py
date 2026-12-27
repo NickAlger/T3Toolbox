@@ -344,8 +344,8 @@ class TestTheUniformLift(unittest.TestCase):
         uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers,
                                                                                                          **widths)
         uv = ufc.t3coordinates_to_ut3coordinates(v, **widths)
-        lift_factors = ufo.ufv_lift_factors(uframe, ucenters, 0.0)
-        dB, dG = utvo.utv_corewise_lift(uframe, uv, lift_factors)
+        lift_factors = ufo.ufv_lift_factors(uframe[:4], ucenters, uframe[4], uframe[5], 0.0)
+        dB, dG = utvo.utv_corewise_lift(uv, lift_factors, uframe[4], uframe[5])
         uniform = (_cut(dB, ragged[0]), _cut(dG, ragged[1]))
         _assert_close(self, uniform, ragged, 'the uniform lift is the ragged one', rtol=1e-12)
         B, G = fvo.fv_point_cores(frame, centers)

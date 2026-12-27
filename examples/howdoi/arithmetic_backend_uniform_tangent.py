@@ -37,7 +37,7 @@ print(np.isclose(utv_operations.utv_corewise_inner(u, v, shape, masks, 0), np.su
 print(np.isclose(utv_operations.utv_corewise_inner(u, u, shape, masks, 0) ** 0.5, np.linalg.norm(U)))
 
 print(np.isclose(utv_operations.utv_corewise_inner(u, g, shape, masks, 0), np.sum(U * G)))  # not gauged: wrong
-g_gauged = utv_operations.utv_oblique_gauge_projection(frame, g)
+g_gauged = utv_operations.utv_oblique_gauge_projection(frame[:4], g, frame[4], frame[5])
 print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, shape, masks, 0), np.sum(U * G)))
 
 Vc, Hc = centers  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)

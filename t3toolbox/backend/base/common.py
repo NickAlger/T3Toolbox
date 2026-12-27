@@ -937,13 +937,13 @@ def require_pads_cover(
 def _supercore_real_slots(
         apply_masks:  Callable,           # ufv_apply_frame_masks, or one taking the supercores alone
         supercores:   Sequence[NDArray],  # the supercores (numpy, jax or tracers: only their shapes are read)
-        statics:      Tuple = (),         # (shape, masks): the rest of the .data that apply_masks takes
+        statics:      Tuple = (),         # (shape, masks): what apply_masks takes after the supercores
 ) -> Tuple[NDArray, ...]:  # HOST bool, one per supercore, its shape: True on the real slots
     """The elementwise masks of a uniform object's supercores: the mask chokepoint applied to host ones. Host
     numpy, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions.
     Coordinates, which carry no masks of their own, pass ``lambda c: ufv_apply_coordinates_masks(c, shape, masks)``
     and no ``statics``."""
-    real = apply_masks(tuple(np.ones(np.shape(sc)) for sc in supercores) + tuple(statics))
+    real = apply_masks(tuple(np.ones(np.shape(sc)) for sc in supercores), *statics)
     return tuple(np.asarray(r) != 0 for r in real)
 
 

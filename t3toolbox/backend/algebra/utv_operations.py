@@ -101,21 +101,11 @@ def _depth_to_pair(paired_tree: Tuple[Any, ...]) -> int:  # |C|: nesting levels 
 
 
 def utv_unstack_tangent_stack(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
         ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -512,7 +502,7 @@ def utv_retract(
     doubled-rank embedding (:py:func:`utv_to_ut3` with ``shared_data``) followed by the GROUPED
     mask-truncated SVD (``ut3svd(sharing=...)``), so the retracted point's factors stay exactly tied."""
     s = match_types(utv_retract, locals())
-    masked_frame = ufv_masking.ufv_apply_frame_masks((*frame, shape, frame_masks))
+    masked_frame = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
     shifted = ufv_masking.ufv_apply_coordinates_masks(
         _add_point_coordinates(centers, coordinates), shape,
         ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, s['C'], s['K'] + s['C']))
@@ -629,28 +619,25 @@ def _utv_corewise_norm(
 
 
 def utv_orthogonal_gauge_projection(
-        frame_data: Annotated[
+        frame: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
                 Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
                 Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
                 Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                    ],
-                    Spec(name='masks')
-                ],
             ],
             Spec(properties='orthonormal frame, tied if shared_data')
         ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (ufv_shared_frame_data)
 
@@ -676,25 +663,15 @@ def utv_orthogonal_gauge_projection(
     :py:func:`~t3toolbox.backend.algebra.sharing.ufv_shared_frame_data`), the tied post-pass fires after the
     gauge loops (``P_tied = P_tied o P_gauge``, tied within gauged), mirroring the ragged threading."""
     s = match_types(utv_orthogonal_gauge_projection, locals(), who=who)
-    return _orthogonal_gauge_projection(frame_data, coordinates, shared_data)
+    return _orthogonal_gauge_projection(frame, coordinates, shape, frame_masks, shared_data)
 
 
 def _coordinate_masks_at(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -706,33 +683,30 @@ def _coordinate_masks_at(
     Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K+C+(rL,)', value='mrL')],
     Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
 ]:
-    return ufv_masking.ufv_coordinate_masks_over_stack(frame_data[5], frame_data[0].shape[1:-2],
+    return ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, frame_masks[0].shape[1:-1],
                                                        coordinates[0].shape[1:-2])
 
 
 def _orthogonal_gauge_projection(
-        frame_data: Annotated[
+        frame: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
                 Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
                 Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
                 Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                    ],
-                    Spec(name='masks')
-                ],
             ],
             Spec(properties='orthonormal frame, tied if shared_data')
         ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (ufv_shared_frame_data)
 ) -> Annotated[
@@ -743,8 +717,8 @@ def _orthogonal_gauge_projection(
     Spec(properties='gauged, tied if shared_data')
 ]:
     """:py:func:`utv_orthogonal_gauge_projection` after its parse of the arguments."""
-    down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
-    shape, masks = frame_data[4], _coordinate_masks_at(frame_data, coordinates)
+    down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
+    masks = _coordinate_masks_at(frame_masks, coordinates)
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, left_sc, tkv, ttv)))
 
@@ -787,28 +761,25 @@ def _utv_oblique_gauge_step(
 
 
 def utv_oblique_gauge_projection(
-        frame_data: Annotated[
+        frame: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
                 Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
                 Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
                 Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                    ],
-                    Spec(name='masks')
-                ],
             ],
             Spec(properties='orthonormal frame')
         ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[
@@ -829,9 +800,9 @@ def utv_oblique_gauge_projection(
     the tensor order ``d``), while a scan compiles the body once. Mask-once up front. Enforces the gauge
     conditions."""
     s = match_types(utv_oblique_gauge_projection, locals(), who=who)
-    down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame_data[4],
-                                                       _coordinate_masks_at(frame_data, coordinates))
+    down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape,
+                                                       _coordinate_masks_at(frame_masks, coordinates))
     xnp, _, xscan = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, tkv, ttv)))
 
     # Make Tucker coordinates perpendicular to D; compensate through the up core U (vectorized over d).
@@ -854,25 +825,22 @@ def utv_oblique_gauge_projection(
 
 
 def utv_gauge_residual(
-        frame_data: Tuple[
+        frame: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
             Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
             Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
             Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
         ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         scale:           Union[None, float, NDArray] = None,     # None, a number, or an array that numpy broadcasts
                                                                  #   to the coordinates' stack without growing it
@@ -895,9 +863,9 @@ def utv_gauge_residual(
     (a scalar, ``C`` or ``K+C``; any other shape raises); the norms are the MASKED coordinate norms
     (:py:func:`utv_corewise_inner`), padding don't-care. See :py:func:`tv_operations.tv_gauge_residual`."""
     s = match_types(utv_gauge_residual, locals(), who=who)
-    down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame_data[4],
-                                                       _coordinate_masks_at(frame_data, coordinates))
+    down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape,
+                                                       _coordinate_masks_at(frame_masks, coordinates))
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, left_sc, tkv, ttv, scale)))
 
     g_tk = xnp.einsum('d...ia,d...ja->d...ij', down_sc, tkv)                   # D V^T,         (d,)+stack+(nD, nU)
@@ -905,7 +873,7 @@ def utv_gauge_residual(
     g_tt = xnp.einsum('d...abi,d...abj->d...ij', left_sc, ttv)                 # (L^L)^T H^L,   (d,)+stack+(rL, rR)
     dev_tt = xnp.max(xnp.abs(g_tt), axis=(-2, -1))                             # (d,)+stack
     # the tangent's coordinate norm per stack element (all cores): the scale the grams are relative to
-    own_norm = _utv_corewise_norm(coordinates, frame_data[4], _coordinate_masks_at(frame_data, coordinates),
+    own_norm = _utv_corewise_norm(coordinates, shape, _coordinate_masks_at(frame_masks, coordinates),
                                   len(s['K'] + s['C']))
     denominator = xnp.maximum(own_norm, np.finfo(own_norm.dtype).tiny)
     if scale is not None:
@@ -917,36 +885,29 @@ def utv_gauge_residual(
 
 
 def utv_project_ut3_onto_tangent_space(
-        frame_data: Annotated[
+        frame: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
                 Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
                 Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
                 Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                    ],
-                    Spec(name='masks')
-                ],
             ],
             Spec(properties='orthonormal frame, tied if shared_data')
         ],
-        x_data: Tuple[
+        x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+~C+(nZ, NZ)',     real='(mnZ[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+~C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        x_masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')],
         ],
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (ufv_shared_frame_data)
 
@@ -965,7 +926,7 @@ def utv_project_ut3_onto_tangent_space(
     coordinates representing the projection of ``x`` *directly* onto the tangent space (the linear subspace;
     it does NOT subtract the base point). The frame must be orthogonal (minimal rank not required).
     ``shared_data`` (SF-T3): tie the projection onto the SHARED tangent space, exactly as the ragged twin
-    does -- without it a raw-``.data`` user of a shared frame gets an untied projection.
+    does -- without it a backend user of a shared frame gets an untied projection.
 
     Mask-once up front, then: re-express ``x``'s TT cores in the frame's down-Tucker basis (a per-core map
     vectorized over ``d``); accumulate the left/right TT environments with the polymorphic
@@ -978,21 +939,21 @@ def utv_project_ut3_onto_tangent_space(
     environment is slot ``k`` of the frame's. The chain of a tangent, :py:func:`utv_to_ut3`, is attached by ``(I, 0)`` and ``(0, I)``,
     which :py:func:`utv_to_ut3_boundaries` gives. The projection is orthogonal for the tensors with their legs as axes (:doc:`/boundary_legs`).
 
-    ``x`` has the frame's mode sizes ``N[i]``; its padded widths, the mode axis included, may be other than the
+    ``x`` has the frame's mode sizes, ``shape``; its padded widths, the mode axis included, may be other than the
     frame's: the narrower one reads as widened."""
     s = match_types(utv_project_ut3_onto_tangent_space, locals(), who=who)
-    down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
+    down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
     # an axis of size 1 in x's stack: one tensor for that axis of the frames
     over = lambda a, n: tv_operations._over_stack(a, a.shape[:1] + s['K'] + s['C'], n)
-    x_data = (over(x_data[0], 2), over(x_data[1], 3), x_data[2], tuple(over(m, 1) for m in x_data[3]))
-    other_tk, other_tt = ut3_masking.ut3_apply_masks(x_data[:2], x_data[2], x_data[3])
+    x, x_masks = (over(x[0], 2), over(x[1], 3)), tuple(over(m, 1) for m in x_masks)
+    other_tk, other_tt = ut3_masking.ut3_apply_masks(x, shape, x_masks)
     # x may be padded to another mode width than the frame: its real entries are the first N[i] slots of each mode,
     # as the frame's are, so its mode axis is brought to the frame's width (zeros added, or zero padding dropped)
     N_frame, N_x = down_sc.shape[-1], other_tk.shape[-1]
     if N_x != N_frame:
         other_tk = linalg.pad_or_truncate(other_tk, [(0, 0)] * (other_tk.ndim - 1) + [(0, N_frame - N_x)])
-    _down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_data[5]
-    left_leg, right_leg = x_data[3][1][0], x_data[3][1][-1]
+    _down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_masks
+    left_leg, right_leg = x_masks[1][0], x_masks[1][-1]
     who = 'utv_project_ut3_onto_tangent_space' if who is None else who
     for boundary, side, frame_leg, width in ((left_boundary, 'left', 'left[0]', left_sc.shape[-1]), (right_boundary, 'right', 'right[d]', right_sc.shape[-1])):
         if not isinstance(boundary, str) and boundary.shape[-2:] != (width, other_tt.shape[-1]):
@@ -1038,7 +999,7 @@ def utv_project_ut3_onto_tangent_space(
     # Gauge the ungauged coordinates, read through the frame's gauge-shifted masks over the projected tensor's
     # stack K + C (C = the frame's; the einsums above broadcast a C-stacked frame over x's extra leading K for free
     # because C is innermost)
-    return _orthogonal_gauge_projection(frame_data, (V, H), shared_data)
+    return _orthogonal_gauge_projection(frame, (V, H), shape, frame_masks, shared_data)
 
 
 # The uniform frame's lift factors, supercore-valued, one slot for each mode (ufv_operations.ufv_lift_factors).
@@ -1091,30 +1052,18 @@ def _group_sum(
 
 
 def utv_corewise_lift(
-        frame_data: Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                    ],
-                    Spec(name='masks')
-                ],
-            ],
-            Spec(limitations='orthonormal frame')
-        ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ],
         lift_factors: fv_operations.LiftFactors,  # the frame's (ufv_operations.ufv_lift_factors), supercore-valued
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='Bdot', space='X', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
     Annotated[NDArray, Spec(name='Gdot', space='X', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
@@ -1158,7 +1107,7 @@ def utv_corewise_lift(
     >>> uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=4, nU=4, rL=3, rR=3)
     >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=4, nU=4, rL=3, rR=3)
     >>> uv = ufc.t3coordinates_to_ut3coordinates(v, N=8, nD=4, nU=4, rL=3, rR=3)
-    >>> theta_hat = utvo.utv_corewise_lift(uframe, uv, ufo.ufv_lift_factors(uframe, ucenters, 0.0))
+    >>> theta_hat = utvo.utv_corewise_lift(uv, ufo.ufv_lift_factors(uframe[:4], ucenters, uframe[4], uframe[5], 0.0), uframe[4], uframe[5])
     >>> ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
     >>> len(theta_hat), theta_hat[0].shape, theta_hat[1].shape       # (d,)+(nD, N), (d,)+(rL, nD, rL)
     (2, (3, 4, 8), (3, 3, 4, 3))
@@ -1168,10 +1117,9 @@ def utv_corewise_lift(
     s = match_types(utv_corewise_lift, locals(),
                     **{'lift_factors.tucker_pinvs': (lift_factors.tucker_pinvs, _TUCKER_PINVS),
                        'lift_factors.bond_pinvs': (lift_factors.bond_pinvs, _BOND_PINVS)})
-    groups = _tied_lift_groups(lift_factors, s.pads['frame_data']['nU'], 'utv_corewise_lift')
-    shape = tuple(frame_data[4])
+    groups = _tied_lift_groups(lift_factors, frame_masks[1].shape[-1], 'utv_corewise_lift')
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape,       # mask on entry (the frame's)
-                                                       _coordinate_masks_at(frame_data, coordinates))
+                                                       _coordinate_masks_at(frame_masks, coordinates))
     Bdot = contractions.contract('dCux,dKCxn->dKCun', lift_factors.tucker_pinvs, tkv)
     Bdot = _tie_group_slices(Bdot, groups, [                                      # the tied lift: Bdot_g at each
         (sharing_module._tied_filtered_solve(lift_factors.shared_data, gi, tkv, lift_factors.tied_filters[gi]),)
@@ -1180,58 +1128,39 @@ def utv_corewise_lift(
     r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
     xnp, _, _ = get_backend(True, tree_contains_jax((Gdot,)))
     Gdot = xnp.pad(Gdot, [(0, 0)] * (Gdot.ndim - 3) + [(0, r - Gdot.shape[-3]), (0, 0), (0, 0)])
-    masks = _point_masks_at(frame_data, tkv.shape[1:-2])
+    masks = _point_masks_at(frame_masks, tkv.shape[1:-2])
     return ut3_masking.ut3_apply_masks((Bdot, Gdot), shape, masks)
 
 
 def _point_masks_at(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         stack:  Annotated[Tuple[int, ...], Spec(value='K+C')],  # the stack of the core directions
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nD,)',   value='mnD')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rG,)', value='mrG')],
 ]:  # of the point's cores (ufv_point_cores_masks): rG[i] = rL[i] for i < d, rG[d] = rR[d]
-    point_masks = ufv_masking.ufv_point_cores_masks(frame_data[5])
-    return ufv_masking._masks_over_stack(point_masks, frame_data[0].shape[1:-2], stack)
+    point_masks = ufv_masking.ufv_point_cores_masks(frame_masks)
+    return ufv_masking._masks_over_stack(point_masks, frame_masks[0].shape[1:-1], stack)
 
 
 def utv_corewise_lift_transpose(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
         core_directions: Tuple[
             Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
             Annotated[NDArray, Spec(name='dG', space='X*', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
         ],  # rG[i] = rL[i] for i < d, rG[d] = rR[d]; padded to max(rL, rR)
         lift_factors: fv_operations.LiftFactors,  # the frame's (ufv_operations.ufv_lift_factors), supercore-valued
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='ungauged V', space='X*', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
     Annotated[NDArray, Spec(name='ungauged H', space='X*', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -1247,21 +1176,20 @@ def utv_corewise_lift_transpose(
     s = match_types(utv_corewise_lift_transpose, locals(),
                     **{'lift_factors.tucker_pinvs': (lift_factors.tucker_pinvs, _TUCKER_PINVS),
                        'lift_factors.bond_pinvs': (lift_factors.bond_pinvs, _BOND_PINVS)})
-    groups = _tied_lift_groups(lift_factors, s.pads['frame_data']['nU'], 'utv_corewise_lift_transpose')
-    shape = tuple(frame_data[4])
+    groups = _tied_lift_groups(lift_factors, frame_masks[1].shape[-1], 'utv_corewise_lift_transpose')
     r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
     Bd, Gd = ut3_masking.ut3_apply_masks(core_directions, shape, _point_masks_at(              # mask on entry
-        frame_data, core_directions[0].shape[1:-2]))
+        frame_masks, core_directions[0].shape[1:-2]))
     V = contractions.contract('dCux,dKCun->dKCxn', lift_factors.tucker_pinvs, Bd)
     V = _tie_group_slices(V, groups, [                                             # T^T, then the solve's adjoint
         sharing_module._tied_filtered_solve_transpose(lift_factors.shared_data, gi, _group_sum(Bd, group),
                                                       lift_factors.tied_filters[gi])
         for gi, group in enumerate(groups)])
     xnp, _, _ = get_backend(True, tree_contains_jax((Gd,)))
-    Gd = Gd[..., :frame_data[2].shape[-1], :, :]                                   # the left leg: rL's width
+    Gd = Gd[..., :frame_masks[2].shape[-1], :, :]                                   # the left leg: rL's width
     Gd = xnp.pad(Gd, [(0, 0)] * (Gd.ndim - 1) + [(0, r - Gd.shape[-1])])           # the right leg: r (it may be rL)
     H = contractions.contract('dKCaic,dCbc->dKCaib', Gd, lift_factors.bond_pinvs)
-    return tuple(ufv_masking.ufv_apply_coordinates_masks((V, H), shape, _coordinate_masks_at(frame_data, (V, H))))
+    return tuple(ufv_masking.ufv_apply_coordinates_masks((V, H), shape, _coordinate_masks_at(frame_masks, (V, H))))
 
 
 def utv_squash_tails(
@@ -1320,7 +1248,7 @@ def utv_squash_tails(
     D, U, L, R, shape, masks = frame_data
     V, H = coordinates
     squashed = ufv_operations.ufv_squash_tails(frame_data, left_boundary, right_boundary)
-    V, H = ufv_masking.ufv_apply_coordinates_masks((V, H), shape, _coordinate_masks_at(frame_data, (V, H)))
+    V, H = ufv_masking.ufv_apply_coordinates_masks((V, H), shape, _coordinate_masks_at(masks, (V, H)))
     xnp, _, _ = get_backend(True, tree_contains_jax((V, H, left_boundary, right_boundary)))
     stack = H.shape[1:-3]                                                         # K + C
 

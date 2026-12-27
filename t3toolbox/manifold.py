@@ -161,7 +161,7 @@ def _gauged_coordinates(
 ]:
     """``v``'s coordinates gauged, ragged or uniform ``(V, H)`` (the frame's orthonormality is the caller's check)."""
     if isinstance(v, ubv.UT3Tangent):
-        return utv_operations.utv_oblique_gauge_projection(v.frame.data, v.coordinates,
+        return utv_operations.utv_oblique_gauge_projection(v.frame.supercores, v.coordinates, v.frame.shape, v.frame.masks.data,
                                                            who=who)
     return tv_operations.tv_oblique_gauge_projection(v.frame.data, v.coordinates,
                                                      who=who)
@@ -274,7 +274,8 @@ def _project_ambient_uniform(
         raise TypeError("%s: method= is an argument of the ragged layer (a dense z); the uniform layer projects a "
                         "UniformTuckerTensorTrain only" % who)
     return _uniform_tangent(frame, utv_operations.utv_project_ut3_onto_tangent_space(
-        frame.data, z.data, shared_data=shared_data, left_boundary=attached[0], right_boundary=attached[1], who=who))
+        frame.supercores, z.supercores, frame.shape, frame.masks.data, z.masks.data, shared_data=shared_data,
+        left_boundary=attached[0], right_boundary=attached[1], who=who))
 
 
 def _transport_uniform(
@@ -414,7 +415,7 @@ class ManifoldGeometry:
         safety.check_numerical_properties(ManifoldGeometry.riesz, locals())
         if isinstance(g, ubv.UT3Cotangent):
             return _uniform_tangent(g.frame, utv_operations.utv_orthogonal_gauge_projection(
-                g.frame.data, g.coordinates,
+                g.frame.supercores, g.coordinates, g.frame.shape, g.frame.masks.data,
                 who='ManifoldGeometry.riesz'))
         return bvf.T3Tangent(g.frame, tv_operations.tv_orthogonal_gauge_projection(
             g.frame.data, g.coordinates,
@@ -764,7 +765,7 @@ class ManifoldGeometry:
             v = ubv.UT3Tangent(frame, noise)
             if not entrywise:
                 v = _uniform_tangent(frame, utv_operations.utv_orthogonal_gauge_projection(
-                    frame.data, v.coordinates,
+                    frame.supercores, v.coordinates, frame.shape, frame.masks.data,
                     who='ManifoldGeometry.randn'))
             return ubv._with_padding(v, None if zero_padding is None or zero_padding else noise)
         if zero_padding is not None:
@@ -855,7 +856,7 @@ class SharedManifoldGeometry:
         """The companion of ``x``: ``shared_data`` if given, which must be of ``x``'s layer (structural, every mode)."""
         if shared_data is None:                  # x is parsed by the caller: the backend, not shared_frame_data
             if isinstance(x, ubv.UT3BasePoint):
-                return backend_sharing.ufv_shared_frame_data(x.frame.data, x.centers, self.groups(x.shape))
+                return backend_sharing.ufv_shared_frame_data(x.frame.supercores, x.centers, x.frame.shape, x.frame.masks.data, self.groups(x.shape))
             return backend_sharing.fv_shared_frame_data(x.frame.data, x.centers, self.groups(x.shape))
         layer = 'uniform' if isinstance(x, ubv.UT3BasePoint) else 'ragged'
         if shared_data.layout != layer:
@@ -913,7 +914,7 @@ class SharedManifoldGeometry:
         match_types(SharedManifoldGeometry.shared_frame_data, locals())
         safety.check_numerical_properties(SharedManifoldGeometry.shared_frame_data, locals())
         if isinstance(x, ubv.UT3BasePoint):
-            return backend_sharing.ufv_shared_frame_data(x.frame.data, x.centers, self.groups(x.shape))
+            return backend_sharing.ufv_shared_frame_data(x.frame.supercores, x.centers, x.frame.shape, x.frame.masks.data, self.groups(x.shape))
         return backend_sharing.fv_shared_frame_data(x.frame.data, x.centers, self.groups(x.shape))
 
     @overload
@@ -940,7 +941,7 @@ class SharedManifoldGeometry:
         safety.check_numerical_properties(SharedManifoldGeometry.riesz, locals(), sharing=self.sharing)
         if uniform:
             return _uniform_tangent(x.frame, utv_operations.utv_orthogonal_gauge_projection(
-                x.frame.data, g.coordinates, shared_data=self._companion(x, shared_data),
+                x.frame.supercores, g.coordinates, x.frame.shape, x.frame.masks.data, shared_data=self._companion(x, shared_data),
                 who=who))
         return bvf.T3Tangent(x.frame, tv_operations.tv_orthogonal_gauge_projection(
             x.frame.data, g.coordinates, shared_data=self._companion(x, shared_data),
@@ -1205,7 +1206,7 @@ class SharedManifoldGeometry:
         if isinstance(x, ubv.UT3BasePoint):
             noise = ubv._noise(x.frame, tangent_stack_shape)
             v = _uniform_tangent(x.frame, utv_operations.utv_orthogonal_gauge_projection(
-                x.frame.data, noise, shared_data=self._companion(x, shared_data),
+                x.frame.supercores, noise, x.frame.shape, x.frame.masks.data, shared_data=self._companion(x, shared_data),
                 who=who))
             return ubv._with_padding(v, None if zero_padding is None or zero_padding else noise)
         if zero_padding is not None:

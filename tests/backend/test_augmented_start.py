@@ -545,7 +545,7 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
     def residual(self, layer, frame, centers):
         if layer == 'ragged':
             return np.asarray(fvo.fv_centers_consistency_residual(frame, centers))
-        return np.asarray(ufvo.ufv_centers_consistency_residual(frame, centers))
+        return np.asarray(ufvo.ufv_centers_consistency_residual(frame[:4], centers, frame[4], frame[5]))
 
     def test_consistent_and_reproducing_x0(self):
         for layer in LAYERS:

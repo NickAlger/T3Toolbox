@@ -23,7 +23,7 @@ def bare(frame):
     """A frame or a point as the engine takes it: of a uniform one its supercores, masked."""
     if not is_ndarray(frame[0]):
         return frame
-    return ufv_masking.ufv_apply_frame_masks(tuple(frame)) if len(frame) == 6 else masked_chain(frame)
+    return ufv_masking.ufv_apply_frame_masks(tuple(frame[:4]), *frame[4:]) if len(frame) == 6 else masked_chain(frame)
 
 
 def masked_chain(data):
@@ -70,7 +70,7 @@ def tangent_chain(frame, coordinates, shared_data=None):
     """``utv_to_ut3`` at a frame with masks, given as its ``.data``: the ``.data`` of the two-block chain, its supercores masked."""
     C, S = frame[0].shape[1:-2], coordinates[0].shape[1:-2]
     coordinates = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame[4], ufv_masking.ufv_coordinate_masks_over_stack(frame[5], C, S))
-    cores = utvo.utv_to_ut3(ufv_masking.ufv_apply_frame_masks(tuple(frame)), coordinates, shared_data)
+    cores = utvo.utv_to_ut3(ufv_masking.ufv_apply_frame_masks(tuple(frame[:4]), *frame[4:]), coordinates, shared_data)
     return (*cores, frame[4], utvo.utv_to_ut3_masks(frame[5], S[:len(S) - len(C)], None if shared_data is None else shared_data.groups))
 
 
@@ -78,3 +78,8 @@ def retracted(frame, centers, coordinates, shared_data=None):
     """``utv_retract`` at a frame with masks, given as its ``.data``: the ``.data`` of the new point."""
     cores, masks = utvo.utv_retract(tuple(frame[:4]), centers, coordinates, *frame[4:], shared_data=shared_data)
     return (*cores, frame[4], masks)
+
+
+def project_onto(frame, x):
+    """``utv_project_ut3_onto_tangent_space`` on ``.data`` tuples: the projection that the loop of the augmented frame is given in the tests."""
+    return utvo.utv_project_ut3_onto_tangent_space(tuple(frame[:4]), tuple(x[:2]), *frame[4:], x[3])

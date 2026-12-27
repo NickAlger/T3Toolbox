@@ -1294,7 +1294,7 @@ class TestExactLocalModel(unittest.TestCase):
                         untied = dataclasses.replace(blm, curvature=bfit.CurvatureState(
                             blm.curvature.misfit_gradient,
                             dataclasses.replace(gd, lift_factors=ufo.ufv_lift_factors(
-                                blm.frame, blm.centers, 1e-6))))
+                                blm.frame[:4], blm.centers, blm.frame[4], blm.frame[5], 1e-6))))
                         p = _randn(geom, m)
                         self.assertGreater(_relerr_trees(m.curvature_hessian(p).coordinates,
                                                          untied.curvature_hvp(p.coordinates)), 1e-3)

@@ -174,7 +174,7 @@ def _with_legs_at(x, slots, **widths):
 def _junk_frame(frame, rng):
     """The uniform frame with random values in its padding (the real entries unchanged)."""
     ones = tuple(np.ones_like(np.asarray(sc)) for sc in frame.supercores)
-    real = ufv_masking.ufv_apply_frame_masks(ones + (frame.shape, frame.masks.data))
+    real = ufv_masking.ufv_apply_frame_masks(ones, frame.shape, frame.masks.data)
     junk = tuple(np.where(m > 0, sc, rng.standard_normal(sc.shape)) for sc, m in zip(frame.supercores, real))
     return ubv.UT3Frame(*junk, frame.shape, frame.masks)
 

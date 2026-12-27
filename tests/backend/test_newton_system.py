@@ -307,7 +307,7 @@ class _Spy:
 def _uniform_gauged(lm, t):
     """The uniform vector ``t`` in gauged coordinates (the oblique projection along the gauge directions)."""
     import t3toolbox.backend.algebra.utv_operations as utv
-    return tuple(utv.utv_oblique_gauge_projection(lm.frame, t))
+    return tuple(utv.utv_oblique_gauge_projection(lm.frame[:4], t, lm.frame[4], lm.frame[5]))
 
 
 if __name__ == '__main__':

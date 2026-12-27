@@ -287,7 +287,7 @@ class UT3Frame(common.ExplicitEquality):
 
     def apply_masks(self) -> 'UT3Frame':
         """The same frame with its padding set to zero."""
-        down_sc, up_sc, left_sc, right_sc = masking.ufv_apply_frame_masks(self.data)
+        down_sc, up_sc, left_sc, right_sc = masking.ufv_apply_frame_masks(self.supercores, self.shape, self.masks.data)
         return UT3Frame(
             down_sc, up_sc, left_sc, right_sc,
             self.shape, self.masks,
@@ -299,7 +299,7 @@ class UT3Frame(common.ExplicitEquality):
         """The largest deviation of the real entries from orthonormal, per stack element (cached): the ragged
         :py:attr:`~t3toolbox.tangent_vectors.T3Frame.orthogonality_residual`, element by element
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual`)."""
-        return ufv_operations.ufv_frame_orthogonality_residual(self.data)
+        return ufv_operations.ufv_frame_orthogonality_residual(self.supercores, self.shape, self.masks.data)
 
     def is_orthogonal(self, atol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the frame is orthonormal to within ``atol``: the checks of
@@ -403,8 +403,8 @@ class UT3Frame(common.ExplicitEquality):
         True False
         """
         match_types(UT3Frame.allclose, locals())
-        a = masking.ufv_apply_frame_masks(self.data)
-        b = masking.ufv_apply_frame_masks(other.data)
+        a = masking.ufv_apply_frame_masks(self.supercores, self.shape, self.masks.data)
+        b = masking.ufv_apply_frame_masks(other.supercores, other.shape, other.masks.data)
         return _supercores_allclose(tuple(a), tuple(b), len(self.stack_shape), rtol, atol)
 
     # ------------------------------------------------------------- ragged <-> uniform conversions
@@ -429,7 +429,7 @@ class UT3Frame(common.ExplicitEquality):
     def to_t3frame(self):  # -> T3Frame, or a nested tuple (shaped like C) of them if stacked
         """The ragged :py:class:`~t3toolbox.tangent_vectors.T3Frame`; stacked, a nested tuple of them shaped
         like ``C`` (the ranks may vary across the stack)."""
-        result = ufv_conversions.ut3frame_to_t3frame(self.apply_masks().data)
+        result = ufv_conversions.ut3frame_to_t3frame(self.apply_masks().supercores, self.shape, self.masks.data)
         return stacking.apply_func_to_leaf_subtrees(
             result,
             lambda c: bvf.T3Frame(*c),
@@ -709,7 +709,7 @@ class UT3Frame(common.ExplicitEquality):
         match_types(UT3Frame.probe_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.probe_transpose')},
                     notes={**ut3._sample_notes(self.shape, self.N, order, ww=ww, c=c),
                            'incoming_right': ut3._NO_OPEN_RIGHT_LEG})
-        frame = masking.ufv_apply_frame_masks(self.data)
+        frame = masking.ufv_apply_frame_masks(self.supercores, self.shape, self.masks.data)
         coordinates = utv_sampling.utv_probe_transpose(frame, ww.array, c.array, order=order,
                                                        sum_over_samples=sum_over_samples,
                                                        incoming_left=incoming_left, incoming_right=incoming_right,
@@ -757,7 +757,7 @@ class UT3Frame(common.ExplicitEquality):
         caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UT3Frame.apply_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.apply_transpose')},
                     notes=ut3._sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
-        frame = masking.ufv_apply_frame_masks(self.data)
+        frame = masking.ufv_apply_frame_masks(self.supercores, self.shape, self.masks.data)
         coordinates = utv_sampling.utv_apply_transpose(frame, ww.array, c, order=order,
                                                        sum_over_samples=sum_over_samples,
                                                        incoming_left=incoming_left, incoming_right=incoming_right,
@@ -802,7 +802,7 @@ class UT3Frame(common.ExplicitEquality):
         caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UT3Frame.entries_transpose, locals(),
                     notes=ut3._sample_notes(self.shape, self.N, (), index=index, c_array=c))
-        frame = masking.ufv_apply_frame_masks(self.data)
+        frame = masking.ufv_apply_frame_masks(self.supercores, self.shape, self.masks.data)
         coordinates = utv_sampling.utv_entries_transpose(frame, uniform_index(index, self.shape), c, sum_over_samples=sum_over_samples,
                                                          incoming_left=incoming_left, incoming_right=incoming_right,
                                                          compiled=compiled)
@@ -812,8 +812,8 @@ class UT3Frame(common.ExplicitEquality):
 def _require_equal_frames(frame_a: UT3Frame, frame_b: UT3Frame, who: str) -> None:
     """``who`` needs two frames of the same shapes and masks (its parse) to be the same frame: numerically equal real entries
     (``safety.frames_equal_or_skip`` on the masked supercores), checked in safe mode, with an ``is`` fast path."""
-    if frame_a is not frame_b and not safety_mod.frames_equal_or_skip(masking.ufv_apply_frame_masks(frame_a.data),
-                                                                      masking.ufv_apply_frame_masks(frame_b.data)):
+    if frame_a is not frame_b and not safety_mod.frames_equal_or_skip(masking.ufv_apply_frame_masks(frame_a.supercores, frame_a.shape, frame_a.masks.data),
+                                                                      masking.ufv_apply_frame_masks(frame_b.supercores, frame_b.shape, frame_b.masks.data)):
         raise ValueError('%s: the two are at different frames. Coordinates combine at the same frame; run inside '
                          'safety.unsafe() to skip this numerical check.' % who)
 
@@ -1122,7 +1122,7 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> print(round(float(ubv.UT3BasePoint(p.frame, (1.5 * Vc, Hc)).consistency_residual), 6))   # another point's
         0.5
         """
-        return ufv_operations.ufv_centers_consistency_residual(self.frame.data, self.centers)
+        return ufv_operations.ufv_centers_consistency_residual(self.frame.supercores, self.centers, self.frame.shape, self.frame.masks.data)
 
     def is_consistent(self, rtol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where :py:attr:`consistency_residual` is at most ``rtol``.
@@ -1784,7 +1784,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
 
     def unstack_tangents(self):  # of this class if K = (), else a nested tuple of them
         """Unstack over ``K`` into a nested tuple shaped like ``K``; every leaf holds the same frame object."""
-        tree = utv_operations.utv_unstack_tangent_stack(self.frame.data, self.coordinates)
+        tree = utv_operations.utv_unstack_tangent_stack(self.frame.supercores, self.coordinates)
         return stacking.apply_func_to_leaf_subtrees(tree, self._like, (None, None))
 
     def unstack_frame(self):  # of this class if C = (), else a nested tuple of them
@@ -1915,7 +1915,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def _masked_data(self) -> Tuple[Tuple[NDArray, NDArray, NDArray, NDArray], Tuple[NDArray, NDArray]]:
         """The frame's supercores and the coordinates, zero at the slots that are not real."""
-        return (masking.ufv_apply_frame_masks(self.frame.data),
+        return (masking.ufv_apply_frame_masks(self.frame.supercores, self.frame.shape, self.frame.masks.data),
                 masking.ufv_apply_coordinates_masks(self.coordinates, self.shape, self._coordinate_masks))
 
     def to_ut3_boundaries(
@@ -2027,7 +2027,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     ) -> 'UT3Tangent':
         """:py:meth:`gauged`, naming ``who`` in its errors, at a frame its caller has checked."""
         return UT3Tangent(self.frame, utv_operations.utv_oblique_gauge_projection(
-            self.frame.data, self.coordinates, who=who))
+            self.frame.supercores, self.coordinates, self.frame.shape, self.frame.masks.data, who=who))
 
     def gauge_residual(
             self,
@@ -2036,7 +2036,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         conditions of :py:meth:`T3Tangent.gauge_residual <t3toolbox.tangent_vectors.T3Tangent.gauge_residual>`,
         on the real entries. A zero vector is gauged."""
         match_types(UT3Tangent.gauge_residual, locals())
-        return utv_operations.utv_gauge_residual(self.frame.data, self.coordinates,
+        return utv_operations.utv_gauge_residual(self.frame.supercores, self.coordinates, self.frame.shape, self.frame.masks.data,
                                                  who='UT3Tangent.gauge_residual')
 
     def is_gauged(
@@ -2199,7 +2199,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         match_types(UT3Tangent.probe, locals(), given={'F': packing._box(order, 'UT3Tangent.probe')},
                     notes={**ut3._sample_notes(self.shape, self.frame.N, order, ww=ww),
                            'incoming_right': ut3._NO_OPEN_RIGHT_LEG})
-        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.data), _masked_coordinates(self.frame, self.coordinates)
+        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.supercores, self.frame.shape, self.frame.masks.data), _masked_coordinates(self.frame, self.coordinates)
         z = utv_sampling.utv_probe(frame, coordinates, ww.array, order=order,
                                    incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
         return ut3.PackedVectors(z, self.shape)
@@ -2244,7 +2244,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """
         match_types(UT3Tangent.apply, locals(), given={'F': packing._box(order, 'UT3Tangent.apply')},
                     notes=ut3._sample_notes(self.shape, self.frame.N, order, ww=ww))
-        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.data), _masked_coordinates(self.frame, self.coordinates)
+        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.supercores, self.frame.shape, self.frame.masks.data), _masked_coordinates(self.frame, self.coordinates)
         return utv_sampling.utv_apply(frame, coordinates, ww.array, order=order,
                                       incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
@@ -2281,7 +2281,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         True
         """
         match_types(UT3Tangent.entries, locals(), notes=ut3._sample_notes(self.shape, self.frame.N, (), index=index))
-        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.data), _masked_coordinates(self.frame, self.coordinates)
+        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.supercores, self.frame.shape, self.frame.masks.data), _masked_coordinates(self.frame, self.coordinates)
         return utv_sampling.utv_entries(frame, coordinates, uniform_index(index, self.shape),
                                         incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
@@ -2466,7 +2466,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         match_types(UT3Cotangent.allclose, locals())
         safety_mod.check_numerical_properties(UT3Cotangent.allclose, locals())
         project = lambda g: UT3Tangent(self.frame, utv_operations.utv_orthogonal_gauge_projection(
-            self.frame.data, g.coordinates,
+            self.frame.supercores, g.coordinates, self.frame.shape, self.frame.masks.data,
             who='UT3Cotangent.allclose'))
         a, b = project(self), project(other)
         if rtol is None:

@@ -198,35 +198,32 @@ def ut3_corewise_frame(
 
 
 def ut3frame_to_t3frame(
-        x: Tuple[
+        frame: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
             Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
             Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
             Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
 ) -> Union[
     Tuple[Tuple[NDArray, ...], ...],  # (down_cores, up_cores, left_cores, right_cores), if unstacked
     Tuple,                            # else a nested tree (shaped like stack_shape) of those
 ]:
-    '''Convert a uniform UT3Frame ``.data`` to ragged ``T3Frame`` core-tuples (or a nested tree, if stacked).
+    '''Convert the supercores and masks of a uniform frame to ragged ``T3Frame`` core-tuples (or a nested tree, if stacked).
 
     The physical mode dims are a contiguous prefix, so they slice ``[:Ni]`` (from the ``shape`` ints, no
     argwhere); only the *rank* masks scatter, so they are extracted with ``np.argwhere`` (HOST numpy --
     masks are host). The supercores may be jax; advanced-indexing them with the host int indices is fine.
     '''
     match_types(ut3frame_to_t3frame, locals())
-    (down_supercore, up_supercore, left_supercore, right_supercore,
-     shape, (down_mask, up_mask, frame_left_mask, frame_right_mask)) = x
+    down_supercore, up_supercore, left_supercore, right_supercore = frame
+    down_mask, up_mask, frame_left_mask, frame_right_mask = frame_masks
     stack_shape = down_supercore.shape[1:-2]
     d = down_supercore.shape[0]
 
@@ -250,12 +247,7 @@ def ut3frame_to_t3frame(
 
     all_T3Bs = []
     for ii in range(down_supercore.shape[1]):
-        xi = (
-            down_supercore[:, ii], up_supercore[:, ii], left_supercore[:, ii], right_supercore[:, ii],
-            shape,
-            (down_mask[:, ii], up_mask[:, ii], frame_left_mask[:, ii], frame_right_mask[:, ii]),
-        )
-        all_T3Bs.append(ut3frame_to_t3frame(xi))
+        all_T3Bs.append(ut3frame_to_t3frame(tuple(sc[:, ii] for sc in frame), shape, tuple(m[:, ii] for m in frame_masks)))
     return tuple(all_T3Bs)
 
 
@@ -482,7 +474,7 @@ def t3tangent_to_ut3tangent(
     >>> uframe, ucoordinates = ufv_conversions.t3tangent_to_ut3tangent(frame.data, v.coordinates, N=8)
     >>> print([c.shape for c in ucoordinates])
     [(3, 3, 8), (3, 2, 3, 2)]
-    >>> _, (V, H) = ufv_conversions.ut3tangent_to_t3tangent(uframe, ucoordinates)
+    >>> _, (V, H) = ufv_conversions.ut3tangent_to_t3tangent(uframe[:4], ucoordinates, uframe[4], uframe[5])
     >>> print(all(np.array_equal(a, b) for a, b in zip(V + H, v.coordinates[0] + v.coordinates[1])))
     True
     '''
@@ -494,25 +486,22 @@ def t3tangent_to_ut3tangent(
 
 
 def ut3tangent_to_t3tangent(
-        frame_data: Tuple[
+        frame: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
             Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
             Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
             Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
         ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
 ) -> Union[
     Tuple[Tuple[Tuple[NDArray, ...], ...], Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]]],  # the frame and the coordinates, if unstacked
@@ -522,8 +511,8 @@ def ut3tangent_to_t3tangent(
     of such pairs, since the ranks may differ over ``C``; the vectors at one frame share its arrays.'''
     s = match_types(ut3tangent_to_t3tangent, locals())
     K, C = s['K'], s['C']
-    masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_data[5], C, K + C)
-    frames, vectors = ut3frame_to_t3frame(frame_data), ut3coordinates_to_t3coordinates(coordinates, frame_data[4], masks)
+    masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, C, K + C)
+    frames, vectors = ut3frame_to_t3frame(frame, shape, frame_masks), ut3coordinates_to_t3coordinates(coordinates, shape, masks)
 
     def pairs(frames, vectors, n_K, n_C):
         if n_K > 0:

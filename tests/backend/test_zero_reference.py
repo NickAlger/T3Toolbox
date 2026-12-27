@@ -161,10 +161,10 @@ class TestZeroPointFrame(unittest.TestCase):
                 self.assertIs(UF0[5], utemplate[5])
                 self.assertEqual([a.shape for a in UF0[:4]], [a.shape for a in utemplate[:4]])
                 ragged = _ragged_geometry(shape, sharing).zero_base_point(_template(shape, tk, tt, sharing))[0]
-                unpacked = ufc.ut3frame_to_t3frame(UF0)
+                unpacked = ufc.ut3frame_to_t3frame(UF0[:4], UF0[4], UF0[5])
                 for fam_u, fam_r in zip(unpacked, ragged):
                     self.assertLessEqual(_max_abs_diff(fam_u, fam_r), 1e-15)
-                self.assertLessEqual(float(ufo.ufv_frame_orthogonality_residual(UF0)), 1e-14)
+                self.assertLessEqual(float(ufo.ufv_frame_orthogonality_residual(UF0[:4], UF0[4], UF0[5])), 1e-14)
 
     def test_structural_errors(self):
         """A stacked template is not supported (the optimizers' unstacked contract), on either layer; a

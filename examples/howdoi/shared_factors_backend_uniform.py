@@ -37,9 +37,9 @@ print(uz[3][0].sum(axis=-1), np.allclose(dense(uz), dense(ux)))
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(ux)  # the frame and the point's centers (Vc, Hc)
 masks = ufv_masking.ufv_coordinate_masks(frame[5])                   # what the coordinates are read through
-sd = sharing.ufv_shared_frame_data(frame, centers, groups)
-g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame))  # untied, not gauged
-u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
+sd = sharing.ufv_shared_frame_data(frame[:4], centers, frame[4], frame[5], groups)
+g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame[:4]))  # untied, not gauged
+u = utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5], shared_data=sd)
 print(sharing.ufv_tied_coordinates_residual(u, frame[4], masks, sd) < 1e-12)
 
 ux_new, new_masks = utv_operations.utv_retract(frame[:4], centers, (0.1 * u[0], 0.1 * u[1]), frame[4], frame[5], shared_data=sd)

@@ -576,7 +576,7 @@ class TestThePointOfAFrame(Case):
                 masks = fm.ufv_point_cores_masks((down, up, left, right))
                 wide = lambda m: np.concatenate([m, np.zeros(m.shape[:-1] + (w - m.shape[-1],), dtype=bool)], axis=-1)
                 self.assert_masks(masks, down, np.concatenate([wide(left[:-1]), wide(right[-1:])]))
-                clean = fm.ufv_apply_frame_masks((D, U, L, R, shape, (down, up, left, right)))
+                clean = fm.ufv_apply_frame_masks((D, U, L, R), shape, (down, up, left, right))
                 Hc = centers[1] * left[:-1][..., None, None] * down[..., None, :, None] * right[1:][..., None, None, :]
                 self.assert_equal_arrays(fo.ufv_point_cores(clean, (centers[0], Hc)), masked(point, masks))
 
@@ -754,7 +754,7 @@ class TestTheMethodsMask(Case):
             stores, v = frame_of(rng, d, C), coordinates_of(rng, d, K + C)
             over_K = fm.ufv_coordinate_masks_over_stack(edges, C, K + C)
             zero_out = lambda arrays: fm.ufv_apply_coordinates_masks(arrays, shape, over_K)
-            clean = fm.ufv_apply_frame_masks((*stores, shape, edges))
+            clean = fm.ufv_apply_frame_masks(stores, shape, edges)
             f0, f1 = (ubv.UT3Frame(*arrays, shape, ubv.UT3FrameMasks(*edges)) for arrays in (clean, self.junk(stores, clean)))
             v0, v1 = ubv.UT3Tangent(f0, zero_out(v)), ubv.UT3Tangent(f1, self.junk(v, zero_out(v)))
             pack = lambda S: ut3.PackedVectors(rng.standard_normal((d,) + S + (N,)), shape)

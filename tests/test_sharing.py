@@ -1177,7 +1177,7 @@ class TestUniformSharedTangent(unittest.TestCase):
         frame_u, (Vc_u, Hc_u) = ufvc.ut3_orthogonal_representations(u.data)
         centers_u = (Vc_u, Hc_u)
         sfd_r = sharing.fv_shared_frame_data(frame_r, centers_r, groups)
-        sfd_u = sharing.ufv_shared_frame_data(frame_u, centers_u, groups)
+        sfd_u = sharing.ufv_shared_frame_data(frame_u[:4], centers_u, frame_u[4], frame_u[5], groups)
         return x, u, frame_r, frame_u, sfd_r, sfd_u, groups, centers_r, centers_u
 
     @staticmethod
@@ -1213,24 +1213,24 @@ class TestUniformSharedTangent(unittest.TestCase):
                     z, n=u.tucker_supercore.shape[-2], r=u.tt_supercore.shape[-1])
                 import t3toolbox.backend.algebra.ufv_masking as ufvm
                 shape_u, masks_u = frame_u[4], ufvm.ufv_coordinate_masks(frame_u[5])
-                raw_u = utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data)
+                raw_u = utvo.utv_project_ut3_onto_tangent_space(frame_u[:4], zu.supercores, frame_u[4], frame_u[5], zu.masks.data)
                 proj_u = sharing.ufv_share_tucker_coordinates(raw_u, shape_u, masks_u, sfd_u)
                 real = lambda c: ufvm.ufv_apply_coordinates_masks(c, shape_u, masks_u)
                 d_r = self._tvdense(frame_r, proj_r)
-                d_u = self._tvdense(ufvc.ut3frame_to_t3frame(frame_u),
+                d_u = self._tvdense(ufvc.ut3frame_to_t3frame(frame_u[:4], frame_u[4], frame_u[5]),
                                     ufvc.ut3coordinates_to_t3coordinates(proj_u, shape_u, masks_u))
                 self.assertLess(float(np.linalg.norm(d_u - d_r)), 1e-9 * np.linalg.norm(d_r))
                 # threading: project with shared_data= == project then the post-pass (review R9-11:
                 # the raw-.data route must reach the tied projection in one call, like the ragged twin)
-                proj_direct = utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data,
+                proj_direct = utvo.utv_project_ut3_onto_tangent_space(frame_u[:4], zu.supercores, frame_u[4], frame_u[5], zu.masks.data,
                                                                       shared_data=sfd_u)
                 for a, b in zip(real(proj_direct), real(proj_u)):
                     self.assertTrue(np.allclose(a, b))
                 # threading: gauge projection with shared_data == gauge then the post-pass
-                gauged_then_tied = utvo.utv_orthogonal_gauge_projection(frame_u, raw_u,
+                gauged_then_tied = utvo.utv_orthogonal_gauge_projection(frame_u[:4], raw_u, frame_u[4], frame_u[5],
                                                                         shared_data=sfd_u)
                 separate = sharing.ufv_share_tucker_coordinates(
-                    utvo.utv_orthogonal_gauge_projection(frame_u, raw_u), shape_u, masks_u, sfd_u)
+                    utvo.utv_orthogonal_gauge_projection(frame_u[:4], raw_u, frame_u[4], frame_u[5]), shape_u, masks_u, sfd_u)
                 self.assertTrue(np.allclose(real(gauged_then_tied)[0], real(separate)[0]))
                 # idempotent
                 twice = sharing.ufv_share_tucker_coordinates(proj_u, shape_u, masks_u, sfd_u)
@@ -1251,7 +1251,7 @@ class TestUniformSharedTangent(unittest.TestCase):
                     z, n=u.tucker_supercore.shape[-2], r=u.tt_supercore.shape[-1])
                 import t3toolbox.backend.algebra.ufv_masking as ufvm
                 proj_u = sharing.ufv_share_tucker_coordinates(
-                    utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data), frame_u[4],
+                    utvo.utv_project_ut3_onto_tangent_space(frame_u[:4], zu.supercores, frame_u[4], frame_u[5], zu.masks.data), frame_u[4],
                     ufvm.ufv_coordinate_masks(frame_u[5]), sfd_u)
                 y_r = t3.TuckerTensorTrain(*tvo.tv_retract(frame_r, centers_r, proj_r, shared_data=sfd_r))
                 y_u_data = retracted(frame_u, centers_u, proj_u, shared_data=sfd_u)
@@ -1289,7 +1289,7 @@ class TestUniformSharedTangent(unittest.TestCase):
         z = t3.TuckerTensorTrain.randn(shape, n, r)
         zu = ut3.UniformTuckerTensorTrain.from_t3(
             z, n=u.tucker_supercore.shape[-2], r=u.tt_supercore.shape[-1])
-        proj = utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data)
+        proj = utvo.utv_project_ut3_onto_tangent_space(frame_u[:4], zu.supercores, frame_u[4], frame_u[5], zu.masks.data)
         shape_u, masks_u = frame_u[4], ufv_masking.ufv_coordinate_masks(frame_u[5])
         ind = ufv_masking.ufv_apply_coordinates_masks(
             (np.ones_like(np.asarray(proj[0])), np.ones_like(np.asarray(proj[1]))), shape_u, masks_u)
@@ -1927,7 +1927,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
         import t3toolbox.uniform_tangent_vectors as ubv
         self.ubv = ubv
         self.frame_u = ubv.UT3Frame(*frame_data[:4], frame_data[4], ubv.UT3FrameMasks(*frame_data[5]))
-        self.sfd_u = sharing.ufv_shared_frame_data(self.frame_u.data, self.centers_u, self.groups)
+        self.sfd_u = sharing.ufv_shared_frame_data(self.frame_u.supercores, self.centers_u, self.frame_u.shape, self.frame_u.masks.data, self.groups)
         self.frames_r = self.frame_u.to_t3frame()               # tuple over C, same gauge (sliced content)
         self.sfd_r = [sharing.fv_shared_frame_data(fr.data, self.centers_r[c], self.groups)
                       for c, fr in enumerate(self.frames_r)]
@@ -1946,7 +1946,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
 
     def _tied_projection(self):
         return self.utvo.utv_orthogonal_gauge_projection(
-            self.frame_u.data, self.v_raw.coordinates, shared_data=self.sfd_u)
+            self.frame_u.supercores, self.v_raw.coordinates, self.frame_u.shape, self.frame_u.masks.data, shared_data=self.sfd_u)
 
     def test_tied_projection_stacked_matches_ragged(self):
         proj_u = self._tied_projection()
@@ -1965,7 +1965,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
         res_raw = np.asarray(sharing.ufv_tied_coordinates_residual(self.v_raw.coordinates, shape, masks, self.sfd_u))
         self.assertGreater(float(res_raw.min()), 1e-3)          # sanity: raw coordinates are untied
         self.assertEqual([np.shape(a) for a in proj_u], [np.shape(a) for a in self.v_raw.coordinates])
-        self.assertLess(float(np.asarray(self.utvo.utv_gauge_residual(self.frame_u.data, proj_u)).max()),
+        self.assertLess(float(np.asarray(self.utvo.utv_gauge_residual(self.frame_u.supercores, proj_u, self.frame_u.shape, self.frame_u.masks.data)).max()),
                         1e-10)
 
     def test_tied_retract_stacked_matches_ragged(self):
@@ -2031,7 +2031,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
                                            v.coordinates)
         dirty = tuple(sc + 1e3 * (1.0 - i) for sc, i in zip(v.coordinates, ind))
         pc = self._tied_projection()
-        pg = self.utvo.utv_orthogonal_gauge_projection(self.frame_u.data, dirty,
+        pg = self.utvo.utv_orthogonal_gauge_projection(self.frame_u.supercores, dirty, self.frame_u.shape, self.frame_u.masks.data,
                                                        shared_data=self.sfd_u)
         dc, dg = np.asarray(self._tangent(pc).to_dense()), np.asarray(self._tangent(pg).to_dense())
         self.assertTrue(np.allclose(dg, dc, atol=1e-9))
@@ -2068,7 +2068,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
         ux2 = ut3.UniformTuckerTensorTrain.from_t3(x2)
         base2 = G.base_point(ux2)
         tr = G.transport(tu, base2)
-        sfd2 = sharing.ufv_shared_frame_data(base2.frame.data, base2.centers, self.groups)
+        sfd2 = sharing.ufv_shared_frame_data(base2.frame.supercores, base2.centers, base2.frame.shape, base2.frame.masks.data, self.groups)
         res_tr = np.asarray(sharing.ufv_tied_coordinates_residual(tr.coordinates, tr.shape, tr._coordinate_masks, sfd2))
         self.assertEqual(res_tr.shape, self._K + self._C)
         self.assertLess(float(res_tr.max()), 1e-10)

@@ -24,11 +24,11 @@ def ut3_dense(x):  # the tensor of the raw data x of a T3
 X, Y = ut3_dense(x), ut3_dense(y)
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
-print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
+print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) < 1e-12)
 point = (*ufv_operations.ufv_point_cores(frame[:4], centers), frame[4],  # the point, from its centers
          ufv_masking.ufv_point_cores_masks(frame[5]))
 print(np.allclose(ut3_dense(point), X))
-shapes = ufv_operations.ufv_coordinate_shapes(frame)
+shapes = ufv_operations.ufv_coordinate_shapes(frame[:4])
 print(shapes)
 
 def dense(t):  # the dense tensor of coordinates t at frame
@@ -36,16 +36,16 @@ def dense(t):  # the dense tensor of coordinates t at frame
     return ut3_dense((*utv_operations.utv_to_ut3(frame[:4], t), frame[4], utv_operations.utv_to_ut3_masks(frame[5], K)))
 
 g = tuple(np.random.randn(*shape) for shape in shapes)  # not gauged
-u = utv_operations.utv_orthogonal_gauge_projection(frame, g)
+u = utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])
 z = tuple(np.zeros(shape) for shape in shapes)
 U, G = dense(u), dense(g)
-print(utv_operations.utv_gauge_residual(frame, g) > 0.1, utv_operations.utv_gauge_residual(frame, u) < 1e-12)
+print(utv_operations.utv_gauge_residual(frame[:4], g, frame[4], frame[5]) > 0.1, utv_operations.utv_gauge_residual(frame[:4], u, frame[4], frame[5]) < 1e-12)
 print(np.allclose(dense(z), 0.0))
 
-g_oblique = utv_operations.utv_oblique_gauge_projection(frame, g)
+g_oblique = utv_operations.utv_oblique_gauge_projection(frame[:4], g, frame[4], frame[5])
 print(np.allclose(dense(g_oblique), G))
 
-p = utv_operations.utv_project_ut3_onto_tangent_space(frame, y)
+p = utv_operations.utv_project_ut3_onto_tangent_space(frame[:4], y[:2], frame[4], frame[5], y[3])
 print(np.isclose(np.sum((Y - dense(p)) * U), 0.0))
 
 cores_new, masks_new = utv_operations.utv_retract(frame[:4], centers, (0.1 * u[0], 0.1 * u[1]), frame[4], frame[5])
@@ -55,12 +55,12 @@ x_new = (*cores_new, frame[4], masks_new)
 new_frame, _ = ufv_conversions.ut3_orthogonal_representations(x_new)
 u_ut3 = (*utv_operations.utv_to_ut3(frame[:4], u), frame[4], utv_operations.utv_to_ut3_masks(frame[5]))
 left, right = utv_operations.utv_to_ut3_boundaries(frame[:4], u, 'open', 'open')  # how it is attached to the frame's legs
-u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, u_ut3, left_boundary=left, right_boundary=right)
-print(utv_operations.utv_gauge_residual(new_frame, u_moved) < 1e-12)
+u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame[:4], u_ut3[:2], new_frame[4], new_frame[5], u_ut3[3], left_boundary=left, right_boundary=right)
+print(utv_operations.utv_gauge_residual(new_frame[:4], u_moved, new_frame[4], new_frame[5]) < 1e-12)
 
 def randn_gauged():
     g = tuple(np.random.randn(*shape) for shape in shapes)
-    return utv_operations.utv_orthogonal_gauge_projection(frame, g)
+    return utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])
 
 us = utv_operations.utv_stack_tangent_stack([randn_gauged() for _ in range(3)])  # three vectors, K = (3,)
 masks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], (), (3,))   # the frame's, over K

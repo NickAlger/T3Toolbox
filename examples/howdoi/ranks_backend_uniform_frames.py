@@ -20,12 +20,12 @@ n, r = (4, 6, 3), (1, 4, 3, 1)
 
 old_frame, _ = ufv_conversions.ut3_orthogonal_representations(ux)
 F, split = uniform_augmented_frames.ufv_augmented_frame(old_frame, n, r)
-print(F[0].shape, split, ufv_operations.ufv_frame_orthogonality_residual(F) < 1e-12)
+print(F[0].shape, split, ufv_operations.ufv_frame_orthogonality_residual(F[:4], F[4], F[5]) < 1e-12)
 
-project = utv_operations.utv_project_ut3_onto_tangent_space
+project = lambda frame, x: utv_operations.utv_project_ut3_onto_tangent_space(frame[:4], x[:2], frame[4], frame[5], x[3])
 widths = ufv_masking.ufv_frame_widths(12, max(n), max(r))  # widths of the grown point's frame
 Fa, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(old_frame, n, r, uhint, project, widths)
-print(Fa[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(Fa) < 1e-12)
+print(Fa[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(Fa[:4], Fa[4], Fa[5]) < 1e-12)
 
 F1, movement = uniform_augmented_frames.utv_align_augmented_frame(F, project(F, uhint), split)
 print(float(movement) > 0.1)

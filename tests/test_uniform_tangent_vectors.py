@@ -384,7 +384,7 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
         self.assertEqual(len(centers), 2)             # (Vc, Hc), read through the frame's masks
         self.assertEqual(frame_data[4], (4, 5, 6))    # shape carried through
         self.assertEqual(len(frame_data[5]), 4)       # four frame rank masks
-        ragged_cores = ufv_conversions.ut3frame_to_t3frame(frame_data)   # backend uniform->ragged, all on raw .data
+        ragged_cores = ufv_conversions.ut3frame_to_t3frame(frame_data[:4], frame_data[4], frame_data[5])   # backend uniform->ragged, all on raw .data
         ragged_centers = ufv_conversions.ut3coordinates_to_t3coordinates(
             centers, frame_data[4], ufv_masking.ufv_coordinate_masks(frame_data[5]))
         rp = bvf.T3BasePoint(bvf.T3Frame(*ragged_cores), tuple(tuple(c) for c in ragged_centers[:2]))
@@ -1026,7 +1026,8 @@ class TestUT3FrameCheckers(unittest.TestCase):
             self.assertTrue(p.is_consistent(rtol=1e-12).all())
             self.assertIs(p.consistency_residual, p.consistency_residual)
             self.assertEqual(backend_checker.call_count, 1)
-            self.assertIs(backend_checker.call_args.args[0], p.frame.data)
+            for given, held in zip(backend_checker.call_args.args[0], p.frame.supercores):
+                self.assertIs(given, held)
             self.assertIs(backend_checker.call_args.args[1], p.centers)
             ut3_norm.assert_not_called()
 
@@ -1123,7 +1124,7 @@ class TestPadSafeFrame(unittest.TestCase):
     @staticmethod
     def _lost_directions(uframe):
         """Mask rank minus numerical rank of the masked real block, summed over cores/families."""
-        mdown, mup, mleft, mright = ufv_masking.ufv_apply_frame_masks(uframe.data)
+        mdown, mup, mleft, mright = ufv_masking.ufv_apply_frame_masks(uframe.supercores, uframe.shape, uframe.masks.data)
         dm, um, lm, rm = uframe.data[5]
         d = mdown.shape[0]
         tot = 0
@@ -1192,7 +1193,7 @@ class TestPadSafeFrame(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 3, 3), (1, 3, 3, 1))   # numerically full rank
         rframe = bvf.t3_orthogonal_representations(x).frame
         uf = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x)).frame
-        mdown = ufv_masking.ufv_apply_frame_masks(uf.data)[0]
+        mdown = ufv_masking.ufv_apply_frame_masks(uf.supercores, uf.shape, uf.masks.data)[0]
         for i, D_r in enumerate(rframe.data[0]):             # down_tucker_cores, (n_i, N_i) each
             D_u = np.asarray(mdown[i])[: D_r.shape[0], : D_r.shape[1]]
             self.assertTrue(np.allclose(D_r.T @ D_r, D_u.T @ D_u, atol=1e-10),
@@ -1367,11 +1368,13 @@ class TestTheClassesParseTheirParts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'disagree on K'):
             self.v + ubv.UT3Tangent.zeros(self.frame, (3,))
 
-    def test_the_backend_refuses_a_tensor_of_other_mode_sizes(self):
+    def test_a_tensor_of_other_mode_sizes_is_refused(self):
+        """By the frontend, where the frame and the tensor have a shape each."""
         import t3toolbox.backend.algebra.utv_operations as utv_operations
         z, (left, right) = self.v.to_ut3(), self.v.to_ut3_boundaries('open', 'open')
-        tk, tt, shape, masks = z.data
-        with self.assertRaisesRegex(ValueError, r'x_data.shape and frame_data.shape disagree on N\[2\]'):
-            utv_operations.utv_project_ut3_onto_tangent_space(self.frame.data, (tk, tt, shape[:-1] + (shape[-1] - 1,), masks))
-        V, H = utv_operations.utv_project_ut3_onto_tangent_space(self.frame.data, z.data, left_boundary=left, right_boundary=right)
+        other = ut3.UniformTuckerTensorTrain(*z.supercores, z.shape[:-1] + (z.shape[-1] - 1,), z.masks)
+        with self.assertRaisesRegex(ValueError, r'z.shape and frame.shape disagree on N\[2\]|frame.shape and z.shape disagree on N\[2\]'):
+            t3m.MANIFOLD.project_ambient(self.frame, other, left_boundary=left, right_boundary=right)
+        V, H = utv_operations.utv_project_ut3_onto_tangent_space(
+            self.frame.supercores, z.supercores, self.frame.shape, self.frame.masks.data, z.masks.data, left_boundary=left, right_boundary=right)
         self.assertEqual(V.shape, self.v.coordinates[0].shape)

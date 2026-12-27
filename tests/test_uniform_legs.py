@@ -672,7 +672,7 @@ class TestTheChainOfATangent(unittest.TestCase):
             shifted = utv_operations._add_point_coordinates(p.centers, v.coordinates)
             chain = tangent_chain(p.frame.data, shifted, shared_data=shared_data)
             left, right = utv_operations.utv_to_ut3_boundaries(p.frame.supercores, shifted, *OPEN)
-            got = utv_operations.utv_project_ut3_onto_tangent_space(p.frame.data, chain, shared_data=shared_data, left_boundary=left, right_boundary=right)
+            got = utv_operations.utv_project_ut3_onto_tangent_space(p.frame.supercores, chain[:2], p.frame.shape, p.frame.masks.data, chain[3], shared_data=shared_data, left_boundary=left, right_boundary=right)
             self.assertLessEqual(np.max((ubv.UT3Tangent(p.frame, got) - ubv.UT3Tangent(p.frame, shifted)).coordinate_norm()),
                                  1e-9 * np.max(ubv.UT3Tangent(p.frame, shifted).coordinate_norm()))
             if geometry is t3m.MANIFOLD:                          # J v is a tangent vector of the point: the projection keeps it
@@ -1064,7 +1064,7 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
         """The loop returns the masks of what it compacted: from an old point whose one slot is not the first."""
         old = t3m.MANIFOLD.base_point(uniform('one slot', tied=False).t3svd(**CAPS)[0]).frame
         rng = np.random.default_rng(0)
-        project = lambda frame, hint: tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame))
+        project = lambda frame, hint: tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
         for max_passes in (0, 4):
             frame, _ = uniform_augmented_frames.ufv_aligned_augmented_frame(
                 old.data, (3, 3, 3), (1, 3, 3, 1), None, project, (5, 5, 6, 6), max_passes=max_passes)

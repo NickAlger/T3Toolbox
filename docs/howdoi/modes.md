@@ -36,7 +36,7 @@ how to do each.
 | Reverse a frame | [`frame.reverse()`](#t3toolbox.tangent_vectors.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse) |
 | Reverse coordinates | [`coordinates.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ufv_coordinates_reverse(v)`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinates_reverse) |
 | Reverse a tangent vector | [`u.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) | both of the above | both of the above |
-| Gauge it again | [`(u.reverse()).gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Gauge it again | [`(u.reverse()).gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame[:4], v, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
 | Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame[:4], v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
@@ -550,8 +550,8 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
-g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame))
-v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
+g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame[:4]))
+v = utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])  # a gauged tangent vector
 
 def dense(frame, v):
     cores, masks = utv_operations.utv_to_ut3(frame[:4], v), utv_operations.utv_to_ut3_masks(frame[5])
@@ -562,8 +562,8 @@ V = dense(frame, v)
 frame_r = ufv_operations.ufv_frame_reverse(frame)
 v_r = ufv_operations.ufv_coordinates_reverse(v)
 
-v_g = utv_operations.utv_oblique_gauge_projection(frame_r, v_r)
-print(utv_operations.utv_gauge_residual(frame_r, v_g) < 1e-12)
+v_g = utv_operations.utv_oblique_gauge_projection(frame_r[:4], v_r, frame_r[4], frame_r[5])
+print(utv_operations.utv_gauge_residual(frame_r[:4], v_g, frame_r[4], frame_r[5]) < 1e-12)
 print(np.allclose(dense(frame_r, v_g), V.transpose(2, 1, 0)))
 ```
 

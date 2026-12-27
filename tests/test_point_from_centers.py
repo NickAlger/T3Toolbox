@@ -198,8 +198,8 @@ class TestJunkInTheEndCores(unittest.TestCase):
                   uframe[3].shape[-1]))
             functions = {
                 'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f[:4], ucenters),
-                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
-                'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
+                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f[:4], ucenters, f[4], f[5], 1e-3),
+                'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f[:4], ucenters, f[4], f[5]),
             }
             if len(CASES[case][0]) > 1:          # the uniform doubled-rank tangent does not exist at d = 1
                 functions['utv_retract'] = lambda f: retracted(f, ucenters, uv)[:2]
@@ -222,8 +222,8 @@ class TestJunkInTheEndCores(unittest.TestCase):
                 fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), (2,) + CASES[case][3]), **widths)
             functions = {
                 'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f[:4], ucenters),
-                'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
-                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
+                'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f[:4], ucenters, f[4], f[5]),
+                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f[:4], ucenters, f[4], f[5], 1e-3),
             }
             if len(CASES[case][0]) > 1:
                 functions['utv_retract'] = lambda f: retracted(f, ucenters, uv)[:2]
@@ -237,7 +237,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             x, frame, centers, groups = _shared_point(d, self.rng)
             uframe, ucenters = _uniform(frame, centers)
             junk = _uniform_with_junk(uframe, self.rng)
-            usfd = sharing.ufv_shared_frame_data(uframe, ucenters, groups)
+            usfd = sharing.ufv_shared_frame_data(uframe[:4], ucenters, uframe[4], uframe[5], groups)
             v = tvo.tv_orthogonal_gauge_projection(
                 frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame)),
                 shared_data=sharing.fv_shared_frame_data(frame, centers, groups))
@@ -245,8 +245,8 @@ class TestJunkInTheEndCores(unittest.TestCase):
                 v, *(uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                      uframe[3].shape[-1]))
             functions = {
-                'ufv_shared_frame_data':  lambda f: sharing.ufv_shared_frame_data(f, ucenters, groups),
-                'ufv_tied_lift_factors':  lambda f: ufo.ufv_tied_lift_factors(f, ucenters, 1e-3, usfd),
+                'ufv_shared_frame_data':  lambda f: sharing.ufv_shared_frame_data(f[:4], ucenters, f[4], f[5], groups),
+                'ufv_tied_lift_factors':  lambda f: ufo.ufv_tied_lift_factors(f[:4], ucenters, f[4], f[5], 1e-3, usfd),
                 'utv_retract, shared':    lambda f: retracted(f, ucenters, uv, shared_data=usfd)[:2],
             }
             for name, f in functions.items():
@@ -423,8 +423,8 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
         uframe, ucenters = _uniform(frame, centers)
         widths = (uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                   uframe[3].shape[-1])
-        dB, dG = utvo.utv_corewise_lift(uframe, ufc.t3coordinates_to_ut3coordinates(v, *widths),
-                                              ufo.ufv_lift_factors(uframe, ucenters, 0.0))
+        dB, dG = utvo.utv_corewise_lift(ufc.t3coordinates_to_ut3coordinates(v, *widths),
+                                              ufo.ufv_lift_factors(uframe[:4], ucenters, uframe[4], uframe[5], 0.0), uframe[4], uframe[5])
         cut = lambda A, ref: A[tuple(slice(0, n) for n in ref.shape)]
         return theta_hat, (tuple(cut(dB[i], B) for i, B in enumerate(theta_hat[0])),
                            tuple(cut(dG[i], G) for i, G in enumerate(theta_hat[1])))
@@ -449,7 +449,7 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
         norm = np.linalg.norm(x.to_dense())
         self.assertAlmostEqual(float(fvo.fv_lift_factors(frame, centers, 1e-3).eps), 1e-3 * norm,
                                delta=1e-12 * norm)
-        self.assertAlmostEqual(float(ufo.ufv_lift_factors(uframe, ucenters, 1e-3).eps), 1e-3 * norm,
+        self.assertAlmostEqual(float(ufo.ufv_lift_factors(uframe[:4], ucenters, uframe[4], uframe[5], 1e-3).eps), 1e-3 * norm,
                                delta=1e-12 * norm)
 
     def test_the_shared_companion(self):
@@ -467,7 +467,7 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
                 for H, Hc in zip(sfd.centers[0], (centers[1][0], centers[1][1])):
                     self.assertIs(H, Hc)
                 uframe, ucenters = _uniform(frame, centers)
-                us = sharing.ufv_shared_frame_data(uframe, ucenters, groups).svd_s[0]
+                us = sharing.ufv_shared_frame_data(uframe[:4], ucenters, uframe[4], uframe[5], groups).svd_s[0]
                 np.testing.assert_allclose(us[:len(s)], s, atol=1e-10 * s_dense[0])
 
 
@@ -483,7 +483,7 @@ class TestTheCentersResidual(unittest.TestCase):
         residual = float(fvo.fv_centers_consistency_residual(frame, wrong_last))
         self.assertAlmostEqual(residual, 0.5 / 1.5, delta=1e-10)
         uframe, ucenters = _uniform(frame, centers)
-        self.assertLess(float(ufo.ufv_centers_consistency_residual(uframe, ucenters)), 1e-12)
+        self.assertLess(float(ufo.ufv_centers_consistency_residual(uframe[:4], ucenters, uframe[4], uframe[5])), 1e-12)
 
 
 if __name__ == '__main__':
