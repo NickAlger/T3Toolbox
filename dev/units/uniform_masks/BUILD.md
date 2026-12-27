@@ -8,25 +8,31 @@ never to learn what to build.
 
 ## Next action
 
-**The build has resumed.** The maintainer has read the statement and the plan, settled issues 1 to 18, and asked the
-builder to continue while he is away. Issues 19 to 29 of `PLAN.html`, section 7, wait for him (28 and 29 are the two
-questions of the audit); none of them stops step 3. The stopping point before the audit was the commit `b0d2f211b`.
+**The session stopped here at the maintainer's word (2026-12-27). Nothing is running; the working tree is clean; everything is
+pushed on `uniform-masks`.** Step 3 is not closed: `graded-messages` is still at the close of step 2.
 
-The queue, one implementer at a time, in this order. Each brief points at "The standing part of a brief" below, at
-`STATEMENT.md`, and at the findings of `reports/AUDIT.md` it names (that file cites the statement's earlier lettered
-rules: read its findings for where and what, and the statement for why).
+1. **Read CI first.** `gh run list --branch uniform-masks`. The run on the piece on returns (pushed with `70d86eef6`)
+   was in progress when the session stopped; the run before it, on the junk piece (`b68c52b0b`), passed in both
+   environments. If the open run failed, that is the first thing to fix.
+2. **Questions that are with the maintainer.** Each was put to him with the builder's view; none is answered. When he
+   answers, put the answer into `STATEMENT.md` or the step page it belongs to, as a statement of the design with its
+   reason, and take the issue off the list in `PLAN.html`, section 7.
 
-| Piece | What | From |
-|---|---|---|
-| 3x1, small fixes: **done** | `local_model(x, base_point=p)` refuses a `p` whose boundary leg has other real slots than `x`'s, with `ut3_require_same_slots`, and a test. An `entries` index that is a concrete jax array is checked as a numpy one is, **only if that stays simple; if it starts to need decisions, leave it out and say so**. The text that is false today, and the leftovers. | Audit findings 1, 2, 14 (its first contradiction), 15, 16 (the two false pages), 17, 19, 20, 22; `steps/S3.md` piece 6 |
-| 3x2, junk: **done** | The tests and helpers that require zeros in junk slots compare real entries instead; docstrings that promise zeros lose the clause; the two docs pages that require a finite fill say that nan or inf there is the caller's. No code is added to zero anything. | Audit findings 11, 12, 13; principle 7 |
-| 3x3, returns: **done** | A backend function of the supercores returns its two arrays alone when the shape is the one it was given, and a shape only when it made one; a function that takes masks returns masks only when it made new ones; a direction, a gradient or a Hessian shaped like the supercores is a bare pair; the two functions that give a chain's closing vectors take widths and no masks. Applied to everything step 3 has built. | The statement, "In both layers", the row on returns; audit findings 9, 23. The maintainer confirmed the reading, and added that it holds of masks too: a function that leaves the masks unchanged does not return them. |
-| then | `steps/S3.md`, its pieces 1 to 5 and 7, as that page cuts them (piece 6 is in 3x1). **Held for one answer:** with the returns cut, the commonest raw call became `ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))`, and chains re-bundle the shape at every step. The builder put to the maintainer whether the shape should be an argument of its own in the backend (`cores` is then the two arrays; operands in one space share one `shape` argument; a function returns `cores`, and a new shape only when it makes one). The sampling piece adds the shape either way, so it waits for his answer; the tables of `steps/S3.md` still show a direction with a shape and are wrong there. | |
+   | Question | The builder's view | What waits on it |
+   |---|---|---|
+   | In the backend, should the shape be an argument of its own, with `cores` the two arrays? With unchanged shapes no longer returned, every step of a chain re-bundles the shape: `ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))`. | Yes. Operands are then pairs, results are pairs, chains read straight, and operands in one space share one `shape` argument. It is a third pass over the functions of step 3. | The next piece of step 3 (the shape reaching the sampling functions and the engine), and so everything after it. |
+   | Issue 22: keep the frame at the zero tensor equal to the ragged one, or draw it at the widths? | Keep it equal: it is made once, where the masks are concrete, and a one-level fit from zero then stays identical on both layers. The augmented frame's new directions are drawn at the widths either way. | Step 4. |
+   | Issues 19 and 27: that the orthogonalizing functions which take masks are orthonormal on their real slots and zero past a real mode size. | Unproven until step 4 reads how each takes its SVD; forty cases do not show it. He asked for the explanation and has it. | Step 4. |
+   | Issues 28 and 29: who masks between backend calls; whether `fit_variables` is the backend or a caller that holds masks. | The caller masks before a backend call that needs masked input; `fit_variables` is a caller. Step 3 is being built on these. | Nothing in step 3. |
+   | Issues 26, 30, 31: a user-written regularizer's signature if a geometry's members take the masks; the default width when a ragged frame is packed; the zeros that `pack_vectors` promises. | In the plan, each with what the builder would do. | Steps 5, 3 (frames) and 7. |
 
-After each piece: verify (its tests rerun, the new behaviour seen directly, `git show --stat`), list what is unpushed,
-push by commit id, read CI, update the state table below, brief the next. When the maintainer answers issues 19 to 29:
-put each answer into `STATEMENT.md` or the step page it belongs to, as a statement of the design with its reason, and
-remove the issue from the plan's list.
+3. **Then the queue of step 3**, one implementer at a time: `steps/S3.md`, its pieces 1 to 5 and 7 (piece 6, the
+   refusal in `local_model`, is built). Two corrections to that page until it is brought in line: its tables still show
+   a direction as `(dB, dG, shape)`, and a direction is a bare pair; and if the shape becomes its own argument, the forms
+   in its pieces change with it. If the answer to the first question is yes, that pass comes first, before the sampling
+   piece, and is briefed like the piece on returns (commit `e2eae724e` is its model for scope).
+4. **Then close step 3**: the whole suite on CI, `reports/STEP3.html` for the maintainer, the fast-forward of
+   `graded-messages`.
 
 ## How the build is run
 

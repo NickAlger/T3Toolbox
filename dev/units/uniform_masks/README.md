@@ -44,7 +44,7 @@ learn why something was built as it was, never to learn what to build.
 |---|---|---|
 | 1 | Widths never chosen from the values of a mask | done (`reports/STEP1.html`) |
 | 2 | Boundary legs: the environment model on today's classes | done (`reports/STEP2.html`) |
-| 3 | The backend's functions of the supercores | in progress; paused for the audit (`PLAN.html`, section 5) |
+| 3 | The backend's functions of the supercores | in progress (`PLAN.html`, section 5; `BUILD.md`, "Next action") |
 | 4 | Masks as data in the functions that take them | not started |
 | 5 | The optimization layer | not started |
 | 6 | Rank continuation | not started |

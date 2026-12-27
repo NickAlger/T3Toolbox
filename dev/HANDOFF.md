@@ -23,14 +23,23 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
 - **The uniform layer with masks as data is being built: U25** (`dev/units/uniform_masks/`). Read its `README.md`, then
-  `STATEMENT.md` (seven principles), `PLAN.html` and `BUILD.md`. A uniform T3 is supercores (the arrays and the shape)
-  given meaning by masks (the rank slots in use, as data); no object holds both; the backend computes on what it is given,
-  and the frontend's functions take the masks wherever masking is meaningful. Steps 1 (widths) and 2 (boundary legs) are
-  merged into `graded-messages`; step 3 (the backend's functions of the supercores) is on the branch `uniform-masks`,
-  **paused on 2026-12-26 for an audit of what is built against the plan, which was rewritten that day** (the unit's
-  `obsolete/` folder holds the earlier plan and is not to be planned from). `dev/als_cg_recon/` and
-  `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not units yet, and not to be
-  changed by a session that was not asked to.
+  `STATEMENT.md` (seven principles, each with its reason), `PLAN.html` and `BUILD.md`, whose "Next action" says exactly
+  where the work stopped. In one sentence: a uniform T3 is supercores (the arrays and the shape of the tensor) given
+  meaning by masks (the rank slots in use, as data); no object holds both; the backend computes on what it is given, and
+  the frontend's functions take the masks wherever masking is meaningful.
+  - **Built:** steps 1 (widths) and 2 (boundary legs), merged into `graded-messages`; most of step 3 (the backend's
+    multilinear functions take the supercores alone; the sampling engine takes no masks; the shape is on the supercores
+    and off the masks for the algebra; a function returns a shape or masks only when it makes them), on the branch
+    `uniform-masks`, pushed, not merged.
+  - **Stopped 2026-12-27, at the maintainer's word,** with questions open with him: above all whether the shape should be an
+    argument of its own in the backend, which the next piece of step 3 waits on. The others are listed in `BUILD.md`
+    and in `PLAN.html`, section 7.
+  - **The plan was rewritten on 2026-12-26** as a direction with no history. The earlier statement, plan, build log and
+    step pages are in the unit's `obsolete/` folder and are not to be planned from. An audit of what steps 1 to 3 built
+    against the rewritten plan is in the unit's `reports/` (`AUDIT.html`); its small fixes are built, and the rest is
+    scheduled in the step pages.
+  - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
+    units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
 
 ## The units of work
@@ -48,7 +57,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer with masks as data | being built since 2026-12-25 on the branch `uniform-masks`: steps 1 (widths) and 2 (boundary legs) merged, each with a report in the unit's `reports/`; step 3 (the backend's functions of the supercores) in progress, paused 2026-12-26 for an audit against the rewritten plan; the state is in the unit's `BUILD.md` | nothing | steps 1, 2, 7 with him; the others plan, then build | `units/uniform_masks/` |
+| Now | U25 The uniform layer with masks as data | being built since 2026-12-25 on the branch `uniform-masks`: steps 1 (widths) and 2 (boundary legs) merged, each with a report in the unit's `reports/`; step 3 (the backend's functions of the supercores) mostly built on the branch, stopped 2026-12-27 with questions open with the maintainer; the state and the next action are in the unit's `BUILD.md` | nothing | steps 1, 2, 7 with him; the others plan, then build | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
