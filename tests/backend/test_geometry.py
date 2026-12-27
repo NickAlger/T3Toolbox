@@ -162,10 +162,10 @@ class TestTheBaseClass(unittest.TestCase):
         import t3toolbox.backend.optimization.geometry as geometry
         members = re.findall(r'^    ``(\w+)\(', geometry.GeometryOps.__doc__, flags=re.M)
         self.assertEqual(len(members), 17)
-        classes = geometry.GeometryOps.__subclasses__()
+        classes = [leaf for c in geometry.GeometryOps.__subclasses__() for leaf in (c.__subclasses__() or [c])]
         self.assertEqual(sorted(c.__name__ for c in classes),
-                         ['CorewiseGeometryOps', 'ManifoldGeometryOps', 'UniformCorewiseGeometryOps',
-                          'UniformManifoldGeometryOps'])
+                         ['CorewiseGeometryOps', 'ManifoldGeometryOps', 'UT3CorewiseGeometryOps', 'UT3ManifoldGeometryOps',
+                          'UniformCorewiseGeometryOps', 'UniformManifoldGeometryOps'])
         for cls in classes:
             with self.subTest(cls=cls.__name__):
                 self.assertEqual([m for m in members if not callable(getattr(cls, m, None))], [])

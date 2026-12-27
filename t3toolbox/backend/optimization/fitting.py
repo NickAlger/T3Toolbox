@@ -1171,7 +1171,7 @@ def _local_model_phases(
     else:
         _require_base_point(base_point, 'local_model: base_point')
         frame, centers = base_point
-        if not isinstance(geom, (bgeo.ManifoldGeometryOps, bgeo.UniformManifoldGeometryOps)):
+        if not isinstance(geom, (bgeo.ManifoldGeometryOps, bgeo._UniformManifoldMembers)):
             raise ValueError('local_model: base_point= needs a manifold geometry; on a corewise geometry the base '
                              'point is the point itself (pass base_point=None)')
         geom.require_frame_structure(x_cores, frame)
@@ -1690,11 +1690,13 @@ def _cores_of(
 
 
 def _require_closed(
-        x_cores:  Tuple[RaggedOrUniform, RaggedOrUniform],  # the point's Tucker and TT cores
-        who:      str,                                      # the function, for the message
+        x_cores:  Tuple,  # the point, as _carries_masks
+        who:      str,    # the function, for the message
 ) -> None:
-    """A fit works at boundary legs of size 1, a limitation. A uniform point is a bare pair here, and its geometry has checked the masks."""
-    if not is_ndarray(x_cores[1]):
+    """A fit works at boundary legs of size 1, a limitation. A bare supercore pair passes: the geometry that holds its masks has checked them."""
+    if _carries_masks(x_cores):
+        bgeo._require_closed_legs(x_cores[1], who + ': x_cores')
+    elif not is_ndarray(x_cores[1]):
         bgeo._require_boundary_legs_of_size_one(x_cores[1][0].shape[-3], x_cores[1][-1].shape[-1], who + ': x_cores')
 
 
@@ -1731,7 +1733,7 @@ def point_objective(
     True
     """
     match_types(point_objective, {**locals(), 'x_cores': _cores_of(x_cores)}, given=_jets_given(batch), first=('x_cores',))
-    _require_closed(_cores_of(x_cores), 'point_objective')
+    _require_closed(x_cores, 'point_objective')
     f, rho = _point_objective_parts(geom, batch, x_cores, regularizer, Plan() if plan is None else plan)
     return f if rho is None else f + rho
 

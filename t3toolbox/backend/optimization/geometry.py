@@ -2590,7 +2590,8 @@ class UT3ManifoldGeometryOps(_UniformManifoldMembers):
             ],  # the point: its cores and its masks
     ) -> Annotated[Tuple[int, ...], Spec(value='C')]:
         """The stack ``C`` of the point."""
-        return match_types(UT3ManifoldGeometryOps.stack_shape, locals())['C']
+        s = match_types(UT3ManifoldGeometryOps.stack_shape, locals())
+        return s['C']
 
     def retract(
             self,
@@ -2702,8 +2703,8 @@ class UT3ManifoldGeometryOps(_UniformManifoldMembers):
 
     def require_frame_structure(
             self,
-            x: Any,        # the point, (cores, masks)
-            frame: Tuple,  # a candidate frame .data of x
+            x:      Any,    # the point: its cores and its masks
+            frame:  Tuple,  # a candidate frame .data of x
     ) -> None:  # raises ValueError unless frame can be one of x
         """A frame that is given for the point ``x`` has its shape, its padded ``N``, its stack and the real slots of its boundary legs. That it represents ``x`` is not
         checked."""
@@ -2786,7 +2787,8 @@ class UT3CorewiseGeometryOps(_UniformCorewiseMembers):
             ],  # the point: its cores and its masks
     ) -> Annotated[Tuple[int, ...], Spec(value='C')]:
         """The stack ``C`` of the point."""
-        return match_types(UT3CorewiseGeometryOps.stack_shape, locals())['C']
+        s = match_types(UT3CorewiseGeometryOps.stack_shape, locals())
+        return s['C']
 
     def retract(
             self,

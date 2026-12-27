@@ -564,6 +564,11 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'by a message that names the class: the annotation names the shared base class, and the parser cannot '
             'say "the class of self"'
            for function in ('__add__', '__sub__', '_check_same_frame')},
+        **{"t3toolbox.backend.optimization.%s: the call reads %s and {**locals(), '%s}, not this function and its locals()" % (
+            where, where.split(':')[1], point): 'a point may be its cores or the pair (cores, masks). Both are tuples, which a Union cannot tell apart, so the signature '
+           'states the cores and they are what is matched; the geometry of such a point matches the masks against them'
+           for where, point in [('fitting:' + f, "x_cores': _cores_of(x_cores)") for f in ('local_model', 'measured_plan', 'plan_within', 'point_objective')]
+           + [('optimizers:' + f, "x0': bfit._cores_of(x0)") for f in ('adam', 'gradient_descent', 'mc_sgd', 'newton_cg')]},
         't3toolbox.corewise_vectors:_UniformCorewiseCoordinates._check_same: the call is not the first statement':
             'an operand of another class (a tensor, a covector beside a vector, a ragged vector) is refused first, by '
             'a message that names the class',

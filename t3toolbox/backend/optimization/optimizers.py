@@ -581,8 +581,8 @@ def adam(
 
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     cores = x0
-    m = cw.corewise_zeros_like(cores)
-    v = cw.corewise_zeros_like(cores)
+    m = cw.corewise_zeros_like(bfit._cores_of(cores))
+    v = cw.corewise_zeros_like(bfit._cores_of(cores))
     losses = []
     for k in range(max_iter):
         batch_B, gamma = draw(rng)

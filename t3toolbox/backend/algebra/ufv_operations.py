@@ -691,17 +691,19 @@ def ufv_zero_point_frame(
     """
     match_types(ufv_zero_point_frame, locals())
     frame_masks = host_masks(frame_masks, 'ufv_zero_point_frame', 'frame_masks')
-    down_sc, up_sc, left_sc, right_sc = frame
-    ragged = fv_operations.fv_zero_point_frame(ufv_conversions.ut3frame_to_t3frame(frame, shape, frame_masks), groups, seed)
+    use_jax = tree_contains_jax(frame)
+    # On numpy, from the shapes alone, and converted at the end: the ragged cores have the ranks as shapes, and on jax each new set would compile again.
+    down_sc, up_sc, left_sc, right_sc = template = tuple(np.zeros(sc.shape, sc.dtype) for sc in frame)
+    ragged = fv_operations.fv_zero_point_frame(ufv_conversions.ut3frame_to_t3frame(template, shape, frame_masks), groups, seed)
     (D, U, L, R), _, _ = ufv_conversions.t3frame_to_ut3frame(
         ragged, N=down_sc.shape[-1], nD=down_sc.shape[-2], nU=up_sc.shape[-2], rL=left_sc.shape[-1], rR=right_sc.shape[-1])
     # they have the real slots of every edge first; so has the template, but on its two legs, whose own slots are filled here
-    xnp, _, _ = get_backend(False, tree_contains_jax(D))
-    at_slots = lambda A, leg, axis: xnp.take(A, np.maximum(np.cumsum(leg) - 1, 0), axis=axis)
+    at_slots = lambda A, leg, axis: np.take(A, np.maximum(np.cumsum(leg) - 1, 0), axis=axis)
     left, right = frame_masks[2][0], frame_masks[3][-1]
-    U, L = (xnp.concatenate([at_slots(A[:1], left, -3), A[1:]]) for A in (U, L))
-    U, R = (xnp.concatenate([A[:-1], at_slots(A[-1:], right, -1)]) for A in (U, R))
-    return ufv_masking.ufv_apply_frame_masks((D, U, L, R), shape, frame_masks)
+    U, L = (np.concatenate([at_slots(A[:1], left, -3), A[1:]]) for A in (U, L))
+    U, R = (np.concatenate([A[:-1], at_slots(A[-1:], right, -1)]) for A in (U, R))
+    xnp, _, _ = get_backend(False, use_jax)
+    return tuple(xnp.asarray(sc) for sc in ufv_masking.ufv_apply_frame_masks((D, U, L, R), shape, frame_masks))
 
 
 def _real_rcond(

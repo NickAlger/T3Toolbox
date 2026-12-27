@@ -231,22 +231,22 @@
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.curvature_precompute": {
+  "backend.optimization.geometry:_UniformManifoldMembers.curvature_precompute": {
    "frame_data": [
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.inner": {
+  "backend.optimization.geometry:_UniformManifoldMembers.inner": {
    "frame_data": [
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.riesz": {
+  "backend.optimization.geometry:_UniformManifoldMembers.riesz": {
    "frame_data": [
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.tangential_curvature": {
+  "backend.optimization.geometry:_UniformManifoldMembers.tangential_curvature": {
    "frame_data": [
     "orthonormal frame"
    ]
@@ -722,17 +722,17 @@
     "prefix masks"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.lift": {
+  "backend.optimization.geometry:_UniformManifoldMembers.lift": {
    "frame_data": [
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.riesz": {
+  "backend.optimization.geometry:_UniformManifoldMembers.riesz": {
    "frame_data": [
     "squashed"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.zero_base_point": {
+  "backend.optimization.geometry:_UniformManifoldMembers.zero_base_point": {
    "frame_data": [
     "prefix masks"
    ]
