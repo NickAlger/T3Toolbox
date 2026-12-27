@@ -2128,7 +2128,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         checked in safe mode). Uniform truncates by **max rank only** -- unlike
         ragged ``t3svd`` there is no ``rtol``/``atol`` (a tolerance would make the output masks
         depend on the numbers, which the uniform layer forbids; see ``docs/uniform_ranks_and_varieties.md``).
-        The new ranks are in the masks: the padded widths ``n`` and ``r`` stay, the singular values are zero off the
+        The new ranks are in the masks: the padded widths ``n`` and ``r`` stay, the singular values are read through the
         masks, and :py:meth:`narrowed` gives the smaller arrays. Per-stack-element ``max_*_ranks`` arrays are allowed. Returns ``(new UT3, Tucker svals, TT svals)``.
 
         ``sharing`` (one hashable group label per mode) is the grouped SF-T3 truncation, matching the
@@ -2361,7 +2361,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:       bool = False,
     ) -> Annotated['UniformTuckerTensorTrain', Spec(properties='prefix masks')]:
-        """Uniform Tucker tensor train of zeros (padded regions masked to zero).
+        """Uniform Tucker tensor train of zeros.
 
         ``tucker_ranks``/``tt_ranks`` accept a scalar, a per-mode sequence, or a full ``(d,)+stack`` /
         ``(d+1,)+stack`` array (the variety: ranks varying per stack element). ``None`` -> all ranks 1.
@@ -2409,7 +2409,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:       bool = False,
     ) -> Annotated['UniformTuckerTensorTrain', Spec(properties='prefix masks')]:
-        """Uniform Tucker tensor train with random N(0,1) supercores (padded regions masked to zero).
+        """Uniform Tucker tensor train with random N(0,1) supercores.
 
         ``tucker_ranks``/``tt_ranks`` accept a scalar, a per-mode sequence, or a full ``(d,)+stack`` /
         ``(d+1,)+stack`` array -- the latter setting **per-stack-element ranks** (the variety) while

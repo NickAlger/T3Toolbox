@@ -102,7 +102,7 @@ def ut3svd(
 
     Truncation is by **max rank only** (no rtol/atol -- those would make data-dependent shapes): a single
     left-to-right sweep. The new ranks (`compute_raw_sweep_ranks`) are in the masks; the padded widths stay the
-    input's, whatever the ranks, and the singular values are zero off the masks
+    input's, whatever the ranks
     (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_narrowed` drops trailing padding).
     It does **not** re-tune to minimal ranks -- use
     :py:func:`ut3_rank_adjustment_sweep`. Per-stack-element ``max_*_ranks`` arrays are allowed (the

@@ -396,7 +396,7 @@ def t3coordinates_to_ut3coordinates(
     Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
 ]:  # at the padded widths N, nD, nU, rL, rR
     '''Pack ragged coordinates ``(V, H)`` into uniform coordinates ``(V, H)``, the real blocks in the leading
-    slots and zeros elsewhere.
+    slots.
 
     Inverse of :py:func:`ut3coordinates_to_t3coordinates`. The default widths are those of
     :py:func:`t3frame_to_ut3frame` for the frame of these coordinates; at that frame's widths, the result is read

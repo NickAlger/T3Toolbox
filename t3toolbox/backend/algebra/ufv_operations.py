@@ -806,7 +806,7 @@ def ufv_zero_point_frame(
     sizes (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame`), the two boundary legs on the template's
     own slots. So its real blocks are the
     ragged construction's exactly, and the zero-tensor reference built on it is the same number on both
-    layers. The output masks are the template's; the padding is zero.
+    layers. The output masks are the template's.
 
     It reads the masks to unpack, so under a jit they are static (host numpy), as everywhere on the uniform layer; the draws
     are then constants of the program. The optimizers call it once per ``newton_cg`` / ``gradient_descent`` run. A stacked
@@ -916,13 +916,11 @@ def ufv_lift_factors(
     - ``bond_svals`` ``(d-1,)+C+(min(rL, rR),)`` and ``eps`` ``C``, as the ragged twin.
 
     **Padding.** A masked factor is the real block bordered by exact zeros, so its padded singular values are
-    exactly 0 and the clip maps them to a filter of exactly 0 (``padded sigma = 0 -> f = 0``); the pinvs are
-    re-masked with the frame's masks as well, so their padding is exactly zero whatever the SVD's singular
-    vectors hold there. ``rcond=None`` clips each block at its REAL dimensions (the ragged default,
+    exactly 0 and the clip maps them to a filter of exactly 0 (``padded sigma = 0 -> f = 0``): they add nothing
+    to the pinvs. The pinvs are read through the frame's masks. ``rcond=None`` clips each block at its REAL dimensions (the ragged default,
     ``dtype eps * max(m, n)``, per slot and stack element), so a varying-rank stack keeps exactly the singular
-    values the ragged lift keeps. The padded singular values are reported as exactly 0 (zeroed by the host
-    masks): a consumer reading the smallest one must restrict to the real slots (the geometry's ``sigma_min``
-    does, from the same masks).
+    values the ragged lift keeps. A consumer reading the smallest singular value must restrict to the real slots
+    (the geometry's ``sigma_min`` does, from the same masks).
 
     Requires an orthogonal frame (check-free, like all backend functions). Dispatch is inferred; the masks
     stay host numpy.
@@ -930,7 +928,7 @@ def ufv_lift_factors(
     Examples
     --------
     On a frame packed from a ragged one -- with padding forced on every family -- the real blocks are the
-    ragged factors, and the padding is exactly zero:
+    ragged factors:
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -950,8 +948,8 @@ def ufv_lift_factors(
     True
     >>> all(np.allclose(ulf.bond_pinvs[i][:P.shape[0], :P.shape[1]], P) for i, P in enumerate(lf.bond_pinvs))
     True
-    >>> float(np.abs(ulf.tucker_pinvs[1][3:, :]).max()), ulf.bond_pinvs[2].tolist()   # padding; the boundary slot
-    (0.0, [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    >>> ulf.bond_pinvs[2][:1, :1].tolist()                  # the boundary slot: the identity on the one real slot of the right leg
+    [[1.0]]
     >>> bool(np.isclose(ulf.eps, lf.eps))
     True
     '''
@@ -1067,7 +1065,7 @@ def ufv_tied_lift_factors(
     host masks (the group's real level count is ``min(sum_i nU_i, nD)`` per stack element), not only by its
     relative clip; and the clip itself
     (``rcond=None``) is the ragged one, ``dtype eps * max(sum_i nU_i, nD)``, at the REAL dimensions. So per stack
-    element the filter is the ragged filter on the real levels and exactly 0 beyond them, and the tied lift is the
+    element the filter is the ragged filter on the real levels, no padded level enters the solve, and the tied lift is the
     ragged one. A real level that is zero -- a zero-padded warm start's new level -- is clipped to 0 like the ragged
     one, and stays a real level (the smallest lift singular value reports it).
 

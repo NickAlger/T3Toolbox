@@ -2164,9 +2164,8 @@ class UniformCorewiseGeometryOps(GeometryOps):
     ) -> Tuple[
         Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-    ]:  # a new direction, its padding zero
-        """The Riesz map: the identity (Euclidean core space), or the per-group mean when tied; a new direction, so
-        its padding is selected to zero."""
+    ]:  # a new direction
+        """The Riesz map: the identity (Euclidean core space), or the per-group mean when tied; a new direction."""
         match_types(UniformCorewiseGeometryOps.riesz, locals(), notes=_FRAME_DATA_NOTE)
         masks = _coordinate_masks_for(ufv_masking.ufv_corewise_coordinate_masks(frame_data[3]), var_sc)
         if self.groups:

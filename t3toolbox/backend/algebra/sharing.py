@@ -1122,12 +1122,10 @@ def ufv_share_tucker_coordinates(
         Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ],
     Spec(properties='tied, gauged if coordinates')
-]:  # read through the same masks; padded rows exactly zero
+]:  # read through the same masks
     '''The uniform twin of :py:func:`fv_share_tucker_coordinates` (the manifold tied post-pass):
     mask the coordinate supercores, delegate to the polymorphic ragged solve on the mode slices,
-    re-stack, re-mask. The redistribution ``U_M diag(s_g) Vt_M Ddot`` reaches the padded rows only through
-    ``U_M``'s padded-row entries, which the SVD leaves at roundoff (~1e-16), not at an exact zero; the
-    re-mask makes the output masked-clean (the real blocks are untouched, bit for bit). ``masks`` are those of the
+    re-stack. ``masks`` are those of the
     coordinates' legs: the frame's gauge-shifted masks over ``K``.'''
     match_types(ufv_share_tucker_coordinates, locals())
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)

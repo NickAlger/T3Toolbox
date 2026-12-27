@@ -39,7 +39,7 @@ All notable changes to T3Toolbox are documented here. The format follows
     `[right | left]`. So the left leg is in the first block and the right leg in the second, as in `pushforward`, and closing vectors `a`, `b` of the point become `(a, 0)` and `(0, b)`. New, beside
     each: the closing vectors (`UT3Tangent.to_ut3_boundaries`, `UniformTuckerTensorTrain.pushforward_boundaries`, `utv_to_ut3_boundaries`, `ut3_pushforward_boundaries`), and the same T3 on the
     point's own legs, slot for slot, for a projection or an open leg (`to_ut3_on_point_legs`, `pushforward_on_point_legs`, `utv_to_ut3_on_point_legs`, `ut3_pushforward_on_point_legs`).
-  - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths, zero past the ranks; only the masks say what the ranks are. So do the
+  - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths; only the masks say what the ranks are. So do the
     functions built on them: the frame of `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, the start of a uniform fit.
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an
     increase that does not fit raises; it was as wide as the largest increase. An alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths, and a

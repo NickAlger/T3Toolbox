@@ -163,8 +163,7 @@ def down_orthogonalize_tucker_supercores(
     With masks (``row_mask``/``col_mask``) the SVD is the **pad-safe** one (:py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd`):
     at a numerically rank-deficient point the sigma~0 completion columns stay OFF the padding (a
     black-box SVD may place them in padded slots, which the masks then erase: a lost tangent
-    direction). ``out_mask`` additionally zeroes the don't-care completion columns beyond the output
-    rank, keeping the result in canonical clean-padding form."""
+    direction). ``out_mask`` additionally zeroes the don't-care completion columns beyond the output rank."""
     match_types(down_orthogonalize_tucker_supercores, locals())
     use_jax = tree_contains_jax((tucker_supercore, tt_supercore))
     xnp, _, _ = get_backend(True, use_jax)

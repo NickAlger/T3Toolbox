@@ -82,11 +82,11 @@ def _ut3_constant(
     ],
     Spec(properties='prefix masks')
 ]:
-    """Build a UT3 ``.data`` tuple with the supercores filled by ``fill`` (masked in padded regions).
+    """Build a UT3 ``.data`` tuple with the supercores filled by ``fill``.
 
     Direct construction: the padded sizes are ``N=max(shape)``, ``n=max(tucker_ranks)``,
     ``r=max(tt_ranks)`` (over modes AND the stack -- so per-stack-element ranks set a common pad), the last two at least 1. The
-    supercores are built with ``xnp`` per ``use_jax`` then masked to zero the padding; the masks are
+    supercores are built with ``xnp`` per ``use_jax``; the masks are
     built numpy (host).
     """
     xnp, _, _ = get_backend(True, use_jax)
@@ -195,7 +195,7 @@ def ut3_corewise_randn(
     ],
     Spec(properties='prefix masks')
 ]:
-    """Uniform Tucker tensor train with random N(0,1) supercores (padded regions masked to zero).
+    """Uniform Tucker tensor train with random N(0,1) supercores.
 
     ``tucker_ranks``/``tt_ranks`` may vary per stack element (the variety) -- a full ``(d,)+stack`` /
     ``(d+1,)+stack`` array sets per-element ranks while keeping one padded supercore shape.

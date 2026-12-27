@@ -708,8 +708,8 @@ class ManifoldGeometry:
 
         Entrywise N(0, 1) coordinates are the standard Gaussian covector; the default draw is its Riesz image, which
         is gauged. ``entrywise=True`` returns the same arrays read as a vector: not gauged, and not the standard
-        Gaussian on the tangent space. On the uniform layer the padding is zero, or with ``zero_padding=False`` the
-        raw draw (the real entries are the same either way).
+        Gaussian on the tangent space. On the uniform layer ``zero_padding=False`` keeps the
+        raw draw in the padding (the real entries are the same either way).
 
         Examples
         --------
@@ -1530,8 +1530,8 @@ class CorewiseGeometry:
     ) -> Annotated[Union[cv.T3CorewiseTangent, cv.UT3CorewiseTangent], Spec(properties='tied if sharing')]:  # of x's layer
         """A standard Gaussian vector at ``x``, with a stack ``K``: i.i.d. N(0, 1) arrays of ``x``'s core shapes.
 
-        Shared, their mean over each group: the standard Gaussian on the tied subspace. On the uniform layer the
-        padding is zero, or with ``zero_padding=False`` the raw draw (the real entries are the same either way).
+        Shared, their mean over each group: the standard Gaussian on the tied subspace. On the uniform layer
+        ``zero_padding=False`` keeps the raw draw in the padding (the real entries are the same either way).
 
         Examples
         --------

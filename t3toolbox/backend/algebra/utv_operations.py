@@ -524,7 +524,7 @@ def utv_to_ut3_boundaries(
     frame's legs ``left[0]``, ``right[d]``: closed with them, the chain is the vector's tensor closed with ``a``, ``b``.
 
     ``'ones'`` is ones on the leg's real slots, as everywhere (:doc:`/boundary_legs`). Of the coordinates only the stack ``K`` is read: the
-    vectors have the chain's stack, ``K + C``. They are zero at slots that are not real.
+    vectors have the chain's stack, ``K + C``.
 
     Examples
     --------
@@ -1216,15 +1216,14 @@ def utv_corewise_lift(
     boundary pass-through slice, so it needs no special case). The coordinates are masked on entry with the frame's
     gauge-shifted masks over ``K``. The output is in the layout of the point's cores
     (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`): TT supercore padded to ``max(rL, rR)``,
-    the last core's right leg in the right basis; it is read through the point's masks, which the frame gives, and
-    is re-masked with them, so its padding is exactly zero. Per stack element, the real block is the ragged lift of
+    the last core's right leg in the right basis; it is read through the point's masks, which the frame gives.
+    Per stack element, the real block is the ragged lift of
     the real blocks (``to_uniform -> lift -> to_ragged == lift``).
 
     **Shared points.** With tied lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`)
     each nontrivial sharing group's Tucker slots lift to ONE factor direction, ``Bdot_g = M_g^{+eps} [V_i1; ...]``
     against the companion's stacked ``M_g`` (the ragged tied solve, on the masked supercore slices), written into
-    every group mode's slice -- the same values at each, as the ragged lift's one array per group -- then re-masked
-    with the rest.
+    every group mode's slice -- the same values at each, as the ragged lift's one array per group.
 
     Batching: factors ``C``; coordinates and output ``K + C`` (the factors broadcast over ``K``).
 

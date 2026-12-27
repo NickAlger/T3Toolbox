@@ -151,7 +151,7 @@ def ut3_corewise_from_t3(
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
     Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-]:  # in x's padded shapes and slots, the padding zero
+]:  # in x's padded shapes and slots
     """Ragged core directions placed in the real slots of the uniform point ``x``: the supercores whose real entries,
     read through ``x``'s masks, are the given arrays. They may have a stack ``K`` in front of ``x``'s ``C``; every
     element of ``C`` must have the arrays' ranks (``x``'s real slot counts), which may sit at gaps. The inverse is :py:func:`ut3_to_t3` on

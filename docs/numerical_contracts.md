@@ -48,7 +48,7 @@ ulp), and a tolerance inside `==` would not be an equivalence relation. The name
   cotangents of either layer, compare `.data` with `corewise.corewise_equal`) -- bitwise
   equality of the stored representation (shape, masks, and
   cores exactly; `False` on any mismatch, never raises). A uniform object's cores are compared on
-  their real slots only: the padding is don't-care, so junk there (even `nan`) does not count. To
+  their real slots only: the padding is don't-care, so junk there does not count. To
   compare the padding too: `corewise.corewise_equal(a.supercores, b.supercores)`.
 
 Value-based `hash`/`eq` exists exactly where jit requires it: the aux_data family (mask holders,

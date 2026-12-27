@@ -272,7 +272,7 @@ def ut3_pushforward_boundaries(
     with them, the chain is the derivative of the tensor of ``x`` closed with ``a``, ``b``.
 
     ``'ones'`` is ones on the leg's real slots, as everywhere (:doc:`/boundary_legs`). Of the directions only the stack ``K`` is read: the
-    vectors have the chain's stack, ``K + C``. They are zero at slots that are not real.
+    vectors have the chain's stack, ``K + C``.
 
     Examples
     --------

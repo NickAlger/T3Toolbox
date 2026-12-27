@@ -378,7 +378,7 @@ Complete program: [orthogonalize_uniform.py](../../examples/howdoi/orthogonalize
 
 A uniform T3 has the four sweeps and the two checkers, spelled as in the ragged layer, so the
 left- and right-orthogonal forms are built the same way. The last (or first) TT core is a slice of
-the TT supercore, and its padding is zero:
+the TT supercore, read through the masks:
 
 ```python
 import numpy as np
@@ -392,8 +392,8 @@ ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 ul = ux.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()
 ur = ux.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
 print(ul.is_left_orthogonal(), ur.is_right_orthogonal(), np.allclose(ul.to_dense(), X))
-print(np.isclose(np.linalg.norm(ul.tt_supercore[-1]), np.linalg.norm(X)),
-      np.isclose(np.linalg.norm(ur.tt_supercore[0]), np.linalg.norm(X)))
+print(np.isclose(np.linalg.norm(ul.apply_masks().tt_supercore[-1]), np.linalg.norm(X)),
+      np.isclose(np.linalg.norm(ur.apply_masks().tt_supercore[0]), np.linalg.norm(X)))
 
 print(ux.t3svd()[0].is_left_orthogonal())
 ```
@@ -425,15 +425,16 @@ The uniform sweeps use SVDs rather than QR so that the real slots stay a prefix 
 There is no uniform `orthogonalize_relative_to_*` and no single SVD step.
 [`ut3_orthogonal_representations`](#t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations)
 gives the non-orthogonal core of every relative form instead, as rows of its centers' supercores
-([explained below](#every-relative-form-at-once)). An SVD of one of them gives the singular values at
-that edge, followed by zeros where the rank is below the padded size:
+([explained below](#every-relative-form-at-once)).
+[`to_t3basepoint`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.to_t3basepoint) reads them off the
+real slots, and an SVD of one of them gives the singular values at that edge:
 
 ```python
-up = t3t.ut3_orthogonal_representations(ux)
-print(np.isclose(np.linalg.norm(up.tt_centers[1]), np.linalg.norm(X)),
-      np.isclose(np.linalg.norm(up.tucker_centers[1]), np.linalg.norm(X)))
+p = t3t.ut3_orthogonal_representations(ux).to_t3basepoint()
+print(np.isclose(np.linalg.norm(p.tt_centers[1]), np.linalg.norm(X)),
+      np.isclose(np.linalg.norm(p.tucker_centers[1]), np.linalg.norm(X)))
 X_1 = np.moveaxis(X, 1, 0).reshape(11, -1)
-ss = np.linalg.svd(up.tucker_centers[1], compute_uv=False)
+ss = np.linalg.svd(p.tucker_centers[1], compute_uv=False)
 print(np.allclose(ss, np.linalg.svd(X_1, compute_uv=False)[:5]))
 ```
 

@@ -158,8 +158,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   gives minimal ranks, but a cap can orphan the rank before it (a tolerance can too, less often).
   [Non-minimal ranks](t3svd_minimal_ranks.md#why-the-truncating-sweep-can-leave-non-minimal-ranks)
 - **real slot / padding** (also: junk slot, the padded-frame code's word; padded slot, don't-care). On the
-  uniform layer a slot is real iff its mask is `True`; every other entry is padding, whose values are ignored but
-  must be finite (`0·NaN = NaN`). Not the new slots of a zero-padded point, which are real.
+  uniform layer a slot is real iff its mask is `True`; every other entry is padding, which is not part of the
+  object: nothing is required of what is stored there. Not the new slots of a zero-padded point, which are real.
   [The contract](uniform_equivalence_contract.md#the-contract)
 - **represented tensor** (also: dense tensor, the tensor a T3 represents). The `N0 × … × N(d-1)` array the cores
   contract to. Unless a name says `corewise`, every operation is defined on it, and it is never formed.

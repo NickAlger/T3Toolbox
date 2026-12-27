@@ -116,10 +116,11 @@ the mode/shape padding is a prefix): real data sits in `[0:Ni]`, zeros in `[Ni:N
 ints — no mask needed. `pack`/`unpack` encode exactly this, so packed reductions (e.g. a sum of squares
 over a packed array) are correct because the padding is inert zeros.
 
-**The fill must be finite.** "Junk is don't-care" assumes finite junk: much of the masking works by
-multiplication, and `0 × NaN = NaN`, so padding filled with `NaN`/`inf` ("to be safe") can poison masked
-reductions. Zeros are the robust fill, and packed vectors always travel with their shape information (the
-fill is never used to infer shape).
+**What is stored in the padding is not part of the object.** Nothing is required of it: whoever needs the
+real entries reads through the masks, or, in a packed array, up to each mode's size. If it is `nan` or `inf`
+and something then misbehaves (a tensor not equal to itself, a comparison of whole arrays, a mask applied by
+multiplication, `0 × NaN = NaN`), that is the caller's to avoid. It is never used to infer a shape: packed
+vectors always travel with their shape information.
 
 ## Honest scope and limits
 
