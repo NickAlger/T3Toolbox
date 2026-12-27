@@ -47,7 +47,7 @@ import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from _fits import batch_of
-from _masking_caller import dense_of
+from _masking_caller import dense_of, uniform_t3
 import t3toolbox.backend.optimization.fitting as bfit
 
 TOL = 1e-12
@@ -569,7 +569,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
         """(label, the ragged tensors of the stack as a flat list, the uniform .data)."""
         for C, force_pad in _CONFIGS:
             x = t3.TuckerTensorTrain.randn(*_STRUCT_ASYM, stack_shape=C)
-            data = ut3_conversions.t3_to_ut3(x.data, **(_PAD if force_pad else {}))
+            data = uniform_t3(x.data, **(_PAD if force_pad else {}))
             yield 'C=%s, force_pad=%s' % (C, force_pad), x, data
         # a stack whose elements have different ranks (the determinantal variety)
         xa = t3.TuckerTensorTrain.randn((5, 7, 6), (2, 3, 2), (1, 2, 2, 1))

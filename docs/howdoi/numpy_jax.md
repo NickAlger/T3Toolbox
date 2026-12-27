@@ -31,7 +31,7 @@ Backend: `x` is the raw arrays an object holds (`.data`). Every program on this 
 |---|---|---|---|
 | Compile a function | `jax.jit(f)`, objects as arguments | `jax.jit(f)`, `.data` tuples as arguments | `jax.jit(f)` on the supercores, closing over `shape` and the masks |
 | Pass a rank cap | `jax.jit(f, static_argnames='r')` | the same | the same |
-| Round under jit | [`x.t3svd(max_tt_ranks=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), caps only, [no tolerance](#rank-caps-and-tolerances) | [`t3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3], max_tt_ranks=...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Round under jit | [`x.t3svd(max_tt_ranks=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), caps only, [no tolerance](#rank-caps-and-tolerances) | [`t3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, shape, masks, max_tt_ranks=...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Wait for the result, to time it | [`tree_block_until_ready(z)`](#t3toolbox.backend.base.common.tree_block_until_ready) | the same | the same |
 | Batch | the stack, or [`jax.vmap` over `.data`](#vmap-and-the-stack), ragged only | `jax.vmap`, or the stack | the stack only |
 
@@ -566,14 +566,14 @@ True
 
 Complete program: [numpy_jax_backend_uniform.py](../../examples/howdoi/numpy_jax_backend_uniform.py)
 
-Uniform data is the supercores followed by `shape` and the masks: `(tucker_supercore,
-tt_supercore, shape, masks)` for a T3, four supercores for a frame. Convert the supercores only,
-`x[:-2]`: the shape and the masks are structure, and must stay Python integers and numpy arrays.
+A uniform T3 in the backend is three values: `cores`, the two supercores `(tucker_supercore, tt_supercore)`; its `shape`; and its `masks`,
+`(tucker_edge_mask, tt_edge_mask)`; a frame has
+four supercores and four masks. Convert the supercores only: the shape and the masks are structure, and must stay Python integers and numpy arrays.
 
 ```python
 import numpy as np
 import jax
-from t3toolbox.backend.base.common import to_jax, tree_to_jax, tree_contains_jax
+from t3toolbox.backend.base.common import tree_to_jax, tree_contains_jax
 from t3toolbox.backend.algebra.ut3_constructors import ut3_corewise_randn
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
@@ -581,11 +581,12 @@ from t3toolbox.backend.algebra.ut3_linalg import ut3_norm
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-x = ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-xj = tuple(to_jax(a) for a in x[:-2]) + x[-2:]
-print(tree_contains_jax(xj), type(xj[3][0]).__name__)
+shape = (10, 11, 12)
+x, masks = ut3_corewise_randn(shape, (3, 5, 2), (1, 3, 2, 1))
+xj = tree_to_jax(x)  # the supercores; the masks stay numpy
+print(tree_contains_jax(xj), type(masks[0]).__name__)
 
-xn = tuple(np.asarray(a) for a in xj[:-2]) + xj[-2:]  # back to numpy
+xn = tuple(np.asarray(a) for a in xj)  # back to numpy
 print(tree_contains_jax(xn))
 ```
 
@@ -598,37 +599,36 @@ To jit, trace the supercores and close over the shape and the masks. Passing the
 makes the shape and the masks traced, and the library raises with a message that says what to do:
 
 ```python
-shape, masks = xj[2], xj[3]
-X = ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
-norm_jit = jax.jit(lambda tucker, tt: ut3_norm(ut3_apply_masks((tucker, tt), shape, masks), shape))
-print(np.isclose(norm_jit(xj[0], xj[1]), np.linalg.norm(X), rtol=1e-5))
+X = ut3_to_dense(ut3_apply_masks(x, shape, masks), shape)
+norm_jit = jax.jit(lambda cores: ut3_norm(ut3_apply_masks(cores, shape, masks), shape))
+print(np.isclose(norm_jit(xj), np.linalg.norm(X), rtol=1e-5))
 
 try:
-    jax.jit(ut3_orthogonal_representations)(xj)
+    jax.jit(ut3_orthogonal_representations)(xj, shape, masks)
 except TypeError as e:
     print('TypeError:', str(e).split('  [')[0])
 ```
 
 ```text
 True
-TypeError: ut3_orthogonal_representations: data.shape holds a traced value: under jax.jit a size cannot be traced; close over it as a constant, or pass it as a static argument
+TypeError: ut3_orthogonal_representations: shape holds a traced value: under jax.jit a size cannot be traced; close over it as a constant, or pass it as a static argument
 ```
 
 Do not convert uniform data with `tree_to_jax`: it turns the shape and the masks into jax arrays
 too, and a mask must be a numpy array, outside jit as well:
 
 ```python
-bad = tree_to_jax(x)
-print(isinstance(bad[3][0], jax.Array))  # the masks are now jax
+bad_masks = tree_to_jax(masks)
+print(isinstance(bad_masks[0], jax.Array))  # the masks are now jax
 try:
-    ut3_orthogonal_representations(bad)
+    ut3_orthogonal_representations(xj, shape, bad_masks)
 except TypeError as e:
     print('TypeError:', str(e).split(';')[0])
 ```
 
 ```text
 True
-TypeError: ut3_orthogonal_representations: data.masks.tucker_edge_mask must be a host (numpy) array
+TypeError: ut3_orthogonal_representations: masks.tucker_edge_mask must be a host (numpy) array
 ```
 
 [Jitting uniform T3s](../uniform_backend_jit_recipe.md) shows a whole optimization step jitted this

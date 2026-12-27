@@ -12,6 +12,7 @@ import numpy as np
 
 from _uniform_legs import dense as dense_at_slots
 
+from _masking_caller import orthogonal_representations, uniform_frame
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -176,7 +177,7 @@ class TestUT3Frame(unittest.TestCase):
         np.random.seed(0)
         F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
         down, up = [c.shape[0] for c in F.data[0]], [c.shape[1] for c in F.data[1]]      # [3, 6, 2], [2, 4, 2]
-        packed = ufv_conversions.t3frame_to_ut3frame(F.data, N=8, nD=7, nU=5, rL=6, rR=3)
+        packed = uniform_frame(F.data, N=8, nD=7, nU=5, rL=6, rR=3)
         masks = ufv_masking.ufv_make_frame_masks(
             down_ranks=np.array(down), up_ranks=np.array(up),
             left_ranks=np.array([c.shape[0] for c in F.data[2]] + [1]),
@@ -378,7 +379,7 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
         # the backend twin: raw plain-UT3 .data in -> raw (frame, coordinate) .data out, NO frontend objects.
         # the round-trip also proves the prefix masks are right (i.e. SVD put the real content upper-left).
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        frame_data, centers = ufv_conversions.ut3_orthogonal_representations(
+        frame_data, centers = orthogonal_representations(
             ut3.UniformTuckerTensorTrain.from_t3(x).data)
         self.assertEqual(len(frame_data), 6)          # (down, up, left, right, shape, masks)
         self.assertEqual(len(centers), 2)             # (Vc, Hc), read through the frame's masks
@@ -438,7 +439,7 @@ class TestCrossLayerConverters(unittest.TestCase):
             UB = ubv.UT3Frame.from_t3frame(frame)                  # the defaults are the largest sizes
             tight = dict(N=UB.N, nD=UB.nD, nU=UB.nU, rL=UB.rL, rR=UB.rR)
             converters = {
-                'frame backend':       lambda **kw: ufv_conversions.t3frame_to_ut3frame(frame.data, **kw),
+                'frame backend':       lambda **kw: uniform_frame(frame.data, **kw),
                 'frame frontend':      lambda **kw: ubv.UT3Frame.from_t3frame(frame, **kw),
                 'coordinates backend': lambda **kw: ufv_conversions.t3coordinates_to_ut3coordinates(coordinates, **kw),
                 'tangent frontend':    lambda **kw: ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(frame, coordinates), **kw),

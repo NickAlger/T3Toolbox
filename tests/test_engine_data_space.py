@@ -57,7 +57,7 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.reference.sampling_definitions as sdef
 from t3toolbox.backend.sampling.jets import affine_jet
 
-from _masking_caller import bare, masked_sampling_variables
+from _masking_caller import bare, masked_sampling_variables, orthogonal_representations, uniform_frame
 from _typing_laws import JetLaw, InputLaw, assert_law
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -347,7 +347,7 @@ class TestTheCheck(unittest.TestCase):
         """On the uniform layout a packed probe ``y`` or full weight has the edge ``N`` (since K1's part 2: an edge of
         1 is refused, as a size-1 structural axis)."""
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        frame, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(ux.data)
+        frame, (Vc_sc, Hc_sc) = orthogonal_representations(ux.data)
         frame = bare(frame)
         centers = (Vc_sc, Hc_sc)
         N = max(SHAPE)
@@ -500,7 +500,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=self.C)
         base = t3m.MANIFOLD.base_point(x)
         self.frame, self.centers = base.frame.data, base.centers
-        self.ufr = ufv_conversions.t3frame_to_ut3frame(self.frame)
+        self.ufr = uniform_frame(self.frame)
         self.ucenters = ufv_conversions.t3coordinates_to_ut3coordinates(self.centers)
 
     def uniform_sample(self, sample, order):

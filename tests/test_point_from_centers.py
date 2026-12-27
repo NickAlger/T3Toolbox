@@ -14,7 +14,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of, masked_chain, retracted, tangent_chain
+from _masking_caller import dense_of, masked_chain, retracted, tangent_chain, uniform_frame
 from _uniform_legs import at_slots
 
 import t3toolbox.tucker_tensor_train as t3
@@ -84,7 +84,7 @@ def _uniform(frame, centers):
     """The ragged frame and centers padded one wider than their largest real size everywhere (uniform ``.data``,
     and the bare centers' supercores)."""
     widths = _widths(frame)
-    return ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers, **widths)
+    return uniform_frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers, **widths)
 
 
 def _uniform_with_junk(frame_data, rng):
@@ -216,7 +216,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             x, frame, centers = _point(case, self.rng)
             junk = _with_reshaped_junk(frame, self.rng)
             widths = _widths(frame, junk)
-            uframe, ujunk = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3frame_to_ut3frame(junk, **widths)
+            uframe, ujunk = uniform_frame(frame, **widths), uniform_frame(junk, **widths)
             ucenters = ufc.t3coordinates_to_ut3coordinates(centers, **widths)
             uv = ufc.t3coordinates_to_ut3coordinates(
                 fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), (2,) + CASES[case][3]), **widths)

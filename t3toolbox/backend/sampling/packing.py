@@ -497,8 +497,8 @@ def _notes(
                                "ut3coordinates(coordinates, N=%(N)d, nD=%(nD)d, nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) "
                                "converts ragged coordinates at this frame's widths." % widths
                                if name == 'coordinates' else
-                               "A uniform tensor's .data[:2] is (dB, dG), and ut3_conversions.t3_to_ut3(direction, "
-                               "N=%(N)d, n=%(nD)d, r=%(r)d) converts a ragged one at this %(s)s's widths."
+                               "A uniform tensor's .supercores is (dB, dG), and ut3_conversions.t3_to_ut3(direction, "
+                               "N=%(N)d, n=%(nD)d, r=%(r)d)[0] converts a ragged one at this %(s)s's widths."
                                % dict(widths, r=max(widths['rL'], widths['rR']), s='frame' if frame else 'point'))
         elif name == 'index':
             if layer == 'ragged':

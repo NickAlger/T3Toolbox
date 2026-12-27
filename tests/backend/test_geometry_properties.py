@@ -9,10 +9,10 @@ import unittest
 import numpy as np
 
 import _properties
+from _masking_caller import uniform_t3
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 from t3toolbox.backend.algebra.tv_operations import tv_gauge_residual
-from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
 from t3toolbox.backend.algebra.utv_operations import utv_gauge_residual
 from t3toolbox.backend.optimization import geometry as bgeo
 from t3toolbox.backend.optimization.fitting import ragged_minimal, uniform_minimal
@@ -55,7 +55,7 @@ class TestSharedManifoldGeometry(unittest.TestCase):
     def test_uniform(self):
         for stack in STACKS:
             with self.subTest(stack=stack):
-                x = t3_to_ut3(tied_point(stack=stack))
+                x = uniform_t3(tied_point(stack=stack))
                 geom = bgeo.UniformManifoldGeometryOps.from_point(x, SHARING)
                 frame, centers = geom.base_point(x[:2])
                 aux = geom.precompute(frame, centers)
@@ -91,7 +91,7 @@ class TestTheStarts(unittest.TestCase):
         for stack in STACKS:
             for tucker_ranks, tt_ranks in (((3, 3, 2), (1, 3, 2, 1)), ((6, 6, 7), (1, 8, 9, 1)), ((5, 5, 3), (1, 7, 4, 1))):
                 x = tied_point(tt_ranks, tucker_ranks, stack)
-                for layer, y in (('ragged', ragged_minimal(x, SHARING)), ('uniform', uniform_minimal(t3_to_ut3(x), SHARING))):
+                for layer, y in (('ragged', ragged_minimal(x, SHARING)), ('uniform', uniform_minimal(uniform_t3(x), SHARING))):
                     for word in ('minimal ranks', 'squashed', 'tied', 'prefix masks'):
                         with self.subTest(layer=layer, stack=stack, tt_ranks=tt_ranks, word=word):
                             self.assertTrue(_properties.holds(word, y, SHARING))

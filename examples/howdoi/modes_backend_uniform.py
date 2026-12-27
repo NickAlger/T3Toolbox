@@ -13,25 +13,25 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
-y = ut3_constructors.ut3_corewise_randn((9, 12), (5, 2), (1, 3, 1), stack_shape=(4,))
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+x_shape, y_shape = (10, 11, 12), (9, 12)
+x, x_masks = ut3_constructors.ut3_corewise_randn(x_shape, (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+y, y_masks = ut3_constructors.ut3_corewise_randn(y_shape, (5, 2), (1, 3, 1), stack_shape=(4,))
+def dense(cores, shape, masks):  # the tensor of a uniform T3
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-X, Y = dense(x), dense(y)  # shape (4, 10, 11, 12) and (4, 9, 12)
+X, Y = dense(x, x_shape, x_masks), dense(y, y_shape, y_masks)  # shape (4, 10, 11, 12) and (4, 9, 12)
 
-a, b = 1, 3
-s = (x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))
-print(s[0].shape, s[1].shape, s[2])
-print(s[3][1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open bonds are kept
+s, s_shape, s_masks = ut3_operations.ut3_segment(x, 1, 3), x_shape[1:3], ut3_masking.ut3_segment_masks(x_masks, 1, 3)
+print(s[0].shape, s[1].shape, s_shape)
+print(s_masks[1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open bonds are kept
 
-x_reversed = (*ut3_operations.ut3_reverse(x[:2]), x[2][::-1], ut3_masking.ut3_reverse_masks(x[3]))
-print(np.allclose(dense(x_reversed), X.transpose(0, 3, 2, 1)))
+x_reversed, reversed_masks = ut3_operations.ut3_reverse(x), ut3_masking.ut3_reverse_masks(x_masks)
+print(np.allclose(dense(x_reversed, x_shape[::-1], reversed_masks), X.transpose(0, 3, 2, 1)))
 
-squashed = ut3_operations.ut3_squash_tails(ut3_apply_masks(s[:2], s[2], s[3]))  # masked first: it sums over the legs
-squashed = (*squashed, s[2], ut3_masking.ut3_squash_tails_masks(s[3]))
-print(squashed[3][1].sum(axis=-1)[:, 0], np.allclose(dense(squashed), dense(s)))
+squashed = ut3_operations.ut3_squash_tails(ut3_apply_masks(s, s_shape, s_masks))  # masked first: it sums over the legs
+squashed_masks = ut3_masking.ut3_squash_tails_masks(s_masks)
+print(squashed_masks[1].sum(axis=-1)[:, 0], np.allclose(dense(squashed, s_shape, squashed_masks), dense(s, s_shape, s_masks)))
 
-z = (np.concatenate([x[0], y[0]]), np.concatenate([x[1], y[1]]), x[2] + y[2],
-     (np.concatenate([x[3][0], y[3][0]]), np.concatenate([x[3][1][:-1], y[3][1]])))
-print(z[2], np.allclose(dense(z), np.einsum('sijk,slm->sijklm', X, Y)))
+z, z_masks = ut3_operations.ut3_concatenate([x, y]), ut3_masking.ut3_concatenate_masks([x_masks, y_masks])
+z_shape = x_shape + y_shape
+print(z_shape, np.allclose(dense(z, z_shape, z_masks), np.einsum('sijk,slm->sijklm', X, Y)))

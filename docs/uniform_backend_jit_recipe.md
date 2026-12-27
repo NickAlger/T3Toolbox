@@ -31,10 +31,11 @@ Jit the **whole per-step kernel once**, closing over the loop-invariant masks; t
 >>> @jax.jit
 ... def step(supercores):
 ...     traces.append(1)                                             # runs at TRACE time only
-...     data = (supercores[0], supercores[1], shape, masks)          # masks/shape CLOSED OVER (constants)
-...     frame_data, centers = ut3_orthogonal_representations(data)   # re-orthogonalize INSIDE the trace
+...     # re-orthogonalize INSIDE the trace; shape and masks are CLOSED OVER (constants)
+...     frame, frame_masks, centers = ut3_orthogonal_representations(supercores, shape, masks)
 ...     step_coordinates = (0.9 * centers[0], 0.9 * centers[1])      # stand-in gradient step, (V, H)
-...     return utv_retract(frame_data[:4], centers, step_coordinates, *frame_data[4:])[0]  # retract -> new supercores
+...     new_supercores, _ = utv_retract(frame, centers, step_coordinates, shape, frame_masks)
+...     return new_supercores
 >>> supercores = tuple(jax.numpy.asarray(s) for s in x.supercores)
 >>> for _ in range(3):                         # the supercores CHANGE every step
 ...     supercores = step(supercores)

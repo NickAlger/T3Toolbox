@@ -9,6 +9,7 @@ import unittest
 import numpy as np
 
 import _properties
+from _masking_caller import uniform_frame
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.ufv_conversions as ufvc
@@ -55,11 +56,21 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
 
     def test_uniform_frames(self):
         for frame, _ in self._points():
-            data = ufvc.t3frame_to_ut3frame(frame, N=8, nD=6, nU=6, rL=7, rR=8)              # prefix masks, padding on every edge
-            for function, out in ((ufvo.ufv_frame_reverse, ufvo.ufv_frame_reverse(data)),
-                                  (ufvo.ufv_segment, ufvo.ufv_segment(data, 1, 3)),
-                                  (ufvo.ufv_squash_tails, ufvo.ufv_squash_tails(data))):
-                self._check(function, ubv._frame_of(out))
+            data = uniform_frame(frame, N=8, nD=6, nU=6, rL=7, rR=8)              # prefix masks, padding on every edge
+            supercores, shape, masks = data[:4], data[4], data[5]
+            closed = ufvo.ufv_squash_tails(ufvm.ufv_apply_frame_masks(supercores, shape, masks))
+            for (function, out), (masks_of, out_masks), sizes in (
+                    ((ufvo.ufv_frame_reverse, ufvo.ufv_frame_reverse(supercores)),
+                     (ufvm.ufv_frame_reverse_masks, ufvm.ufv_frame_reverse_masks(masks)), shape[::-1]),
+                    ((ufvo.ufv_segment, ufvo.ufv_segment(supercores, 1, 3)), (ufvm.ufv_segment_masks, ufvm.ufv_segment_masks(masks, 1, 3)), shape[1:3]),
+                    ((None, closed), (ufvm.ufv_squash_tails_masks, ufvm.ufv_squash_tails_masks(masks)), shape)):
+                out = ubv._frame_of((*out, sizes, out_masks))
+                if function is not None:
+                    self.assertEqual(['orthonormal frame'], _stated(function))
+                    self._check(function, out)
+                self.assertIn('prefix masks', _stated(masks_of))
+                for word in set(_stated(masks_of)) - {'squashed'}:                         # squashed if the frame is, and it is not
+                    self.assertTrue(_properties.holds(word, out), '%s: %s' % (masks_of.__name__, word))
             self.assertEqual(['prefix masks'], _stated(ufvm.ufv_point_cores_masks))
             masks = ufvm.ufv_point_cores_masks(data[5])
             self.assertFalse(any(np.any(m[..., 1:] & ~m[..., :-1]) for m in masks))
@@ -67,8 +78,8 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
     def test_the_zero_point_frames(self):
         for frame, _ in self._points(stacks=((),)):
             self._check(fvo.fv_zero_point_frame, bvf.T3Frame(*fvo.fv_zero_point_frame(frame)))
-            data = ufvc.t3frame_to_ut3frame(frame, N=8, nD=6, nU=6, rL=7, rR=8)
-            self._check(ufvo.ufv_zero_point_frame, ubv._frame_of(ufvo.ufv_zero_point_frame(data)))
+            data = uniform_frame(frame, N=8, nD=6, nU=6, rL=7, rR=8)
+            self._check(ufvo.ufv_zero_point_frame, ubv._frame_of((*ufvo.ufv_zero_point_frame(data[:4], *data[4:]), *data[4:])))
 
     def test_the_point_as_coordinates_is_gauged(self):
         self.assertEqual([['gauged']] * 2, [_stated(f) for f in (fvo.fv_point_coordinates, ufvo.ufv_point_coordinates)])
@@ -76,7 +87,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
             self.assertGreater(_gauge_residual(frame, centers), 1e-3)                        # the centers themselves are not
             self.assertLess(_gauge_residual(frame, fvo.fv_point_coordinates(centers)), 1e-12)
             pads = dict(N=8, nD=6, nU=6, rL=7, rR=8)
-            data = ufvc.t3frame_to_ut3frame(frame, **pads)
+            data = uniform_frame(frame, **pads)
             out = ufvo.ufv_point_coordinates(ufvc.t3coordinates_to_ut3coordinates(centers, **pads))
             self.assertLess(_gauge_residual(data[:4], out), 1e-12)
 

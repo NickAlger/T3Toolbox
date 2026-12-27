@@ -645,7 +645,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             rank, or ``r`` below a TT rank.
         """
         match_types(UniformTuckerTensorTrain.from_t3, locals())
-        return _from_data(ut3_conversions.t3_to_ut3(x.data, N=N, n=n, r=r))
+        return _from_cores_and_masks(*ut3_conversions.t3_to_ut3(x.data, N=N, n=n, r=r))
 
     def to_t3(self):  # a TuckerTensorTrain if C = (), else a nested tree (shaped like C) of them
         """Convert back to ragged form.
@@ -2356,8 +2356,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         0.0
         """
         match_types(UniformTuckerTensorTrain.zeros, locals())
-        return _from_data(ut3_constructors.ut3_zeros(
-            shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax))
+        cores, masks = ut3_constructors.ut3_zeros(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
+        return _from_cores_and_masks(cores, shape, masks)
 
     @staticmethod
     def ones(
@@ -2378,7 +2378,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         1 1
         """
         match_types(UniformTuckerTensorTrain.ones, locals())
-        return _from_data(ut3_constructors.ut3_ones(shape, tuple(stack_shape), use_jax=use_jax))
+        cores, masks = ut3_constructors.ut3_ones(shape, tuple(stack_shape), use_jax=use_jax)
+        return _from_cores_and_masks(cores, shape, masks)
 
     @staticmethod
     def randn(
@@ -2419,8 +2420,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         5 4
         """
         match_types(UniformTuckerTensorTrain.randn, locals())
-        return _from_data(ut3_constructors.ut3_corewise_randn(
-            shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax))
+        cores, masks = ut3_constructors.ut3_corewise_randn(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
+        return _from_cores_and_masks(cores, shape, masks)
 
     # Note: there are deliberately NO ``from_canonical`` / ``from_tensor_train`` / ``to_tensor_train``
     # methods. They would take *ragged* CP/TT data and round-trip through ``TuckerTensorTrain``, which is
@@ -2451,7 +2452,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> print([str(m.dtype) for m in x2.masks.data])   # rank masks come back numpy (host) bool
         ['bool', 'bool']
         """
-        ut3_constructors.ut3_save(file, self.data)
+        ut3_constructors.ut3_save(file, self.supercores, self.shape, self.masks.data)
 
     @staticmethod
     def load(
@@ -2464,7 +2465,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         under jit and breaks the layer; ``docs/contributor/uniform_pytree_composition.md``). See :py:meth:`save` for
         an example.
         """
-        return _from_data(ut3_constructors.ut3_load(file, use_jax=use_jax))
+        return _from_cores_and_masks(*ut3_constructors.ut3_load(file, use_jax=use_jax))
 
 
 def _refuse_sum(

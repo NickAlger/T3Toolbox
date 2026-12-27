@@ -187,8 +187,11 @@ def _junk_old_frames(layer):
 
     @functools.wraps(real)   # the function reads its annotations through its own name, now this function's
     def junky(*args, **kwargs):
-        frame, coordinates = real(*args, **kwargs)
-        return junk(frame, 3), coordinates
+        if layer == 'uniform':
+            (cores, shape, masks), (frame, frame_masks, centers) = args, real(*args, **kwargs)
+            return tuple(junk((*frame, shape, frame_masks), 3)[:4]), frame_masks, centers
+        frame, centers = real(*args, **kwargs)
+        return junk(frame, 3), centers
     return unittest.mock.patch.object(module, name, junky)
 
 

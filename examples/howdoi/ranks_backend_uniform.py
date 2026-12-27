@@ -15,22 +15,22 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
-ux = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
+cores, _, masks = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
 
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+def dense(cores, masks):  # the tensor of a uniform T3 of this shape
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-X = dense(ux)
+X = dense(cores, masks)
 
-uw = (*ut3_operations.ut3_widened(ux[:2], 8, 6), ux[2], ut3_masking.ut3_widened_masks(ux[3], 8, 6))
-print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(dense(uw), X))
-(narrow_tucker, narrow_tt), _ = ut3_operations.ut3_narrowed(uw[:2], uw[3], 5, 3)
+wide, wide_masks = ut3_operations.ut3_widened(cores, 8, 6), ut3_masking.ut3_widened_masks(masks, 8, 6)
+print(wide[0].shape, wide[1].shape, wide_masks[0].sum(axis=-1), np.allclose(dense(wide, wide_masks), X))
+(narrow_tucker, narrow_tt), _ = ut3_operations.ut3_narrowed(wide, wide_masks, 5, 3)
 print(narrow_tucker.shape)
 
-tucker_cores, tt_cores = ut3_to_t3(uw[:2], uw[2], uw[3])
+tucker_cores, tt_cores = ut3_to_t3(wide, shape, wide_masks)
 x0 = (t3_operations.tucker_change_core_shapes(tucker_cores, shape, n),
       tt_operations.tt_change_core_shapes(tt_cores, n, r))
-uy = t3_to_ut3(x0, n=8, r=6)
-tucker_ranks, tt_ranks = uy[3][0].sum(axis=-1), uy[3][1].sum(axis=-1)
-print(uy[0].shape, tucker_ranks, tt_ranks, np.allclose(dense(uy), X))
+y, _, y_masks = t3_to_ut3(x0, n=8, r=6)
+tucker_ranks, tt_ranks = (mask.sum(axis=-1) for mask in y_masks)
+print(y[0].shape, tucker_ranks, tt_ranks, np.allclose(dense(y, y_masks), X))
 print(ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks))

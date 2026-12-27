@@ -16,6 +16,7 @@ import warnings
 
 import numpy as np
 
+from _masking_caller import orthogonal_representations
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -57,7 +58,7 @@ def _uniform_template(shape, tucker_ranks, tt_ranks, sharing=None):
     """The uniform geometry and frame of the zero tensor at these ranks, built from the frame in hand (``from_frame``:
     a template may be non-minimal, as d = 1 at Tucker rank 3 is, and ``from_point`` requires a minimal point, D5)."""
     ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros(shape, tucker_ranks, tt_ranks))
-    frame, _ = ufc.ut3_orthogonal_representations(ux.data)
+    frame, _ = orthogonal_representations(ux.data)
     return bgeo.UniformManifoldGeometryOps.from_frame(frame, ux.data[3], sharing), frame
 
 
@@ -175,9 +176,9 @@ class TestZeroPointFrame(unittest.TestCase):
             fvo.fv_zero_point_frame(stacked)
         ux = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,)))
-        uframe = ufc.ut3_orthogonal_representations(ux.data)[0]
+        uframe = orthogonal_representations(ux.data)[0]
         with self.assertRaisesRegex(ValueError, 'axes'):
-            ufo.ufv_zero_point_frame(uframe)
+            ufo.ufv_zero_point_frame(uframe[:4], *uframe[4:])
         with self.assertRaises(ValueError):                                 # modes 0 and 1: ranks 2 vs 3
             fvo.fv_zero_point_frame(_template((6, 6, 5), (2, 3, 2), (1, 3, 2, 1)), ((0, 1), (2,)))
 

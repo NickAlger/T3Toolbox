@@ -31,23 +31,24 @@ right-orthogonal. A frame holds all four kinds of orthonormal core at once (see
 
 The table gives each operation in each layer, and each column is run as a complete program in the
 section its heading links to. Frontend: `x` is an object, and the spelling is the same for ragged
-and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
+and uniform objects except where marked. Backend: `x` is the raw data (`.data`); on the
+uniform backend it is the supercores alone, with `shape` and the masks beside it.
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Left-orthogonal form | `x.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()`; [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3_left_orthogonalize(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_left_orthogonalize) | `y, m = ut3_down_orthogonalize_tucker_cores(x[:2], x[2], x[3])`, then `ut3_left_orthogonalize_tt_cores(y, x[2], m)` |
-| Right-orthogonal form | `x.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()` | [`t3_right_orthogonalize(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_right_orthogonalize) | `y, m = ut3_down_orthogonalize_tucker_cores(x[:2], x[2], x[3])`, then `ut3_right_orthogonalize_tt_cores(y, x[2], m)` |
-| Down-orthogonalize the Tucker cores | [`x.down_orthogonalize_tucker_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.down_orthogonalize_tucker_cores) | [`t3_down_orthogonalize_tucker_cores(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_down_orthogonalize_tucker_cores) | [`ut3_down_orthogonalize_tucker_cores(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores) |
-| Left-orthogonalize the TT cores | [`x.left_orthogonalize_tt_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.left_orthogonalize_tt_cores) | [`tt_left_orthogonalize(tt_cores)`](#t3toolbox.backend.algebra.tt_orthogonalization.tt_left_orthogonalize) | [`ut3_left_orthogonalize_tt_cores(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_left_orthogonalize_tt_cores) |
-| Right-orthogonalize the TT cores | [`x.right_orthogonalize_tt_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.right_orthogonalize_tt_cores) | [`tt_right_orthogonalize(tt_cores)`](#t3toolbox.backend.algebra.tt_orthogonalization.tt_right_orthogonalize) | [`ut3_right_orthogonalize_tt_cores(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_right_orthogonalize_tt_cores) |
-| Up-orthogonalize the TT cores | [`x.up_orthogonalize_tt_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.up_orthogonalize_tt_cores) | [`t3_up_orthogonalize_tt_cores(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_up_orthogonalize_tt_cores) | [`ut3_up_orthogonalize_tt_cores(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_up_orthogonalize_tt_cores) |
-| All cores but TT core `k` | [`x.orthogonalize_relative_to_tt_core(k)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.orthogonalize_relative_to_tt_core), ragged only | [`t3_orthogonalize_relative_to_tt_core(x, k)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonalize_relative_to_tt_core) | the core: `ut3_orthogonal_representations(x)[1][1][k]` |
-| All cores but Tucker core `k` | [`x.orthogonalize_relative_to_tucker_core(k)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.orthogonalize_relative_to_tucker_core), ragged only | [`t3_orthogonalize_relative_to_tucker_core(x, k)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonalize_relative_to_tucker_core) | the core: `ut3_orthogonal_representations(x)[1][0][k]` |
-| The non-orthogonal core for every `k` at once | [`t3_orthogonal_representations(x)`](#t3toolbox.tangent_vectors.t3_orthogonal_representations), [`ut3_orthogonal_representations(x)`](#t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations): the centers | [`t3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
+| Left-orthogonal form | `x.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()`; [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3_left_orthogonalize(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_left_orthogonalize) | `y, m = ut3_down_orthogonalize_tucker_cores(x, shape, masks)`, then `ut3_left_orthogonalize_tt_cores(y, shape, m)` |
+| Right-orthogonal form | `x.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()` | [`t3_right_orthogonalize(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_right_orthogonalize) | `y, m = ut3_down_orthogonalize_tucker_cores(x, shape, masks)`, then `ut3_right_orthogonalize_tt_cores(y, shape, m)` |
+| Down-orthogonalize the Tucker cores | [`x.down_orthogonalize_tucker_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.down_orthogonalize_tucker_cores) | [`t3_down_orthogonalize_tucker_cores(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_down_orthogonalize_tucker_cores) | [`ut3_down_orthogonalize_tucker_cores(x, shape, masks)`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores) |
+| Left-orthogonalize the TT cores | [`x.left_orthogonalize_tt_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.left_orthogonalize_tt_cores) | [`tt_left_orthogonalize(tt_cores)`](#t3toolbox.backend.algebra.tt_orthogonalization.tt_left_orthogonalize) | [`ut3_left_orthogonalize_tt_cores(x, shape, masks)`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_left_orthogonalize_tt_cores) |
+| Right-orthogonalize the TT cores | [`x.right_orthogonalize_tt_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.right_orthogonalize_tt_cores) | [`tt_right_orthogonalize(tt_cores)`](#t3toolbox.backend.algebra.tt_orthogonalization.tt_right_orthogonalize) | [`ut3_right_orthogonalize_tt_cores(x, shape, masks)`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_right_orthogonalize_tt_cores) |
+| Up-orthogonalize the TT cores | [`x.up_orthogonalize_tt_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.up_orthogonalize_tt_cores) | [`t3_up_orthogonalize_tt_cores(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_up_orthogonalize_tt_cores) | [`ut3_up_orthogonalize_tt_cores(x, shape, masks)`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_up_orthogonalize_tt_cores) |
+| All cores but TT core `k` | [`x.orthogonalize_relative_to_tt_core(k)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.orthogonalize_relative_to_tt_core), ragged only | [`t3_orthogonalize_relative_to_tt_core(x, k)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonalize_relative_to_tt_core) | the core: `ut3_orthogonal_representations(x, shape, masks)[2][1][k]` |
+| All cores but Tucker core `k` | [`x.orthogonalize_relative_to_tucker_core(k)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.orthogonalize_relative_to_tucker_core), ragged only | [`t3_orthogonalize_relative_to_tucker_core(x, k)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonalize_relative_to_tucker_core) | the core: `ut3_orthogonal_representations(x, shape, masks)[2][0][k]` |
+| The non-orthogonal core for every `k` at once | [`t3_orthogonal_representations(x)`](#t3toolbox.tangent_vectors.t3_orthogonal_representations), [`ut3_orthogonal_representations(x)`](#t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations): the centers | [`t3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x, shape, masks)[2]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
 | One SVD at one edge | [`x.down_svd_tucker_core(i)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.down_svd_tucker_core), [`left_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.left_svd_tt_core), [`right_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.right_svd_tt_core), [`up_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.up_svd_tt_core), ragged only | [`t3_down_svd_tucker_core(x, i)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_down_svd_tucker_core), [`t3_left_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_left_svd_tt_core), [`t3_right_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_right_svd_tt_core), [`t3_up_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_up_svd_tt_core) | none |
-| Is it in left or right form? | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x[:2], x[2], x[3], 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
-| All four forms at once: the frame | [`t3_orthogonal_representations(x).frame`](#t3toolbox.tangent_vectors.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
-| Is the frame orthogonal? | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5])`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
+| Is it in left or right form? | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x, shape, masks, 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
+| All four forms at once: the frame | [`t3_orthogonal_representations(x).frame`](#t3toolbox.tangent_vectors.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x, shape, masks)[:2]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
+| Is the frame orthogonal? | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame, shape, frame_masks)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
 
 On uniform objects the frame is a `UT3Frame`, built with
 [`ut3_orthogonal_representations(x).frame`](#t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations)
@@ -613,11 +614,11 @@ True True
 
 Complete program: [orthogonalize_backend_uniform.py](../../examples/howdoi/orthogonalize_backend_uniform.py)
 
-The raw data of a uniform T3 is
-`(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
+A uniform T3 in the backend is three values: `cores`, the two supercores `(tucker_supercore, tt_supercore)`; its `shape`; and its `masks`,
+`(tucker_edge_mask, tt_edge_mask)`,
 and a rank is the number of `True` entries in its mask row. The functions in
-[`t3toolbox.backend.algebra.ut3_orthogonalization`](#t3toolbox.backend.algebra.ut3_orthogonalization) return new
-data with the masks recomputed:
+[`t3toolbox.backend.algebra.ut3_orthogonalization`](#t3toolbox.backend.algebra.ut3_orthogonalization) return the new
+supercores and their masks:
 
 ```python
 import numpy as np
@@ -628,24 +629,22 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 6, 6, 1))
-x = t3_to_ut3(w.data)
+cores, shape, masks = t3_to_ut3(w.data)
 
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+def dense(cores, masks):  # the tensor of a uniform T3 of this shape
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-X = dense(x)
+X = dense(cores, masks)
 
-cores, shape, masks = x[:2], x[2], x[3]
 down, down_masks = ut3_orth.ut3_down_orthogonalize_tucker_cores(cores, shape, masks)
 left, left_masks = ut3_orth.ut3_left_orthogonalize_tt_cores(down, shape, down_masks)
 right, right_masks = ut3_orth.ut3_right_orthogonalize_tt_cores(down, shape, down_masks)
 print(ut3_orth.ut3_orthogonality_residual(left, shape, left_masks, 'left') < 1e-12,
       ut3_orth.ut3_orthogonality_residual(right, shape, right_masks, 'right') < 1e-12)
-xl, xr = (*left, shape, left_masks), (*right, shape, right_masks)
-print(x[3][1].sum(axis=-1), xl[3][1].sum(axis=-1), xr[3][1].sum(axis=-1))
-print(np.allclose(dense(xl), X), np.isclose(np.linalg.norm(xl[1][-1]), np.linalg.norm(X)))
+print(masks[1].sum(axis=-1), left_masks[1].sum(axis=-1), right_masks[1].sum(axis=-1))  # the TT ranks
+print(np.allclose(dense(left, left_masks), X), np.isclose(np.linalg.norm(left[1][-1]), np.linalg.norm(X)))
 up, up_masks = ut3_orth.ut3_up_orthogonalize_tt_cores(cores, shape, masks)
-print(np.allclose(dense((*up, shape, up_masks)), X))
+print(np.allclose(dense(up, up_masks), X))
 ```
 
 ```text
@@ -668,8 +667,8 @@ index `k` leading each, so `[1][k]` is the non-orthogonal core of the form ortho
 ```python
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations
 
-frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
-print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) < 1e-12)
+frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(cores, shape, masks)
+print(ufv_operations.ufv_frame_orthogonality_residual(frame, shape, frame_masks) < 1e-12)
 print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in centers[1]],
       [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in centers[0]])
 ```

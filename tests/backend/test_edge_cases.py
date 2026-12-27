@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of, retracted
+from _masking_caller import dense_of, orthogonal_representations, retracted
 
 import t3toolbox.experimental.weights as t3w
 import t3toolbox as t3t
@@ -244,7 +244,8 @@ class TestLayerGaps(unittest.TestCase):
             for K in ((), (3,)):
                 frame = M.base_point(T3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=C)).frame
                 v = M.randn(frame, K)
-                uframe, uv = ufv_conversions.t3tangent_to_ut3tangent(frame.data, v.coordinates, nU=5, rR=4)
+                uframe, uv, *rest = ufv_conversions.t3tangent_to_ut3tangent(frame.data, v.coordinates, nU=5, rR=4)
+                uframe = (*uframe, *rest)
                 back = ufv_conversions.ut3tangent_to_t3tangent(uframe[:4], uv, uframe[4], uframe[5])
                 for index in np.ndindex(*K, *C):
                     f, w = functools.reduce(lambda tree, i: tree[i], index, back)
@@ -606,12 +607,12 @@ class TestTangents(unittest.TestCase):
     def test_the_pieces_of_a_uniform_tangent_fit_together(self):
         f = M.base_point(UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))).frame
         V, H = M.randn(f).coordinates
-        utv_operations.utv_concatenate([(f.data, (V, H))])
+        utv_operations.utv_concatenate([(f.supercores, (V, H))])
         for bad in ((V[..., :-1, :], H), (V[:-1], H)):
             with self.assertRaisesRegex(ValueError, r'^utv_concatenate: '):
-                utv_operations.utv_concatenate([(f.data, bad)])
+                utv_operations.utv_concatenate([(f.supercores, bad)])
             with self.assertRaisesRegex(ValueError, r'^utv_stack_frame_stack: '):
-                utv_operations.utv_stack_frame_stack(((f.data, bad), (f.data, bad)))
+                utv_operations.utv_stack_frame_stack(((f.supercores, bad), (f.supercores, bad)))
         with self.assertRaisesRegex(ValueError, 'n_tangent = 3'):
             utv_operations.utv_sum_tangent_stack((V, H), 3)
 
@@ -742,7 +743,7 @@ class TestSVDs(unittest.TestCase):
                 for direction in ('left_to_right', 'right_to_left'):
                     cores, masks = ut3_svd.ut3_rank_adjustment_sweep(right[:2], right[2], right[3], direction)
                     self.assertSameTensor(dense((*cores, right[2], masks)), dense(right))
-                frame, centers = ufv_conversions.ut3_orthogonal_representations(left, already_left_orthogonal=True)
+                frame, centers = orthogonal_representations(left, already_left_orthogonal=True)
                 p = ubv.UT3BasePoint(ubv.UT3Frame(*frame[:5], ubv.UT3FrameMasks(*frame[5])), centers)
                 self.assertLess(np.max(p.frame.orthogonality_residual), 1e-10)
                 self.assertSameTensor(p.to_ut3().to_dense(**legs), dense(left))

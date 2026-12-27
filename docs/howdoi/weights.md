@@ -607,8 +607,10 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 import t3toolbox.experimental.weights_backend as t3w_backend
 
 np.random.seed(0)
-x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-y = ut3_constructors.ut3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+shape = (10, 11, 12)
+cores_x, masks_x = ut3_constructors.ut3_corewise_randn(shape, (3, 5, 2), (1, 3, 2, 1))
+cores_y, masks_y = ut3_constructors.ut3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
+x, y = (*cores_x, shape, masks_x), (*cores_y, shape, masks_y)  # the functions of weights take these four together
 
 def random_weights(t):  # positive on the real slots, zero in the padding
     tucker_mask, tt_mask = t[3]
@@ -637,7 +639,7 @@ print(np.allclose(dense(t3w_backend.ut3_absorb_weights(t3w_backend.ut3_absorb_we
                   dense(x)))
 
 # the direct sum: every rank adds, the boundary TT ranks too, as in the weights
-xy = (*ut3_linalg.ut3_direct_sum(x[:2], y[:2]), x[2], ut3_masking.ut3_direct_sum_masks(x[3], y[3]))
+xy = (*ut3_linalg.ut3_direct_sum(cores_x, cores_y), shape, ut3_masking.ut3_direct_sum_masks(masks_x, masks_y))
 ws = t3w_backend.ut3_concatenate_weights(w, wy)
 print(np.allclose(dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
 
@@ -663,13 +665,13 @@ of the frame's. Fill the coordinates' supercores with random numbers and gauge t
 [tangent vectors page](tangent_vectors.md#backend-uniform-frames-and-coordinates):
 
 ```python
-frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
-shape, masks = frame[4], ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are read through
+frame, frame_masks, _ = ufv_conversions.ut3_orthogonal_representations(cores_x, shape, masks_x)
+masks = ufv_masking.ufv_coordinate_masks(frame_masks)  # what the coordinates are read through
 fw = t3w_backend.ufv_weights_from_ut3_weights(w)
 
 def randn_gauged():
-    g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
-    return utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])
+    g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(frame))
+    return utv_operations.utv_orthogonal_gauge_projection(frame, g, shape, frame_masks)
 
 u, v = randn_gauged(), randn_gauged()
 uw, vw = t3w_backend.ufv_absorb_weights(u, masks, fw), t3w_backend.ufv_absorb_weights(v, masks, fw)

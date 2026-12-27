@@ -10,8 +10,12 @@ The two ``ufv_apply_*_masks`` functions are the frame/coordinate **mask chokepoi
 mask (``HOST`` in their signatures), mirroring ``ut3_apply_masks`` on the plain layer.
 """
 import numpy as np
-from typing import Annotated, Sequence, Tuple, Union
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.tt_operations as tt_operations
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+from t3toolbox.backend.algebra.algebra_types import UNIFORM_FRAME_MASKS
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import require_pads_cover
 from t3toolbox.backend.base.type_patterns import Spec, match_types
@@ -25,6 +29,12 @@ __all__ = [
     'ufv_apply_frame_masks',
     'ufv_apply_coordinates_masks',
     'ufv_frame_widths',
+    'ufv_frame_reverse_masks',
+    'ufv_squash_tails_masks',
+    'ufv_segment_masks',
+    'ufv_concatenate_masks',
+    'ufv_unstack_masks',
+    'ufv_stack_masks',
 ]
 
 
@@ -311,3 +321,134 @@ def _masks_over_stack(
         return np.broadcast_to(m.reshape(m.shape[:1] + (1,) * len(K) + m.shape[1:]), m.shape[:1] + K + m.shape[1:])
 
     return tuple(b(m) for m in masks)
+
+
+def ufv_frame_reverse_masks(
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mmD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mmU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rR,)', value='msL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rL,)', value='msR')],
+    ],
+    Spec(properties='squashed if frame_masks, prefix masks if frame_masks')
+]:  # mmD[i] = mnD[d-1-i], mmU[i] = mnU[d-1-i], msL[i] = mrR[d-i], msR[i] = mrL[d-i]
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse`: the sites and the bonds in the other order, left and
+    right exchanged."""
+    match_types(ufv_frame_reverse_masks, locals())
+    down, up, left, right = frame_masks
+    return down[::-1], up[::-1], right[::-1], left[::-1]
+
+
+def ufv_squash_tails_masks(
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='msL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='msR')],
+    ],
+    Spec(properties='prefix masks if frame_masks')
+]:  # msL[0] has the one real slot 0 at a closed left end, and is mrL[0] at an open one; msR[d] likewise
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_squash_tails` with the same boundary arguments: at a closed end slot 0
+    alone is real. Of a boundary argument only whether it is ``'open'`` is read."""
+    match_types(ufv_squash_tails_masks, locals())
+    down, up, left, right = frame_masks
+    left, right = np.array(left), np.array(right)
+    if not tt_operations.tt_boundary_is_open(left_boundary):
+        left[0] = prefix_mask(1, left.shape[-1])
+    if not tt_operations.tt_boundary_is_open(right_boundary):
+        right[-1] = prefix_mask(1, right.shape[-1])
+    return down, up, left, right
+
+
+def ufv_segment_masks(
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+        stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(e,)+C+(nD,)',   value='mmD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(e,)+C+(nU,)',   value='mmU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(e+1,)+C+(rL,)', value='msL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(e+1,)+C+(rR,)', value='msR')],
+    ],
+    Spec(properties='prefix masks if frame_masks')
+]:  # e = stop - start; mmD[i] = mnD[start+i], and so mmU, msL, msR
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_segment`: the down and up masks at the sites ``start, ..., stop - 1``, the
+    left and right masks at the bonds ``start, ..., stop``."""
+    s = match_types(ufv_segment_masks, locals())
+    down, up, left, right = frame_masks
+    sites = ut3_masking._segment_sites(s['d'], start, stop)
+    i, j = sites.start, sites.stop
+    return down[i:j], up[i:j], left[i:j + 1], right[i:j + 1]
+
+
+def ufv_concatenate_masks(
+        pieces: Sequence[Tuple[NDArray, NDArray, NDArray, NDArray]],  # the frame masks of the pieces, in order, with one stack C; seam masks
+                                                                      #   equal slot by slot
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+]:  # at the largest widths of the pieces
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_concatenate`.
+
+    The join contracts slot with slot, so at each seam the last left and right masks of one piece must equal the first ones of the
+    next, slot by slot; otherwise ``ValueError``. A slot that a narrower piece does not store is not real."""
+    if len(pieces) < 1:
+        raise ValueError('ufv_concatenate_masks needs at least one piece; got none')
+    stacks = {match_types('ufv_concatenate_masks', **{'pieces[%d]' % k: (m, UNIFORM_FRAME_MASKS)})['C'] for k, m in enumerate(pieces)}
+    if len(stacks) > 1:
+        raise ValueError('ufv_concatenate_masks: the pieces have different stacks C %s' % sorted(stacks))
+    down, up, left, right = ([np.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, max(o.shape[-1] for o in family) - m.shape[-1]),)) for m in family]
+                             for family in zip(*pieces))
+    return (np.concatenate(down, axis=0), np.concatenate(up, axis=0),
+            ut3_masking._join_bond_masks(left, ('left mask', 'left mask'), 'ufv_concatenate_masks'),
+            ut3_masking._join_bond_masks(right, ('right mask', 'right mask'), 'ufv_concatenate_masks'))
+
+
+def ufv_unstack_masks(
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+):  # -> nested tuple (shaped like C) of unstacked frame masks
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_unstack`, a tree of the same nesting."""
+    s = match_types(ufv_unstack_masks, locals())
+    return stacking.unstack(tuple(frame_masks), axes=tuple(range(1, 1 + len(s['C']))))
+
+
+def ufv_stack_masks(
+        masks_tree,  # nested tuple (shaped like C) of unstacked frame masks, of one nD, nU, rL, rR
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+]:
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_stack`; inverse of :py:func:`ufv_unstack_masks`. The elements may have
+    different masks, so different ranks."""
+    return stacking.stack(masks_tree, tuple(range(1, stacking.tree_depth(masks_tree))))

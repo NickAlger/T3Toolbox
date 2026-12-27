@@ -21,7 +21,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import masked_sampling_variables
+from _masking_caller import masked_sampling_variables, uniform_frame, uniform_t3
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
@@ -114,12 +114,12 @@ class _Problem:
         frame = frame or self.frame
         widths, rng = _widths(frame), self.rng
         ones = lambda tree: tuple(tuple(np.ones_like(A) for A in store) for store in tree)
-        uframe, uones = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3frame_to_ut3frame(ones(frame), **widths)
+        uframe, uones = uniform_frame(frame, **widths), uniform_frame(ones(frame), **widths)
         uframe = tuple(_junk_padding(a, b, rng) for a, b in zip(uframe[:4], uones[:4])) + uframe[4:]
         pack_x = lambda x: ufc.t3coordinates_to_ut3coordinates(x, **widths)
         junked = lambda x: tuple(_junk_padding(a, b, rng) for a, b in zip(pack_x(x), pack_x(ones(x))))
         rG = max(widths['rL'], widths['rR'])
-        pack_c = lambda x: ut3c.t3_to_ut3(x, N=widths['N'], n=widths['nD'], r=rG)[:2]
+        pack_c = lambda x: uniform_t3(x, N=widths['N'], n=widths['nD'], r=rG)[:2]
         G_junked = tuple(_junk_padding(a, b, rng) for a, b in zip(pack_c(self.core_directions),
                                                                    pack_c(ones(self.core_directions))))
         o = () if kind == 'entries' else self.order
@@ -253,7 +253,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
                  np.einsum('ijk,Wi,Wj->Wk', T, ww[0], ww[1])]
         apply = np.einsum('ijk,Wi,Wj,Wk->W', T, *ww)
         widths = _widths(frame)
-        uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers,
+        uframe, ucenters = uniform_frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers,
                                                                                                          **widths)
         packed = packing.pack_vectors(ww, N=widths['N'])
         for layer, fr, cen, sample in (('ragged', frame, centers, ww), ('uniform', uframe, ucenters, packed)):
@@ -341,7 +341,7 @@ class TestTheUniformLift(unittest.TestCase):
         v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame))
         ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
         widths = _widths(frame)
-        uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers,
+        uframe, ucenters = uniform_frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers,
                                                                                                          **widths)
         uv = ufc.t3coordinates_to_ut3coordinates(v, **widths)
         lift_factors = ufo.ufv_lift_factors(uframe[:4], ucenters, uframe[4], uframe[5], 0.0)
@@ -376,14 +376,14 @@ class TestTheUniformLift(unittest.TestCase):
         frame, centers = tuple(tuple(s) for s in frame), tuple(tuple(c) for c in centers)
         self.assertEqual((frame[2][-1].shape[-1], frame[3][-1].shape[-1]), (4, 5))
         ww = [rng.standard_normal((3, n)) for n in x.shape]
-        self.assertEqual(ufc.t3frame_to_ut3frame(frame)[2].shape[-1], 5)
+        self.assertEqual(uniform_frame(frame)[2].shape[-1], 5)
         packed = packing.pack_vectors(ww, N=max(x.shape))
         y = [rng.standard_normal((3, n)) for n in x.shape]
         for kind, names, yy, uyy in (('probe', ('z', 'f', 'g', 'nu_L'), y, packing.pack_vectors(y, N=max(x.shape))),
                                      ('apply', ('z', 'f', 'g', 'nu_L'), y[0][:, 0], y[0][:, 0])):
             want = sv.sampling_variables(kind, frame, ww, names, y=yy, centers=centers)
             for widths in ({}, dict(rL=4)):
-                uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers, **widths)[:2]
+                uframe, ucenters = uniform_frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers, **widths)[:2]
                 got = masked_sampling_variables(kind, uframe, packed, names, y=uyy, centers=ucenters)
                 for name, a, b in zip(names, got, want):
                     with self.subTest(kind=kind, name=name, widths=str(widths)):
@@ -409,10 +409,10 @@ class TestTheUniformLift(unittest.TestCase):
                 want = sv.sampling_variables(kind, frame, index if kind == 'entries' else ww, names, **args)
                 pack = lambda v: ufc.t3coordinates_to_ut3coordinates(v, **widths)
                 got = masked_sampling_variables(
-                    kind, ufc.t3frame_to_ut3frame(frame, **widths),
+                    kind, uniform_frame(frame, **widths),
                     packing.pack_index(index) if kind == 'entries' else packing.pack_vectors(ww, N=widths['N']), names,
                     centers=pack(centers), coordinates=pack(coordinates),
-                    core_directions=ut3c.t3_to_ut3(core_directions, N=widths['N'], n=widths['nD'], r=max(rL, rR))[:2],
+                    core_directions=uniform_t3(core_directions, N=widths['N'], n=widths['nD'], r=max(rL, rR))[:2],
                     y=packing.pack_vectors(y, N=widths['N']) if kind == 'probe' else y)
                 for name, a, b in zip(names, got, want):
                     with self.subTest(rL=rL, rR=rR, kind=kind, name=name):

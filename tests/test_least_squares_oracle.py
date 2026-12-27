@@ -146,7 +146,7 @@ class TestTheEngineAdditions(Fixture):
     def test_computed_names_is_what_the_engine_runs(self):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         uf = t3m.MANIFOLD.base_point(xu).frame
-        ucenters = tuple(ut3_orthogonal_representations(xu.data)[1][:2])     # the point at uf
+        ucenters = ut3_orthogonal_representations(xu.supercores, xu.shape, xu.masks.data)[2]     # the point at uf
         uv = t3m.MANIFOLD.randn(uf, entrywise=True).coordinates
         ud = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*self.dirs), N=6, n=4, r=4).data[:2]
         layouts = {

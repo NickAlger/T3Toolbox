@@ -36,6 +36,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import orthogonal_representations
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -276,7 +277,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
         base = t3m.MANIFOLD.base_point(self.x)
         layouts = {'ragged': (self.x.data, base.frame.data, base.centers)}
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
-        uframe_data, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(xu.data)
+        uframe_data, (Vc_sc, Hc_sc) = orthogonal_representations(xu.data)
         layouts['uniform'] = (xu.supercores, uframe_data[:4], (Vc_sc, Hc_sc))
         for layout, (point_data, frame_data, centers_data) in layouts.items():
             ww = self.ww if layout == 'ragged' else packing.pack_vectors(self.ww, N=xu.N)   # the uniform calls: packed

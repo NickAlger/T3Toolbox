@@ -101,23 +101,23 @@
    ]
   },
   "backend.algebra.ufv_conversions:ut3_orthogonal_representations": {
-   "data": [
+   "cores": [
     "orthogonal(tt[d-1]) if already_left_orthogonal"
    ]
   },
   "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
-   "old_frame_data": [
+   "old_frame": [
     "orthonormal frame",
     "tied if sharing"
    ]
   },
   "backend.algebra.uniform_augmented_frames:ufv_augmented_frame": {
-   "old_frame_data": [
+   "old_frame": [
     "tied if sharing"
    ]
   },
   "backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": {
-   "frame_data": [
+   "frame": [
     "orthonormal frame",
     "tied if sharing"
    ]
@@ -522,22 +522,22 @@
    ]
   },
   "backend.algebra.ufv_operations:ufv_zero_point_frame": {
-   "frame_data": [
+   "frame_masks": [
     "prefix masks"
    ]
   },
   "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
-   "old_frame_data": [
+   "old_frame_masks": [
     "squashed"
    ]
   },
   "backend.algebra.uniform_augmented_frames:ufv_augmented_frame": {
-   "old_frame_data": [
+   "old_frame_masks": [
     "squashed"
    ]
   },
   "backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": {
-   "frame_data": [
+   "frame_masks": [
     "squashed"
    ]
   },

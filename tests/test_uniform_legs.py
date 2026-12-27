@@ -15,6 +15,7 @@ import unittest
 
 import numpy as np
 
+import _frames_as_data as frames_as_data
 from _masking_caller import inner_product_derivative, masked_sampling_variables, tangent_chain
 import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
@@ -30,7 +31,6 @@ import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
-import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.sampling.sampling_variables as sv
@@ -1036,10 +1036,10 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
                 p = t3m.MANIFOLD.base_point(x)
                 old_masks = ufv_masking.ufv_coordinate_masks(p.frame.masks.data)
                 wide = with_a_slot_in_front(p.frame.data)
-                frame = uniform_augmented_frames.ufv_compact_frame(wide, widths)
+                frame = frames_as_data.ufv_compact_frame(wide, widths)
                 self.assert_compacted(frame, p.frame.data, widths)
                 for f in (wide, frame):
-                    centers = uniform_augmented_frames.ufv_augmented_centers(p.centers, old_masks, f)
+                    centers = frames_as_data.ufv_augmented_centers(p.centers, old_masks, f)
                     y = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(f[:4], centers), f[4], ufv_masking.ufv_point_cores_masks(f[5]))
                     for c in np.ndindex(x.stack_shape):
                         ends = [m[c] for m in (y.masks.tt_edge_mask[0], y.masks.tt_edge_mask[-1])]
@@ -1052,13 +1052,13 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
         frame = t3m.MANIFOLD.base_point(uniform('wide', tied=False)).frame.data                  # last real slots 3 and 4
         for widths, side in (((5, 5, 3, 6), 'left'), ((5, 5, 6, 4), 'right')):
             with self.assertRaisesRegex(ValueError, 'real'):
-                uniform_augmented_frames.ufv_compact_frame(frame, widths)
+                frames_as_data.ufv_compact_frame(frame, widths)
         x = uniform('one slot', tied=False)
         frame = t3m.MANIFOLD.base_point(x.t3svd(max_tt_ranks=2)[0]).frame.data                   # slots 3 and 5, ranks at most 2
         for widths, message in (((5, 5, 3, 6), 'left boundary leg exceeds its level width 3: slot 3'),
                                 ((5, 5, 6, 5), 'right boundary leg exceeds its level width 5: slot 5')):
             with self.assertRaisesRegex(ValueError, message):
-                uniform_augmented_frames.ufv_compact_frame(frame, widths)
+                frames_as_data.ufv_compact_frame(frame, widths)
 
     def test_the_aligned_frame(self):
         """The loop returns the masks of what it compacted: from an old point whose one slot is not the first."""
@@ -1066,7 +1066,7 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
         rng = np.random.default_rng(0)
         project = lambda frame, hint: tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
         for max_passes in (0, 4):
-            frame, _ = uniform_augmented_frames.ufv_aligned_augmented_frame(
+            frame, _ = frames_as_data.ufv_aligned_augmented_frame(
                 old.data, (3, 3, 3), (1, 3, 3, 1), None, project, (5, 5, 6, 6), max_passes=max_passes)
             self.assert_compacted(frame, old.data, (5, 5, 6, 6))
             self.assertTrue(ubv.UT3Frame(*frame[:5], ubv.UT3FrameMasks(*frame[5])).is_orthogonal())
@@ -1166,7 +1166,7 @@ class TestAFitLeavesTheSlotOfALeg(unittest.TestCase):
         for x in points:
             with self.subTest(ranks=str(x.tt_ranks), d=x.d):
                 frame = t3m.MANIFOLD.base_point(x).frame
-                z = ubv._frame_of(ufv_operations.ufv_zero_point_frame(frame.data))
+                z = ubv._frame_of((*ufv_operations.ufv_zero_point_frame(frame.supercores, frame.shape, frame.masks.data), *frame.data[4:]))
                 for a, b in zip(z.masks.data, frame.masks.data):
                     np.testing.assert_array_equal(a, b)
                 self.assertTrue(np.all(z.is_orthogonal()))
@@ -1177,9 +1177,9 @@ class TestAFitLeavesTheSlotOfALeg(unittest.TestCase):
     def test_the_empty_frame(self):
         """The frame of a zero tensor of rank 0 has the legs of that tensor, for each element of a stack; augmented, it keeps them."""
         left, right = bits([0, 0, 1, 0, 0], [0, 1, 0, 0, 0]), bits([0, 0, 0, 1, 0], [1, 0, 0, 0, 0])
-        frame = uniform_augmented_frames.ufv_empty_frame((6, 5, 6), 7, (2,), legs=(left, right))
+        frame = frames_as_data.ufv_empty_frame((6, 5, 6), 7, (2,), legs=(left, right))
         self.assertEqual([m.shape[-1] for m in frame[5]], [0, 0, 5, 5])                     # the widths of the masks given
-        out, _ = uniform_augmented_frames.ufv_augmented_frame(frame, (3, 4, 3), (1, 3, 3, 1), tucker_block=4, tt_block=3)
+        out, _ = frames_as_data.ufv_augmented_frame(frame, (3, 4, 3), (1, 3, 3, 1), tucker_block=4, tt_block=3)
         for f in (frame, out):
             for got, want in ((f[5][2][0], left), (f[5][3][-1], right)):
                 k = min(got.shape[-1], want.shape[-1])

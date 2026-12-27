@@ -9,7 +9,8 @@ against `T`, and read what you saved from the ranks and from `size` (entries of 
 is the limit, cap the ranks instead of giving a tolerance.
 
 The table gives each step in each layer. There is no dense decomposition into a uniform T3:
-compress to a ragged T3 and convert it. Backend: `x` is the raw data (`.data`).
+compress to a ragged T3 and convert it. Backend: `x` is the raw data (`.data`); on the
+uniform backend it is the supercores alone, with `shape` and the masks beside it.
 
 | To do | [Frontend](#compress-a-function-sampled-on-a-grid) | [Ragged backend](#backend) |
 |---|---|---|
@@ -293,8 +294,8 @@ print([B.shape[0] for B in x_coarse[0]])
 common.save_core_families('x.npz', x)
 print(all(np.array_equal(a, b) for a, b in zip(common.load_core_families('x.npz')[1], tt_cores)))
 
-ux = t3_to_ut3(x)
-print(np.allclose(ut3_to_dense(ut3_apply_masks(ux[:2], ux[2], ux[3]), ux[2]), t3_to_dense(x)))
+cores, shape, masks = t3_to_ut3(x)
+print(np.allclose(ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape), t3_to_dense(x)))
 ```
 
 ```text

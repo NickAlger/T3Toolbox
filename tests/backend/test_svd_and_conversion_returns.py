@@ -13,6 +13,7 @@ import numpy as np
 
 import _properties
 import _signature_comments
+from _masking_caller import uniform_t3
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.t3_orthogonalization as t3_orth
 import t3toolbox.backend.algebra.t3_svd as t3_svd
@@ -50,7 +51,7 @@ def comments_of(function):
 
 def with_gaps(x):
     """The uniform T3 of ``x`` with one slot of padding at the front of every edge and one at the back, filled with ones."""
-    tucker, tt, shape, (tucker_mask, tt_mask) = ut3_conversions.t3_to_ut3(x)
+    tucker, tt, shape, (tucker_mask, tt_mask) = uniform_t3(x)
     def shift(mask):                                                      # noqa: E306
         return np.pad(mask, [(0, 0)] * (mask.ndim - 1) + [(1, 1)])
     stack = [(0, 0)] * (tucker.ndim - 2)
@@ -91,7 +92,7 @@ class TestWhatTheReturnsState(unittest.TestCase):
         for tied in (False, True):
             sharing = dict(sharing=SHARING) if tied else {}
             for x in ragged(tied):
-                tucker, tt, shape, masks = ut3_conversions.t3_to_ut3(x)
+                tucker, tt, shape, masks = uniform_t3(x)
                 for svd, sweep, y in ((t3_svd.t3svd, t3_svd.t3_rank_adjustment_sweep, (x,)),
                                       (ut3_svd.ut3svd, ut3_svd.ut3_rank_adjustment_sweep, ((tucker, tt), shape, masks))):
                     self.assertGreater(self.ask(svd, *y, **sharing), 0)
@@ -112,7 +113,7 @@ class TestWhatTheReturnsState(unittest.TestCase):
                 for f in ((t3_orth.t3_down_svd_tucker_core, t3_orth.t3_down_svd_tt_core, t3_orth.t3_up_svd_tt_core)
                           + ((t3_orth.t3_left_svd_tt_core,) if ii < 2 else ()) + ((t3_orth.t3_right_svd_tt_core,) if ii > 0 else ())):
                     self.ask(f, x, ii)
-            for u in (ut3_conversions.t3_to_ut3(x), with_gaps(x)):
+            for u in (uniform_t3(x), with_gaps(x)):
                 for f in (ut3_orth.ut3_down_orthogonalize_tucker_cores, ut3_orth.ut3_up_orthogonalize_tt_cores,
                           ut3_orth.ut3_left_orthogonalize_tt_cores, ut3_orth.ut3_right_orthogonalize_tt_cores):
                     self.ask(f, u[:2], u[2], u[3])
@@ -121,9 +122,10 @@ class TestWhatTheReturnsState(unittest.TestCase):
         for x in ragged(False):
             left, right = t3_orth.t3_left_orthogonalize(x), t3_orth.t3_right_orthogonalize(x)
             self.assertGreater(self.ask(fv_conversions.t3_orthogonal_representations, x), 0)
-            for u in (ut3_conversions.t3_to_ut3(x), with_gaps(x)):
-                self.assertGreater(self.ask(ufv_conversions.ut3_orthogonal_representations, u), 0)
-                self.ask(ufv_conversions.ut3_corewise_frame, u)
+            for u in (uniform_t3(x), with_gaps(x)):
+                self.assertGreater(self.ask(ufv_conversions.ut3_orthogonal_representations, u[:2], u[2], u[3]), 0)
+                self.ask(ufv_conversions.ut3_corewise_frame, u[:2])
+                self.assertEqual(self.ask(ufv_conversions.ut3_corewise_frame_masks, u[3]), int(_properties.holds('squashed', u)))
             self.ask(fv_conversions.t3_orthogonal_representations, left, already_left_orthogonal=True)
             self.ask(fv_conversions.t3_corewise_frame, x)
             frame, centers = fv_conversions.t3_orthogonal_representations(x)
@@ -144,7 +146,7 @@ class TestTheTruncationMasks(unittest.TestCase):
 
     def test_they_have_the_widths_of_the_cores(self):
         """A mask of width 1 was broadcast, and truncated nothing."""
-        x = ut3_conversions.t3_to_ut3(next(ragged(False)))
+        x = uniform_t3(next(ragged(False)))
         cores = ut3_masking.ut3_apply_masks(x[:2], x[2], x[3])
         with self.assertRaisesRegex(ValueError, 'padded width n'):
             ut3_svd.ut3svd_supercores(cores, (np.ones((3, 1), bool), np.ones((4, 4), bool)))

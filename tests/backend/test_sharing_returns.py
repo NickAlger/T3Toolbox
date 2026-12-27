@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 
 import _properties
+from _masking_caller import uniform_frame
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.sharing as sharing
@@ -44,7 +45,7 @@ class TestTiedAndGaugedCoordinates(unittest.TestCase):
                 gauged = tvo.tv_orthogonal_gauge_projection(frame, raw)
                 V, H = sharing.fv_share_tucker_coordinates(gauged, companion)
 
-                uframe, ucenters = ufvc.t3frame_to_ut3frame(frame, **WIDTHS), ufvc.t3coordinates_to_ut3coordinates(centers, **WIDTHS)
+                uframe, ucenters = uniform_frame(frame, **WIDTHS), ufvc.t3coordinates_to_ut3coordinates(centers, **WIDTHS)
                 masks = tuple(np.broadcast_to(m[:, None], (3, 4) + m.shape[1:]) for m in ufv_masking.ufv_coordinate_masks(uframe[5]))
                 uV, uH = sharing.ufv_share_tucker_coordinates(ufvc.t3coordinates_to_ut3coordinates(gauged, **WIDTHS), SHAPE, masks,
                                                               sharing.ufv_shared_frame_data(uframe[:4], ucenters, uframe[4], uframe[5], GROUPS))

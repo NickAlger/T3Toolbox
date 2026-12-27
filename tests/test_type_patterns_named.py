@@ -17,6 +17,7 @@ from typing import Annotated, Literal, Union
 
 import numpy as np
 
+from _masking_caller import uniform_t3
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
@@ -230,7 +231,7 @@ class TestUniformObjects(_Objects):
         self.assertEqual(dict(s.sizes), {'d': 3, 'C': C, 'N': N})
         self.assertEqual(pads(s), {'x': {'n': self.ux.n, 'N': self.ux.N, 'r': self.ux.r}})
         self.assertEqual(pads(s), {'x': {'n': max(n), 'N': max(N), 'r': max(r)}})
-        wide = ut3_conversions.t3_to_ut3(self.x.data, N=14, n=6, r=9)
+        wide = uniform_t3(self.x.data, N=14, n=6, r=9)
         self.assertEqual(pads(match_types('f', x=(wide, A.UNIFORM_T3))), {'x': {'n': 6, 'N': 14, 'r': 9}})
         sc, tsc, shape, masks = self.ux.data
         self.refused(TypeError, r'x must be a tuple \(tucker_supercore, tt_supercore, shape, masks\)',
@@ -610,14 +611,14 @@ class TestWorkedExamples(_Objects):
             parse(closed_c[:2] + [closed_c[2][..., :11]], True, 'ones', 'ones', returns=False)
 
     def test_09_t3_to_ut3(self):
-        result = ut3_conversions.t3_to_ut3(self.x.data, N=14)
+        result = uniform_t3(self.x.data, N=14)
         s = match_types('t3_to_ut3', x=(self.x.data, A.T3), result=(result, A.UNIFORM_T3))
         self.assertEqual((s['N'], s['n'], s['r'], pads(s)), (N, n, r, {'result': {'n': 5, 'N': 14, 'r': 7}}))
         alone = match_types('ut3_norm', x=(result, A.UNIFORM_T3))
         self.assertEqual((dict(alone.sizes), pads(alone)), ({'d': 3, 'C': C, 'N': N}, {'x': {'n': 5, 'N': 14, 'r': 7}}))
         with self.assertRaisesRegex(KeyError, 'r was not bound'):                # true ranks stay with the masks
             alone['r']
-        narrow = ut3_conversions.t3_to_ut3(t3.TuckerTensorTrain.randn(N, (3, 4, 4), r, stack_shape=C).data)
+        narrow = uniform_t3(t3.TuckerTensorTrain.randn(N, (3, 4, 4), r, stack_shape=C).data)
         with self.assertRaisesRegex(ValueError, r'^t3_to_ut3: result.masks.tucker_edge_mask and x.tucker_cores\[2\] disagree on n\[2\]: .*4 real slots, and n\[2\] = 5'):
             match_types('t3_to_ut3', x=(self.x.data, A.T3), result=(narrow, A.UNIFORM_T3))
 

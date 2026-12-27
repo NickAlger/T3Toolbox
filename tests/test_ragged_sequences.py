@@ -19,7 +19,7 @@ import unittest
 import numpy as np
 
 from _fits import batch_of
-from _masking_caller import dense_of, masked_sampling_variables
+from _masking_caller import dense_of, masked_sampling_variables, orthogonal_representations, uniform_frame, uniform_t3
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -555,7 +555,7 @@ class TestTheUniformLayer(unittest.TestCase):
 
     def test_a_dtype_that_is_not_an_integer_one_is_refused(self):
         packed = np.stack(self.idx)
-        frame, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
+        frame, (Vc_sc, Hc_sc) = orthogonal_representations(self.ux.data)
         for label, index in (('bool', packed > 2), ('float', packed.astype(float))):
             with self.subTest(dtype=label, path='ut3_entries'):
                 with self.assertRaisesRegex(ValueError, r'\bindex\b'):
@@ -799,9 +799,9 @@ class TestTheUniformBackend(unittest.TestCase):
         (``N=7, nD=4, nU=5, rL=3, rR=5``: a swapped pair would not convert); a point padded wider
         (``N=7, n=4, r=4``)."""
         packed_ww = packing.pack_vectors(self.ww, N=7)
-        frame = ufv_conversions.t3frame_to_ut3frame(self.rf.data, N=7, nD=4, nU=5, rL=3, rR=5)[:4]
+        frame = uniform_frame(self.rf.data, N=7, nD=4, nU=5, rL=3, rR=5)[:4]
         centers = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=7, nD=4, nU=5, rL=3, rR=5)
-        point = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)[:2]
+        point = uniform_t3(self.x.data, N=7, n=4, r=4)[:2]
         rv = tuple(tuple(cores) for cores in self.rv)
         rd = tuple(tuple(cores) for cores in self.direction.data)
         rows = (   # (label, frame or point, its centers, argument, the ragged direction, the fix, the default, ragged)
@@ -810,13 +810,13 @@ class TestTheUniformBackend(unittest.TestCase):
              lambda: ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, N=7),
              lambda: probing.tv_probe(self.rf.data, self.rv, self.ww)),
             ('E9 D_dot on the unequal frame', frame, centers, 'core_directions', rd,
-             lambda: ut3_conversions.t3_to_ut3(self.direction.data, N=7, n=4, r=5)[:2],      # max(rL, rR)
-             lambda: ut3_conversions.t3_to_ut3(self.direction.data)[:2],
+             lambda: uniform_t3(self.direction.data, N=7, n=4, r=5)[:2],      # max(rL, rR)
+             lambda: uniform_t3(self.direction.data)[:2],
              lambda: sv.sampling_variables('probe', self.rf.data, self.ww, ('Jp',),
                                            core_directions=self.direction.data, centers=self.rc)[0]),
             ('E9 D_dot on the wider point', point, None, 'core_directions', rd,
-             lambda: ut3_conversions.t3_to_ut3(self.direction.data, N=7, n=4, r=4)[:2],
-             lambda: ut3_conversions.t3_to_ut3(self.direction.data)[:2],
+             lambda: uniform_t3(self.direction.data, N=7, n=4, r=4)[:2],
+             lambda: uniform_t3(self.direction.data)[:2],
              lambda: probing.t3_probe_corewise_tangent(self.x.data, self.ww, self.direction.data)),
         )
         for label, fr, cen, argument, ragged, fix, default, reference in rows:
@@ -825,7 +825,7 @@ class TestTheUniformBackend(unittest.TestCase):
             with self.subTest(row=label):
                 call = lambda: sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=cen, **{argument: ragged})
                 self.refused(TypeError, '%s.%s' % (argument, name), call)
-                with self.assertRaisesRegex(TypeError, advice + r'\) converts'):
+                with self.assertRaisesRegex(TypeError, advice + r'\)(\[0\])? converts'):
                     call()
                 (Jp,) = sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=cen,
                                               **{argument: fix()})                                  # the fix, run
@@ -1037,7 +1037,7 @@ class TestTheUniformBackend(unittest.TestCase):
         D, U, L, R = self.uf.data[:4]
         rest, urest = tuple(self.uf.data[4:]), tuple(self.u.data[2:])
         B, G = self.u.data[:2]
-        to_uniform_frame = lambda fr: ufv_conversions.t3frame_to_ut3frame(fr, N=7)
+        to_uniform_frame = lambda fr: uniform_frame(fr, N=7)
         uc7 = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=7)
         rows = (   # (label, the mixed frame or point, its centers, uniform, the store the refusal names,
                    #  (the fix, its centers, its reference, their centers, bitwise))
@@ -1054,7 +1054,7 @@ class TestTheUniformBackend(unittest.TestCase):
              ((B, np.stack(tuple(G))) + urest, None, self.u.data, None, True)),
             ('F2 G a list of ragged cores', (B, list(self.x.data[1])) + urest, None, True,
              'G',
-             (ut3_conversions.t3_to_ut3(self.x.data, N=7), None, self.x.data, None, False)),
+             (uniform_t3(self.x.data, N=7), None, self.x.data, None, False)),
             ('F3 U a padded supercore', (self.rf.data[0], U) + tuple(self.rf.data[2:]), self.rc, False,
              'U',
              (ufv_conversions.ut3frame_to_t3frame(self.uf.supercores, self.uf.shape, self.uf.masks.data), self.rc, self.uf.data, self.uc, False)),

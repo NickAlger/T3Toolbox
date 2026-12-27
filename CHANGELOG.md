@@ -87,6 +87,27 @@ All notable changes to T3Toolbox are documented here. The format follows
   | `utv_corewise_lift`, `utv_corewise_lift_transpose` | `(coordinates, lift_factors, shape, frame_masks)`, `(core_directions, lift_factors, shape, frame_masks)`: they never read the frame |
   | `ufv_coordinate_shapes`, `utv_unstack_tangent_stack` | `(frame)`, `(frame, coordinates)`: neither shape nor masks |
 
+  The functions that make a frame or a uniform T3 return the same parts, each where the function makes it: a mode shape or masks that come out as they went in are not returned.
+
+  | Function | Now |
+  |---|---|
+  | `ut3_orthogonal_representations` | `(cores, shape, masks)` -> `frame, frame_masks, centers` |
+  | `ut3_corewise_frame` | `(cores)` -> `frame`; new: `ut3_corewise_frame_masks(masks)` |
+  | `ufv_zero_point_frame` | `(frame, shape, frame_masks, ...)` -> `frame` |
+  | `t3_to_ut3`, `ut3_load` | -> `cores, shape, masks` |
+  | `t3frame_to_ut3frame`, `t3tangent_to_ut3tangent` | -> `frame, shape, frame_masks`; -> `frame, coordinates, shape, frame_masks` |
+  | `ut3_zeros`, `ut3_ones`, `ut3_corewise_randn` | -> `cores, masks` |
+  | `ut3_save`, `ufv_save`; `ufv_load` | `(file, cores, shape, masks)`, `(file, supercores, shape, frame_masks, ...)`; -> `supercores, shape, frame_masks` |
+  | `ut3_corewise_from_t3` | `(cores, directions, shape, masks)` |
+  | `ufv_frame_reverse`, `ufv_segment`, `ufv_squash_tails`, `ufv_concatenate`, `ufv_stack`, `ufv_unstack`; `utv_segment`, `utv_squash_tails`, `utv_concatenate`, `utv_stack_frame_stack`, `utv_unstack_frame_stack` | the supercores alone; the masks by the new `ufv_masking.ufv_frame_reverse_masks`, `ufv_segment_masks`, `ufv_squash_tails_masks`, `ufv_concatenate_masks`, `ufv_stack_masks`, `ufv_unstack_masks`. `ufv_squash_tails` and `utv_squash_tails` sum every slot of a leg they close: mask first |
+  | `ufv_empty_frame` | -> `frame, frame_masks` |
+  | `ufv_augmented_frame` | `(old_frame, shape, old_frame_masks, tucker_ranks, tt_ranks, ...)` -> `frame, frame_masks, split` |
+  | `ufv_augmented_centers` | `(old_centers, frame, shape, old_masks, frame_masks)` |
+  | `utv_align_augmented_frame` | `(frame, coordinates, shape, frame_masks, split, ...)` -> `frame, frame_masks, movement` |
+  | `ufv_compact_frame` | `(frame, shape, frame_masks, level_widths)` -> `frame, frame_masks` |
+  | `ufv_aligned_augmented_frame` | `(old_frame, shape, old_frame_masks, tucker_ranks, tt_ranks, hint, project, level_widths, ...)` -> `frame, frame_masks, movements`, with `project(frame, hint, shape, frame_masks)` |
+  | `ufv_unstack_axes`, `ufv_stack_axes`, `ufv_leaf_structure` | removed: `stacking.unstack(frame, axes)`, `stacking.stack(tree, axes)` |
+
   `ut3_concatenate` no longer pads the pieces to one width: widen them first, supercores and masks. Seams whose real slots differ are refused by `ut3_concatenate_masks`. The
   methods of `UniformTuckerTensorTrain` and of the corewise vectors are as before.
 
@@ -189,7 +210,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   `t3toolbox.experimental.weights_backend`. On tangents, `v.weighted_norm(W)`, `v.weighted_inner(w, W)` and `v.absorb_weights(W)` are the functions `weighted_norm(v, W)`,
   `weighted_inner(v, w, W)` and `absorb_weights(v, W)`. An experimental module is tested and documented like the rest; its interface may change in any release.
 - **`t3svd_orthogonal_representations` returns the singular values as arrays**, `(point, ss_tucker, ss_tt)` as `t3svd` does, and not as weights: `T3Weights(ss_tucker, ss_tt)`.
-- **`ufv_unstack`, `ufv_stack`, `ufv_unstack_axes`, `ufv_stack_axes` and `ufv_leaf_structure` have no `n_supercores`**: a frame has four stores.
+- **`ufv_unstack` and `ufv_stack` have no `n_supercores`**: a frame has four stores.
 - **Boundary legs are not closed unasked.** `T3Frame.random_orthogonal` and its uniform twin return the end ranks they were asked for,
   where they returned 1. `consistency_residual` and `is_consistent` of a base point compare the tensors with their legs open: a point whose
   centers agreed only once a leg was summed was called consistent. `T3BasePoint.padded` and its uniform twin refuse a point with a wide leg,

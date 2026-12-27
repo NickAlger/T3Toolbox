@@ -13,10 +13,10 @@ default. You need this page when a T3 is a piece of a larger network, so that it
 |---|---|---|---|
 | The dense tensor, closed | [`u.to_dense(a, b)`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u, a, b)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `ut3_to_dense(z, shape, left, right)`, with `z`, `left`, `right` from the rows below |
 | Leave a leg open, as an axis | `u.to_dense('open', b)` | `tv_to_dense(frame, u, 'open', b)` | `ut3_to_dense(z, shape, 'open', right)`: the leg has [both blocks](#uniform-tangent-vectors) |
-| Sample it, closed, with no dense tensor | [`u.apply(ww, incoming_left=a, incoming_right=b)`](#t3toolbox.tangent_vectors.T3Tangent.apply); `probe` and `entries` likewise | [`tv_apply(frame, u, ww, incoming_left=a, incoming_right=b)`](#t3toolbox.backend.sampling.apply.tv_apply) | [`utv_apply(frame[:4], u, ww, incoming_left=a, incoming_right=b)`](#t3toolbox.backend.sampling.utv_sampling.utv_apply) |
+| Sample it, closed, with no dense tensor | [`u.apply(ww, incoming_left=a, incoming_right=b)`](#t3toolbox.tangent_vectors.T3Tangent.apply); `probe` and `entries` likewise | [`tv_apply(frame, u, ww, incoming_left=a, incoming_right=b)`](#t3toolbox.backend.sampling.apply.tv_apply) | [`utv_apply(frame, u, ww, incoming_left=a, incoming_right=b)`](#t3toolbox.backend.sampling.utv_sampling.utv_apply) |
 | Contract `a` and `b` into the vector | [`u.squash_tails(a, b)`](#t3toolbox.tangent_vectors.T3Tangent.squash_tails) | [`tv_squash_tails(frame, u, a, b)`](#t3toolbox.backend.algebra.tv_operations.tv_squash_tails) | [`utv_squash_tails(frame, u, a, b)`](#t3toolbox.backend.algebra.utv_operations.utv_squash_tails) |
-| Convert to a T3 | ragged: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3); uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame[:4], u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
-| What closes that T3 | ragged: `a`, `b`; uniform: [`u.to_ut3_boundaries(a, b)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries) | `a`, `b` | [`utv_to_ut3_boundaries(frame[:4], u, a, b)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_boundaries) |
+| Convert to a T3 | ragged: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3); uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
+| What closes that T3 | ragged: `a`, `b`; uniform: [`u.to_ut3_boundaries(a, b)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries) | `a`, `b` | [`utv_to_ut3_boundaries(frame, u, a, b)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_boundaries) |
 
 The last row is the trap: on the **uniform** layer the T3 of a tangent vector is *not* closed by `a` and `b` themselves
 ([why](#uniform-tangent-vectors)).
@@ -406,13 +406,13 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 4, 3))
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 a, b = (np.pad(np.random.randn(k), (0, ux.r - k)) for k in (2, 3))
 point = t3t.MANIFOLD.base_point(ux).frame
-frame = point.data                             # (down, up, left, right, shape, masks)
-shape, frame_masks = frame[4], frame[5]
+frame = point.supercores                       # (down, up, left, right)
+shape, frame_masks = point.shape, point.masks.data
 tangent = t3t.MANIFOLD.randn(point)
 u = tangent.coordinates                        # (tucker_coordinates, tt_coordinates)
 
-z = utv_operations.utv_to_ut3(frame[:4], u)
-left, right = utv_operations.utv_to_ut3_boundaries(frame[:4], u, a, b)
+z = utv_operations.utv_to_ut3(frame, u)
+left, right = utv_operations.utv_to_ut3_boundaries(frame, u, a, b)
 U = ut3_to_dense(z, shape, left, right)
 print(U.shape, np.allclose(U, tangent.to_dense(a, b)))
 print(np.allclose(ut3_to_dense(z, shape), tangent.to_dense()))  # ones on both blocks: wrong

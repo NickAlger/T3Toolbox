@@ -13,6 +13,7 @@ import unittest
 import unittest.mock
 import numpy as np
 
+from _masking_caller import corewise_frame
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
@@ -852,7 +853,7 @@ class TestTransposesOnTheRealSlots(unittest.TestCase):
                 xu = ut3.UniformTuckerTensorTrain.from_t3(x, **_PAD_T3) if fp \
                     else ut3.UniformTuckerTensorTrain.from_t3(x)
                 cases.append(('manifold C=%s pad=%s' % (C, fp), t3m.MANIFOLD.base_point(xu).frame, [t3m.MANIFOLD.base_point(x).frame]))
-                cases.append(('corewise C=%s pad=%s' % (C, fp), ubv._frame_of(ufv_conversions.ut3_corewise_frame(xu.data)),
+                cases.append(('corewise C=%s pad=%s' % (C, fp), ubv._frame_of(corewise_frame(xu.data)),
                               [bvf.T3Frame(*fv_conversions.t3_corewise_frame(x.data))]))
         rfs = [bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*s)).frame for s in _HETERO]
         cases.append(('varying C', ubv.UT3Frame.stack([ubv.UT3Frame.from_t3frame(f, **_HETERO_PAD) for f in rfs]), rfs))

@@ -2,7 +2,8 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Constructors and file IO for uniform Tucker tensor trains (UT3), on the raw ``.data`` tuple.
+"""Constructors and file IO for uniform Tucker tensor trains (UT3), on raw supercores and masks. A constructor is given the mode sizes
+and returns the cores and the masks; :py:func:`ut3_load` returns the mode sizes too.
 
 ``ut3_zeros`` / ``ut3_ones`` / ``ut3_corewise_randn`` build the padded supercores + masks **directly** (the
 uniform feature ragged round-tripping cannot express: ranks may vary per stack element -- the
@@ -67,22 +68,20 @@ def _ut3_constant(
         tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # as ut3_zeros
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:       bool = False,                                                           # the supercores' type
-) -> Annotated[
+) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-            ],
-            Spec(name='masks')
-        ],
     ],
-    Spec(properties='prefix masks')
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        Spec(properties='prefix masks')
+    ],
 ]:
-    """Build a UT3 ``.data`` tuple with the supercores filled by ``fill``.
+    """The cores and the masks of a uniform T3 whose supercores are filled by ``fill``.
 
     Direct construction: the padded sizes are ``N=max(shape)``, ``n=max(tucker_ranks)``,
     ``r=max(tt_ranks)`` (over modes AND the stack -- so per-stack-element ranks set a common pad), the last two at least 1. The
@@ -115,7 +114,7 @@ def _ut3_constant(
     shape = tuple(int(Ni) for Ni in shape)  # static int tuple (N0,...,N(d-1))
     masks = ut3_masking.ut3_make_masks(tucker_ranks, tt_ranks, n, r)  # HOST bool rank masks, static
     # Mask the padded ("garbage") regions to zero so the represented tensor is exactly the fill value.
-    return (*ut3_masking.ut3_apply_masks((tucker_supercore, tt_supercore), shape, masks), shape, masks)
+    return ut3_masking.ut3_apply_masks((tucker_supercore, tt_supercore), shape, masks), masks
 
 
 def ut3_zeros(
@@ -125,20 +124,18 @@ def ut3_zeros(
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
 
         use_jax: bool = False,  # constructor: chooses the supercores' type; the masks are numpy
-) -> Annotated[
+) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-            ],
-            Spec(name='masks')
-        ],
     ],
-    Spec(properties='prefix masks')
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        Spec(properties='prefix masks')
+    ],
 ]:
     """Uniform Tucker tensor train of zeros. ``tucker_ranks``/``tt_ranks`` are one number for every edge, one per edge,
     or an array ``(d,)+C`` / ``(d+1,)+C``, in which they may vary per stack element."""
@@ -153,20 +150,18 @@ def ut3_ones(
         shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:      bool = False,  # constructor: chooses the supercores' type; the masks are numpy
-) -> Annotated[
+) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-            ],
-            Spec(name='masks')
-        ],
     ],
-    Spec(properties='squashed, minimal ranks, prefix masks')
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        Spec(properties='squashed, minimal ranks(N[i]), prefix masks')
+    ],
 ]:  # n[i] = r[i] = 1
     """Rank-1 uniform Tucker tensor train representing a tensor full of ones (every real entry == 1)."""
     match_types(ut3_ones, locals())
@@ -180,20 +175,18 @@ def ut3_corewise_randn(
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
 
         use_jax: bool = False,  # constructor: chooses the supercores' type; the masks are numpy
-) -> Annotated[
+) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-            ],
-            Spec(name='masks')
-        ],
     ],
-    Spec(properties='prefix masks')
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        Spec(properties='prefix masks')
+    ],
 ]:
     """Uniform Tucker tensor train with random N(0,1) supercores.
 
@@ -206,17 +199,14 @@ def ut3_corewise_randn(
 
 def ut3_save(
         file: Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
-        data: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 ) -> None:
     """Save a uniform Tucker tensor train (2 supercores + 2 rank masks + the shape ints) to a ``.npz``.
@@ -227,29 +217,23 @@ def ut3_save(
     ``ut3_load`` recovers numpy bool masks.
     """
     match_types(ut3_save, locals())
-    tucker_supercore, tt_supercore, shape, masks = data
-    common.save_core_families(file, (
-        (tucker_supercore, tt_supercore),
-        tuple(masks),
-        (np.asarray(shape, dtype=int),),
-    ), kind='UniformTuckerTensorTrain')
+    common.save_core_families(file, (tuple(cores), tuple(masks), (np.asarray(shape, dtype=int),)), kind='UniformTuckerTensorTrain')
 
 
 def ut3_load(
         file:     Union[str, 'os.PathLike', BinaryIO],  # path or open file object to read the .npz from
         use_jax:  bool = False,                         # the supercores' type; masks always come back numpy bool
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-        ],
-        Spec(name='masks')
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ],
-]:
+    Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+    ],
+]:  # cores, shape, masks
     """Load a uniform Tucker tensor train from a ``.npz`` file written by :py:func:`ut3_save`.
 
     The supercores follow ``use_jax``; the masks stay **numpy (host) bool** regardless -- a jax mask is a
@@ -264,4 +248,4 @@ def ut3_load(
     # Masks: numpy (host), boolean. np.load already gives numpy; ensure bool dtype (saved as bool).
     masks = tuple(np.asarray(m, dtype=bool) for m in masks)
     shape = tuple(int(x) for x in shape_family[0])  # static int tuple (saved as a 1-element int array)
-    return tucker_supercore, tt_supercore, shape, masks
+    return (tucker_supercore, tt_supercore), shape, masks

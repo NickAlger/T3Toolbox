@@ -4,7 +4,7 @@
 import numpy as np
 import unittest
 
-from _masking_caller import retracted, tangent_chain
+from _masking_caller import orthogonal_representations, retracted, tangent_chain
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
@@ -1174,7 +1174,7 @@ class TestUniformSharedTangent(unittest.TestCase):
         groups = sharing.validate_sharing(spec, shape)
         u = ut3.UniformTuckerTensorTrain.from_t3(x)
         frame_r, centers_r = fvc.t3_orthogonal_representations(x.data)
-        frame_u, (Vc_u, Hc_u) = ufvc.ut3_orthogonal_representations(u.data)
+        frame_u, (Vc_u, Hc_u) = orthogonal_representations(u.data)
         centers_u = (Vc_u, Hc_u)
         sfd_r = sharing.fv_shared_frame_data(frame_r, centers_r, groups)
         sfd_u = sharing.ufv_shared_frame_data(frame_u[:4], centers_u, frame_u[4], frame_u[5], groups)
@@ -1268,7 +1268,7 @@ class TestUniformSharedTangent(unittest.TestCase):
         shape, n, r, spec = self._CASES[0]
         _, u, _, frame_u, _, _, groups, _, _ = self._frames_and_companions(shape, n, r, spec)
         import t3toolbox.backend.algebra.ufv_conversions as ufvc
-        f_u, var_u = ufvc.ut3_orthogonal_representations(u.data)
+        f_u, var_u = orthogonal_representations(u.data)
         import t3toolbox.backend.algebra.ufv_masking as ufv_masking
         shape_u, masks_u = f_u[4], ufv_masking.ufv_coordinate_masks(f_u[5])
         tkv = np.random.randn(*np.asarray(var_u[0]).shape)
@@ -1919,7 +1919,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
                        for _ in range(int(np.prod(self._C))))
         x = t3.TuckerTensorTrain.stack(leaves)
         self.u = ut3.UniformTuckerTensorTrain.from_t3(x)
-        frame_data, uniform_centers = ufvc.ut3_orthogonal_representations(self.u.data)
+        frame_data, uniform_centers = orthogonal_representations(self.u.data)
         self.centers_u = uniform_centers
         import t3toolbox.backend.algebra.ufv_masking as ufvm
         self.centers_r = ufvc.ut3coordinates_to_t3coordinates(           # tuple over C, same gauge

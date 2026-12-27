@@ -1944,8 +1944,8 @@ def uniform_minimal(
     >>> from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
     >>> from t3toolbox.backend.optimization.fitting import uniform_minimal
     >>> np.random.seed(0)
-    >>> x = t3_to_ut3(t3_corewise_randn((3, 5, 2), (3, 5, 2), (1, 6, 6, 1)))
-    >>> y = uniform_minimal(x)
+    >>> cores, shape, masks = t3_to_ut3(t3_corewise_randn((3, 5, 2), (3, 5, 2), (1, 6, 6, 1)))
+    >>> y = uniform_minimal((*cores, shape, masks))
     >>> print(y[3][0].sum(axis=-1), y[3][1].sum(axis=-1))                   # the ranks, read through the masks
     [3 5 2] [1 3 2 1]
     """
@@ -1969,14 +1969,16 @@ def _augmented_misfit_gradient(
         sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
         plan:     Plan,
 ) -> Callable[[Tuple, Tuple], Tuple[RaggedOrUniform, RaggedOrUniform]]:  # project(frame, (batch, *old))
-    """The alignment's ``project``: at each pass's frame, the old point's centers padded to that frame (``old`` is the
-    arguments of ``fv_augmented_centers`` / ``ufv_augmented_centers`` before the frame), one call of :py:func:`fit_variables` wanting
+    """The alignment's ``project``: at each pass's frame, the old point's centers padded to that frame (``old``: these
+    centers, and on the uniform layer their masks), one call of :py:func:`fit_variables` wanting
     ``g`` on the batch there, and its Riesz image by the manifold geometry at that frame."""
-    def project(frame, hint):
+    def project(frame, hint, *structure):                       # structure: a uniform frame's shape and masks
         batch, *old = hint
-        if len(frame) == 6:                                     # uniform: the geometry at this frame's structure
-            centers = uniform_augmented_frames.ufv_augmented_centers(*old, frame)
-            geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, (frame[5][0], frame[5][2]), sharing)
+        if structure:                                           # uniform: the geometry at this frame's structure
+            (old_centers, old_masks), (shape, frame_masks) = old, structure
+            centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, frame, shape, old_masks, frame_masks)
+            frame = (*frame, shape, frame_masks)
+            geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, (frame_masks[0], frame_masks[2]), sharing)
         else:
             centers = augmented_frames.fv_augmented_centers(*old, frame)
             geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
@@ -2074,14 +2076,16 @@ def augmented_start(
         old_centers = old_masks = None
         if zero:
             legs = x_old[3][1][0], x_old[3][1][-1]
-            old_frame = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), use_jax, legs)
+            old_frame, frame_masks = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), use_jax, legs)
         else:
-            old_frame, old_centers = ufv_conversions.ut3_orthogonal_representations(x_old)
-            old_masks = ufv_masking.ufv_coordinate_masks(old_frame[5])
+            old_frame, frame_masks, old_centers = ufv_conversions.ut3_orthogonal_representations(x_old[:2], *x_old[2:])
+            old_masks = ufv_masking.ufv_coordinate_masks(frame_masks)
         widths = ufv_masking.ufv_frame_widths(N, n, r)
-        frame, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
-            old_frame, tucker_ranks, tt_ranks, (batch, old_centers, old_masks), project, widths, **options)
-        centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, old_masks, frame)
+        shape = x_old[2]
+        stores, frame_masks, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
+            old_frame, shape, frame_masks, tucker_ranks, tt_ranks, (batch, old_centers, old_masks), project, widths, **options)
+        centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, stores, shape, old_masks, frame_masks)
+        frame = (*stores, shape, frame_masks)
     else:
         old_frame, old_centers = augmented_frames.fv_empty_frame([B.shape[-1] for B in x_old[0]], (), use_jax), None
         if not zero:

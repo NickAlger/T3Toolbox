@@ -8,7 +8,8 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import retracted
+import _frames_as_data as frames_as_data
+from _masking_caller import orthogonal_representations, retracted
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
@@ -20,7 +21,6 @@ import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
-import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.geometry as bgeo
@@ -180,7 +180,7 @@ class TestWidths(unittest.TestCase):
             with self.subTest(pattern=name):
                 x = bfit.uniform_minimal(_point(name, squashed=True))
                 geometry = bgeo.UniformManifoldGeometryOps.from_point(x)
-                frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
+                frame, centers = orthogonal_representations(x)
                 self.assertLess(frame[0].shape[-2], x[0].shape[-2])
                 v = (0.1 * centers[0], 0.1 * centers[1])
                 tucker, tt = geometry.retract(frame, centers, v)
@@ -262,8 +262,8 @@ def _old_point(name, tied):
     x = _uniform(*INCREASES[name][0], OLD_WIDTHS, gaps=name != 'one bond', seed=sorted(INCREASES).index(name), tied=tied)
     x[3][1][0], x[3][1][-1] = np.arange(3) < 1, np.arange(3) < 1               # the legs' real slot first, as squashed
     if name == 'the zero tensor':
-        return x, uniform_augmented_frames.ufv_empty_frame(SHAPE, N), None, None
-    frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
+        return x, frames_as_data.ufv_empty_frame(SHAPE, N), None, None
+    frame, centers = orthogonal_representations(x)
     return x, frame, centers, ufv_masking.ufv_coordinate_masks(frame[5])
 
 
@@ -290,7 +290,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
             for gram, real in grams:
                 self.assertLessEqual(np.linalg.norm(gram - np.diag(real.astype(float))), 1e-12)
         if centers is None:
-            centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, old_masks, frame)
+            centers = frames_as_data.ufv_augmented_centers(old_centers, old_masks, frame)
         point = (*ufv_operations.ufv_point_cores(frame[:4], centers), frame[4], ufv_masking.ufv_point_cores_masks(frame[5]))
         got = [_dense(cores) for cores in _elements(point)]
         for a, b in zip(got, [_dense(cores) for cores in _elements(x)]):
@@ -306,7 +306,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
         for old, target, sharing in self.cases():
             empty = old[2] is None
             for blocks in ((3, 3), (4, 5)) if empty else ((None, None), (4, 5)):
-                frame, split = uniform_augmented_frames.ufv_augmented_frame(
+                frame, split = frames_as_data.ufv_augmented_frame(
                     old[1], *target, sharing=sharing, tucker_block=blocks[0], tt_block=blocks[1])
                 Na, Rb = (0, 1) if empty else OLD_WIDTHS
                 self.assertEqual(split, (Na, Rb))
@@ -317,13 +317,13 @@ class TestAugmentedFrameWidths(unittest.TestCase):
         """One aligning pass, at the frame's own ranks and truncating back to the old point's."""
         rng = np.random.default_rng(0)
         for old, target, sharing in self.cases():
-            frame, split = uniform_augmented_frames.ufv_augmented_frame(old[1], *target, sharing=sharing, tucker_block=4,
+            frame, split = frames_as_data.ufv_augmented_frame(old[1], *target, sharing=sharing, tucker_block=4,
                                                                         tt_block=5)
             nT, rT = frame[0].shape[-2], frame[2].shape[-1]
             v = tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
             own = tuple(m.sum(axis=-1) for m in old[0][3])
             for ranks in ((None, None), own):
-                got, _ = uniform_augmented_frames.utv_align_augmented_frame(frame, v, split, *ranks, sharing=sharing)
+                got, _ = frames_as_data.utv_align_augmented_frame(frame, v, split, *ranks, sharing=sharing)
                 self.assert_frame_of(got, old, (nT, nT, rT, rT), target if ranks[0] is None else own)
 
     def test_the_loop_runs_at_one_width(self):
@@ -340,7 +340,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
                     seen.append((frame[0].shape, frame[2].shape))
                     return tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
                 with self.subTest(increase=name, oversampling=oversampling):
-                    frame, _ = uniform_augmented_frames.ufv_aligned_augmented_frame(
+                    frame, _ = frames_as_data.ufv_aligned_augmented_frame(
                         old[1], *target, None, project, level, oversampling=oversampling, max_passes=5, tol=0.0)
                     Na, Rb = (0, 1) if old[2] is None else OLD_WIDTHS
                     nT, rT = Na + 6, Rb + max(level[2:]) + oversampling     # the Tucker block stops at N = 6

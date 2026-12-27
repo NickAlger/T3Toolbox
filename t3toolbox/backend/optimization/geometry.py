@@ -1289,10 +1289,10 @@ class UniformManifoldGeometryOps(GeometryOps):
                        'backend.optimization.fitting.uniform_minimal(x0_data, sharing), the same tensor. A local model at a '
                        'point of other ranks builds its geometry with from_frame.'})
         shape, base_masks = x0_data[2:]
-        structure = (np.zeros(x0_data[0].shape), np.zeros(x0_data[1].shape), shape, base_masks)
-        frame, _centers = ufv_conversions.ut3_orthogonal_representations(structure)   # only its masks are read, and they do
-        return cls(tuple(shape), readonly_mask_copies(base_masks),                    #   not depend on the numbers
-                   readonly_mask_copies(ufv_masking.ufv_coordinate_masks(frame[5])), canonical_groups(sharing, tuple(shape)))
+        zeros = np.zeros(x0_data[0].shape), np.zeros(x0_data[1].shape)               # the masks do not depend on the numbers
+        _, frame_masks, _ = ufv_conversions.ut3_orthogonal_representations(zeros, shape, base_masks)
+        return cls(tuple(shape), readonly_mask_copies(base_masks),
+                   readonly_mask_copies(ufv_masking.ufv_coordinate_masks(frame_masks)), canonical_groups(sharing, tuple(shape)))
 
     @classmethod
     def from_frame(
@@ -1387,7 +1387,8 @@ class UniformManifoldGeometryOps(GeometryOps):
         :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_consistency_residual` takes. A frame (or a full
         uniform T3 ``.data``) in place of the bare pair raises (structural)."""
         match_types(UniformManifoldGeometryOps.base_point, locals(), notes=_PAIR_NOTE)
-        return ufv_conversions.ut3_orthogonal_representations((x_sc[0], x_sc[1], self.shape, self.masks))
+        frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(x_sc, self.shape, self.masks)
+        return (*frame, self.shape, frame_masks), centers
 
     def stack_shape(
             self,
@@ -1742,8 +1743,8 @@ class UniformManifoldGeometryOps(GeometryOps):
         the reference is layer-independent: :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_zero_point_frame`.
         Host-side and eager."""
         match_types(UniformManifoldGeometryOps.zero_base_point, locals())
-        frame0 = ufv_operations.ufv_zero_point_frame(frame_data, self.groups)
-        return frame0, uniform_augmented_frames.ufv_augmented_centers(None, None, frame0)
+        frame0 = (*ufv_operations.ufv_zero_point_frame(frame_data[:4], *frame_data[4:], self.groups), *frame_data[4:])
+        return frame0, uniform_augmented_frames.ufv_augmented_centers(None, frame0[:4], frame0[4], None, frame0[5])
 
     def require_frame_structure(
             self,

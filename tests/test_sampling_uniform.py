@@ -55,7 +55,7 @@ from t3toolbox.backend.base.common import jax_available, prefix_mask
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs
-from _masking_caller import bare, masked_sampling_variables
+from _masking_caller import bare, masked_sampling_variables, uniform_frame, uniform_t3
 
 TOL = 1e-12
 GARBAGE = 1e3
@@ -695,7 +695,7 @@ class TestTheCarriedCases(unittest.TestCase):
         the manifold call that reads the right store or ``H``, per kind, against the ragged engine (a reader that took
         one width for the other would not run, or would read another block)."""
         widths = dict(N=7, nD=4, nU=5, rL=3, rR=5)
-        uf = ufv_conversions.t3frame_to_ut3frame(self.rf.data, **widths)
+        uf = uniform_frame(self.rf.data, **widths)
         uv = ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, **widths)
         uc = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, **widths)
         self.assertEqual((uf[2].shape[-3], uf[3].shape[-3], uv[1].shape[-3], uv[1].shape[-1]), (3, 5, 3, 5))
@@ -719,7 +719,7 @@ class TestTheCarriedCases(unittest.TestCase):
         """Decision 153: entries' one-hot ``'w'`` on the uniform layout is in the result dtype, as the ragged engine's
         members: float32 on a float32 point, float64 on a float64 one, float32 with a float64 ``y`` on a float32
         point (the lowest floating precision of the counted inputs)."""
-        point = ut3_conversions.t3_to_ut3(self.x.data, N=7)
+        point = uniform_t3(self.x.data, N=7)
         index = tuple(np.array([0, 1, 2]) for _ in self.SHAPE)
         for dtype in (np.float32, np.float64):
             u = (point[0].astype(dtype), point[1].astype(dtype)) + tuple(point[2:])
@@ -738,7 +738,7 @@ class TestTheCarriedCases(unittest.TestCase):
         """K2, K3: an index of no grid point, ``W = (0,)``, on both layers and both frontends: ``z`` of shape ``(0,)``,
         ``f`` zero, the blocks of ``g`` exactly zero; probe at ``W = (0,)`` likewise."""
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=7)
-        point = ut3_conversions.t3_to_ut3(self.x.data, N=7)
+        point = uniform_t3(self.x.data, N=7)
         index = tuple(np.zeros((0,), dtype=int) for _ in self.SHAPE)
         for layout, p, idx in (('ragged', self.x.data, index), ('uniform', point, packing.pack_index(index))):
             with self.subTest(layout=layout, kind='entries'):

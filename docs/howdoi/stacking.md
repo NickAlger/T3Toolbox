@@ -27,9 +27,9 @@ the section its heading links to.
 | Make a random stack | [`randn(..., stack_shape=(2, 3))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) | [`t3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
 | Read the stack shape | [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape) | `x[0][0].shape[:-2]` | `x[0].shape[1:-2]` |
 | Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) of the supercores, [`ut3_stack_masks(mm)`](#t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks) of the masks |
-| Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x[:2])`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack), [`ut3_unstack_masks(x[3])`](#t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks) |
+| Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack), [`ut3_unstack_masks(masks)`](#t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks) |
 | Sum the tensors over the stack (ranks grow) | ragged: [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack); uniform: [`x.direct_sum_stack(axis=0)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack) | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_direct_sum_stack`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum_stack) of the supercores, [`ut3_direct_sum_stack_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_direct_sum_stack_masks) of the masks |
-| Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x[:2], x[2], x[3]), x[2])`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
+| Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
 
 **Tangent vectors**
 
@@ -38,10 +38,10 @@ the section its heading links to.
 | Frame stack `C` | [`MANIFOLD.base_point(x).frame`](#t3toolbox.manifold.ManifoldGeometry.base_point) of a stacked `x` | `frame[0][0].shape[:-2]` | `frame[0].shape[1:-2]` |
 | Tangent stack `K` at each frame | [`MANIFOLD.randn(frame, tangent_stack_shape=(4,))`](#t3toolbox.manifold.ManifoldGeometry.randn) | `u[0][0].shape[:-2]` is `K + C` | `u[0].shape[1:-2]` is `K + C` |
 | Read the stack shapes | [`u.tangent_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.tangent_stack_shape), [`u.frame_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.frame_stack_shape), [`u.stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.stack_shape) | as above | as above |
-| Split, join `K` | [`u.unstack_tangents()`](#t3toolbox.tangent_vectors.T3Tangent.unstack_tangents), [`T3Tangent.stack_tangents(tree)`](#t3toolbox.tangent_vectors.T3Tangent.stack_tangents) | [`tv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_tangent_stack), [`tv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_tangent_stack) | [`utv_unstack_tangent_stack(frame[:4], u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_tangent_stack), [`utv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack) |
-| Split, join `C` | [`u.unstack_frame()`](#t3toolbox.tangent_vectors.T3Tangent.unstack_frame), [`T3Tangent.stack_frame(tree)`](#t3toolbox.tangent_vectors.T3Tangent.stack_frame) | [`tv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_frame_stack), [`tv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_frame_stack) | [`utv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_frame_stack), [`utv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack) |
+| Split, join `K` | [`u.unstack_tangents()`](#t3toolbox.tangent_vectors.T3Tangent.unstack_tangents), [`T3Tangent.stack_tangents(tree)`](#t3toolbox.tangent_vectors.T3Tangent.stack_tangents) | [`tv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_tangent_stack), [`tv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_tangent_stack) | [`utv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_tangent_stack), [`utv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack) |
+| Split, join `C` | [`u.unstack_frame()`](#t3toolbox.tangent_vectors.T3Tangent.unstack_frame), [`T3Tangent.stack_frame(tree)`](#t3toolbox.tangent_vectors.T3Tangent.stack_frame) | [`tv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_frame_stack), [`tv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_frame_stack) | [`utv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_frame_stack), [`utv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack); the masks: [`ufv_unstack_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_unstack_masks), [`ufv_stack_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks) |
 | Sum over `K` | [`u.sum_tangents()`](#t3toolbox.tangent_vectors.T3Tangent.sum_tangents) | [`corewise_stack_sum(u, None, len(K))`](#t3toolbox.backend.base.corewise.corewise_stack_sum) | [`utv_sum_tangent_stack(u, len(K))`](#t3toolbox.backend.algebra.utv_operations.utv_sum_tangent_stack) |
-| Inner product of each element (gauged) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_stack_dot(u, v, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_dot) | [`utv_corewise_inner(u, v, shape, masks, len(K + C))`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `shape = frame[4]`, `masks = ufv_coordinate_masks_over_stack(frame[5], C, K + C)` |
+| Inner product of each element (gauged) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_stack_dot(u, v, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_dot) | [`utv_corewise_inner(u, v, shape, masks, len(K + C))`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `masks = ufv_coordinate_masks_over_stack(frame_masks, C, K + C)` |
 | Norm of each element (gauged) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_stack_norm(u, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_norm) | `utv_corewise_inner(u, u, shape, masks, len(K + C)) ** 0.5` |
 
 On uniform objects the class is `UT3Tangent` and the geometry is the same `MANIFOLD`.
@@ -631,7 +631,7 @@ Complete program: [stacking_backend_uniform.py](../../examples/howdoi/stacking_b
 
 The functions are in [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations) and
 [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg). The stack axes start at axis 1 of the supercores and
-of the masks. The supercores, with the `shape` beside them, are stacked and unstacked by one function, and the
+of the masks. The supercores are stacked and unstacked by one function, and the
 masks by its twin in [`ut3_masking`](#t3toolbox.backend.algebra.ut3_masking):
 
 ```python
@@ -641,27 +641,28 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-xs = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
-tucker_supercore, tt_supercore, shape, masks = xs
+shape = (10, 11, 12)
+xs, masks = ut3_constructors.ut3_corewise_randn(shape, (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
+tucker_supercore, tt_supercore = xs
 
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+def dense(cores, masks):  # the tensor of a uniform T3 of this shape
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-XS = dense(xs)
+XS = dense(xs, masks)
 print(tucker_supercore.shape[1:-2], tucker_supercore.shape, tt_supercore.shape)
 
-xx = ut3_operations.ut3_unstack(xs[:2])  # the two supercores of each element; the shape is that of xs
+xx = ut3_operations.ut3_unstack(xs)  # the two supercores of each element
 mm = ut3_masking.ut3_unstack_masks(masks)
-print(len(xx), np.allclose(dense((*xx[1], shape, mm[1])), XS[1]))
+print(len(xx), np.allclose(dense(xx[1], mm[1]), XS[1]))
 back = ut3_operations.ut3_stack(xx)
-print(np.allclose(dense((*back, shape, ut3_masking.ut3_stack_masks(mm))), XS))
+print(np.allclose(dense(back, ut3_masking.ut3_stack_masks(mm)), XS))
 
-print(ut3_linalg.ut3_norm(ut3_apply_masks(xs[:2], xs[2], xs[3]), xs[2]).shape)
-s = (*ut3_linalg.ut3_direct_sum_stack(xs[:2]), shape, ut3_masking.ut3_direct_sum_stack_masks(masks))
-print(np.allclose(dense(s), XS.sum(axis=0)))
-closed = ut3_operations.ut3_squash_tails(ut3_apply_masks(s[:2], s[2], s[3]))
-closed = (*closed, shape, ut3_masking.ut3_squash_tails_masks(s[3]))
-print(s[3][1].sum(axis=-1), closed[3][1].sum(axis=-1), np.allclose(dense(closed), dense(s)))
+print(ut3_linalg.ut3_norm(ut3_apply_masks(xs, shape, masks), shape).shape)
+s, s_masks = ut3_linalg.ut3_direct_sum_stack(xs), ut3_masking.ut3_direct_sum_stack_masks(masks)
+print(np.allclose(dense(s, s_masks), XS.sum(axis=0)))
+closed = ut3_operations.ut3_squash_tails(ut3_apply_masks(s, shape, s_masks))
+closed_masks = ut3_masking.ut3_squash_tails_masks(s_masks)
+print(s_masks[1].sum(axis=-1), closed_masks[1].sum(axis=-1), np.allclose(dense(closed, closed_masks), dense(s, s_masks)))
 ```
 
 ```text
@@ -750,31 +751,32 @@ np.random.seed(0)
 xs = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
 point = t3t.MANIFOLD.base_point(xs).frame
-frame = point.data                                                           # stack C = (2,)
+frame, shape, frame_masks = point.supercores, point.shape, point.masks.data  # stack C = (2,)
 u = t3t.MANIFOLD.randn(point, tangent_stack_shape=(4,)).coordinates          # stack K + C = (4, 2)
-masks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], (2,), (4, 2))  # the frame's, over K + C
+masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, (2,), (4, 2))  # the frame's, over K + C
 
 
-def dense(frame, u):
+def dense(frame, u, frame_masks=frame_masks):  # the tensors of the vectors u at frame
     K = u[0].shape[1:1 + u[0].ndim - frame[0].ndim]  # the stack of u over the frame's
-    cores, masks = utv_operations.utv_to_ut3(frame[:4], u), utv_operations.utv_to_ut3_masks(frame[5], K)
-    return ut3_to_dense(ut3_apply_masks(cores, frame[4], masks), frame[4])
+    cores, masks = utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3_masks(frame_masks, K)
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
 
 U = dense(frame, u)
 print(frame[0].shape[1:-2], u[0].shape[1:-2], U.shape)
 
-uu = utv_operations.utv_unstack_tangent_stack(frame[:4], u)
+uu = utv_operations.utv_unstack_tangent_stack(frame, u)
 print(len(uu), np.allclose(dense(frame, utv_operations.utv_stack_tangent_stack(uu)), U))
 
 ff = utv_operations.utv_unstack_frame_stack(frame, u)
+mm = ufv_masking.ufv_unstack_masks(frame_masks)
 frame_1, u_1 = ff[1]
-print(len(ff), np.allclose(dense(frame_1, u_1), U[:, 1]))
-print(np.allclose(dense(*utv_operations.utv_stack_frame_stack(ff)), U))
+print(len(ff), np.allclose(dense(frame_1, u_1, mm[1]), U[:, 1]))
+print(np.allclose(dense(*utv_operations.utv_stack_frame_stack(ff), ufv_masking.ufv_stack_masks(mm)), U))
 
 s = utv_operations.utv_sum_tangent_stack(u, 1)  # sum over K, which has 1 axis
 print(np.allclose(dense(frame, s), U.sum(axis=0)))
-print(np.allclose(utv_operations.utv_corewise_inner(u, u, frame[4], masks, 2), np.einsum('kcijl,kcijl->kc', U, U)))
+print(np.allclose(utv_operations.utv_corewise_inner(u, u, shape, masks, 2), np.einsum('kcijl,kcijl->kc', U, U)))
 ```
 
 ```text

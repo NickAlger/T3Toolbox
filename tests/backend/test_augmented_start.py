@@ -41,13 +41,13 @@ import unittest
 
 import numpy as np
 
+import _frames_as_data as frames_as_data
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
-import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ranks as ranks
@@ -70,7 +70,7 @@ import test_uniform_augmented_frame as uniform_tests      # loop_case: both laye
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
-from _masking_caller import masked_sampling_variables
+from _masking_caller import masked_sampling_variables, orthogonal_representations
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 import collections
 Setup = collections.namedtuple('Setup', 'problem x0_cores')         # a fit (tests/_fits.py) and its start cores
@@ -361,8 +361,8 @@ class TestAugmentedStart(unittest.TestCase):
                     want = augmented_frames.fv_augmented_frame(fvc.t3_orthogonal_representations(old)[0], *TARGET, seed=3)
                 else:
                     widths = tuple(m.shape[-1] for m in setup.problem.geom.coordinate_masks)
-                    want = uniform_augmented_frames.ufv_compact_frame(uniform_augmented_frames.ufv_augmented_frame(
-                        ufc.ut3_orthogonal_representations(old)[0], *TARGET, seed=3)[0], widths)
+                    want = frames_as_data.ufv_compact_frame(frames_as_data.ufv_augmented_frame(
+                        orthogonal_representations(old)[0], *TARGET, seed=3)[0], widths)
                 for a, b in zip(got[:4], want[:4]):
                     for x_, y_ in (zip(a, b) if layer == 'ragged' else ((a, b),)):
                         self.assertLessEqual(float(np.max(np.abs(np.asarray(x_) - y_), initial=0.0)), 1e-14)
@@ -428,7 +428,7 @@ class TestSeamNumerics(unittest.TestCase):
             old_frame = fvc.t3_orthogonal_representations(old)[0]
             start = augmented_frames.fv_augmented_frame(old_frame, *TARGET, sharing=sharing)
         else:
-            old_frame = ragged_view(layer, ufc.ut3_orthogonal_representations(old)[0])
+            old_frame = ragged_view(layer, orthogonal_representations(old)[0])
             start = ragged_view(layer, setup.problem.augmented_start(old, *TARGET, max_passes=0)[0][0])
         ragged_problem = fit_case('ragged', shape=shape, sharing=sharing, M=60)[0].problem   # the same fit
         residual = [a - b for a, b in zip(x0.probe(ragged_problem.batch.sample), ragged_problem.batch.y)]
@@ -486,8 +486,8 @@ class TestSeamNumerics(unittest.TestCase):
         ww = [np.random.RandomState(2).randn(7, n) for n in shape]
         batch = ProbeBatch((), ww, [np.zeros((7, n)) for n in shape])
         want = augmented_frames.fv_augmented_frame(augmented_frames.fv_empty_frame(shape), *target)
-        uwant = uniform_augmented_frames.ufv_compact_frame(uniform_augmented_frames.ufv_augmented_frame(
-            uniform_augmented_frames.ufv_empty_frame(shape, 6), *target, tucker_block=2, tt_block=2)[0], umasking.ufv_frame_widths(6, 2, 2))
+        uwant = frames_as_data.ufv_compact_frame(frames_as_data.ufv_augmented_frame(
+            frames_as_data.ufv_empty_frame(shape, 6), *target, tucker_block=2, tt_block=2)[0], umasking.ufv_frame_widths(6, 2, 2))
         ubatch = uf.pack_batch(batch, 6)
         for name, ranks_ in {'rank 0': ((0, 0, 0), (1, 0, 0, 1)), 'partially zero': ((0, 2, 2), (1, 0, 2, 1))}.items():
             with self.subTest(old=name):
@@ -588,15 +588,15 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
         _, _, _, x0 = fit_case('uniform')
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
         ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
-        old_frame, coordinates = ufc.ut3_orthogonal_representations(ux_old.data)
+        old_frame, coordinates = orthogonal_representations(ux_old.data)
         old_masks = umasking.ufv_coordinate_masks(old_frame[5])
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
         frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).base_point((ux0.data[0], ux0.data[1]))[0]
         V, H = (np.asarray(a) for a in coordinates[:2])
         ones = umasking.ufv_apply_coordinates_masks((np.ones_like(V), np.ones_like(H)), old_frame[4], old_masks)
         dirty = (V + 1e3 * (1 - np.asarray(ones[0])), H - 1e3 * (1 - np.asarray(ones[1])))
-        clean = uniform_augmented_frames.ufv_augmented_centers(coordinates, old_masks, frame)
-        got = uniform_augmented_frames.ufv_augmented_centers(dirty, old_masks, frame)
+        clean = frames_as_data.ufv_augmented_centers(coordinates, old_masks, frame)
+        got = frames_as_data.ufv_augmented_centers(dirty, old_masks, frame)
         for a, b in zip(got, clean):
             self.assertTrue(np.array_equal(a, b))
         self.assertTrue(any(np.any(a) for a in clean))
@@ -609,7 +609,7 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
         _, _, _, x0 = fit_case('uniform')
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
         ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
-        old_frame, (V, H) = ufc.ut3_orthogonal_representations(ux_old.data)
+        old_frame, (V, H) = orthogonal_representations(ux_old.data)
         down, up, left, right = umasking.ufv_coordinate_masks(old_frame[5])
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
         frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).base_point((ux0.data[0], ux0.data[1]))[0]
@@ -622,14 +622,14 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
         H2[:-1], right2[:-1] = H2[:-1][..., pr], right2[:-1][..., pr]
         masks2 = (np.asarray(down)[..., pd], np.asarray(up)[..., pu], left2, right2)
         self.assertFalse(all(np.array_equal(a, b) for a, b in zip(masks2, (down, up, left, right))))
-        want = uniform_augmented_frames.ufv_augmented_centers((V, H), (down, up, left, right), frame)
-        got = uniform_augmented_frames.ufv_augmented_centers((V2, H2), masks2, frame)
+        want = frames_as_data.ufv_augmented_centers((V, H), (down, up, left, right), frame)
+        got = frames_as_data.ufv_augmented_centers((V2, H2), masks2, frame)
         for a, b in zip(got, want):
             self.assertTrue(np.array_equal(a, b))
         for leg, k, moved in (('left', 2, np.asarray(left)[..., pl]), ('right', 3, np.asarray(right)[..., pr])):
             masks3 = masks2[:k] + (moved,) + masks2[k + 1:]
             with self.assertRaisesRegex(ValueError, leg + r'\[.\] of the old frame .* do not fit'):
-                uniform_augmented_frames.ufv_augmented_centers((V2, H2), masks3, frame)
+                frames_as_data.ufv_augmented_centers((V2, H2), masks3, frame)
 
 
 if __name__ == '__main__':

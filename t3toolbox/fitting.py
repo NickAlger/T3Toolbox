@@ -1363,7 +1363,8 @@ def local_model(
         _require_closed(x, 'local_model: x')
     bbatch = prepare_batch(batch, x, 'local_model')
     if frame is None and uniform and manifold:                           # the geometry from the frame
-        frame_data, centers = ufv_conversions.ut3_orthogonal_representations(x.data)
+        stores, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(x.supercores, x.shape, x.masks.data)
+        frame_data = (*stores, x.shape, frame_masks)
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
     bmodel = fb.local_model(geom, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
                             base_point=None if frame_data is None else (frame_data, centers), misfit_scale=misfit_scale,

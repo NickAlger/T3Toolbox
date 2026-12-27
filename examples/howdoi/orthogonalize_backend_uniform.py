@@ -15,28 +15,26 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 6, 6, 1))
-x = t3_to_ut3(w.data)
+cores, shape, masks = t3_to_ut3(w.data)
 
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+def dense(cores, masks):  # the tensor of a uniform T3 of this shape
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-X = dense(x)
+X = dense(cores, masks)
 
-cores, shape, masks = x[:2], x[2], x[3]
 down, down_masks = ut3_orth.ut3_down_orthogonalize_tucker_cores(cores, shape, masks)
 left, left_masks = ut3_orth.ut3_left_orthogonalize_tt_cores(down, shape, down_masks)
 right, right_masks = ut3_orth.ut3_right_orthogonalize_tt_cores(down, shape, down_masks)
 print(ut3_orth.ut3_orthogonality_residual(left, shape, left_masks, 'left') < 1e-12,
       ut3_orth.ut3_orthogonality_residual(right, shape, right_masks, 'right') < 1e-12)
-xl, xr = (*left, shape, left_masks), (*right, shape, right_masks)
-print(x[3][1].sum(axis=-1), xl[3][1].sum(axis=-1), xr[3][1].sum(axis=-1))
-print(np.allclose(dense(xl), X), np.isclose(np.linalg.norm(xl[1][-1]), np.linalg.norm(X)))
+print(masks[1].sum(axis=-1), left_masks[1].sum(axis=-1), right_masks[1].sum(axis=-1))  # the TT ranks
+print(np.allclose(dense(left, left_masks), X), np.isclose(np.linalg.norm(left[1][-1]), np.linalg.norm(X)))
 up, up_masks = ut3_orth.ut3_up_orthogonalize_tt_cores(cores, shape, masks)
-print(np.allclose(dense((*up, shape, up_masks)), X))
+print(np.allclose(dense(up, up_masks), X))
 
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations
 
-frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
-print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) < 1e-12)
+frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(cores, shape, masks)
+print(ufv_operations.ufv_frame_orthogonality_residual(frame, shape, frame_masks) < 1e-12)
 print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in centers[1]],
       [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in centers[0]])

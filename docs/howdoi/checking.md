@@ -17,7 +17,7 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 
 | To check | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| The dense tensor | [`x.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | [`t3_to_dense(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense) | [`ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense) |
+| The dense tensor | [`x.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | [`t3_to_dense(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense) | [`ut3_to_dense(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense) |
 | Distance `‖x − y‖`, no dense tensor | ragged: [`(x - y).norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm); uniform: [`x.direct_sum(-y).norm()`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum) | [`t3_norm(t3_add(x, t3_scale(y, -1.0)))`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm`](#uniform-supercores) of the direct sum of the masked supercores of `x` and `ut3_scale` of those of `y` by `-1.0` |
 | Same tensor, to a tolerance | [`x.allclose(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose) | `distance <= rtol * max(t3_norm(x), t3_norm(y))` | the same, with `ut3_norm` of the masked supercores |
 | Same stored arrays | [`x.corewise_equal(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.corewise_equal) | [`corewise_equal(x, y)`](#t3toolbox.backend.base.corewise.corewise_equal) | `corewise_equal(x, y)` |
@@ -26,7 +26,7 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 
 | To check | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
 |---|---|---|---|
-| The dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `z, m = utv_to_ut3(frame[:4], u), utv_to_ut3_masks(frame[5])`, then `ut3_to_dense(ut3_apply_masks(z, frame[4], m), frame[4])` |
+| The dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `z, m = utv_to_ut3(frame, u), utv_to_ut3_masks(frame_masks)`, then `ut3_to_dense(ut3_apply_masks(z, shape, m), shape)` |
 | Distance (same frame) | [`MANIFOLD.norm(u - v)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_err(u, v)`](#t3toolbox.backend.base.corewise.corewise_err) | `utv_corewise_inner(w, w, 0) ** 0.5`, `w` the difference |
 | Same vector, to a tolerance (same frame) | [`u.allclose(v)`](#t3toolbox.tangent_vectors.T3Tangent.allclose) | `corewise_err(u, v) <= rtol * max(corewise_norm(u), corewise_norm(v))` | as for the distance |
 | Same tensor, any gauge or frame | `u.to_t3().allclose(v.to_t3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
@@ -38,9 +38,9 @@ On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.
 
 | To check | [Frontend](#check-the-properties-operations-rely-on) | Ragged backend ([T3](#ragged-cores), [tangent](#ragged-coordinates)) | Uniform backend ([T3](#uniform-supercores), [tangent](#uniform-coordinates)) |
 |---|---|---|---|
-| T3 in orthogonal form | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x[:2], x[2], x[3], 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
-| Frame orthogonal | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal), [`frame.orthogonality_residual`](#t3toolbox.tangent_vectors.T3Frame.orthogonality_residual) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5])`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
-| Tangent vector gauged | [`u.is_gauged()`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.tangent_vectors.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame[:4], u, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
+| T3 in orthogonal form | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x, shape, masks, 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
+| Frame orthogonal | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal), [`frame.orthogonality_residual`](#t3toolbox.tangent_vectors.T3Frame.orthogonality_residual) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame, shape, frame_masks)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
+| Tangent vector gauged | [`u.is_gauged()`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.tangent_vectors.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame, u, shape, frame_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
 | Same frame | [`frames_equal(f1.data, f2.data)`](#t3toolbox.safety.frames_equal), ragged only (uniform: mask first, as in the uniform backend) | `frames_equal(f1, f2)` | `frames_equal(ufv_apply_frame_masks(f1), ufv_apply_frame_masks(f2))` |
 | Minimal ranks | [`x.has_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks), [`x.has_numerically_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_numerically_minimal_ranks) (ragged only) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
 
@@ -600,8 +600,9 @@ True
 
 Complete program: [checking_backend_uniform.py](../../examples/howdoi/checking_backend_uniform.py)
 
-The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`.
-`corewise_equal` compares all four, padding included. The distance is a
+A uniform T3 in the backend is three values: `cores`, the two supercores `(tucker_supercore, tt_supercore)`; its `shape`; and its `masks`,
+`(tucker_edge_mask, tt_edge_mask)`. An object's
+`.data` is all of these in one tuple, `(tucker_supercore, tt_supercore, shape, masks)`, and `corewise_equal` compares all of it, padding included. The distance is a
 [`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) of a difference. It takes `(tucker_supercore, tt_supercore)` and `shape`, no masks, and every slot of the ranks as real, so mask
 first, with [`ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks):
 
@@ -704,7 +705,8 @@ For one distance per stack element, use
 
 Complete program: [checking_backend_uniform_tangent.py](../../examples/howdoi/checking_backend_uniform_tangent.py)
 
-The frame is `(down, up, left, right, shape, masks)` and the coordinates two supercores
+A uniform frame in the backend is three values: `frame`, the four supercores `(down, up, left, right)`; its `shape`; and its four masks.
+The coordinates are two supercores
 `(tucker_coordinates, tt_coordinates)`, read through the frame's masks. There is no uniform `corewise_err`: take
 the difference of the two coordinate supercores and its
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), which ignores the
@@ -727,22 +729,22 @@ np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 point = t3t.MANIFOLD.base_point(x).frame
-frame = point.data                                  # (down, up, left, right, shape, masks)
-masks = ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are read through
+frame, shape, frame_masks = point.supercores, point.shape, point.masks.data  # frame: (down, up, left, right)
+masks = ufv_masking.ufv_coordinate_masks(frame_masks)  # what the coordinates are read through
 u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
 v = t3t.MANIFOLD.randn(point).coordinates
-z_u, z_v = utv_operations.utv_to_ut3(frame[:4], u), utv_operations.utv_to_ut3(frame[:4], v)  # uniform T3s
-z_masks = utv_operations.utv_to_ut3_masks(frame[5])                                         # the masks of both
-U, V = (ut3_to_dense(ut3_apply_masks(z, frame[4], z_masks), frame[4]) for z in (z_u, z_v))
+z_u, z_v = utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3(frame, v)  # uniform T3s
+z_masks = utv_operations.utv_to_ut3_masks(frame_masks)                                # the masks of both
+U, V = (ut3_to_dense(ut3_apply_masks(z, shape, z_masks), shape) for z in (z_u, z_v))
 
-print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) < 1e-12)
-print(utv_operations.utv_gauge_residual(frame[:4], u, frame[4], frame[5]) < 1e-12)
+print(ufv_operations.ufv_frame_orthogonality_residual(frame, shape, frame_masks) < 1e-12)
+print(utv_operations.utv_gauge_residual(frame, u, shape, frame_masks) < 1e-12)
 
 w = (u[0] - v[0], u[1] - v[1])  # the difference
-print(np.isclose(utv_operations.utv_corewise_inner(w, w, frame[4], masks, 0) ** 0.5,  # 0: no stack axes
+print(np.isclose(utv_operations.utv_corewise_inner(w, w, shape, masks, 0) ** 0.5,  # 0: no stack axes
                  np.linalg.norm(U - V)))
 
-masked = ufv_masking.ufv_apply_frame_masks(frame[:4], frame[4], frame[5])
+masked = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
 print(safety.frames_equal(masked, ufv_masking.ufv_apply_frame_masks(point.supercores, point.shape, point.masks.data)))
 ```
 

@@ -68,6 +68,8 @@ __all__ = [
     'UNIFORM_T3_CORES',
     'UNIFORM_T3_MASKS',
     'UNIFORM_FRAME',
+    'UNIFORM_FRAME_STORES',
+    'UNIFORM_FRAME_MASKS',
     'UNIFORM_CENTERS',
     'UNIFORM_COORDINATES',
     'UNIFORM_COREWISE_COORDINATES',
@@ -165,6 +167,18 @@ UNIFORM_FRAME = tuple_pattern(
                         frame_left_mask='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
                         frame_right_mask='HOST bool, shape=(d+1,)+C+(rR,), value=mrR'),
 )
+
+# The two halves: the frame without masks, every slot of its edges real, and the masks of those edges.
+UNIFORM_FRAME_STORES = tuple_pattern(
+    down_tucker_supercore='shape=(d,)+C+(nD, N)',
+    up_tt_supercore='shape=(d,)+C+(rL, nU, rR)',
+    left_tt_supercore='shape=(d,)+C+(rL, nD, rL)',
+    right_tt_supercore='shape=(d,)+C+(rR, nD, rR)',
+)
+UNIFORM_FRAME_MASKS = tuple_pattern(down_mask='HOST bool, shape=(d,)+C+(nD,), value=mnD',
+                                    up_mask='HOST bool, shape=(d,)+C+(nU,), value=mnU',
+                                    frame_left_mask='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
+                                    frame_right_mask='HOST bool, shape=(d+1,)+C+(rR,), value=mrR')
 
 # A uniform base point's centers and a uniform tangent's coordinates: pairs of supercores.
 UNIFORM_CENTERS = tuple_pattern(Vc='shape=(d,)+C+(nU, N), real=(mnU[i], N[i])',

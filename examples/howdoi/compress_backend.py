@@ -31,8 +31,8 @@ print([B.shape[0] for B in x_coarse[0]])
 common.save_core_families('x.npz', x)
 print(all(np.array_equal(a, b) for a, b in zip(common.load_core_families('x.npz')[1], tt_cores)))
 
-ux = t3_to_ut3(x)
-print(np.allclose(ut3_to_dense(ut3_apply_masks(ux[:2], ux[2], ux[3]), ux[2]), t3_to_dense(x)))
+cores, shape, masks = t3_to_ut3(x)
+print(np.allclose(ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape), t3_to_dense(x)))
 
 # --- Other formats ---
 

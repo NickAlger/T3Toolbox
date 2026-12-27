@@ -68,7 +68,7 @@ import _curvature_oracles as oracles
 import t3toolbox.backend.sampling.probing as probing
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
-from _masking_caller import dense_of, inner_product_derivative, masked_chain, tangent_chain
+from _masking_caller import corewise_frame, dense_of, inner_product_derivative, masked_chain, orthogonal_representations, tangent_chain, uniform_frame
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
 # Per case: the ragged structures of the stack elements (one -> C = (); two, of different ranks -> C = (2,)).
@@ -111,8 +111,10 @@ def _frame_dims(rframes):
 
 def _pack_frames(rframes, dims):
     N, nD, nU, rL, rR = dims
-    packed = [ufc.t3frame_to_ut3frame(f, N=N, nD=nD, nU=nU, rL=rL, rR=rR) for f in rframes]
-    return packed[0] if len(packed) == 1 else ufo.ufv_stack(tuple(packed))
+    packed = [uniform_frame(f, N=N, nD=nD, nU=nU, rL=rL, rR=rR) for f in rframes]
+    if len(packed) == 1:
+        return packed[0]
+    return (*ufo.ufv_stack(tuple(f[:4] for f in packed)), packed[0][4], ufm.ufv_stack_masks(tuple(f[5] for f in packed)))
 
 
 def _pack_centers(rcenters, dims):
@@ -357,7 +359,7 @@ class TestUniformLiftFactors(unittest.TestCase):
         x = x1 * (1.0 / float(np.linalg.norm(x1.to_dense()))) + x2 * (1e-15 / float(np.linalg.norm(x2.to_dense())))
         frame, centers = fvc.t3_orthogonal_representations(x.data)
         lf = fvo.fv_lift_factors(frame, centers, 0.0)
-        uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8)
+        uframe = uniform_frame(frame, N=8, nD=8, nU=8, rL=8, rR=8)
         ulf = ufo.ufv_lift_factors(uframe[:4], ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=8, nU=8, rL=8, rR=8), *uframe[4:], 0.0)
         for ragged, uniform in ((lf.tucker_pinvs, ulf.tucker_pinvs), (lf.bond_pinvs[:-1], ulf.bond_pinvs[:-1])):
             for P, U in zip(ragged, uniform):
@@ -505,7 +507,7 @@ def _tt_slack_uniform(seed):
     rframe, rcenters = fvc.t3_orthogonal_representations(x.data)
     n, r = ux.data[0].shape[-2], ux.data[1].shape[-1]
     dims = dict(N=ux.N, nD=n, nU=n, rL=r, rR=r)
-    return (x, ux, rframe, rcenters, ufc.t3frame_to_ut3frame(rframe, **dims),
+    return (x, ux, rframe, rcenters, uniform_frame(rframe, **dims),
             ufc.t3coordinates_to_ut3coordinates(rcenters, **dims))
 
 
@@ -801,7 +803,7 @@ def _exact_models(name, seed, rng, geometry='manifold', order=1, W=7, block_weig
         rlm = [_ragged_exact_model(rframes[c], fit.batch, 1e-4, centers=rcenters[c]) for c in range(n)]
         vshapes = lambda c: _var_shapes(rframes[c])
     else:                                       # the corewise frame is the point; cframe (B, G, G, G, ...) for shapes
-        cframe = ufc.ut3_corewise_frame(_theta_data(uframe))
+        cframe = corewise_frame(_theta_data(uframe))
         geom = bgeo.UniformCorewiseGeometryOps(shape, masks)
         lm = _uniform_exact_model(cframe, masks, ubatch, None, geom=geom)
         rcf = [fvc.t3_corewise_frame((f[0], f[2])) for f in rframes]
@@ -1453,7 +1455,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         ratio = float(sfd.svd_s[0][1] / sfd.svd_s[0][0])
         self.assertTrue(4 * eps < ratio < 16 * eps, ratio)                      # between the two clips
         f = sharing.fv_tied_lift_factors(frame, centers, 0.0, sfd).tied_filters[0]
-        uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8)
+        uframe = uniform_frame(frame, N=8, nD=8, nU=8, rL=8, rR=8)
         ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=8, nU=8, rL=8, rR=8)
         uf_ = np.asarray(ufo.ufv_tied_lift_factors(uframe[:4], ucenters, uframe[4], uframe[5], 0.0, sharing.ufv_shared_frame_data(uframe[:4], ucenters, uframe[4], uframe[5], groups))
                          .tied_filters[0])
@@ -1496,7 +1498,7 @@ def _shared_exact_models(name, seed, rng, geometry='manifold', order=1, W=7, blo
                for c in range(n)]
         vshapes = lambda c: _var_shapes(rframes[c])
     else:
-        cframe = ufc.ut3_corewise_frame(_theta_data(uframe))
+        cframe = corewise_frame(_theta_data(uframe))
         geom = bgeo.UniformCorewiseGeometryOps(shape, masks, bgeo.canonical_groups(labels, shape))
         lm = _uniform_exact_model(cframe, masks, ubatch, None, geom=geom)
         rcf = [fvc.t3_corewise_frame((f[0], f[2])) for f in rframes]
@@ -1605,7 +1607,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         rframe, rcenters = fvc.t3_orthogonal_representations(x.data)
         nn, rr = ux.data[0].shape[-2], ux.data[1].shape[-1]
-        frame = ufc.t3frame_to_ut3frame(rframe, N=ux.N, nD=nn, nU=nn, rL=rr, rR=rr)
+        frame = uniform_frame(rframe, N=ux.N, nD=nn, nU=nn, rL=rr, rR=rr)
         ucenters = ufc.t3coordinates_to_ut3coordinates(rcenters, N=ux.N, nD=nn, nU=nn, rL=rr, rR=rr)
         shape, order, W = x.shape, 1, 6
         ww = [rng.standard_normal((W, N)) for N in shape]
@@ -1663,7 +1665,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 self.assertLess(abs(sig_u - float(bgeo._lift_sigma_min(rlf))), 1e-14)
                 self.assertLess(sig_u, 1e-12)
         ux = ut3.UniformTuckerTensorTrain.from_t3(restart, N=dims[0], n=dims[1], r=dims[3])
-        uframe2, (Vc2, Hc2) = ufc.ut3_orthogonal_representations(ux.data)  # built on the uniform layer
+        uframe2, (Vc2, Hc2) = orthogonal_representations(ux.data)  # built on the uniform layer
         ucenters2 = (Vc2, Hc2)
         usfd2 = sharing.ufv_shared_frame_data(uframe2[:4], ucenters2, uframe2[4], uframe2[5], groups)
         lf2 = ufo.ufv_tied_lift_factors(uframe2[:4], ucenters2, uframe2[4], uframe2[5], 0.0, usfd2)

@@ -9,7 +9,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of, masked_chain, retracted, tangent_chain
+from _masking_caller import dense_of, masked_chain, retracted, tangent_chain, uniform_frame
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
@@ -91,7 +91,7 @@ class TestScale(unittest.TestCase):
     def test_embedding(self):
         for d, tied in ((1, False), (2, False), (4, False), (4, True)):
             frame, centers, companion, p = _point_and_step(d, tied)
-            uframe = ufc.t3frame_to_ut3frame(frame, **WIDTHS)
+            uframe = uniform_frame(frame, **WIDTHS)
             truth = _tangent_dense(frame, p)
             for c in SCALES:
                 with self.subTest(d=d, tied=tied, c=c):
@@ -107,7 +107,7 @@ class TestScale(unittest.TestCase):
     def test_retraction_is_homogeneous(self):
         for tied in (False, True):
             frame, centers, companion, p = _point_and_step(tied=tied)
-            uframe = ufc.t3frame_to_ut3frame(frame, **WIDTHS)
+            uframe = uniform_frame(frame, **WIDTHS)
 
             def ragged(c):
                 companion_c = companion and sharing.fv_shared_frame_data(frame, _scaled(c, centers), companion.groups)
@@ -130,7 +130,7 @@ class TestScale(unittest.TestCase):
             def single(pair):
                 return tuple(tuple(a.astype(np.float32) for a in part) for part in pair)
 
-            uframe = ufc.t3frame_to_ut3frame(tuple(single(frame)), **WIDTHS)
+            uframe = uniform_frame(tuple(single(frame)), **WIDTHS)
             for c in (1e-30, 1e25, 1e30):
                 with self.subTest(tied=tied, c=c):
                     uc, up = _uniform(single(_scaled(c, centers))), _uniform(single(_scaled(c, p)))
@@ -145,7 +145,7 @@ class TestScale(unittest.TestCase):
         for tied in (False, True):
             frame, centers, companion, p = _point_and_step(tied=tied)
             zero = _scaled(0.0, p)
-            uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **WIDTHS), _uniform(centers)
+            uframe, ucenters = uniform_frame(frame, **WIDTHS), _uniform(centers)
             ucompanion = _companion(uframe, centers, companion)
             point = np.broadcast_to(t3c.t3_to_dense(fvc.fv_to_t3((True, 3), frame, centers)), K + C + SHAPE)
             with self.subTest(tied=tied):
@@ -157,7 +157,7 @@ class TestScale(unittest.TestCase):
 
     def test_padding_does_not_set_the_scale(self):
         frame, centers, _, p = _point_and_step()
-        uframe, up = ufc.t3frame_to_ut3frame(frame, **WIDTHS), _uniform(p)
+        uframe, up = uniform_frame(frame, **WIDTHS), _uniform(p)
         masks = ufm.ufv_coordinate_masks_over_stack(uframe[5], C, K + C)
         real = ufm.ufv_apply_coordinates_masks(tuple(np.ones(a.shape) for a in up), SHAPE, masks)
         clean, dirty = (masked_chain(tangent_chain(uframe, tuple(np.where(m == 1, a, junk) for m, a in zip(real, up)))) for junk in (0.0, 1e100))

@@ -21,17 +21,17 @@ frame = point.data                             # (down, up, left, right) cores
 u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates)
 U = tv_operations.tv_to_dense(frame, u)
 
-uframe = ufv_conversions.t3frame_to_ut3frame(frame)
+uframe, shape, frame_masks = ufv_conversions.t3frame_to_ut3frame(frame)
 N, nD = uframe[0].shape[-1], uframe[0].shape[-2]
 rL, nU, rR = uframe[1].shape[-3:]
 uu = ufv_conversions.t3coordinates_to_ut3coordinates(u, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
-print([s.shape for s in uframe[:4]])
+print([s.shape for s in uframe])
 print([s.shape for s in uu])
-z, masks = utv_operations.utv_to_ut3(uframe[:4], uu), utv_operations.utv_to_ut3_masks(uframe[5])  # a uniform T3
-print(np.allclose(ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(z, uframe[4], masks), uframe[4]), U))
+z, masks = utv_operations.utv_to_ut3(uframe, uu), utv_operations.utv_to_ut3_masks(frame_masks)  # a uniform T3
+print(np.allclose(ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(z, shape, masks), shape), U))
 
-frame2 = ufv_conversions.ut3frame_to_t3frame(uframe[:4], uframe[4], uframe[5])
-u2 = ufv_conversions.ut3coordinates_to_t3coordinates(uu, uframe[4], ufv_masking.ufv_coordinate_masks(uframe[5]))
+frame2 = ufv_conversions.ut3frame_to_t3frame(uframe, shape, frame_masks)
+u2 = ufv_conversions.ut3coordinates_to_t3coordinates(uu, shape, ufv_masking.ufv_coordinate_masks(frame_masks))
 print(np.allclose(tv_operations.tv_to_dense(frame2, u2), U))
 
 weights = t3w.T3Weights(  # positive vectors as long as the ranks of x
@@ -41,8 +41,8 @@ weights = t3w.T3Weights(  # positive vectors as long as the ranks of x
 w = weights.data                                                  # (tucker_weights, tt_weights)
 fw = t3w.T3FrameWeights.from_t3weights(weights).data              # (down, up, left, right)
 
-ux = ut3_conversions.t3_to_ut3(x.data)
-n, r = ux[1].shape[-2], ux[1].shape[-1]
+(_, tt_supercore), _, _ = ut3_conversions.t3_to_ut3(x.data)
+n, r = tt_supercore.shape[-2:]
 uw = t3w_backend.t3weights_to_ut3weights(w, n=n, r=r)         # pad like the T3
 ufw = t3w_backend.t3frameweights_to_ut3frameweights(fw, nD=nD, nU=nU, rL=rL, rR=rR)  # pad like the frame
 print([s.shape for s in uw[:2]], [s.shape for s in ufw[:4]])

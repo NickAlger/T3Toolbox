@@ -8,6 +8,7 @@ The engine takes every slot of a uniform array as real. :py:func:`masked_samplin
 ``(D, U, L, R, shape, masks)`` or point ``(B, G, shape, masks)`` as the frontend's ``.data`` holds it, masks what goes in, and
 masks ``g``, ``JtJp`` and ``Kp``, which come out in the shape of cores. A ragged frame goes to the engine as it is.
 :py:func:`masked_chain` is what the functions of the chain are given, :py:func:`dense_of` calls ``ut3_to_dense``, and :py:func:`inner_product_derivative` for the gradient and the Hessian of the inner product."""
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
@@ -83,3 +84,26 @@ def retracted(frame, centers, coordinates, shared_data=None):
 def project_onto(frame, x):
     """``utv_project_ut3_onto_tangent_space`` on ``.data`` tuples: the projection that the loop of the augmented frame is given in the tests."""
     return utvo.utv_project_ut3_onto_tangent_space(tuple(frame[:4]), tuple(x[:2]), *frame[4:], x[3])
+
+
+def orthogonal_representations(data, **options):
+    """``ut3_orthogonal_representations`` of a uniform T3 given as its ``.data``: the frame's ``.data``, and the centers."""
+    frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(tuple(data[:2]), *data[2:], **options)
+    return (*frame, data[2], frame_masks), centers
+
+
+def corewise_frame(data):
+    """``ut3_corewise_frame`` of a uniform T3 given as its ``.data``, as the frame's ``.data``."""
+    return (*ufv_conversions.ut3_corewise_frame(tuple(data[:2])), data[2], ufv_conversions.ut3_corewise_frame_masks(data[3]))
+
+
+def uniform_t3(x, **widths):
+    """``t3_to_ut3`` of ragged cores, as the ``.data`` of a uniform T3."""
+    cores, shape, masks = ut3_conversions.t3_to_ut3(x, **widths)
+    return (*cores, shape, masks)
+
+
+def uniform_frame(frame, **widths):
+    """``t3frame_to_ut3frame`` of a ragged frame, as the ``.data`` of a uniform one."""
+    supercores, shape, frame_masks = ufv_conversions.t3frame_to_ut3frame(frame, **widths)
+    return (*supercores, shape, frame_masks)

@@ -9,17 +9,18 @@ singular values of every edge, which tell you how much each rank is worth.
 
 The table gives each operation in each layer, and each column is run as a complete program in the
 section its heading links to. Frontend: `x` is an object, and the spelling is the same for ragged
-and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
+and uniform objects except where marked. Backend: `x` is the raw data (`.data`); on the
+uniform backend it is the supercores alone, with `shape` and the masks beside it.
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Round losslessly | [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3])`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
-| Cap the ranks | `x.t3svd(max_tucker_ranks=4, max_tt_ranks=3)` | `t3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` | `ut3svd(x[:2], x[2], x[3], max_tucker_ranks=4, max_tt_ranks=3)` |
+| Round losslessly | [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, shape, masks)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Cap the ranks | `x.t3svd(max_tucker_ranks=4, max_tt_ranks=3)` | `t3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` | `ut3svd(x, shape, masks, max_tucker_ranks=4, max_tt_ranks=3)` |
 | Truncate to a tolerance | `x.t3svd(rtol=1e-4)`, ragged and unstacked only | `t3svd(x, rtol=1e-4)`, unstacked only | none |
-| Make the ranks minimal after a cap | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x[:2], x[2], x[3], 'right_to_left')`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
+| Make the ranks minimal after a cap | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, shape, masks, 'right_to_left')`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
 | Minimal ranks | [`x.minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
 | Is any rank numerically redundant? | [`x.has_numerically_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_numerically_minimal_ranks), ragged only | compare the ranks of `t3svd(x, rtol=1e-9)` | none |
-| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(ut3_apply_masks(x[:2], x[2], x[3]))`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), [`ut3_squash_tails_masks(x[3])`](#t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks) |
+| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(ut3_apply_masks(x, shape, masks))`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), [`ut3_squash_tails_masks(masks)`](#t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks) |
 | A T3 from a dense array | [`TuckerTensorTrain.t3svd_dense(T)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense), ragged only | [`dense_t3svd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd) | none; convert with `t3_to_ut3` |
 
 In the uniform backend, `n` and `r` are the rank arrays read from the masks. To round `x + u`, for
@@ -456,10 +457,10 @@ print(ranks_of(t), np.linalg.norm(t3_to_dense(t) - T) <= np.sqrt(5) * 1e-4 * np.
 
 Complete program: [rounding_backend_uniform.py](../../examples/howdoi/rounding_backend_uniform.py)
 
-The raw data of a uniform T3 is
-`(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
+A uniform T3 in the backend is three values: `cores`, the two supercores `(tucker_supercore, tt_supercore)`; its `shape`; and its `masks`,
+`(tucker_edge_mask, tt_edge_mask)`,
 and a rank is the number of `True` entries in its mask row.
-[`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) returns `(new data, ss_tucker, ss_tt)`, the singular
+[`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) returns `(cores, masks, ss_tucker, ss_tt)`, the singular
 values as padded arrays of shape `(d,) + stack_shape + (n,)` and `(d + 1,) + stack_shape + (r,)`.
 The padded sizes stay;
 [`ut3_narrowed`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) drops the padding:
@@ -474,28 +475,24 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-z = t3_to_ut3((x + y).data)
+z, shape, z_masks = t3_to_ut3((x + y).data)
 
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+def dense(cores, masks):  # the tensor of a uniform T3 of this shape
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-Z = dense(z)
+Z = dense(z, z_masks)
 
-shape = z[2]
-cores, masks, ss_tucker, ss_tt = ut3_svd.ut3svd(z[:2], shape, z[3], max_tucker_ranks=4, max_tt_ranks=3)
+cores, masks, ss_tucker, ss_tt = ut3_svd.ut3svd(z, shape, z_masks, max_tucker_ranks=4, max_tt_ranks=3)
 tucker_mask, tt_mask = masks
-zc = (*cores, shape, masks)
-print(zc[0].shape, zc[1].shape, ss_tucker.shape, ss_tt.shape)
+print(cores[0].shape, cores[1].shape, ss_tucker.shape, ss_tt.shape)
 print(tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1))
-print(ranks.compute_minimal_ranks(zc[2], tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)))
+print(ranks.compute_minimal_ranks(shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)))
 
 cores_min, masks_min = ut3_svd.ut3_rank_adjustment_sweep(cores, shape, masks, 'right_to_left')
-z_min = (*cores_min, shape, masks_min)
-print(z_min[3][0].sum(axis=-1), np.allclose(dense(z_min), dense(zc)))
+print(masks_min[0].sum(axis=-1), np.allclose(dense(cores_min, masks_min), dense(cores, masks)))
 
 cores_n, masks_n = ut3_operations.ut3_narrowed(cores, masks, n=4, r=3)
-zn = (*cores_n, shape, masks_n)
-print(zn[0].shape, zn[1].shape, np.allclose(dense(zn), dense(zc)))
+print(cores_n[0].shape, cores_n[1].shape, np.allclose(dense(cores_n, masks_n), dense(cores, masks)))
 ```
 
 ```text

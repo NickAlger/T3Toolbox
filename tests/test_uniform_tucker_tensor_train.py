@@ -4,7 +4,7 @@
 import numpy as np
 import unittest
 
-from _masking_caller import dense_of, masked_chain
+from _masking_caller import dense_of, masked_chain, uniform_t3
 from _uniform_legs import dense as dense_at_slots
 
 import t3toolbox.tucker_tensor_train as t3
@@ -641,13 +641,12 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
     def test_constructors_backend_only(self):
         # every constructor/IO frontend method is a thin wrapper over a ut3_constructors backend function
         import t3toolbox.backend.algebra.ut3_constructors as bc
-        z = bc.ut3_zeros((5, 6, 7), (3, 4, 2), (1, 3, 2, 1))
-        self.assertEqual(float(norm(dense_of(z))), 0.0)
-        self.assertEqual(z[2], (5, 6, 7))   # .data[2] is the static int-tuple shape
-        # rank masks (.data[3]) are numpy bool even for a backend-built constructor
-        self.assertTrue(all(isinstance(m, np.ndarray) and m.dtype == bool for m in z[3]))
-        o = bc.ut3_ones((5, 6, 7))
-        self.assertEqual(float(norm(dense_of(o) - np.ones((5, 6, 7)))), 0.0)
+        z, z_masks = bc.ut3_zeros((5, 6, 7), (3, 4, 2), (1, 3, 2, 1))
+        self.assertEqual(float(norm(dense_of((*z, (5, 6, 7), z_masks)))), 0.0)
+        # rank masks are numpy bool even for a backend-built constructor
+        self.assertTrue(all(isinstance(m, np.ndarray) and m.dtype == bool for m in z_masks))
+        o, o_masks = bc.ut3_ones((5, 6, 7))
+        self.assertEqual(float(norm(dense_of((*o, (5, 6, 7), o_masks)) - np.ones((5, 6, 7)))), 0.0)
 
     # ---- dtype / copy ----
     def test_to_numpy_and_copy(self):
@@ -713,7 +712,7 @@ class TestPaddedSizesBelowRanks(unittest.TestCase):
         np.random.seed(0)
         import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
         self.converters = {
-            'backend':  lambda x, **kw: ut3_conversions.t3_to_ut3(x.data, **kw),
+            'backend':  lambda x, **kw: uniform_t3(x.data, **kw),
             'frontend': lambda x, **kw: ut3.UniformTuckerTensorTrain.from_t3(x, **kw),
         }
 

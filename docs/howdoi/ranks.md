@@ -12,15 +12,16 @@ ranks the data can use next. If you work with tangent vectors at the grown point
 
 The tables give each operation in each layer, and each column is run as a complete program in the
 section its heading links to. Frontend: `x` is an object; `n` and `r` are the new Tucker and TT
-ranks. Backend: `x` is the raw data (`.data`).
+ranks. Backend: `x` is the raw data (`.data`); on the
+uniform backend it is the supercores alone, with `shape` and the masks beside it.
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
 | Raise the ranks, same tensor | [`x.resize(x.shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only; uniform: [round trip](#uniform-tucker-tensor-trains) | [`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes) | round trip: [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3), the ragged cell, [`t3_to_ut3(x, n=, r=)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
 | Change the mode sizes | `x.resize(new_shape, n, r)`, ragged only | `tucker_change_core_shapes(tucker_cores, new_shape, n)` | round trip, as above |
-| Widen the padding only | [`x.widened(n=8, r=6)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened), uniform only | none: ragged cores have no padding | [`ut3_widened(x[:2], 8, 6)`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened), [`ut3_widened_masks(x[3], 8, 6)`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks) |
-| Drop padding, for smaller arrays | [`x.narrowed(n=5, r=3)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed), uniform only | none | [`ut3_narrowed(x[:2], x[3], 5, 3)`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) |
-| Lower the ranks | [`x.t3svd(max_tucker_ranks=n, max_tt_ranks=r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), see [Rounding](rounding.md) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x[:2], x[2], x[3], ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Widen the padding only | [`x.widened(n=8, r=6)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened), uniform only | none: ragged cores have no padding | [`ut3_widened(x, 8, 6)`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened), [`ut3_widened_masks(masks, 8, 6)`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks) |
+| Drop padding, for smaller arrays | [`x.narrowed(n=5, r=3)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed), uniform only | none | [`ut3_narrowed(x, masks, 5, 3)`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) |
+| Lower the ranks | [`x.t3svd(max_tucker_ranks=n, max_tt_ranks=r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), see [Rounding](rounding.md) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, shape, masks, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Minimal ranks of a structure | [`TuckerTensorTrain.get_minimal_ranks(shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks), [`x.minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)`, rank arrays |
 | What a structure costs | [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size) (ragged only), [`manifold_dim(x.structure)`](#t3toolbox.manifold.manifold_dim) | [`t3_core_shapes(shape, n, r)`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes), [`compute_manifold_dim(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | `compute_manifold_dim(shape, n[:, k], r[:, k])`, one call per stack element `k` |
 | Every rank plus `p` | [`x.oversampled_ranks(p)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks) | [`oversampled_ranks(shape, n, r, p)`](#t3toolbox.backend.algebra.ranks.oversampled_ranks) | `oversampled_ranks(shape, n, r, p)`, rank arrays |
@@ -32,8 +33,8 @@ A frame at the grown point, for tangent vectors there (`x_old` is the point befo
 
 | To do | [Frontend](#frames-for-a-grown-point) | [Ragged backend](#ragged-frame-data) | [Uniform backend](#uniform-frame-data) |
 |---|---|---|---|
-| A frame that keeps the old one | [`T3BasePoint.augmented(x_old, n, r)`](#t3toolbox.tangent_vectors.T3BasePoint.augmented); uniform: [`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented) | [`fv_augmented_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.augmented_frames.fv_augmented_frame) | [`ufv_augmented_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_frame) |
-| Its new directions aligned with a tensor | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame); uniform: [`ufv_aligned_augmented_frame`](#t3toolbox.uniform_tangent_vectors.ufv_aligned_augmented_frame), with `widths` | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame) | [`ufv_aligned_augmented_frame(old_frame, n, r, hint, project, widths)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) |
+| A frame that keeps the old one | [`T3BasePoint.augmented(x_old, n, r)`](#t3toolbox.tangent_vectors.T3BasePoint.augmented); uniform: [`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented) | [`fv_augmented_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.augmented_frames.fv_augmented_frame) | [`ufv_augmented_frame(old_frame, shape, old_masks, n, r)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_frame) |
+| Its new directions aligned with a tensor | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame); uniform: [`ufv_aligned_augmented_frame`](#t3toolbox.uniform_tangent_vectors.ufv_aligned_augmented_frame), with `widths` | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame) | [`ufv_aligned_augmented_frame(old_frame, shape, old_masks, n, r, hint, project, widths)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) |
 | One alignment pass | [`u.align_augmented(*x_old.ranks)`](#t3toolbox.tangent_vectors.T3Tangent.align_augmented); uniform: [`u.align_augmented(split)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.align_augmented) | [`tv_align_augmented_frame(frame, coordinates, old_n, old_r)`](#t3toolbox.backend.algebra.augmented_frames.tv_align_augmented_frame), the old frame's ranks | [`utv_align_augmented_frame(frame, coordinates, split)`](#t3toolbox.backend.algebra.uniform_augmented_frames.utv_align_augmented_frame) |
 | Start from the zero tensor | `x_old = TuckerTensorTrain.zeros(shape, (0, 0, 0), (1, 0, 0, 1))`; its frame `MANIFOLD.base_point(x_old).frame` | [`fv_empty_frame(shape)`](#t3toolbox.backend.algebra.augmented_frames.fv_empty_frame) | [`ufv_empty_frame(shape)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_empty_frame) |
 
@@ -580,8 +581,8 @@ True
 
 Complete program: [ranks_backend_uniform.py](../../examples/howdoi/ranks_backend_uniform.py)
 
-The raw data of a uniform T3 is
-`(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`.
+A uniform T3 in the backend is three values: `cores`, the two supercores `(tucker_supercore, tt_supercore)`; its `shape`; and its `masks`,
+`(tucker_edge_mask, tt_edge_mask)`.
 [`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened) widens the padding of the supercores and
 [`ut3_widened_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks) that of the masks; [`ut3_narrowed`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) drops padding. To raise the
 ranks, round trip through the ragged functions:
@@ -595,24 +596,24 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
-ux = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
+cores, _, masks = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
 
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+def dense(cores, masks):  # the tensor of a uniform T3 of this shape
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-X = dense(ux)
+X = dense(cores, masks)
 
-uw = (*ut3_operations.ut3_widened(ux[:2], 8, 6), ux[2], ut3_masking.ut3_widened_masks(ux[3], 8, 6))
-print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(dense(uw), X))
-(narrow_tucker, narrow_tt), _ = ut3_operations.ut3_narrowed(uw[:2], uw[3], 5, 3)
+wide, wide_masks = ut3_operations.ut3_widened(cores, 8, 6), ut3_masking.ut3_widened_masks(masks, 8, 6)
+print(wide[0].shape, wide[1].shape, wide_masks[0].sum(axis=-1), np.allclose(dense(wide, wide_masks), X))
+(narrow_tucker, narrow_tt), _ = ut3_operations.ut3_narrowed(wide, wide_masks, 5, 3)
 print(narrow_tucker.shape)
 
-tucker_cores, tt_cores = ut3_to_t3(uw[:2], uw[2], uw[3])
+tucker_cores, tt_cores = ut3_to_t3(wide, shape, wide_masks)
 x0 = (t3_operations.tucker_change_core_shapes(tucker_cores, shape, n),
       tt_operations.tt_change_core_shapes(tt_cores, n, r))
-uy = t3_to_ut3(x0, n=8, r=6)
-tucker_ranks, tt_ranks = uy[3][0].sum(axis=-1), uy[3][1].sum(axis=-1)
-print(uy[0].shape, tucker_ranks, tt_ranks, np.allclose(dense(uy), X))
+y, _, y_masks = t3_to_ut3(x0, n=8, r=6)
+tucker_ranks, tt_ranks = (mask.sum(axis=-1) for mask in y_masks)
+print(y[0].shape, tucker_ranks, tt_ranks, np.allclose(dense(y, y_masks), X))
 print(ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks))
 ```
 
@@ -629,7 +630,8 @@ Complete program: [ranks_backend_uniform_frames.py](../../examples/howdoi/ranks_
 
 The old frame comes from
 [`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
-The aligned frame needs `project` and the widths to compact to;
+The aligned frame needs the widths to compact to, and `project(frame, hint, shape, frame_masks)`, which it calls at frames of its own
+and which returns coordinates there;
 [`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths) gives the widths of
 the frame of a point padded to `(N, n, r)`. The new block of `ufv_augmented_frame` is as wide as the old one, or
 `tucker_block` and `tt_block` wide, which the empty frame of the zero tensor needs:
@@ -643,23 +645,31 @@ from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))
 x, _, _ = y.t3svd(max_tucker_ranks=(3, 5, 2), max_tt_ranks=(1, 3, 2, 1))
-ux, uhint = t3_to_ut3(x.data), t3_to_ut3((y - x).data)
+ux, shape, ux_masks = t3_to_ut3(x.data)
+z, _, z_masks = t3_to_ut3((y - x).data)
 n, r = (4, 6, 3), (1, 4, 3, 1)
 
-old_frame, _ = ufv_conversions.ut3_orthogonal_representations(ux)
-F, split = uniform_augmented_frames.ufv_augmented_frame(old_frame, n, r)
-print(F[0].shape, split, ufv_operations.ufv_frame_orthogonality_residual(F[:4], F[4], F[5]) < 1e-12)
+old_frame, old_masks, _ = ufv_conversions.ut3_orthogonal_representations(ux, shape, ux_masks)
+F, F_masks, split = uniform_augmented_frames.ufv_augmented_frame(old_frame, shape, old_masks, n, r)
+print(F[0].shape, split, ufv_operations.ufv_frame_orthogonality_residual(F, shape, F_masks) < 1e-12)
 
-project = lambda frame, x: utv_operations.utv_project_ut3_onto_tangent_space(frame[:4], x[:2], frame[4], frame[5], x[3])
+def project(frame, hint, shape, frame_masks):  # the hint, projected onto the tangent space at a frame
+    z, z_masks = hint
+    return utv_operations.utv_project_ut3_onto_tangent_space(frame, z, shape, frame_masks, z_masks)
+
+hint = z, z_masks
 widths = ufv_masking.ufv_frame_widths(12, max(n), max(r))  # widths of the grown point's frame
-Fa, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(old_frame, n, r, uhint, project, widths)
-print(Fa[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(Fa[:4], Fa[4], Fa[5]) < 1e-12)
+Fa, Fa_masks, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
+    old_frame, shape, old_masks, n, r, hint, project, widths)
+print(Fa[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(Fa, shape, Fa_masks) < 1e-12)
 
-F1, movement = uniform_augmented_frames.utv_align_augmented_frame(F, project(F, uhint), split)
+v = project(F, hint, shape, F_masks)
+F1, F1_masks, movement = uniform_augmented_frames.utv_align_augmented_frame(F, v, shape, F_masks, split)
 print(float(movement) > 0.1)
 
-empty = uniform_augmented_frames.ufv_empty_frame((10, 11, 12))  # the frame of the zero tensor
-Fz, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, n, r, tucker_block=6, tt_block=4)  # no old block to copy
+empty, empty_masks = uniform_augmented_frames.ufv_empty_frame(shape)  # the frame of the zero tensor
+Fz, _, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, shape, empty_masks, n, r,
+                                                              tucker_block=6, tt_block=4)  # no old block to copy
 print(Fz[0].shape, split_z)
 ```
 

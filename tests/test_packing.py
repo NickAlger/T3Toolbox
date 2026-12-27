@@ -16,6 +16,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import uniform_frame, uniform_t3
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
@@ -783,9 +784,9 @@ class TestABackendUsersWalk(unittest.TestCase):
         np.random.seed(0)
         rng = np.random.default_rng(0)
         x = t3_constructors.t3_corewise_randn((4, 5, 3), (2, 3, 2), (1, 2, 2, 1))
-        u = ut3_conversions.t3_to_ut3(x, N=7)
+        u = uniform_t3(x, N=7)
         frame = fv_conversions.t3_corewise_frame(x)                         # (B, G, G, G): a frame, not orthogonal
-        uframe = ufv_conversions.t3frame_to_ut3frame(frame, N=7)
+        uframe = uniform_frame(frame, N=7)
         ww = [rng.standard_normal((2, n)) for n in u[2]]
         c = [rng.standard_normal((2, n)) for n in u[2]]
         N = sv.frame_padded_width(u[:2])

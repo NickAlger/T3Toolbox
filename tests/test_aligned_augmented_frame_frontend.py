@@ -19,7 +19,8 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import project_onto
+import _frames_as_data as frames_as_data
+from _masking_caller import orthogonal_representations, project_onto
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
@@ -31,7 +32,6 @@ import t3toolbox.optimizers as topt
 import t3toolbox.safety as safety
 import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
-import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -74,10 +74,10 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         self.assertTrue(equal_trees(P.frame.data, want))
         self.assertTrue(equal_trees(P.centers, augmented_frames.fv_augmented_centers(old_centers, want)))
         UP, split = ubv.UT3BasePoint.augmented(ux_old, *TARGET, seed=3)
-        uold_frame, uold_centers = ufc.ut3_orthogonal_representations(_fitting_minimal(ux_old).data)
-        uwant, usplit = uniform_augmented_frames.ufv_augmented_frame(uold_frame, *TARGET, seed=3)
+        uold_frame, uold_centers = orthogonal_representations(_fitting_minimal(ux_old).data)
+        uwant, usplit = frames_as_data.ufv_augmented_frame(uold_frame, *TARGET, seed=3)
         self.assertTrue(equal_trees(UP.frame.data, uwant) and split == usplit)
-        self.assertTrue(equal_trees(UP.centers, uniform_augmented_frames.ufv_augmented_centers(
+        self.assertTrue(equal_trees(UP.centers, frames_as_data.ufv_augmented_centers(
             uold_centers, ufv_masking.ufv_coordinate_masks(uold_frame[5]), uwant)))
         self.assertTrue(UP.to_ut3().allclose(ux_old))
 
@@ -96,7 +96,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x_stack)
         targets = (np.array([[3, 3], [4, 3], [3, 3]]), np.array([[1, 1], [3, 3], [3, 3], [1, 1]]))
         UF = ubv.UT3BasePoint.augmented(ux, *targets)[0].frame
-        uwant, _ = uniform_augmented_frames.ufv_augmented_frame(ufc.ut3_orthogonal_representations(
+        uwant, _ = frames_as_data.ufv_augmented_frame(orthogonal_representations(
             _fitting_minimal(ux).data)[0], *targets)
         self.assertTrue(equal_trees(UF.data, uwant))
 
@@ -115,11 +115,11 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                                                        **kw)
         self.assertTrue(equal_trees(F.data, Fb) and m == mb)
         self.assertEqual(set(seen), {'T3Frame'})
-        uold = ufc.ut3_orthogonal_representations(ux_old.data)[0]
+        uold = orthogonal_representations(ux_old.data)[0]
         widths = ufv_masking.ufv_frame_widths(ux_old.N, 4, 3)
         UF, um = ubv.ufv_aligned_augmented_frame(ubv._frame_of(uold), *TARGET, uhint, t3m.MANIFOLD.project_ambient,
                                               widths, **kw)
-        UFb, umb = uniform_augmented_frames.ufv_aligned_augmented_frame(uold, *TARGET, uhint.data,
+        UFb, umb = frames_as_data.ufv_aligned_augmented_frame(uold, *TARGET, uhint.data,
                                                                   project_onto, widths, **kw)
         self.assertTrue(equal_trees(UF.data, UFb) and np.array_equal(um, umb))
 
@@ -151,7 +151,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         UF = UP.frame
         uv = t3m.MANIFOLD.project_ambient(UF, uhint)
         UF1, umv = uv.align_augmented(split, update=('D', 'L'))
-        UFb, umvb = uniform_augmented_frames.utv_align_augmented_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
+        UFb, umvb = frames_as_data.utv_align_augmented_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
         self.assertTrue(equal_trees(UF1.data, UFb) and np.array_equal(umv, umvb))
 
     def test_at_augmented_frame(self):
@@ -220,7 +220,7 @@ class TestZeroOldPoint(unittest.TestCase):
                                       .frame.data)
                 self.assertTrue(equal_trees(frames[0], frames[1]))
                 empty = (augmented_frames.fv_augmented_frame(augmented_frames.fv_empty_frame(SHAPE), *TARGET) if layer == 'ragged'
-                         else uniform_augmented_frames.ufv_augmented_frame(uniform_augmented_frames.ufv_empty_frame(SHAPE, 6, legs=(np.arange(3) == 0,) * 2),
+                         else frames_as_data.ufv_augmented_frame(frames_as_data.ufv_empty_frame(SHAPE, 6, legs=(np.arange(3) == 0,) * 2),
                                                                      *TARGET, tucker_block=4, tt_block=3)[0])
                 self.assertTrue(equal_trees(frames[0], empty))
 

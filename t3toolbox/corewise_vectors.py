@@ -673,7 +673,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
             file: Union[str, os.PathLike, BinaryIO],  # path or open file object to write the .npz to
     ) -> None:
         """Save the supercores, the mode sizes and the masks to a ``.npz`` file (load with :py:meth:`load`)."""
-        ufv_operations.ufv_save(file, self.data, kind=type(self).__name__)
+        ufv_operations.ufv_save(file, self.data[:2], *self.data[2:], kind=type(self).__name__)
 
     @classmethod
     def load(
@@ -682,7 +682,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
             use_jax:  bool = False,
     ):  # of this class
         """Load what :py:meth:`save` saved; a file saved by another class raises ``ValueError``."""
-        dB, dG, shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind=cls.__name__)
+        (dB, dG), shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind=cls.__name__)
         return cls((dB, dG), shape, ut3.UT3Masks(*masks))
 
     def unstack(self):  # an array-like tree (shaped like the stack) of unstacked objects of this class
@@ -726,7 +726,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
             raise TypeError('%s: expected a %s, got %s' % (who, cls._ragged_class.__name__, type(v).__name__))
         if not isinstance(x, ut3.UniformTuckerTensorTrain):
             raise TypeError('%s: x must be the UniformTuckerTensorTrain of the point, got %s' % (who, type(x).__name__))
-        return cls(ut3_conversions.ut3_corewise_from_t3(x.data, v.coordinates), x.shape, x.masks)
+        return cls(ut3_conversions.ut3_corewise_from_t3(x.supercores, v.coordinates, x.shape, x.masks.data), x.shape, x.masks)
 
 
 @dataclass(frozen=True, eq=False, repr=False)   # restates the coordinates' field with their space

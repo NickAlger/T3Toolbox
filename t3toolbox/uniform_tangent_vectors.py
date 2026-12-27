@@ -84,6 +84,22 @@ class UT3FrameMasks(common.ValueHashedMasks):
         return self.down_mask, self.up_mask, self.frame_left_mask, self.frame_right_mask
 
 
+def _squashed(cls, frame, coordinates, left_boundary, right_boundary):
+    """The object of class ``cls``, a base point or a tangent, with its boundary legs closed; its arrays are masked first."""
+    masks = frame.masks.data
+    stack = masking.ufv_coordinate_masks_over_stack(masks, frame.stack_shape, coordinates[0].shape[1:-2])
+    supercores, coordinates = utv_operations.utv_squash_tails(
+        frame.apply_masks().supercores, masking.ufv_apply_coordinates_masks(coordinates, frame.shape, stack), left_boundary, right_boundary)
+    return cls(UT3Frame(*supercores, frame.shape, UT3FrameMasks(*masking.ufv_squash_tails_masks(masks, left_boundary, right_boundary))), coordinates)
+
+
+def _unstacked_over_frames(cls, frame, coordinates):
+    """A nested tuple shaped like ``C`` of objects of class ``cls``, each a frame and coordinates (or centers) at it."""
+    return ut3._map_leaf_pairs(lambda pair, masks: cls(UT3Frame(*pair[0], frame.shape, UT3FrameMasks(*masks)), pair[1]),
+                               utv_operations.utv_unstack_frame_stack(frame.supercores, coordinates),
+                               masking.ufv_unstack_masks(frame.masks.data), len(frame.stack_shape))
+
+
 def _frame_of(
         frame_data: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -422,9 +438,8 @@ class UT3Frame(common.ExplicitEquality):
         A ragged frame's ranks are shared across its stack ``C``, so the masks are the same on every stack element.
         A padded size below the object's size raises ``ValueError``."""
         match_types(UT3Frame.from_t3frame, locals())
-        c_down, c_up, lc, rc, shape, masks = ufv_conversions.t3frame_to_ut3frame(
-            frame.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
-        return UT3Frame(c_down, c_up, lc, rc, shape, UT3FrameMasks(*masks))
+        supercores, shape, masks = ufv_conversions.t3frame_to_ut3frame(frame.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+        return UT3Frame(*supercores, shape, UT3FrameMasks(*masks))
 
     def to_t3frame(self):  # -> T3Frame, or a nested tuple (shaped like C) of them if stacked
         """The ragged :py:class:`~t3toolbox.tangent_vectors.T3Frame`; stacked, a nested tuple of them shaped
@@ -452,7 +467,8 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')
     ]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
         """The frame of the mode-reversed tensors: the stores reversed, left and right exchanged (masks too)."""
-        return _frame_of(ufv_operations.ufv_frame_reverse(self.data))
+        return UT3Frame(*ufv_operations.ufv_frame_reverse(self.supercores), self.shape[::-1],
+                        UT3FrameMasks(*masking.ufv_frame_reverse_masks(self.masks.data)))
 
     def squash_tails(
             self,
@@ -475,7 +491,8 @@ class UT3Frame(common.ExplicitEquality):
         A closing vector is as wide as the leg, its entry ``k`` closing slot ``k``, as for a uniform T3; a closed
         leg is left with one real slot, slot 0 (:doc:`/boundary_legs`)."""
         match_types(UT3Frame.squash_tails, locals())
-        return _frame_of(ufv_operations.ufv_squash_tails(self.data, left_boundary, right_boundary))
+        return UT3Frame(*ufv_operations.ufv_squash_tails(self.apply_masks().supercores, left_boundary, right_boundary), self.shape,
+                        UT3FrameMasks(*masking.ufv_squash_tails_masks(self.masks.data, left_boundary, right_boundary)))
 
     def segment(
             self,
@@ -497,7 +514,10 @@ class UT3Frame(common.ExplicitEquality):
         """The piece at the sites ``start, ..., stop - 1``, at the same padded widths.
 
         The uniform twin of :py:meth:`T3Frame.segment <t3toolbox.tangent_vectors.T3Frame.segment>`."""
-        return _frame_of(ufv_operations.ufv_segment(self.data, start, stop))
+        return self._piece(ufv_operations.ufv_segment(self.supercores, start, stop), start, stop)
+
+    def _piece(self, supercores, start, stop):  # the supercores of a segment, as a UT3Frame with their mode sizes and masks
+        return UT3Frame(*supercores, self.shape[start:stop], UT3FrameMasks(*masking.ufv_segment_masks(self.masks.data, start, stop)))
 
     @staticmethod
     def concatenate(
@@ -518,7 +538,12 @@ class UT3Frame(common.ExplicitEquality):
         [1, 2, 3, 2, 1] True
         """
         frames = bvf._require_pieces(frames, UT3Frame, 'UT3Frame.from_t3frame(frame)')
-        return _frame_of(ufv_operations.ufv_concatenate([f.data for f in frames]))
+        return UT3Frame._joined(ufv_operations.ufv_concatenate([f.supercores for f in frames]), frames)
+
+    @staticmethod
+    def _joined(supercores, frames):  # the supercores of the pieces joined, as a UT3Frame with their mode sizes and masks
+        return UT3Frame(*supercores, sum((f.shape for f in frames), ()),
+                        UT3FrameMasks(*masking.ufv_concatenate_masks([f.masks.data for f in frames])))
 
     @staticmethod
     def random_orthogonal(
@@ -568,13 +593,14 @@ class UT3Frame(common.ExplicitEquality):
     # ------------------------------------------------------------- save / load
     def save(self, file) -> None:
         """Save the four supercores, ``shape`` and the masks to a ``.npz`` file (load with :py:meth:`load`)."""
-        ufv_operations.ufv_save(file, self.data, kind='UT3Frame')
+        ufv_operations.ufv_save(file, self.supercores, self.shape, self.masks.data, kind='UT3Frame')
 
     @staticmethod
     def load(file, use_jax: bool = False) -> 'UT3Frame':
         """Load a frame saved by :py:meth:`save`. The supercores follow ``use_jax``; the masks stay host numpy. A file
         saved by another class raises ``ValueError``."""
-        return _frame_of(ufv_operations.ufv_load(file, use_jax=use_jax, kind='UT3Frame'))
+        supercores, shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind='UT3Frame')
+        return UT3Frame(*supercores, shape, UT3FrameMasks(*masks))
 
     # ------------------------------------------------------------- dtype / copy / repr
     @ft.cached_property
@@ -622,11 +648,9 @@ class UT3Frame(common.ExplicitEquality):
 
     def unstack(self):  # an array-like tree (shaped like C) of unstacked frames
         """Unstack over the stack ``C`` into a nested tuple of frames, shaped like ``C``."""
-        return stacking.apply_func_to_leaf_subtrees(
-            ufv_operations.ufv_unstack(self.data),
-            _frame_of,
-            ufv_operations.ufv_leaf_structure(self.d),
-        )
+        return ut3._map_leaf_pairs(lambda supercores, masks: UT3Frame(*supercores, self.shape, UT3FrameMasks(*masks)),
+                                   ufv_operations.ufv_unstack(self.supercores), masking.ufv_unstack_masks(self.masks.data),
+                                   len(self.stack_shape))
 
     @staticmethod
     def stack(
@@ -634,8 +658,16 @@ class UT3Frame(common.ExplicitEquality):
     ) -> 'UT3Frame':
         """Stack a nested tuple of frames into one frame; the inverse of :py:meth:`unstack`. The masks may differ
         across the stack; the padded widths and ``shape`` may not."""
-        data_tree = stacking.apply_func_to_leaf_subtrees(xx, lambda b: b.data, None)
-        return _frame_of(ufv_operations.ufv_stack(data_tree))
+        return UT3Frame._stacked(ufv_operations.ufv_stack(stacking.apply_func_to_leaf_subtrees(xx, lambda f: f.supercores, None)), xx)
+
+    @staticmethod
+    def _stacked(supercores, xx):  # the supercores of a tree of frames stacked, as a UT3Frame with their mode sizes and masks
+        shapes = set()
+        stacking.apply_func_to_leaf_subtrees(xx, lambda f: shapes.add(f.shape), None)
+        if len(shapes) > 1:
+            raise ValueError('a stack has one shape: the mode sizes N of its elements must be the same; got %s' % sorted(shapes))
+        masks = masking.ufv_stack_masks(stacking.apply_func_to_leaf_subtrees(xx, lambda f: f.masks.data, None))
+        return UT3Frame(*supercores, *shapes, UT3FrameMasks(*masks))
 
     # ------------------------------------------------------------- the sampling transposes
     def probe_transpose(
@@ -1043,13 +1075,13 @@ class UT3BasePoint(common.ExplicitEquality):
     def save(self, file) -> None:
         """Save the frame and the centers to a ``.npz`` file (load with :py:meth:`load`)."""
         f = self.frame
-        ufv_operations.ufv_save(file, f.supercores + self.centers + (f.shape, f.masks.data), kind='UT3BasePoint')
+        ufv_operations.ufv_save(file, f.supercores + self.centers, f.shape, f.masks.data, kind='UT3BasePoint')
 
     @staticmethod
     def load(file, use_jax: bool = False) -> 'UT3BasePoint':
         """Load a base point saved by :py:meth:`save`; a file saved by another class raises ``ValueError``."""
-        *sc, shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind='UT3BasePoint')
-        return UT3BasePoint(_frame_of(tuple(sc[:4]) + (shape, masks)), (sc[4], sc[5]))
+        (*supercores, Vc, Hc), shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind='UT3BasePoint')
+        return UT3BasePoint(UT3Frame(*supercores, shape, UT3FrameMasks(*masks)), (Vc, Hc))
 
     def to_ut3(
             self: Annotated['UT3BasePoint', Spec(point='X')],
@@ -1134,19 +1166,16 @@ class UT3BasePoint(common.ExplicitEquality):
 
     def unstack(self):  # an array-like tree (shaped like C) of unstacked base points
         """Unstack over the stack ``C`` into a nested tuple of base points, shaped like ``C``."""
-        paired = utv_operations.utv_unstack_frame_stack(self.frame.data, self.centers)
-        leaf_structure = (ufv_operations.ufv_leaf_structure(self.d), (None, None))
-        return stacking.apply_func_to_leaf_subtrees(
-            paired, lambda fc: UT3BasePoint(_frame_of(fc[0]), tuple(fc[1])), leaf_structure)
+        return _unstacked_over_frames(UT3BasePoint, self.frame, self.centers)
 
     @staticmethod
     def stack(
             xx,  # an array-like tree of UT3BasePoints
     ) -> 'UT3BasePoint':
         """Stack a nested tuple of base points into one; the inverse of :py:meth:`unstack`."""
-        frame_data, centers = utv_operations.utv_stack_frame_stack(stacking.apply_func_to_leaf_subtrees(
-            xx, lambda p: bvf._of_class(p, UT3BasePoint, 'UT3BasePoint.stack') and (p.frame.data, p.centers), None))
-        return UT3BasePoint(_frame_of(frame_data), tuple(centers))
+        frame, centers = utv_operations.utv_stack_frame_stack(stacking.apply_func_to_leaf_subtrees(
+            xx, lambda p: bvf._of_class(p, UT3BasePoint, 'UT3BasePoint.stack') and (p.frame.supercores, p.centers), None))
+        return UT3BasePoint(UT3Frame._stacked(frame, stacking.apply_func_to_leaf_subtrees(xx, lambda p: p.frame, None)), centers)
 
     def reverse(
             self,
@@ -1193,8 +1222,7 @@ class UT3BasePoint(common.ExplicitEquality):
         The uniform twin of :py:meth:`T3BasePoint.squash_tails
         <t3toolbox.tangent_vectors.T3BasePoint.squash_tails>`."""
         match_types(UT3BasePoint.squash_tails, locals())
-        frame, centers = utv_operations.utv_squash_tails(self.frame.data, self.centers, left_boundary, right_boundary)
-        return UT3BasePoint(_frame_of(frame), centers)
+        return _squashed(UT3BasePoint, self.frame, self.centers, left_boundary, right_boundary)
 
     def segment(
             self,
@@ -1219,8 +1247,8 @@ class UT3BasePoint(common.ExplicitEquality):
 
         The uniform twin of :py:meth:`T3BasePoint.segment <t3toolbox.tangent_vectors.T3BasePoint.segment>`,
         which says what a piece of a base point is."""
-        frame, centers = utv_operations.utv_segment(self.frame.data, self.centers, start, stop)
-        return UT3BasePoint(_frame_of(frame), centers)
+        frame, centers = utv_operations.utv_segment(self.frame.supercores, self.centers, start, stop)
+        return UT3BasePoint(self.frame._piece(frame, start, stop), centers)
 
     @staticmethod
     def concatenate(
@@ -1231,8 +1259,8 @@ class UT3BasePoint(common.ExplicitEquality):
         The uniform twin of :py:meth:`T3BasePoint.concatenate
         <t3toolbox.tangent_vectors.T3BasePoint.concatenate>`."""
         points = bvf._require_pieces(points, UT3BasePoint, 'UT3BasePoint.from_t3basepoint(x)')
-        frame, centers = utv_operations.utv_concatenate([p.data for p in points])
-        return UT3BasePoint(_frame_of(frame), centers)
+        frame, centers = utv_operations.utv_concatenate([(p.frame.supercores, p.centers) for p in points])
+        return UT3BasePoint(UT3Frame._joined(frame, [p.frame for p in points]), centers)
 
     def allclose(
             self,
@@ -1334,15 +1362,15 @@ class UT3BasePoint(common.ExplicitEquality):
         (3, 4, 6) (3, 4, 4, 4)
         """
         match_types(UT3BasePoint.augmented, locals(), notes=_X_OLD_NOTES)
-        old_frame, old_centers = _old_base_point_data(x_old, sharing, 'UT3BasePoint.augmented')
+        old_frame, old_frame_masks, old_centers = _old_base_point(x_old, sharing, 'UT3BasePoint.augmented')
         tucker_ranks, tt_ranks = _manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, x_old.stack_shape, sharing, 'UT3BasePoint.augmented')
         nD, _, rL, _ = masking.ufv_frame_widths(x_old.N, x_old.n, x_old.r)      # x_old's frame's; the zero tensor's is empty
-        frame, split = uniform_augmented_frames.ufv_augmented_frame(
-            old_frame, tucker_ranks, tt_ranks, sharing=sharing, seed=seed,
+        frame, frame_masks, split = uniform_augmented_frames.ufv_augmented_frame(
+            old_frame, x_old.shape, old_frame_masks, tucker_ranks, tt_ranks, sharing=sharing, seed=seed,
             tucker_block=nD if tucker_block is None else tucker_block, tt_block=rL if tt_block is None else tt_block)
-        old_masks = None if old_centers is None else masking.ufv_coordinate_masks(old_frame[5])
-        return UT3BasePoint(_frame_of(frame), uniform_augmented_frames.ufv_augmented_centers(old_centers, old_masks,
-                                                                                       frame)), split
+        old_masks = None if old_centers is None else masking.ufv_coordinate_masks(old_frame_masks)
+        centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, frame, x_old.shape, old_masks, frame_masks)
+        return UT3BasePoint(UT3Frame(*frame, x_old.shape, UT3FrameMasks(*frame_masks)), centers), split
 
     def at_augmented_frame(
             self: Annotated['UT3BasePoint', Spec(point='X')],
@@ -1403,7 +1431,7 @@ class UT3BasePoint(common.ExplicitEquality):
         """
         match_types(UT3BasePoint.at_augmented_frame, locals())
         return UT3BasePoint(frame, uniform_augmented_frames.ufv_augmented_centers(
-            self.centers, masking.ufv_coordinate_masks(self.frame.data[5]), frame.data))
+            self.centers, frame.supercores, frame.shape, masking.ufv_coordinate_masks(self.frame.masks.data), frame.masks.data))
 
 
 def _packed_frame(
@@ -1691,8 +1719,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
     def save(self, file) -> None:
         """Save the frame and the coordinates to a ``.npz`` file (load with :py:meth:`load`)."""
         f = self.frame
-        ufv_operations.ufv_save(file, f.supercores + self.coordinates + (f.shape, f.masks.data),
-                                kind=type(self).__name__)
+        ufv_operations.ufv_save(file, f.supercores + self.coordinates, f.shape, f.masks.data, kind=type(self).__name__)
 
     @classmethod
     def load(
@@ -1701,8 +1728,8 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
             use_jax: bool = False,
     ) -> '_UniformCoordinatesAtFrame':  # of this class
         """Load what :py:meth:`save` saved; a file saved by another class raises ``ValueError``."""
-        *sc, shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind=cls.__name__)
-        return cls(_frame_of(tuple(sc[:4]) + (shape, masks)), (sc[4], sc[5]))
+        (*supercores, V, H), shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind=cls.__name__)
+        return cls(UT3Frame(*supercores, shape, UT3FrameMasks(*masks)), (V, H))
 
     def reverse(
             self,
@@ -1746,8 +1773,8 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
     ]:  # of this class; e sites, start to stop-1, at the same padded widths; M[i] = N[start+i], and so on
         """The piece at the sites ``start, ..., stop - 1``: the frame's piece (:py:meth:`UT3Frame.segment`) and the
         coordinates at those sites."""
-        frame, coordinates = utv_operations.utv_segment(self.frame.data, self.coordinates, start, stop)
-        return type(self)(_frame_of(frame), coordinates)
+        frame, coordinates = utv_operations.utv_segment(self.frame.supercores, self.coordinates, start, stop)
+        return type(self)(self.frame._piece(frame, start, stop), coordinates)
 
     @classmethod
     def concatenate(
@@ -1757,8 +1784,8 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         """Join pieces end to end: the frames as in :py:meth:`UT3Frame.concatenate` (padded to common widths), the
         coordinates padded alike and concatenated. The gauge is not kept across the join."""
         pieces = bvf._require_pieces(pieces, cls, 'UT3Tangent.from_t3tangent(v) or UT3Cotangent.from_t3cotangent(g)')
-        frame, coordinates = utv_operations.utv_concatenate([v.data for v in pieces])
-        return cls(_frame_of(frame), coordinates)
+        frame, coordinates = utv_operations.utv_concatenate([(v.frame.supercores, v.coordinates) for v in pieces])
+        return cls(UT3Frame._joined(frame, [v.frame for v in pieces]), coordinates)
 
     # ---- stacks ---------------------------------------------------------------------------------------------------
     def sum_tangents(
@@ -1790,10 +1817,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
     def unstack_frame(self):  # of this class if C = (), else a nested tuple of them
         """Unstack over ``C`` into a nested tuple shaped like ``C``; the leaves are at different frames, whose ranks
         may differ."""
-        paired = utv_operations.utv_unstack_frame_stack(self.frame.data, self.coordinates)
-        leaf_structure = (ufv_operations.ufv_leaf_structure(self.d), (None, None))
-        return stacking.apply_func_to_leaf_subtrees(
-            paired, lambda fv: type(self)(_frame_of(fv[0]), tuple(fv[1])), leaf_structure)
+        return _unstacked_over_frames(type(self), self.frame, self.coordinates)
 
     @classmethod
     def stack_tangents(
@@ -1823,9 +1847,9 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         for t in leaves[1:]:
             if key(t) != key(leaves[0]):
                 raise ValueError('stack_frame: every leaf must have the same padded widths, mode sizes and stack K')
-        frame_data, coordinates = utv_operations.utv_stack_frame_stack(
-            stacking.apply_func_to_leaf_subtrees(tree, lambda t: (t.frame.data, t.coordinates), None))
-        return cls(_frame_of(frame_data), coordinates)
+        frame, coordinates = utv_operations.utv_stack_frame_stack(
+            stacking.apply_func_to_leaf_subtrees(tree, lambda t: (t.frame.supercores, t.coordinates), None))
+        return cls(UT3Frame._stacked(frame, stacking.apply_func_to_leaf_subtrees(tree, lambda t: t.frame, None)), coordinates)
 
     # ---- ragged <-> uniform ---------------------------------------------------------------------------------------
     def _to_ragged(self):
@@ -1993,9 +2017,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         The uniform twin of :py:meth:`T3Tangent.squash_tails
         <t3toolbox.tangent_vectors.T3Tangent.squash_tails>`."""
         match_types(UT3Tangent.squash_tails, locals())
-        frame, coordinates = utv_operations.utv_squash_tails(self.frame.data, self.coordinates, left_boundary,
-                                                             right_boundary)
-        return UT3Tangent(_frame_of(frame), coordinates)
+        return _squashed(UT3Tangent, self.frame, self.coordinates, left_boundary, right_boundary)
 
     # ---- the gauge ------------------------------------------------------------------------------------------------
     def gauged(
@@ -2339,9 +2361,9 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         match_types(UT3Tangent.align_augmented, locals())
         if tucker_ranks is not None and tt_ranks is not None:
             tucker_ranks, tt_ranks = _manifold_ranks(self.shape, tucker_ranks, tt_ranks, self.frame_stack_shape, sharing, 'UT3Tangent.align_augmented')
-        frame, movement = uniform_augmented_frames.utv_align_augmented_frame(
-            self.frame.data, self.coordinates, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
-        return _frame_of(frame), movement
+        frame, frame_masks, movement = uniform_augmented_frames.utv_align_augmented_frame(
+            self.frame.supercores, self.coordinates, self.shape, self.frame.masks.data, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
+        return UT3Frame(*frame, self.shape, UT3FrameMasks(*frame_masks)), movement
 
     # ---- ragged <-> uniform ---------------------------------------------------------------------------------------
     def to_t3tangent(self):  # a T3Tangent if unstacked, else a nested tree (shaped like the stack) of unstacked ones
@@ -2520,9 +2542,9 @@ def ut3_orthogonal_representations(
     '''
     match_types(ut3_orthogonal_representations, locals())
     safety_mod.check_numerical_properties(ut3_orthogonal_representations, locals())
-    frame_data, coordinate_data = ufv_conversions.ut3_orthogonal_representations(
-        x.data, already_left_orthogonal=already_left_orthogonal)
-    return UT3BasePoint(_frame_of(frame_data), tuple(coordinate_data[:2]))
+    frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(
+        x.supercores, x.shape, x.masks.data, already_left_orthogonal=already_left_orthogonal)
+    return UT3BasePoint(UT3Frame(*frame, x.shape, UT3FrameMasks(*frame_masks)), centers)
 
 def ut3svd_orthogonal_representations(
         x:               ut3.UniformTuckerTensorTrain,
@@ -2595,7 +2617,7 @@ def _manifold_ranks(
     return ranks.manifold_ranks(shape, full(n), full(r), sharing, who)
 
 
-def _old_base_point_data(
+def _old_base_point(
         x_old:    'ut3.UniformTuckerTensorTrain',
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]],
         who:      str,
@@ -2605,17 +2627,13 @@ def _old_base_point_data(
         Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
         Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
         Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-            ],
-            Spec(name='masks')
-        ],
-    ],  # the frame's; the empty frame for a structurally zero x_old
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+    ],  # the frame and its masks; the empty frame for a structurally zero x_old
     Optional[
         Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -2634,22 +2652,22 @@ def _old_base_point_data(
         if not np.all(zero):
             raise ValueError('%s: the stack mixes structurally zero and nonzero old points; align the elements '
                              'separately' % who)
-        return uniform_augmented_frames.ufv_empty_frame(x_old.shape, x_old.N, x_old.stack_shape,
-                                                     use_jax=common.tree_contains_jax(x_old.supercores),
-                                                     legs=(x_old.masks.tt_edge_mask[0], x_old.masks.tt_edge_mask[-1])), None
+        return (*uniform_augmented_frames.ufv_empty_frame(x_old.shape, x_old.N, x_old.stack_shape,
+                                                          use_jax=common.tree_contains_jax(x_old.supercores),
+                                                          legs=(x_old.masks.tt_edge_mask[0], x_old.masks.tt_edge_mask[-1])), None)
     if sharing is not None and safety_mod.checks_active(*x_old.supercores):
         safety_mod.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
                            '%s: x_old does not have tied Tucker factors under sharing=%r (share it first)'
                            % (who, tuple(sharing)))
-    return ufv_conversions.ut3_orthogonal_representations(x_old.data)
+    return ufv_conversions.ut3_orthogonal_representations(x_old.supercores, x_old.shape, x_old.masks.data)
 
 
 @ft.lru_cache(maxsize=None)     # one function per projection: the whole-loop jit keys on it
 def _projection_on_data(
         project: Callable,  # project(frame, hint) -> a UT3Tangent at frame
-) -> Callable:  # (frame data, hint) -> the tangent's coordinates
+) -> Callable:  # (frame, hint, shape, frame_masks) -> the tangent's coordinates
     """A projection on frontend objects as the backend loop calls it, on raw data."""
-    return lambda frame, hint: project(_frame_of(frame), hint).coordinates
+    return lambda frame, hint, shape, frame_masks: project(UT3Frame(*frame, shape, UT3FrameMasks(*frame_masks)), hint).coordinates
 
 
 def ufv_aligned_augmented_frame(
@@ -2768,8 +2786,9 @@ def ufv_aligned_augmented_frame(
     """
     match_types(ufv_aligned_augmented_frame, locals())
     tucker_ranks, tt_ranks = _manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, (), sharing, 'ufv_aligned_augmented_frame')
-    frame, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
-        old_frame.data, tucker_ranks, tt_ranks, hint, _projection_on_data(project), level_widths, sharing=sharing,
+    shape = old_frame.shape
+    frame, frame_masks, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
+        old_frame.supercores, shape, old_frame.masks.data, tucker_ranks, tt_ranks, hint, _projection_on_data(project), level_widths, sharing=sharing,
         oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol,
         alternate=alternate, seed=seed, use_jit=use_jit)
-    return _frame_of(frame), movements
+    return UT3Frame(*frame, shape, UT3FrameMasks(*frame_masks)), movements

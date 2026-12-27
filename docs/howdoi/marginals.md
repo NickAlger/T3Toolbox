@@ -9,17 +9,18 @@ expectation, multiply each Tucker core by the weights of its mode and then sum. 
 the full sum only.
 
 The table gives each operation in each layer, and each column is run as a complete program in the
-section its heading links to. Frontend: `x` is an object. Backend: `x` is the raw data (`.data`).
+section its heading links to. Frontend: `x` is an object. Backend: `x` is the raw data (`.data`); on the
+uniform backend it is the supercores alone, with `shape` and the masks beside it.
 `ws` is a list of `d` weight vectors, one per mode, and `W` is the same weights as a rank-1 T3.
 
 | To compute | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
 | Sum over some modes | [`x.sum(axis=(1, 2))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum), ragged only | [`t3_sum(x, axis=(1, 2))`](#t3toolbox.backend.algebra.t3_operations.t3_sum) | [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3), then `t3_sum` |
-| Sum over all modes | [`x.sum()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum) | `t3_sum(x)` | [`ut3_full_sum(ut3_apply_masks(x[:2], x[2], x[3]))`](#t3toolbox.backend.sampling.ut3_sampling.ut3_full_sum) |
+| Sum over all modes | [`x.sum()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum) | `t3_sum(x)` | [`ut3_full_sum(ut3_apply_masks(x, shape, masks))`](#t3toolbox.backend.sampling.ut3_sampling.ut3_full_sum) |
 | Mean | `x.sum() / math.prod(x.shape)`; `x.sum(axis=1) / x.shape[1]` ragged only | the sum divided by the mode sizes | the sum divided by the mode sizes |
 | Weight each mode | scale the Tucker cores, or [`x * W`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__); ragged only (uniform: via `to_t3`) | `(tuple(B * w for B, w in zip(x[0], ws)), x[1])` | multiply the Tucker supercore by the weights, zero-padded to `(d, N)` |
-| Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(ut3_apply_masks(x[:2], x[2], x[3]), ut3_apply_masks(W[:2], W[2], W[3]), x[2])`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
-| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame[:4], u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
+| Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(ut3_apply_masks(x, shape, masks), ut3_apply_masks(W, shape, W_masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
+| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 On uniform objects the frontend partial sum raises; convert with `to_t3` first. In the backend, `W`
 is the raw data of a rank-1 T3, from
@@ -396,9 +397,8 @@ True
 Complete program: [marginals_backend_uniform.py](../../examples/howdoi/marginals_backend_uniform.py)
 
 [`ut3_full_sum`](#t3toolbox.backend.sampling.ut3_sampling.ut3_full_sum) takes
-the two supercores `(tucker_supercore, tt_supercore)` and sums over every slot of them, so mask them first:
-the first two parts of [`ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks) of the raw data
-`(tucker_supercore, tt_supercore, shape, masks)`. The Tucker supercore has shape `(d, n, N)`, with
+the two supercores `(tucker_supercore, tt_supercore)` and sums over every slot of them, so mask them first,
+with [`ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks). The Tucker supercore has shape `(d, n, N)`, with
 every mode padded to the largest size `N` (and stack axes after `d`, if any), so pad the weights to
 `(d, N)` with zeros and reshape them to broadcast. For a partial sum, convert with
 [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3) and use `t3_sum`.
@@ -414,10 +414,11 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 np.random.seed(0)
 x_object = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-x = x_object.data  # (tucker_supercore, tt_supercore, shape, masks)
-X = ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+shape, masks = x_object.shape, x_object.masks.data
+x = ut3_apply_masks(x_object.supercores, shape, masks)  # (tucker_supercore, tt_supercore), zero in the padding
+X = ut3_to_dense(x, shape)
 
-print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(x[:2], x[2], x[3])), X.sum()))
+print(np.isclose(ut3_sampling.ut3_full_sum(x), X.sum()))
 
 ws = [np.random.rand(N) for N in X.shape]
 d, N = x[0].shape[0], x[0].shape[-1]
@@ -425,14 +426,13 @@ padded = np.zeros((d, N))                      # pad with zeros
 for i, w in enumerate(ws):
     padded[i, :len(w)] = w
 B = x[0] * padded.reshape((d,) + (1,) * (x[0].ndim - 2) + (N,))  # broadcast over any stack and the rank axis n
-xw = (B,) + x[1:]
-print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(xw[:2], xw[2], xw[3])), np.einsum('ijk,i,j,k->', X, *ws)))
+print(np.isclose(ut3_sampling.ut3_full_sum((B, x[1])), np.einsum('ijk,i,j,k->', X, *ws)))
 
-W = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws])).data  # rank-1 weights
-print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(x[:2], x[2], x[3]), ut3_apply_masks(W[:2], W[2], W[3]), x[2]), np.einsum('ijk,i,j,k->', X, *ws)))
+W, _, W_masks = ut3_conversions.t3_to_ut3(t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws]).data)
+W = ut3_apply_masks(W, shape, W_masks)  # rank-1 weights
+print(np.isclose(ut3_linalg.ut3_inner(x, W, shape), np.einsum('ijk,i,j,k->', X, *ws)))
 
-m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x[:2], x[2], x[3]), axis=1)
+m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x, shape, masks), axis=1)
 print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
 ```
 
@@ -448,16 +448,15 @@ supercores of a uniform T3 first:
 
 ```python
 point = t3t.MANIFOLD.base_point(x_object).frame
-frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
-shape = frame[4]
-t = ut3_apply_masks(utv_operations.utv_to_ut3(frame[:4], u), shape, utv_operations.utv_to_ut3_masks(frame[5]))
+frame, frame_masks = point.supercores, point.masks.data  # frame: (down, up, left, right)
+u = t3t.MANIFOLD.randn(point).coordinates                # (tucker_coordinates, tt_coordinates)
+t = ut3_apply_masks(utv_operations.utv_to_ut3(frame, u), shape, utv_operations.utv_to_ut3_masks(frame_masks))
 U = ut3_to_dense(t, shape)
 
 print(np.isclose(ut3_sampling.ut3_full_sum(t), U.sum()))
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
-print(np.isclose(ut3_linalg.ut3_inner(t, ut3_apply_masks(W[:2], W[2], W[3]), shape), integral))
+print(np.isclose(ut3_linalg.ut3_inner(t, W, shape), integral))
 ```
 
 ```text

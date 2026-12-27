@@ -18,27 +18,28 @@ the sections its heading links to.
   same for ragged and uniform objects, except where marked. On uniform objects the classes are
   `UT3Frame`, `UT3BasePoint` and `UT3Tangent`; the geometry is the same `MANIFOLD`.
 - **Backend**: `x`, `y`, `frame`, `u`, `g` are the raw arrays the objects hold (`.data`), and the
-  operations are plain functions.
+  operations are plain functions. On the uniform backend `x` and `frame` are the supercores alone, and `shape`
+  and the masks are arguments of their own.
 
 | To do | [Frontend](#frames-and-tangent-spaces) | [Ragged backend](#backend-ragged-frames-and-coordinates) | [Uniform backend](#backend-uniform-frames-and-coordinates) |
 |---|---|---|---|
-| `x` at its frame | [`MANIFOLD.base_point(x)`](#t3toolbox.manifold.ManifoldGeometry.base_point), [`t3_orthogonal_representations(x)`](#t3toolbox.tangent_vectors.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
-| Frame at a random point | [`T3Frame.random_orthogonal(shape, tucker_ranks, tt_ranks)`](#t3toolbox.tangent_vectors.T3Frame.random_orthogonal) | `t3_orthogonal_representations(`[`t3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn)`)[0]` | `ut3_orthogonal_representations(`[`ut3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn)`)[0]` |
-| The point of a base point | [`p.to_t3()`](#t3toolbox.tangent_vectors.T3BasePoint.to_t3); uniform: [`p.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.to_ut3) | [`fv_point_cores(frame, centers)`](#t3toolbox.backend.algebra.fv_operations.fv_point_cores) | [`ufv_point_cores(frame[:4], centers)`](#t3toolbox.backend.algebra.ufv_operations.ufv_point_cores), its masks [`ufv_point_cores_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_point_cores_masks) |
-| Is the frame orthogonal | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5])`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
+| `x` at its frame | [`MANIFOLD.base_point(x)`](#t3toolbox.manifold.ManifoldGeometry.base_point), [`t3_orthogonal_representations(x)`](#t3toolbox.tangent_vectors.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x, shape, masks)[:2]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
+| Frame at a random point | [`T3Frame.random_orthogonal(shape, tucker_ranks, tt_ranks)`](#t3toolbox.tangent_vectors.T3Frame.random_orthogonal) | `t3_orthogonal_representations(`[`t3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn)`)[0]` | `ut3_orthogonal_representations` of [`ut3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
+| The point of a base point | [`p.to_t3()`](#t3toolbox.tangent_vectors.T3BasePoint.to_t3); uniform: [`p.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.to_ut3) | [`fv_point_cores(frame, centers)`](#t3toolbox.backend.algebra.fv_operations.fv_point_cores) | [`ufv_point_cores(frame, centers)`](#t3toolbox.backend.algebra.ufv_operations.ufv_point_cores), its masks [`ufv_point_cores_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_point_cores_masks) |
+| Is the frame orthogonal | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame, shape, frame_masks)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
 | Dimension of the tangent space | [`manifold_dim(x.structure)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | the same |
 | Random vector (gauged) | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn) | [`fv_coordinates_randn`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_randn), then [`tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | random supercores, then [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
 | Zero vector | [`T3Tangent.zeros(frame)`](#t3toolbox.tangent_vectors.T3Tangent.zeros), [`T3Tangent.zeros_like(u)`](#t3toolbox.tangent_vectors.T3Tangent.zeros_like) | [`fv_coordinates_zeros(fv_coordinate_shapes(frame))`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_zeros) | zero supercores |
 | One coordinate set to 1 (not gauged) | [`T3Tangent.unit(frame, index)`](#t3toolbox.tangent_vectors.T3Tangent.unit) | [`fv_coordinates_unit(shapes, index)`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_unit) | zero supercores with one entry set to 1 |
-| Project a T3 onto the tangent space | [`MANIFOLD.project_ambient(frame, y)`](#t3toolbox.manifold.ManifoldGeometry.project_ambient) | [`tv_project_t3_onto_tangent_space(frame, y)`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space) | [`utv_project_ut3_onto_tangent_space(frame[:4], y[:2], frame[4], frame[5], y[3])`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space) |
+| Project a T3 onto the tangent space | [`MANIFOLD.project_ambient(frame, y)`](#t3toolbox.manifold.ManifoldGeometry.project_ambient) | [`tv_project_t3_onto_tangent_space(frame, y)`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space) | [`utv_project_ut3_onto_tangent_space(frame, y, shape, frame_masks, y_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space) |
 | Project a dense tensor | [`MANIFOLD.project_ambient(frame, Y)`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), ragged only | [`tv_project_dense_onto_tangent_space(frame, Y)`](#t3toolbox.backend.algebra.tv_operations.tv_project_dense_onto_tangent_space) | none |
-| Is it gauged | [`u.is_gauged()`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.tangent_vectors.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame[:4], u, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
-| Gauge, keeping the vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame[:4], g, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| The vector a covector represents (Riesz map) | [`MANIFOLD.riesz(c)`](#t3toolbox.manifold.ManifoldGeometry.riesz) | [`tv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
-| Convert to a T3, or dense | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3), [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_ut3(frame[:4], u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) and its masks `utv_to_ut3_masks(frame[5])`; dense as a uniform T3 |
-| Step to a new point (retract) | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract), `p` the base point | [`tv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame[:4], centers, u, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
-| Move a vector to another tangent space | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u))` | `utv_project_ut3_onto_tangent_space` of `utv_to_ut3(frame[:4], u)` with its masks, and `utv_to_ut3_boundaries(frame[:4], u, 'open', 'open')` as the boundary arguments |
-| Scale each vector to unit norm | [`u.normalized()`](#t3toolbox.tangent_vectors.T3Tangent.normalized) | [`corewise_stack_scale(u, 1 / corewise_stack_norm(tv_oblique_gauge_projection(frame, u), len(K + C)))`](#t3toolbox.backend.base.corewise.corewise_stack_scale) | `(u[0] / s[..., None, None], u[1] / s[..., None, None, None])`, `g = utv_oblique_gauge_projection(frame[:4], u, frame[4], frame[5])`, `s = utv_corewise_inner(g, g, shape, masks, len(K + C)) ** 0.5`, with `shape = frame[4]`, `masks = ufv_coordinate_masks_over_stack(frame[5], C, K + C)` |
+| Is it gauged | [`u.is_gauged()`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.tangent_vectors.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame, u, shape, frame_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
+| Gauge, keeping the vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g, shape, frame_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| The vector a covector represents (Riesz map) | [`MANIFOLD.riesz(c)`](#t3toolbox.manifold.ManifoldGeometry.riesz) | [`tv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g, shape, frame_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
+| Convert to a T3, or dense | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3), [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) and its masks `utv_to_ut3_masks(frame_masks)`; dense as a uniform T3 |
+| Step to a new point (retract) | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract), `p` the base point | [`tv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u, shape, frame_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
+| Move a vector to another tangent space | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u))` | `utv_project_ut3_onto_tangent_space` of `utv_to_ut3(frame, u)` with its masks, and `utv_to_ut3_boundaries(frame, u, 'open', 'open')` as the boundary arguments |
+| Scale each vector to unit norm | [`u.normalized()`](#t3toolbox.tangent_vectors.T3Tangent.normalized) | [`corewise_stack_scale(u, 1 / corewise_stack_norm(tv_oblique_gauge_projection(frame, u), len(K + C)))`](#t3toolbox.backend.base.corewise.corewise_stack_scale) | `(u[0] / s[..., None, None], u[1] / s[..., None, None, None])`, `g = utv_oblique_gauge_projection(frame, u, shape, frame_masks)`, `s = utv_corewise_inner(g, g, shape, masks, len(K + C)) ** 0.5`, with `masks = ufv_coordinate_masks_over_stack(frame_masks, C, K + C)` |
 
 The frontend sections are [frames and tangent spaces](#frames-and-tangent-spaces),
 [making tangent vectors](#make-tangent-vectors), [the gauge](#the-gauge),
@@ -761,8 +762,8 @@ True
 
 Complete program: [tangent_vectors_backend_uniform.py](../../examples/howdoi/tangent_vectors_backend_uniform.py)
 
-A uniform frame is `(down, up, left, right, shape, masks)` with four supercores, and uniform
-coordinates are two supercores `(tucker_coordinates, tt_coordinates)`, read through the frame's masks. The
+A uniform frame in the backend is three values: `frame`, the four supercores `(down, up, left, right)`; its `shape`; and its four masks.
+Uniform coordinates are two supercores `(tucker_coordinates, tt_coordinates)`, read through the frame's masks. The
 functions are in [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions),
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations) and
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations). There is no constructor for random
@@ -779,34 +780,35 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # a random point
-y = ut3_constructors.ut3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+shape = (10, 11, 12)
+x, x_masks = ut3_constructors.ut3_corewise_randn(shape, (3, 5, 2), (1, 3, 2, 1))  # a random point
+y, y_masks = ut3_constructors.ut3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
 
-def ut3_dense(x):  # the tensor of the raw data x of a T3
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+def ut3_dense(cores, masks):  # the tensor of a uniform T3
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-X, Y = ut3_dense(x), ut3_dense(y)
+X, Y = ut3_dense(x, x_masks), ut3_dense(y, y_masks)
 
-frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
-print(ufv_operations.ufv_frame_orthogonality_residual(frame[:4], frame[4], frame[5]) < 1e-12)
-point = (*ufv_operations.ufv_point_cores(frame[:4], centers), frame[4],  # the point, from its centers
-         ufv_masking.ufv_point_cores_masks(frame[5]))
-print(np.allclose(ut3_dense(point), X))
-shapes = ufv_operations.ufv_coordinate_shapes(frame[:4])
+frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(x, shape, x_masks)
+print(ufv_operations.ufv_frame_orthogonality_residual(frame, shape, frame_masks) < 1e-12)
+point = ufv_operations.ufv_point_cores(frame, centers)  # the point, from its centers
+print(np.allclose(ut3_dense(point, ufv_masking.ufv_point_cores_masks(frame_masks)), X))
+shapes = ufv_operations.ufv_coordinate_shapes(frame)
 print(shapes)
 
 def dense(t):  # the dense tensor of coordinates t at frame
     K = t[0].shape[1:1 + t[0].ndim - frame[0].ndim]  # the stack of t over the frame's
-    return ut3_dense((*utv_operations.utv_to_ut3(frame[:4], t), frame[4], utv_operations.utv_to_ut3_masks(frame[5], K)))
+    return ut3_dense(utv_operations.utv_to_ut3(frame, t), utv_operations.utv_to_ut3_masks(frame_masks, K))
 
-g = tuple(np.random.randn(*shape) for shape in shapes)  # not gauged
-u = utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])
-z = tuple(np.zeros(shape) for shape in shapes)
+g = tuple(np.random.randn(*s) for s in shapes)  # not gauged
+u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shape, frame_masks)
+z = tuple(np.zeros(s) for s in shapes)
 U, G = dense(u), dense(g)
-print(utv_operations.utv_gauge_residual(frame[:4], g, frame[4], frame[5]) > 0.1, utv_operations.utv_gauge_residual(frame[:4], u, frame[4], frame[5]) < 1e-12)
+print(utv_operations.utv_gauge_residual(frame, g, shape, frame_masks) > 0.1,
+      utv_operations.utv_gauge_residual(frame, u, shape, frame_masks) < 1e-12)
 print(np.allclose(dense(z), 0.0))
 
-g_oblique = utv_operations.utv_oblique_gauge_projection(frame[:4], g, frame[4], frame[5])
+g_oblique = utv_operations.utv_oblique_gauge_projection(frame, g, shape, frame_masks)
 print(np.allclose(dense(g_oblique), G))
 ```
 
@@ -822,26 +824,26 @@ True
 Project, retract, transport and normalize:
 
 ```python
-p = utv_operations.utv_project_ut3_onto_tangent_space(frame[:4], y[:2], frame[4], frame[5], y[3])
+p = utv_operations.utv_project_ut3_onto_tangent_space(frame, y, shape, frame_masks, y_masks)
 print(np.isclose(np.sum((Y - dense(p)) * U), 0.0))
 
-cores_new, masks_new = utv_operations.utv_retract(frame[:4], centers, (0.1 * u[0], 0.1 * u[1]), frame[4], frame[5])
-print(cores_new[0].shape, cores_new[1].shape)
-x_new = (*cores_new, frame[4], masks_new)
+x_new, x_new_masks = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]), shape, frame_masks)
+print(x_new[0].shape, x_new[1].shape)
 
-new_frame, _ = ufv_conversions.ut3_orthogonal_representations(x_new)
-u_ut3 = (*utv_operations.utv_to_ut3(frame[:4], u), frame[4], utv_operations.utv_to_ut3_masks(frame[5]))
-left, right = utv_operations.utv_to_ut3_boundaries(frame[:4], u, 'open', 'open')  # how it is attached to the frame's legs
-u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame[:4], u_ut3[:2], new_frame[4], new_frame[5], u_ut3[3], left_boundary=left, right_boundary=right)
-print(utv_operations.utv_gauge_residual(new_frame[:4], u_moved, new_frame[4], new_frame[5]) < 1e-12)
+new_frame, new_masks, _ = ufv_conversions.ut3_orthogonal_representations(x_new, shape, x_new_masks)
+u_ut3, u_masks = utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3_masks(frame_masks)
+left, right = utv_operations.utv_to_ut3_boundaries(frame, u, 'open', 'open')  # how it is attached to the frame's legs
+u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, u_ut3, shape, new_masks, u_masks,
+                                                            left_boundary=left, right_boundary=right)
+print(utv_operations.utv_gauge_residual(new_frame, u_moved, shape, new_masks) < 1e-12)
 
 def randn_gauged():
-    g = tuple(np.random.randn(*shape) for shape in shapes)
-    return utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])
+    g = tuple(np.random.randn(*s) for s in shapes)
+    return utv_operations.utv_orthogonal_gauge_projection(frame, g, shape, frame_masks)
 
 us = utv_operations.utv_stack_tangent_stack([randn_gauged() for _ in range(3)])  # three vectors, K = (3,)
-masks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], (), (3,))   # the frame's, over K
-s = utv_operations.utv_corewise_inner(us, us, frame[4], masks, 1) ** 0.5  # one norm per vector; 1: one stack axis
+masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, (), (3,))  # the frame's, over K
+s = utv_operations.utv_corewise_inner(us, us, shape, masks, 1) ** 0.5  # one norm per vector; 1: one stack axis
 ns = (us[0] / s[..., None, None], us[1] / s[..., None, None, None])
 print(np.allclose(np.linalg.norm(dense(ns).reshape(3, -1), axis=1), 1.0))
 ```
@@ -861,8 +863,7 @@ program draws the direction in the frontend and takes `.coordinates`:
 ux = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 g = t3t.COREWISE.randn(ux)
 x_step = ut3_operations.ut3_corewise_add(ux.supercores, g.coordinates)
-x_step = (*x_step, *ux.data[2:])  # the shape and the masks of ux
-print(np.allclose(ut3_dense(x_step), t3t.COREWISE.retract(ux, g).to_dense()))
+print(np.allclose(ut3_dense(x_step, ux.masks.data), t3t.COREWISE.retract(ux, g).to_dense()))
 ```
 
 ```text

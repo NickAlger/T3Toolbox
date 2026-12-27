@@ -18,13 +18,13 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 4, 3))
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 a, b = (np.pad(np.random.randn(k), (0, ux.r - k)) for k in (2, 3))
 point = t3t.MANIFOLD.base_point(ux).frame
-frame = point.data                             # (down, up, left, right, shape, masks)
-shape, frame_masks = frame[4], frame[5]
+frame = point.supercores                       # (down, up, left, right)
+shape, frame_masks = point.shape, point.masks.data
 tangent = t3t.MANIFOLD.randn(point)
 u = tangent.coordinates                        # (tucker_coordinates, tt_coordinates)
 
-z = utv_operations.utv_to_ut3(frame[:4], u)
-left, right = utv_operations.utv_to_ut3_boundaries(frame[:4], u, a, b)
+z = utv_operations.utv_to_ut3(frame, u)
+left, right = utv_operations.utv_to_ut3_boundaries(frame, u, a, b)
 U = ut3_to_dense(z, shape, left, right)
 print(U.shape, np.allclose(U, tangent.to_dense(a, b)))
 print(np.allclose(ut3_to_dense(z, shape), tangent.to_dense()))  # ones on both blocks: wrong

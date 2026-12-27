@@ -14,6 +14,7 @@ import warnings
 import numpy as np
 
 from _fits import batch_of
+from _masking_caller import orthogonal_representations
 import t3toolbox as t3t
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -976,7 +977,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     def setUp(self):
         self.x, self.ux, v = uniform_point()
         self.vr = v.to_t3tangent()
-        uframe, uniform_centers = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
+        uframe, uniform_centers = orthogonal_representations(self.ux.data)
         self.centers = ufv_conversions.ut3coordinates_to_t3coordinates(                       # the frame's point's
             uniform_centers, uframe[4], ufv_masking.ufv_coordinate_masks(uframe[5]))
         rng = np.random.default_rng(13)

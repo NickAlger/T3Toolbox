@@ -10,6 +10,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import orthogonal_representations
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -326,7 +327,7 @@ class TestUniformMinimalRank(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((6, 6, 6), (2, 2, 2), (1, 3, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         self.assertFalse(bool(np.all(ux.has_minimal_ranks())))
-        frame, centers = ufc.ut3_orthogonal_representations(ux.data)
+        frame, centers = orthogonal_representations(ux.data)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, ux.data[3])
         rfit = F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data)
         ufit = F.uniform(F.fit(bgeo.CorewiseGeometryOps(), 'apply', self.ww, self.data), ux)[0].with_(geom=geom)

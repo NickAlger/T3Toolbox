@@ -19,10 +19,10 @@ original exactly. Two T3s with boundary TT ranks 1 join into their
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment) | [`t3_segment(x, a, b)`](#t3toolbox.backend.algebra.t3_operations.t3_segment) | [`ut3_segment(x[:2], a, b)`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment), [`ut3_segment_masks(x[3], a, b)`](#t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks) |
-| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate) | [`t3_concatenate([x, y])`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate) | [`ut3_concatenate([x[:2], y[:2]])`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate), [`ut3_concatenate_masks([x[3], y[3]])`](#t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks) |
-| Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x[:2])`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse), [`ut3_reverse_masks(x[3])`](#t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks) |
-| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(ut3_apply_masks(x[:2], x[2], x[3]))`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), [`ut3_squash_tails_masks(x[3])`](#t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks) |
+| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment) | [`t3_segment(x, a, b)`](#t3toolbox.backend.algebra.t3_operations.t3_segment) | [`ut3_segment(x, a, b)`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment), [`ut3_segment_masks(masks, a, b)`](#t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks) |
+| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate) | [`t3_concatenate([x, y])`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate) | [`ut3_concatenate([x, y])`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate), [`ut3_concatenate_masks([masks, y_masks])`](#t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks) |
+| Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse), [`ut3_reverse_masks(masks)`](#t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks) |
+| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(ut3_apply_masks(x, shape, masks))`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), [`ut3_squash_tails_masks(masks)`](#t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks) |
 
 On a uniform T3 the frontend has `segment`, `concatenate`, `reverse` and `squash_tails`
 ([Uniform Tucker tensor trains](#uniform-tucker-tensor-trains)). The library has no function to permute the modes, insert or fix a mode, or
@@ -33,11 +33,11 @@ how to do each.
 
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-coordinates) | [Uniform backend](#uniform-frame-and-coordinates) |
 |---|---|---|---|
-| Reverse a frame | [`frame.reverse()`](#t3toolbox.tangent_vectors.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse) |
+| Reverse a frame | [`frame.reverse()`](#t3toolbox.tangent_vectors.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse), [`ufv_frame_reverse_masks(frame_masks)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_reverse_masks) |
 | Reverse coordinates | [`coordinates.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ufv_coordinates_reverse(v)`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinates_reverse) |
 | Reverse a tangent vector | [`u.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) | both of the above | both of the above |
-| Gauge it again | [`(u.reverse()).gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame[:4], v, frame[4], frame[5])`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame[:4], v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
+| Gauge it again | [`(u.reverse()).gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v, shape, frame_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
 the "gauge it again" row.
@@ -431,12 +431,9 @@ True
 
 Complete program: [modes_backend_uniform.py](../../examples/howdoi/modes_backend_uniform.py)
 
-A uniform T3 is `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
-with the mode index first in every array. Segments and joins are slices and concatenations of these arrays, so
-they work on a stack and keep the padded sizes. The library's functions for them come in pairs, one for
-`(tucker_supercore, tt_supercore)` and one, its name ending in `_masks`, for `(tucker_edge_mask, tt_edge_mask)`. A segment
-slices all of these arrays; the TT mask has one row per bond, `d + 1` in all, so it takes `b + 1`. Use indices `0 <= a < b <= d`: negative indices
-and `None` do not work here as they do in `t3_segment`.
+A uniform T3 in the backend is three values: `cores`, the two supercores `(tucker_supercore, tt_supercore)`; its `shape`; and its `masks`,
+`(tucker_edge_mask, tt_edge_mask)`. The functions come in pairs, one for the supercores and one, its name ending in `_masks`, for the masks; do to the
+shape what they do, with a slice or a sum of tuples. They work on a stack and keep the padded widths, which must be the same in the pieces of a join.
 
 ```python
 import numpy as np
@@ -445,24 +442,24 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
-y = ut3_constructors.ut3_corewise_randn((9, 12), (5, 2), (1, 3, 1), stack_shape=(4,))
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+x_shape, y_shape = (10, 11, 12), (9, 12)
+x, x_masks = ut3_constructors.ut3_corewise_randn(x_shape, (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+y, y_masks = ut3_constructors.ut3_corewise_randn(y_shape, (5, 2), (1, 3, 1), stack_shape=(4,))
+def dense(cores, shape, masks):  # the tensor of a uniform T3
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-X, Y = dense(x), dense(y)  # shape (4, 10, 11, 12) and (4, 9, 12)
+X, Y = dense(x, x_shape, x_masks), dense(y, y_shape, y_masks)  # shape (4, 10, 11, 12) and (4, 9, 12)
 
-a, b = 1, 3
-s = (x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))
-print(s[0].shape, s[1].shape, s[2])
-print(s[3][1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open bonds are kept
+s, s_shape, s_masks = ut3_operations.ut3_segment(x, 1, 3), x_shape[1:3], ut3_masking.ut3_segment_masks(x_masks, 1, 3)
+print(s[0].shape, s[1].shape, s_shape)
+print(s_masks[1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open bonds are kept
 
-x_reversed = (*ut3_operations.ut3_reverse(x[:2]), x[2][::-1], ut3_masking.ut3_reverse_masks(x[3]))
-print(np.allclose(dense(x_reversed), X.transpose(0, 3, 2, 1)))
+x_reversed, reversed_masks = ut3_operations.ut3_reverse(x), ut3_masking.ut3_reverse_masks(x_masks)
+print(np.allclose(dense(x_reversed, x_shape[::-1], reversed_masks), X.transpose(0, 3, 2, 1)))
 
-squashed = ut3_operations.ut3_squash_tails(ut3_apply_masks(s[:2], s[2], s[3]))  # masked first: it sums over the legs
-squashed = (*squashed, s[2], ut3_masking.ut3_squash_tails_masks(s[3]))
-print(squashed[3][1].sum(axis=-1)[:, 0], np.allclose(dense(squashed), dense(s)))
+squashed = ut3_operations.ut3_squash_tails(ut3_apply_masks(s, s_shape, s_masks))  # masked first: it sums over the legs
+squashed_masks = ut3_masking.ut3_squash_tails_masks(s_masks)
+print(squashed_masks[1].sum(axis=-1)[:, 0], np.allclose(dense(squashed, s_shape, squashed_masks), dense(s, s_shape, s_masks)))
 ```
 
 ```text
@@ -479,9 +476,9 @@ ranks at the joint; nothing checks this. Pad `n` and `r` with
 [`ut3_widened_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks):
 
 ```python
-z = (np.concatenate([x[0], y[0]]), np.concatenate([x[1], y[1]]), x[2] + y[2],
-     (np.concatenate([x[3][0], y[3][0]]), np.concatenate([x[3][1][:-1], y[3][1]])))
-print(z[2], np.allclose(dense(z), np.einsum('sijk,slm->sijklm', X, Y)))
+z, z_masks = ut3_operations.ut3_concatenate([x, y]), ut3_masking.ut3_concatenate_masks([x_masks, y_masks])
+z_shape = x_shape + y_shape
+print(z_shape, np.allclose(dense(z, z_shape, z_masks), np.einsum('sijk,slm->sijklm', X, Y)))
 ```
 
 ```text
@@ -543,28 +540,30 @@ frame's:
 
 ```python
 import numpy as np
-from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
+from t3toolbox.backend.algebra import ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
-g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame[:4]))
-v = utv_operations.utv_orthogonal_gauge_projection(frame[:4], g, frame[4], frame[5])  # a gauged tangent vector
+shape = (10, 11, 12)
+cores, masks = ut3_constructors.ut3_corewise_randn(shape, (3, 5, 2), (1, 3, 2, 1))
+frame, frame_masks, _ = ufv_conversions.ut3_orthogonal_representations(cores, shape, masks)
+g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(frame))
+v = utv_operations.utv_orthogonal_gauge_projection(frame, g, shape, frame_masks)  # a gauged tangent vector
 
-def dense(frame, v):
-    cores, masks = utv_operations.utv_to_ut3(frame[:4], v), utv_operations.utv_to_ut3_masks(frame[5])
-    return ut3_to_dense(ut3_apply_masks(cores, frame[4], masks), frame[4])
+def dense(frame, v, shape, frame_masks):  # the tensor of the vector v at frame
+    cores, masks = utv_operations.utv_to_ut3(frame, v), utv_operations.utv_to_ut3_masks(frame_masks)
+    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
 
-V = dense(frame, v)
+V = dense(frame, v, shape, frame_masks)
 
-frame_r = ufv_operations.ufv_frame_reverse(frame)
+frame_r, shape_r = ufv_operations.ufv_frame_reverse(frame), shape[::-1]
+masks_r = ufv_masking.ufv_frame_reverse_masks(frame_masks)
 v_r = ufv_operations.ufv_coordinates_reverse(v)
 
-v_g = utv_operations.utv_oblique_gauge_projection(frame_r[:4], v_r, frame_r[4], frame_r[5])
-print(utv_operations.utv_gauge_residual(frame_r[:4], v_g, frame_r[4], frame_r[5]) < 1e-12)
-print(np.allclose(dense(frame_r, v_g), V.transpose(2, 1, 0)))
+v_g = utv_operations.utv_oblique_gauge_projection(frame_r, v_r, shape_r, masks_r)
+print(utv_operations.utv_gauge_residual(frame_r, v_g, shape_r, masks_r) < 1e-12)
+print(np.allclose(dense(frame_r, v_g, shape_r, masks_r), V.transpose(2, 1, 0)))
 ```
 
 ```text

@@ -17,6 +17,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import corewise_frame, orthogonal_representations
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.manifold as t3m
@@ -248,7 +249,7 @@ class TestBasePointTangent(unittest.TestCase):
         for shape, tucker, tt, sharing in cases:
             with self.subTest(shape=shape, sharing=sharing):
                 x = uniform_point(shape, tucker, tt, sharing)
-                frame_data, coordinate_data = ufv_conversions.ut3_orthogonal_representations(x.data)
+                frame_data, coordinate_data = orthogonal_representations(x.data)
                 geom = bgeo.UniformManifoldGeometryOps.from_point(x.data, sharing)
                 v_x = geom.point_tangent(frame_data, coordinate_data[:2])
                 self.assertEqual(np.shape(v_x[0]), np.shape(coordinate_data[0]))
@@ -284,7 +285,7 @@ class TestBasePointTangent(unittest.TestCase):
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(x.data)
                 uframe, ucenters = ugeom.base_point((x.tucker_supercore, x.tt_supercore))
                 uv_x = ugeom.point_tangent(uframe, ucenters)
-                _fd, coordinate_data = ufv_conversions.ut3_orthogonal_representations(x.data)
+                _fd, coordinate_data = orthogonal_representations(x.data)
                 self.assertEqual(np.shape(uv_x[0]), np.shape(coordinate_data[0]))
                 self.assertEqual(np.shape(uv_x[1]), np.shape(coordinate_data[1]))
                 self.assertLess(abs(float(ugeom.inner(uframe, uv_x, uv_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
@@ -450,7 +451,7 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
                                                           r=max(4, max(x.tt_ranks)))
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(xu.data, labels)
                 frame, centers = ugeom.base_point((xu.data[0], xu.data[1]))
-                ref_frame, ref_coordinates = ufv_conversions.ut3_orthogonal_representations(xu.data)
+                ref_frame, ref_coordinates = orthogonal_representations(xu.data)
                 self.assertEqual(len(centers), 2)
                 for a, b in zip(_leaves(frame[:4]) + list(centers), _leaves(ref_frame[:4]) + list(ref_coordinates[:2])):
                     self.assertTrue(np.array_equal(a, b))
@@ -594,7 +595,7 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         xu = ut3.UniformTuckerTensorTrain.from_t3(x)
         old_ragged = t3_corewise_frame(x.data)
-        old_uniform = ufv_conversions.ut3_corewise_frame(xu.data)
+        old_uniform = corewise_frame(xu.data)
         cases = [
             ('ragged corewise, (B, G, G, G)', bgeo.CorewiseGeometryOps(), old_ragged),
             ('uniform corewise, (B, G, G, G, shape, masks)', bgeo.UniformCorewiseGeometryOps.from_point(xu.data),

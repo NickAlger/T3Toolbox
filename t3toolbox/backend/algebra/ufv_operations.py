@@ -2,15 +2,10 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Stateless stack/unstack for the uniform frame-coordinates layer (a UT3Frame, and coordinates at it).
-
-Mirror of ``ut3_operations.ut3_unstack`` / ``ut3_stack`` for the bv ``.data`` layout
-``(*supercores, shape, masks)``, generic over the supercore count (4 for a frame; its four rank masks). The
-coordinates at a frame are bare supercores ``(V, H)``, read through the frame's masks, and stack with
-:py:mod:`~t3toolbox.backend.algebra.stacking` directly. The stack lives at axes ``1 .. len(stack_shape)`` (axis 0 is
-the mode index ``d``, NOT a stack axis); the supercores and all four masks unstack along it, while the
-int-tuple ``shape`` is shared and woven onto every leaf. The masks' differing leading axis (``d`` vs
-``d+1``) is irrelevant -- only axes ``1..k`` are sliced.
+"""Operations on uniform frames, ``(D, U, L, R)`` as supercores, and on coordinates at them: reversing, cutting and joining,
+stacking, closing the boundary legs, saving. The masks of each result, where they are not the arguments' own, are given by the function
+of the same name in :py:mod:`~t3toolbox.backend.algebra.ufv_masking`, ``ufv_segment_masks`` for :py:func:`ufv_segment`. The stack lives at the
+axes after the mode index ``d``, axis 0.
 
 It also holds the uniform twins of the frame-level constructions of
 :py:mod:`~t3toolbox.backend.algebra.fv_operations` that the optimizers need: the canonical zero-point frame
@@ -32,15 +27,12 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as sharing_module
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.algebra.algebra_types import UNIFORM_FRAME
+from t3toolbox.backend.algebra.algebra_types import UNIFORM_FRAME_STORES
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
-    'ufv_leaf_structure',
     'ufv_unstack',
     'ufv_stack',
-    'ufv_unstack_axes',
-    'ufv_stack_axes',
     'ufv_coordinates_sum_stack',
     'ufv_frame_reverse',
     'ufv_coordinates_reverse',
@@ -58,9 +50,6 @@ __all__ = [
     'ufv_tied_lift_factors',
     'ufv_coordinate_shapes',
 ]
-
-N_MASKS = 4  # a uniform frame .data holds four edge masks
-
 
 def ufv_coordinate_shapes(
         frame: Tuple[
@@ -95,102 +84,33 @@ def ufv_coordinate_shapes(
     return d_and_stack + (nU, N), d_and_stack + (rL, nD, rR)
 
 
-def ufv_leaf_structure(
-        d: int,  # number of modes (length of the int-tuple `shape`)
-) -> Tuple[Union[None, Tuple[None, ...]], ...]:  # leaf-structure template for stacking.apply_func_to_leaf_subtrees
-    """Template marking one bv ``.data`` leaf ``(*supercores, shape, masks)`` for the tree machinery.
-
-    The int-tuple ``shape`` has ``d`` int leaves, so the template must spell its length out: a bare
-    ``None`` there fails to match (an int tuple is a ``Sequence``, unlike the ndarray leaves, so the
-    walker would recurse into it).
-    """
-    return (None,) * 4 + ((None,) * d,) + ((None,) * N_MASKS,)
-
-
-def _first_data_leaf(xx: Tuple) -> Tuple:  # drill to the first .data leaf without recursing into the int-tuple `shape`
-    # A .data leaf has an ndarray (the first supercore) at [0]; a nesting node has a subtree (tuple) there.
-    # (get_first_leaf can't be used: it would drill into `shape`, itself a Sequence.)
-    while not is_ndarray(xx[0]):
-        xx = xx[0]
-    return xx
-
-
-def ufv_unstack_axes(
-        data:  Tuple,          # (*supercores, shape, masks): 4 arrays, int-tuple, 4-tuple of masks
-        axes:  Sequence[int],  # the array axes to peel into tree levels (a CONTIGUOUS run within the stack)
-) -> Tuple:  # nested tuple (shaped like the peeled axes) of bv .data leaves carrying the remaining stack
-    """Unstack a bv ``.data`` tuple along the GIVEN array axes (a sub-run of the stack), leaving the rest.
-
-    Generalizes :py:func:`ufv_unstack` (which peels the whole stack) to a contiguous sub-run. The supercores and all four rank masks slice along ``axes`` (they share those stack-axis
-    positions; the masks' leading ``d`` vs ``d+1`` is irrelevant since only ``axes`` are touched); ``shape``
-    is shared and replicated onto every leaf.
-    """
-    supercores = tuple(data[:4])
-    shape      = data[4]
-    masks      = tuple(data[5])
-
-    tree = stacking.unstack(supercores + masks, axes=tuple(axes))
-
-    return stacking.apply_func_to_leaf_subtrees(
-        tree,
-        lambda leaf: tuple(leaf[:4]) + (shape, tuple(leaf[4:])),
-        (None,) * (4 + len(masks)),
-    )
-
-
-def ufv_stack_axes(
-        xx:          Tuple,  # nested tuple (shaped like the stacked sub-run) of bv .data leaves
-        axes_start:  int,    # array axis the OUTERMOST new stack level lands on (others follow contiguously)
-) -> Tuple:                    # one stacked bv .data tuple (*supercores, shape, masks)
-    """Stack an array-like tree of bv ``.data`` leaves onto a CONTIGUOUS run of array axes starting at
-    ``axes_start``. Inverse of :py:func:`ufv_unstack_axes`.
-
-    Generalizes :py:func:`ufv_stack` (which stacks onto axes ``1 ..``) so the tangent layer can slot a new
-    stack run at the right place -- e.g. the frame stack ``C`` *after* an existing tangent stack ``K`` (at
-    ``axes_start = 1 + |K|``), keeping ``C`` inner. ``shape`` is read once (shared) and supercores/masks are
-    stacked in SEPARATE :py:func:`stacking.stack` calls so the host-numpy masks are not promoted to jax.
-    """
-    first = _first_data_leaf(xx)        # shape is shared across the stack -> read once (manual drill)
-    shape = first[4]
-    d     = first[0].shape[0]
-    template = ufv_leaf_structure(d)
-
-    shapes = []
-    stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: shapes.append(tuple(leaf[4])), template)
-    if len(set(shapes)) > 1:
-        raise ValueError('a stack has one shape: the mode sizes N of its elements must be the same; got %s'
-                         % sorted(set(shapes)))
-
-    sc_tree   = stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: tuple(leaf[:4]), template)
-    mask_tree = stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: tuple(leaf[5]), template)
-
-    num_levels = stacking.tree_depth(sc_tree) - 1   # minus the 1 flat-tuple leaf level
-    axes = tuple(range(axes_start, axes_start + num_levels))
-
-    supercores = stacking.stack(sc_tree, axes)      # supercores: xnp-inferred (jax-aware)
-    masks      = stacking.stack(mask_tree, axes)    # masks: all host -> stay host numpy
-    return tuple(supercores) + (shape, tuple(masks))
-
-
 def ufv_unstack(
-        data: Tuple,  # (*supercores, shape, masks): 4 arrays, int-tuple, 4-tuple of masks
-) -> Tuple:  # nested tuple (shaped like stack_shape) of unstacked bv .data leaves
-    """Unstack a (stacked) bv ``.data`` tuple into an array-like tree of unstacked ones (the WHOLE stack).
-
-    The supercores and the four rank masks unstack along the stack axes ``1 .. len(stack_shape)``;
-    ``shape`` is shared and replicated onto every leaf. Mirrors :py:func:`ut3_operations.ut3_unstack`;
-    thin wrapper over :py:func:`ufv_unstack_axes` over the full stack.
-    """
-    stack_shape = data[0].shape[1:-2]   # first supercore is the tucker one: (d,)+stack+(n, N)
-    return ufv_unstack_axes(data, tuple(range(1, 1 + len(stack_shape))))
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+        ],
+):  # -> nested tuple (shaped like C) of unstacked frames (D, U, L, R)
+    """Unstack the supercores of a uniform frame into an array-like tree of unstacked ones, over the axes after the mode index. The
+    masks: :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_unstack_masks`."""
+    s = match_types(ufv_unstack, locals())
+    return stacking.unstack(tuple(frame), axes=tuple(range(1, 1 + len(s['C']))))
 
 
 def ufv_stack(
-        xx: Tuple,  # nested tuple (shaped like stack_shape) of unstacked bv .data leaves
-) -> Tuple:                    # one stacked bv .data tuple (*supercores, shape, masks)
-    """Stack an array-like tree of bv ``.data`` leaves into one (the WHOLE stack at axes ``1 ..``). Inverse
-    of :py:func:`ufv_unstack`; thin wrapper over :py:func:`ufv_stack_axes` with ``axes_start = 1``."""
-    return ufv_stack_axes(xx, axes_start=1)
+        frames,  # nested tuple (shaped like C) of unstacked frames (D, U, L, R), of one N, nD, nU, rL, rR
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+]:
+    """Stack an array-like tree of uniform frames into one, on the axes after the mode index. Inverse of :py:func:`ufv_unstack`.
+
+    A stack has one ``shape``, so the elements are to have the same mode sizes, which the caller checks. The masks:
+    :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks`."""
+    return stacking.stack(frames, tuple(range(1, stacking.tree_depth(frames))))
 
 
 def ufv_coordinates_sum_stack(
@@ -246,56 +166,28 @@ def ufv_coordinates_sum_stack(
 
 
 def ufv_frame_reverse(
-        data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
         ],
 ) -> Annotated[
     Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, M)',      real='(mmD[i], M[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',                 value='(M[0],...,M[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(mD,)',   value='mmD')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(mU,)',   value='mmU')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')],
-            ],
-            Spec(name='masks')
-        ],
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rR, nU, rL)')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rR, nD, rR)')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rL, nD, rL)')],
     ],
-    Spec(properties='orthonormal frame if data, prefix masks if data')
-]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
-    """Reverse the mode order of a UT3Frame ``.data``. The left/right supercores **and** their masks
-    **swap roles** (reversing a left-orthogonal chain yields a right-orthogonal one) and reverse; down/up
-    reverse (up with a bond swap, via :py:func:`tt_operations.tt_reverse`). The redundant L/R store
-    makes this exact -- no re-orthogonalization. Inverse of itself."""
+    Spec(properties='orthonormal frame if frame')
+]:
+    """The frame of the mode-reversed tensors: the sites in the other order, the two bonds of each TT core exchanged, and the left and
+    the right store with them, since a left-orthogonal chain read backwards is a right-orthogonal one. Inverse of itself. The mode sizes are then
+    ``shape[::-1]``. The masks: :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_frame_reverse_masks`."""
     match_types(ufv_frame_reverse, locals())
-    down_sc, up_sc, left_sc, right_sc, shape, (dm, um, lm, rm) = data
-    rev = tt_operations.tt_reverse
-    return (
-        down_sc[::-1],
-        rev(up_sc),
-        rev(right_sc),                              # old right -> new left
-        rev(left_sc),                               # old left  -> new right
-        tuple(shape[::-1]),
-        (dm[::-1], um[::-1], rm[::-1], lm[::-1]),   # down/up reverse; left/right masks swap + reverse
-    )
+    D, U, L, R = frame
+    reverse = tt_operations.tt_reverse
+    return D[::-1], reverse(U), reverse(R), reverse(L)
 
 
 def ufv_coordinates_reverse(
@@ -316,113 +208,62 @@ def ufv_coordinates_reverse(
 
 
 def ufv_squash_tails(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
         ],
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, nU, sR)', real='(msL[i], mnU[i], msR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, nD, sL)', real='(msL[i], mnD[i], msL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, nD, sR)', real='(msR[i], mnD[i], msR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')],
-            ],
-            Spec(name='masks')
-        ],
-    ],
-    Spec(properties='prefix masks if frame_data')
-]:  # sL[0] = 1 at a closed left end, its one real slot slot 0, else rL[0]; sR[d] likewise
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+]:  # a closed leg is zero but in slot 0
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_squash_tails`: the closing vectors
-    contracted into ``L[0]``, ``U[0]`` (left leg) and ``R[d-1]``, ``U[d-1]`` (right leg).
+    contracted into ``L[0]``, ``U[0]`` (left leg) and ``R[d-1]``, ``U[d-1]`` (right leg). What was a leg is then slot 0 of it.
 
     A closing vector is as wide as the leg, its entry ``k`` closing slot ``k``, as for a uniform T3
-    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`); a closed leg is left with one real slot,
-    slot 0. The supercores are masked first. ``'open'`` leaves a leg as it is.
+    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`); ``'open'`` leaves a leg as it is. The masks:
+    :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_squash_tails_masks`.
+
+    **Every slot of a closed leg is summed**, ``'ones'`` being ones on all of them. For a frame with masks, mask it first
+    (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_apply_frame_masks`): what the padding of the leg held is part of the result otherwise.
     """
-    match_types(ufv_squash_tails, locals())
-    D, U, L, R, shape, (dm, um, lm, rm) = frame_data
-    D, U, L, R = ufv_masking.ufv_apply_frame_masks(frame_data[:4], *frame_data[4:])
-    b_L_Cr = ut3_masking.ut3_boundary_vector(left_boundary, lm[0], 'left', L)
-    b_R_Cr = ut3_masking.ut3_boundary_vector(right_boundary, rm[-1], 'right', R)
+    s = match_types(ufv_squash_tails, locals())
+    D, U, L, R = frame
+    ut3_masking._require_leg_width(left_boundary, L.shape[-1], s['C'], 'left')
+    ut3_masking._require_leg_width(right_boundary, R.shape[-1], s['C'], 'right')
     squash = tt_operations.tt_squash_tails
-    U, L, R = squash(U, b_L_Cr, b_R_Cr), squash(L, b_L_Cr, 'open'), squash(R, 'open', b_R_Cr)
-    # np (host): the one-slot boundary masks are static structure.
-    one_slot = lambda m: np.broadcast_to(prefix_mask(1, m.shape[-1]), m.shape[1:])[None]
-    lm = lm if isinstance(b_L_Cr, str) else np.concatenate([one_slot(lm), lm[1:]], axis=0)
-    rm = rm if isinstance(b_R_Cr, str) else np.concatenate([rm[:-1], one_slot(rm)], axis=0)
-    return D, U, L, R, tuple(shape), (dm, um, lm, rm)
+    return D, squash(U, left_boundary, right_boundary), squash(L, left_boundary, 'open'), squash(R, 'open', right_boundary)
 
 
 def ufv_segment(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
         ],
         start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
 ) -> Annotated[
     Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(e,)+C+(nD, N)',      real='(mmD[i], M[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(e,)+C+(rL, nU, rR)', real='(msL[i], mmU[i], msR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(e,)+C+(rL, nD, rL)', real='(msL[i], mmD[i], msL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(e,)+C+(rR, nD, rR)', real='(msR[i], mmD[i], msR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape', len='e')],  # (M[0], ..., M[e-1])
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(e,)+C+(nD,)',   value='mmD')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(e,)+C+(nU,)',   value='mmU')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(e+1,)+C+(rL,)', value='msL')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(e+1,)+C+(rR,)', value='msR')],
-            ],
-            Spec(name='masks')
-        ],
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(e,)+C+(nD, N)')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(e,)+C+(rL, nU, rR)')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(e,)+C+(rL, nD, rL)')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(e,)+C+(rR, nD, rR)')],
     ],
-    Spec(properties='orthonormal frame if frame_data, prefix masks if frame_data')
-]:  # e = stop - start; M[i] = N[start+i], mmD[i] = mnD[start+i], and so mmU, msL, msR; the padded widths stay
+    Spec(properties='orthonormal frame if frame')
+]:  # e = stop - start
     """The piece of a uniform frame at the sites ``start, ..., stop - 1``: the uniform twin of
-    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_segment`. The supercores and the down and up masks are
-    sliced over the sites, the left and right masks over the bonds ``start .. stop``; the padded widths stay."""
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_segment`. The supercores are sliced over the sites, the widths stay. Its mode
+    sizes are ``shape[start:stop]``. The masks: :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_segment_masks`."""
     s = match_types(ufv_segment, locals())
-    D, U, L, R, shape, (dm, um, lm, rm) = frame_data
-    sites = range(s['d'])[slice(start, stop)]
-    if len(sites) < 1 or sites.step != 1:
-        raise ValueError('a segment has at least one site; got start=%r, stop=%r for d=%d' % (start, stop, s['d']))
-    i0, i1 = sites.start, sites.stop
-    return (D[i0:i1], U[i0:i1], L[i0:i1], R[i0:i1], tuple(shape[i0:i1]),
-            (dm[i0:i1], um[i0:i1], lm[i0:i1 + 1], rm[i0:i1 + 1]))
+    sites = ut3_masking._segment_sites(s['d'], start, stop)
+    return tuple(A[sites.start:sites.stop] for A in frame)
 
 
 def _pad_trailing(
@@ -435,84 +276,53 @@ def _pad_trailing(
 
 
 def ufv_concatenate(
-        frames: Sequence[
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, NDArray, NDArray, NDArray]]
-        ],  # uniform frame .data pieces in order; equal stacks C; seam masks equal slot by slot
+        frames: Sequence[Tuple[NDArray, NDArray, NDArray, NDArray]],  # the pieces (D, U, L, R), in order, with one stack C
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-        ],
-        Spec(name='masks')
-    ],
-]:  # the joined frame, at the largest padded widths of the pieces
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+]:  # the joined frame, at the largest widths of the pieces
     """Join uniform frame pieces end to end: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_concatenate` (inverse of :py:func:`ufv_segment`).
 
-    The pieces are zero-padded to common widths ``N, nD, nU, rL, rR``. The join contracts slot with slot, so at each seam the last
-    left and right masks of one piece must equal the first ones of the next, slot by slot, and the pieces must have one stack ``C``;
-    otherwise ``ValueError``.
+    The pieces are zero-padded to common widths ``N, nD, nU, rL, rR``. That their real slots fit at the seams is checked where the
+    masks are joined, :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_concatenate_masks`.
     """
     if len(frames) < 1:
         raise ValueError('ufv_concatenate needs at least one piece; got none')
-    for k, f in enumerate(frames):
-        match_types('ufv_concatenate', **{'frames[%d]' % k: (f, UNIFORM_FRAME)})
-    stacks = {tuple(f[0].shape[1:-2]) for f in frames}
+    stacks = {match_types('ufv_concatenate', **{'frames[%d]' % k: (f, UNIFORM_FRAME_STORES)})['C'] for k, f in enumerate(frames)}
     if len(stacks) > 1:
         raise ValueError('ufv_concatenate: the pieces have different stacks C %s' % sorted(stacks))
-    N, nD, nU = (max(f[k].shape[-j] for f in frames) for k, j in ((0, 1), (0, 2), (1, 2)))
-    rL, rR = max(f[2].shape[-1] for f in frames), max(f[3].shape[-1] for f in frames)
-    xnp, _, _ = get_backend(True, tree_contains_jax([f[:4] for f in frames]))
-    padded = []
-    for D, U, L, R, shape, (dm, um, lm, rm) in frames:
-        padded.append((_pad_trailing(D, (nD, N)), _pad_trailing(U, (rL, nU, rR)),
-                       _pad_trailing(L, (rL, nD, rL)), _pad_trailing(R, (rR, nD, rR)), tuple(shape),
-                       (_pad_trailing(dm, (nD,)), _pad_trailing(um, (nU,)),
-                        _pad_trailing(lm, (rL,)), _pad_trailing(rm, (rR,)))))
-    stores = tuple(xnp.concatenate([f[k] for f in padded], axis=0) for k in range(4))
-    shape = sum((f[4] for f in padded), ())
-    masks = tuple(np.concatenate([f[5][k] for f in padded], axis=0) for k in (0, 1)) + tuple(   # host np
-        ut3_masking._join_bond_masks([f[5][k] for f in padded], (leg, leg), 'ufv_concatenate')
-        for k, leg in ((2, 'left mask'), (3, 'right mask')))
-    return stores + (shape, masks)
+    N, nD, nU, rL, rR = (max(f[k].shape[-j] for f in frames) for k, j in ((0, 1), (0, 2), (1, 2), (2, 1), (3, 1)))
+    xnp, _, _ = get_backend(True, tree_contains_jax(frames))
+    return tuple(xnp.concatenate([_pad_trailing(f[k], widths) for f in frames], axis=0)
+                 for k, widths in enumerate(((nD, N), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))))
 
 
 def ufv_save(
-        file:  Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
-        data:  Tuple,                                # (*supercores, shape, masks), e.g. a UT3Frame's .data
-        kind:  Optional[str] = None,                 # a class name, recorded
+        file:         Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
+        supercores:   Tuple[NDArray, ...],                  # a frame's (D, U, L, R), or these and the coordinates at it
+        shape:        Annotated[Sequence[int], Spec(len='d')],
+        frame_masks:  Tuple[NDArray, ...],                  # HOST bool
+        kind:         Optional[str] = None,                 # a class name, recorded
 ) -> None:
-    """Save a bv ``.data`` tuple to a ``.npz`` (3 families: the supercores, the rank masks, the ``shape``
-    ints), with ``kind`` (a class name) recorded when given. Generic over the supercore count; mirrors
-    :py:func:`ut3_constructors.ut3_save`. ``np.savez`` keeps the boolean mask dtype, so :py:func:`ufv_load` recovers
-    host bool masks."""
-    *supercores, shape, masks = data
-    save_core_families(file, (tuple(supercores), tuple(masks), (np.asarray(shape, dtype=int),)), kind=kind)
+    """Save supercores, their mode sizes and their masks to a ``.npz`` file, with ``kind`` (a class name) recorded when given. For any
+    number of supercores and of masks: a frame alone, or with coordinates. Read it with :py:func:`ufv_load`."""
+    save_core_families(file, (tuple(supercores), tuple(frame_masks), (np.asarray(shape, dtype=int),)), kind=kind)
 
 
 def ufv_load(
         file:     Union[str, 'os.PathLike', BinaryIO],  # path or open file object to read the .npz from
         use_jax:  bool = False,                         # the supercores' type; masks always come back numpy bool
         kind:     Optional[str] = None,                 # the class name the file must record, if it records one
-) -> Tuple:  # (*supercores, shape, masks)
-    """Load a bv ``.data`` tuple saved by :py:func:`ufv_save`. The supercores follow ``use_jax``; the
-    masks always come back **numpy (host) bool** (a jax mask is a tracer under jit). The caller wraps the
-    returned tuple into the OO class (the supercore count is fixed per class). With ``kind``, a file that records
+) -> Tuple[Tuple[NDArray, ...], Tuple[int, ...], Tuple[NDArray, ...]]:  # supercores, shape, frame_masks
+    """The supercores, the mode sizes and the masks that :py:func:`ufv_save` saved. The supercores follow ``use_jax``; the
+    masks always come back **numpy (host) bool** (a jax mask is a tracer under jit). With ``kind``, a file that records
     another kind raises ``ValueError``."""
-    supercores, masks, shape_family = load_core_families(file, kind=kind)
-    if use_jax:
-        supercores = tuple(to_jax(s) for s in supercores)
-    masks = tuple(np.asarray(m, dtype=bool) for m in masks)
-    shape = tuple(int(x) for x in shape_family[0])
-    return tuple(supercores) + (shape, masks)
+    supercores, masks, (shape,) = load_core_families(file, kind=kind)
+    supercores = tuple(to_jax(A) for A in supercores) if use_jax else tuple(supercores)
+    return supercores, tuple(int(N) for N in shape), tuple(np.asarray(m, dtype=bool) for m in masks)
 
 
 def ufv_frame_orthogonality_residual(
@@ -642,10 +452,10 @@ def ufv_centers_consistency_residual(
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
     >>> np.random.seed(0)
     >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
-    >>> frame_data, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(x.data)
-    >>> bool(ufvo.ufv_centers_consistency_residual(frame_data[:4], (Vc_sc, Hc_sc), *frame_data[4:]) < 1e-12)
+    >>> frame, frame_masks, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(x.supercores, x.shape, x.masks.data)
+    >>> bool(ufvo.ufv_centers_consistency_residual(frame, (Vc_sc, Hc_sc), x.shape, frame_masks) < 1e-12)
     True
-    >>> bool(np.isclose(ufvo.ufv_centers_consistency_residual(frame_data[:4], (1.5 * Vc_sc, Hc_sc), *frame_data[4:]), 0.5))
+    >>> bool(np.isclose(ufvo.ufv_centers_consistency_residual(frame, (1.5 * Vc_sc, Hc_sc), x.shape, frame_masks), 0.5))
     True
     """
     Vc_sc, Hc_sc = centers
@@ -698,10 +508,10 @@ def ufv_point_cores(
     >>> import t3toolbox.backend.algebra.ut3_masking as ut3m
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame_data, centers = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
-    >>> cores, shape = ufvo.ufv_point_cores(frame_data[:4], centers), frame_data[4]
-    >>> masks = ufvm.ufv_point_cores_masks(frame_data[5])
-    >>> bool(np.allclose(ut3c.ut3_to_dense(ut3m.ut3_apply_masks(cores, shape, masks), shape), x.to_dense()))
+    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+    >>> frame, frame_masks, centers = ufvc.ut3_orthogonal_representations(ux.supercores, ux.shape, ux.masks.data)
+    >>> cores, masks = ufvo.ufv_point_cores(frame, centers), ufvm.ufv_point_cores_masks(frame_masks)
+    >>> bool(np.allclose(ut3c.ut3_to_dense(ut3m.ut3_apply_masks(cores, ux.shape, masks), ux.shape), x.to_dense()))
     True
     '''
     match_types(ufv_point_cores, locals())
@@ -738,25 +548,22 @@ def ufv_point_coordinates(
 
 
 def ufv_zero_point_frame(
-        frame_data: Annotated[
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],  # no stack: a limitation
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
-                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+(rR,)', value='mrR')],
-                    ],
-                    Spec(name='masks')
-                ],
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+(nD,)',   value='mnD')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+(nU,)',   value='mnU')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+(rL,)', value='mrL')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+(rR,)', value='mrR')],
             ],
             Spec(limitations='prefix masks')
-        ],  # no stack: a limitation
+        ],
         groups:  Tuple[Tuple[int, ...], ...] = (),              # sharing partition (canonical_groups); () = unshared
         seed:    int = fv_operations.ZERO_FRAME_SEED,           # the Haar stream seed: a fixed convention
 ) -> Annotated[
@@ -765,28 +572,18 @@ def ufv_zero_point_frame(
         Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
         Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
         Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+(nD,)',   value='mnD')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+(nU,)',   value='mnU')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+(rL,)', value='mrL')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+(rR,)', value='mrR')],
-            ],
-            Spec(name='masks')
-        ],
     ],
-    Spec(properties='orthonormal frame, prefix masks')
-]:  # at the zero tensor, with the template's masks
+    Spec(properties='orthonormal frame')
+]:  # at the zero tensor
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_zero_point_frame`: the canonical
-    orthonormal frame at the zero tensor, with ``frame_data``'s structure.
+    orthonormal frame at the zero tensor, with the widths and the masks of ``frame``, which is a template.
 
     It unpacks the template's real blocks (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame`),
     builds the ragged canonical frame from their shapes, and packs it back at the template's own padded
     sizes (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame`), the two boundary legs on the template's
     own slots. So its real blocks are the
     ragged construction's exactly, and the zero-tensor reference built on it is the same number on both
-    layers. The output masks are the template's.
+    layers.
 
     It reads the masks to unpack, so under a jit they are static (host numpy), as everywhere on the uniform layer; the draws
     are then constants of the program. The optimizers call it once per ``newton_cg`` / ``gradient_descent`` run. A stacked
@@ -802,28 +599,26 @@ def ufv_zero_point_frame(
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufc
     >>> import t3toolbox.backend.algebra.ufv_operations as ufo
     >>> x = t3.TuckerTensorTrain.zeros((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> uframe = ufc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)[0]
-    >>> zframe = ufo.ufv_zero_point_frame(uframe)
+    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+    >>> frame, frame_masks, _ = ufc.ut3_orthogonal_representations(ux.supercores, ux.shape, ux.masks.data)
+    >>> zframe = ufo.ufv_zero_point_frame(frame, ux.shape, frame_masks)
     >>> ragged = fvo.fv_zero_point_frame(fvc.t3_orthogonal_representations(x.data)[0])
-    >>> all(np.allclose(a, b) for fa, fb in zip(ufc.ut3frame_to_t3frame(zframe[:4], zframe[4], zframe[5]), ragged)
+    >>> all(np.allclose(a, b) for fa, fb in zip(ufc.ut3frame_to_t3frame(zframe, ux.shape, frame_masks), ragged)
     ...     for a, b in zip(fa, fb))                     # the same real blocks as the ragged construction
-    True
-    >>> zframe[5] is uframe[5]                           # the template's masks
     True
     """
     match_types(ufv_zero_point_frame, locals())
-    down_sc, up_sc, left_sc, right_sc, _shape, masks = frame_data
-    ragged = fv_operations.fv_zero_point_frame(ufv_conversions.ut3frame_to_t3frame(frame_data[:4], *frame_data[4:]), groups, seed)
-    packed = ufv_conversions.t3frame_to_ut3frame(
+    down_sc, up_sc, left_sc, right_sc = frame
+    ragged = fv_operations.fv_zero_point_frame(ufv_conversions.ut3frame_to_t3frame(frame, shape, frame_masks), groups, seed)
+    (D, U, L, R), _, _ = ufv_conversions.t3frame_to_ut3frame(
         ragged, N=down_sc.shape[-1], nD=down_sc.shape[-2], nU=up_sc.shape[-2], rL=left_sc.shape[-1], rR=right_sc.shape[-1])
-    # packed has the real slots of every edge first; so has the template, but on its two legs, whose own slots are filled here
-    D, U, L, R = packed[:4]
+    # they have the real slots of every edge first; so has the template, but on its two legs, whose own slots are filled here
     xnp, _, _ = get_backend(False, tree_contains_jax(D))
     at_slots = lambda A, leg, axis: xnp.take(A, np.maximum(np.cumsum(leg) - 1, 0), axis=axis)
-    left, right = masks[2][0], masks[3][-1]
+    left, right = frame_masks[2][0], frame_masks[3][-1]
     U, L = (xnp.concatenate([at_slots(A[:1], left, -3), A[1:]]) for A in (U, L))
     U, R = (xnp.concatenate([A[:-1], at_slots(A[-1:], right, -1)]) for A in (U, R))
-    return ufv_masking.ufv_apply_frame_masks((D, U, L, R), packed[4], masks) + (packed[4], masks)
+    return ufv_masking.ufv_apply_frame_masks((D, U, L, R), shape, frame_masks)
 
 
 def _real_rcond(
@@ -916,9 +711,9 @@ def ufv_lift_factors(
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
-    >>> uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=4, nU=4, rL=3, rR=3)
+    >>> uframe, shape, masks = ufc.t3frame_to_ut3frame(frame, N=8, nD=4, nU=4, rL=3, rR=3)
     >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=4, nU=4, rL=3, rR=3)
-    >>> lf, ulf = fvo.fv_lift_factors(frame, centers, 1e-3), ufo.ufv_lift_factors(uframe[:4], ucenters, uframe[4], uframe[5], 1e-3)
+    >>> lf, ulf = fvo.fv_lift_factors(frame, centers, 1e-3), ufo.ufv_lift_factors(uframe, ucenters, shape, masks, 1e-3)
     >>> ulf.tucker_pinvs.shape, ulf.bond_pinvs.shape
     ((3, 4, 4), (3, 3, 3))
     >>> all(np.allclose(ulf.tucker_pinvs[i][:P.shape[0], :P.shape[1]], P) for i, P in enumerate(lf.tucker_pinvs))
@@ -1065,16 +860,16 @@ def ufv_tied_lift_factors(
     >>> frame, centers = fvc.t3_orthogonal_representations(x)
     >>> groups = sharing.validate_sharing((0, 0, 1), (6, 6, 4))
     >>> lf = sharing.fv_tied_lift_factors(frame, centers, 1e-3, sharing.fv_shared_frame_data(frame, centers, groups))
-    >>> uframe = ufc.t3frame_to_ut3frame(frame, N=7, nD=5, nU=5, rL=3, rR=3)       # padding on every edge
+    >>> uframe, shape, masks = ufc.t3frame_to_ut3frame(frame, N=7, nD=5, nU=5, rL=3, rR=3)       # padding on every edge
     >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=7, nD=5, nU=5, rL=3, rR=3)
-    >>> usfd = sharing.ufv_shared_frame_data(uframe[:4], ucenters, uframe[4], uframe[5], groups)
-    >>> ulf = ufo.ufv_tied_lift_factors(uframe[:4], ucenters, uframe[4], uframe[5], 1e-3, usfd)
+    >>> usfd = sharing.ufv_shared_frame_data(uframe, ucenters, shape, masks, groups)
+    >>> ulf = ufo.ufv_tied_lift_factors(uframe, ucenters, shape, masks, 1e-3, usfd)
     >>> f, uf = lf.tied_filters[0], ulf.tied_filters[0]
     >>> f.shape, uf.shape, bool(np.allclose(uf[:4], f)), uf[4:].tolist()
     ((4,), (5,), True, [0.0])
     >>> v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame))
     >>> uv = ufc.t3coordinates_to_ut3coordinates(v, N=7, nD=5, nU=5, rL=3, rR=3)
-    >>> theta_hat = utvo.utv_corewise_lift(uv, ulf, uframe[4], uframe[5])
+    >>> theta_hat = utvo.utv_corewise_lift(uv, ulf, shape, masks)
     >>> bool(np.array_equal(theta_hat[0][0], theta_hat[0][1]))                   # one factor direction per group
     True
     '''

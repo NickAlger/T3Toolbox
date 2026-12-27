@@ -16,7 +16,7 @@ import numpy as np
 
 from _uniform_legs import dense as dense_at_slots
 
-from _masking_caller import retracted
+from _masking_caller import corewise_frame, retracted
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -1413,7 +1413,7 @@ class TestUniformManifoldGeometry(unittest.TestCase):
         # its result depends on the tensor x + v only)
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        cframe = ubv._frame_of(ufv_conversions.ut3_corewise_frame(ux.data))    # the non-orthogonal (B,G,G,G) frame
+        cframe = ubv._frame_of(corewise_frame(ux.data))    # the non-orthogonal (B,G,G,G) frame
         self.assertFalse(bool(cframe.is_orthogonal().all()))
         v = ubv.UT3Tangent.zeros(cframe)
         ops = (lambda: self.M.riesz(ubv.UT3Cotangent(cframe, v.coordinates)), lambda: v.gauged(),

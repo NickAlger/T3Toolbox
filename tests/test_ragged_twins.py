@@ -80,7 +80,7 @@ def differences():
         if len(modules) != 1 or len(twins) != 1:
             continue
         (mine,), (its,) = modules.values(), twins.values()
-        if 'cores' in mine and 'cores' not in its:
+        if 'cores' in mine and 'cores' not in its and {'data', 'x'} & set(its):
             its = {**its, 'cores': its.get('data', its.get('x'))}
         for target in sorted(set(mine) & set(its)):
             uniform, ragged = ([_counted(p) for p in c[target].patterns] for c in (mine, its))

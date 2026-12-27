@@ -66,8 +66,8 @@ def ut3_squash_tails(
     >>> import t3toolbox.backend.algebra.ut3_masking as ut3_masking
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
-    >>> tk, tt, shape, masks = ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
-    >>> tk, tt = ut3_operations.ut3_squash_tails(ut3_masking.ut3_apply_masks((tk, tt), shape, masks))
+    >>> cores, masks = ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
+    >>> cores = ut3_operations.ut3_squash_tails(ut3_masking.ut3_apply_masks(cores, (4, 5, 6), masks))
     >>> masks = ut3_masking.ut3_squash_tails_masks(masks)
     >>> print(masks[1][[0, -1]].astype(int).tolist())                                 # the end masks: slot 0 of each leg
     [[1, 0, 0], [1, 0, 0]]
@@ -322,8 +322,8 @@ def ut3_narrowed(
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> import t3toolbox.backend.algebra.ut3_svd as ut3_svd
     >>> np.random.seed(0)
-    >>> *x, shape, masks = ut3_conversions.t3_to_ut3(t3_constructors.t3_corewise_randn((6, 7, 5), (4, 5, 3), (1, 4, 3, 1)))
-    >>> y, y_masks, _, _ = ut3_svd.ut3svd(tuple(x), shape, masks, max_tucker_ranks=2, max_tt_ranks=2)
+    >>> x, shape, masks = ut3_conversions.t3_to_ut3(t3_constructors.t3_corewise_randn((6, 7, 5), (4, 5, 3), (1, 4, 3, 1)))
+    >>> y, y_masks, _, _ = ut3_svd.ut3svd(x, shape, masks, max_tucker_ranks=2, max_tt_ranks=2)
     >>> print(y[0].shape, y[1].shape)                           # the widths of x
     (3, 5, 7) (3, 4, 5, 4)
     >>> z, z_masks = ut3_operations.ut3_narrowed(y, y_masks, n=2, r=2)

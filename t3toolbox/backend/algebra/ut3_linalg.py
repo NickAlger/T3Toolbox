@@ -413,8 +413,9 @@ def ut3_norm(
     >>> from t3toolbox.backend.algebra.ut3_linalg import ut3_norm
     >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
     >>> np.random.seed(0)
-    >>> tk, tt, shape, masks = ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> cores = ut3_apply_masks((tk, tt), shape, masks)
+    >>> shape = (4, 5, 6)
+    >>> cores, masks = ut3_constructors.ut3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
+    >>> cores = ut3_apply_masks(cores, shape, masks)
     >>> print(np.isclose(ut3_norm(cores, shape), np.linalg.norm(ut3_to_dense(cores, shape))))
     True
     """
@@ -597,10 +598,12 @@ def ut3_inner(
     >>> from t3toolbox.backend.algebra.ut3_linalg import ut3_inner
     >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks, ut3_require_same_slots
     >>> np.random.seed(0)
-    >>> x, y = (ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (left, 3, 3, 1)) for left in (2, 1))    # y's left leg has one real slot
-    >>> x_cores, y_cores = (ut3_apply_masks(z[:2], z[2], z[3]) for z in (x, y))
-    >>> open_left = ut3_inner(x_cores, y_cores, x[2], 'open')      # no error: slot 0, the one real in both
-    >>> ut3_require_same_slots(x[3][1][0], y[3][1][0], 'the left leg of x', 'the left leg of y', 'my_function')
+    >>> shape = (4, 5, 6)
+    >>> x, x_masks = ut3_constructors.ut3_corewise_randn(shape, (2, 3, 2), (2, 3, 3, 1))
+    >>> y, y_masks = ut3_constructors.ut3_corewise_randn(shape, (2, 3, 2), (1, 3, 3, 1))     # its left leg has one real slot
+    >>> x, y = ut3_apply_masks(x, shape, x_masks), ut3_apply_masks(y, shape, y_masks)
+    >>> open_left = ut3_inner(x, y, shape, 'open')      # no error: slot 0, the one real in both
+    >>> ut3_require_same_slots(x_masks[1][0], y_masks[1][0], 'the left leg of x', 'the left leg of y', 'my_function')
     Traceback (most recent call last):
     ...
     ValueError: my_function: the left leg of x and the left leg of y do not fit: their real slots differ at slots [1] ([1, 1, 0] and [1, 0, 0]). Slot k of one leg is joined to slot k of the other, so the same slots must be real in both.

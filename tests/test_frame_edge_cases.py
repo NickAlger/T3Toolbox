@@ -12,7 +12,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
 from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
-from t3toolbox.backend.algebra import fv_operations as fvo, ufv_operations as ufvo
+from t3toolbox.backend.algebra import fv_operations as fvo, ufv_masking as ufvm, ufv_operations as ufvo
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
 OPEN = dict(left_boundary='open', right_boundary='open')
@@ -128,11 +128,16 @@ class TestStacksAndIndices(unittest.TestCase):
                     call()
 
     def test_the_pieces_of_a_uniform_frame_are_frames(self):
-        f = M.base_point(UT3.from_t3(T3.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1)))).frame.data
-        self.assertEqual(ufvo.ufv_concatenate([f])[4], SHAPE)
-        for piece in (f[:4] + (SHAPE + (4,), f[5]), (f[0], f[1][..., :-1, :, :]) + f[2:]):
-            with self.assertRaisesRegex(ValueError, r'^ufv_concatenate: frames\[0\]'):
-                ufvo.ufv_concatenate([piece])
+        f = M.base_point(UT3.from_t3(T3.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1)))).frame
+        (D, U, L, R), (down, up, left, right) = f.supercores, f.masks.data
+        for a, b in zip(ufvo.ufv_concatenate([f.supercores]) + ufvm.ufv_concatenate_masks([f.masks.data]), f.supercores + f.masks.data):
+            np.testing.assert_array_equal(a, b)
+        with self.assertRaisesRegex(ValueError, r'^ufv_concatenate: frames\[0\]'):
+            ufvo.ufv_concatenate([(D, U[..., :-1, :, :], L, R)])
+        with self.assertRaisesRegex(ValueError, r'^ufv_concatenate_masks: pieces\[0\]'):
+            ufvm.ufv_concatenate_masks([(down[:-1], up, left, right)])
+        with self.assertRaisesRegex(ValueError, r'^ufv_concatenate_masks, at bond 3: '):       # a wide leg's slots, against one slot
+            ufvm.ufv_concatenate_masks([f.masks.data, (down, up, np.ones_like(left), right)])
 
 
 

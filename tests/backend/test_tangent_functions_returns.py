@@ -8,12 +8,13 @@ import unittest
 import numpy as np
 
 import _properties
-from _masking_caller import retracted, tangent_chain
+from _masking_caller import retracted, tangent_chain, uniform_frame
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.ufv_conversions as ufvc
+import t3toolbox.backend.algebra.ufv_masking as ufvm
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -101,7 +102,7 @@ class TestStatedProperties(unittest.TestCase):
                 self.assertLess(_gauge_residual(frame, tied), 1e-10)
                 self.assertLess(_untied(frame, centers, tied[0]), 1e-10)
 
-            uframe = ufvc.t3frame_to_ut3frame(frame, **PAD)
+            uframe = uniform_frame(frame, **PAD)
             uc, uv = (ufvc.t3coordinates_to_ut3coordinates(c, **PAD) for c in (centers, v))
             uz = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*z), N=9, n=5, r=6).data
             ucompanion = sharing.ufv_shared_frame_data(uframe[:4], uc, uframe[4], uframe[5], companion.groups)
@@ -118,7 +119,7 @@ class TestStatedProperties(unittest.TestCase):
         self.assertEqual(_stated(utvo.utv_retract), ['orthogonal(tt[d-1])', 'tied', 'prefix masks'])
         for frame, centers, companion, v, _ in self._tied_points():
             tied = tvo.tv_orthogonal_gauge_projection(frame, v, companion)
-            uframe, uc, uv = (ufvc.t3frame_to_ut3frame(frame, **PAD), *(ufvc.t3coordinates_to_ut3coordinates(c, **PAD) for c in (centers, tied)))
+            uframe, uc, uv = (uniform_frame(frame, **PAD), *(ufvc.t3coordinates_to_ut3coordinates(c, **PAD) for c in (centers, tied)))
             for gaps in (False, True):
                 if gaps:
                     uframe, uc, uv = _with_gaps(uframe, uc, uv)
@@ -136,19 +137,19 @@ class TestStatedProperties(unittest.TestCase):
 
     def test_pieces(self):
         self.assertEqual(_stated(tvo.tv_segment, 'return[0]'), ['orthonormal frame'])
-        self.assertEqual(_stated(utvo.utv_segment, 'return[0]'), ['orthonormal frame', 'prefix masks'])
-        self.assertEqual(_stated(utvo.utv_squash_tails, 'return[0]'), ['prefix masks'])
+        self.assertEqual(_stated(utvo.utv_segment, 'return[0]'), ['orthonormal frame'])
+        self.assertEqual(_stated(ufvm.ufv_segment_masks), ['prefix masks'])
         for frame, centers, _, v, _ in self._tied_points():
             v = tvo.tv_oblique_gauge_projection(frame, v)
-            uframe, uv = ufvc.t3frame_to_ut3frame(frame, **PAD), ufvc.t3coordinates_to_ut3coordinates(v, **PAD)
+            uframe, uv = uniform_frame(frame, **PAD), ufvc.t3coordinates_to_ut3coordinates(v, **PAD)
             for sites in ((0, 2), (1, 3), (2, 4)):
                 piece, w = tvo.tv_segment(frame, v, *sites)
                 self.assertTrue(_properties.holds('orthonormal frame', piece))
                 self.assertLess(_gauge_residual(piece, w), 1e-10)
-                upiece, _ = utvo.utv_segment(uframe, uv, *sites)
+                upiece, _ = utvo.utv_segment(uframe[:4], uv, *sites)
+                upiece = (*upiece, uframe[4][slice(*sites)], ufvm.ufv_segment_masks(uframe[5], *sites))
                 self.assertTrue(_properties.holds('orthonormal frame', upiece))
                 self.assertTrue(_properties.holds('prefix masks', upiece))
-            self.assertTrue(_properties.holds('prefix masks', utvo.utv_squash_tails(uframe, uv)[0]))
 
     def test_the_frame_must_be_orthonormal(self):
         """What the signatures ask of the frame: at a frame that is not orthonormal the projections do not gauge."""

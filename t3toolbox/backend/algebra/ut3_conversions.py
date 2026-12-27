@@ -35,22 +35,24 @@ def t3_to_ut3(
         N:  Optional[int] = None,  # padded mode size   (default max(N[i])); pass to force a larger pad
         n:  Optional[int] = None,  # padded Tucker rank (default max(n[i]), at least 1)
         r:  Optional[int] = None,  # padded TT rank     (default max(r[i]), at least 1)
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-            ],
-            Spec(name='masks')
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
         ],
+        Spec(properties='orthogonal(tt[0]) if x, orthogonal(tt[d-1]) if x')
     ],
-    Spec(properties='orthogonal(tt[0]) if x, orthogonal(tt[d-1]) if x, squashed if x, minimal ranks if x, prefix masks')
-]:
-    """Convert a (ragged) TuckerTensorTrain core pair to uniform supercores + shape + masks (nested .data).
+    Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        Spec(properties='squashed if x, minimal ranks(N[i]) if x, prefix masks')
+    ],
+]:  # cores, shape, masks
+    """A ragged Tucker tensor train as a uniform one: its supercores, its mode sizes and its masks.
 
     Pads each core to common sizes ``(n, N)`` / ``(r, n, r)``, stacks the ``d`` cores onto a leading
     axis, and records the real extent as prefix masks. The boundary legs are kept as they are
@@ -84,7 +86,7 @@ def t3_to_ut3(
     tt_supercore     = xnp.stack(padded_tt_cores)
 
     masks = ut3_masking.ut3_make_masks(tucker_ranks, tt_ranks, n, r)
-    return tucker_supercore, tt_supercore, shape, masks
+    return (tucker_supercore, tt_supercore), shape, masks
 
 
 def ut3_to_dense(
@@ -132,30 +134,27 @@ def ut3_to_dense(
 
 
 def ut3_corewise_from_t3(
-        x: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
+        ],  # of the point; a template, its numbers are not read
         directions: Tuple[
             Annotated[Sequence[NDArray], Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
-        ],  # n[i], r[i]: x's real ranks, the same for every element of C
+        ],  # n[i], r[i]: the point's real ranks, the same for every element of C
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
     Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-]:  # in x's padded shapes and slots
-    """Ragged core directions placed in the real slots of the uniform point ``x``: the supercores whose real entries,
-    read through ``x``'s masks, are the given arrays. They may have a stack ``K`` in front of ``x``'s ``C``; every
-    element of ``C`` must have the arrays' ranks (``x``'s real slot counts), which may sit at gaps. The inverse is :py:func:`ut3_to_t3` on
-    the supercores with ``x``'s masks over ``K + C``.
+]:  # in the point's padded shapes and slots
+    """Ragged core directions placed in the real slots of a uniform point: the supercores whose real entries,
+    read through the point's masks, are the given arrays. They may have a stack ``K`` in front of the point's ``C``; every
+    element of ``C`` must have the arrays' ranks (the point's real slot counts), which may sit at gaps. The inverse is :py:func:`ut3_to_t3` on
+    the supercores with the point's masks over ``K + C``.
 
     Examples
     --------
@@ -166,7 +165,7 @@ def ut3_corewise_from_t3(
     >>> np.random.seed(0)
     >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=3)
-    >>> dB, dG = ut3_conversions.ut3_corewise_from_t3(ux.data, y.data)
+    >>> dB, dG = ut3_conversions.ut3_corewise_from_t3(ux.supercores, y.data, ux.shape, ux.masks.data)
     >>> print(dG.shape)
     (3, 3, 4, 3)
     >>> back = ut3_conversions.ut3_to_t3((dB, dG), ux.shape, ux.masks.data)
@@ -174,9 +173,8 @@ def ut3_corewise_from_t3(
     True
     """
     s = match_types(ut3_corewise_from_t3, locals())
-    tkm, ttm = x[3]
-    shape = tuple(x[2])
-    n, r, N = x[0].shape[-2], x[1].shape[-1], x[0].shape[-1]
+    tkm, ttm = masks
+    n, r, N = cores[0].shape[-2], cores[1].shape[-1], cores[0].shape[-1]
     dB, dG = directions
     d, C, S = s['d'], s['C'], s['K'] + s['C']
     counts_n = tkm.sum(axis=-1)                                     # (d,)+C
@@ -187,8 +185,8 @@ def ut3_corewise_from_t3(
         raise ValueError('ut3_corewise_from_t3: the directions have core shapes %s; the point has real ranks %s, %s '
                          'and shape %s on every stack element' % (
                              [np.shape(g)[len(S):] for g in dG], counts_n.reshape(d, -1)[:, 0].tolist(),
-                             counts_r.reshape(d + 1, -1)[:, 0].tolist(), shape))
-    pB, pG, _, _ = t3_to_ut3((tuple(dB), tuple(dG)), N=N, n=n, r=r)   # real entries in the prefix slots, stack S
+                             counts_r.reshape(d + 1, -1)[:, 0].tolist(), tuple(shape)))
+    (pB, pG), _, _ = t3_to_ut3((tuple(dB), tuple(dG)), N=N, n=n, r=r)   # real entries in the prefix slots, stack S
     xnp, _, _ = get_backend(True, tree_contains_jax((pB, pG)))
     n_K = len(S) - len(C)
     over = lambda m: np.broadcast_to(m.reshape(m.shape[:1] + (1,) * n_K + m.shape[1:]), m.shape[:1] + S + m.shape[-1:])
