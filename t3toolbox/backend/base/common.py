@@ -580,7 +580,10 @@ def load_core_families(
         file = os.fspath(file) if os.fspath(file).endswith('.npz') else os.fspath(file) + '.npz'
     npz = np.load(file)
     if kind is not None and 'kind' in npz.files and str(npz['kind']) != kind:
-        raise ValueError('the file holds a saved %s, not a %s; load it with %s.load' % (npz['kind'], kind, npz['kind']))
+        found = str(npz['kind'])
+        then = ', then convert it with from_t3' if (found, kind) == ('TuckerTensorTrain', 'UniformTuckerTensorTrain') else ''
+        wanted = 'uniform T3' if kind == 'UniformTuckerTensorTrain' else kind
+        raise ValueError('the file holds a saved %s, not a %s; load it with %s.load%s' % (found, wanted, found, then))
     keys = [k for k in npz.files if k != 'kind']
     num_families = 1 + max(int(k.split('_', 1)[0][1:]) for k in keys)
     def fam(fi):
@@ -623,15 +626,22 @@ class ExplicitEquality:
       compared); elsewhere ``np.array_equal`` on the arrays of ``.data``;
     - ``a is b`` -- object identity (``x == x`` is True via the identity fast path).
 
+    A class that is compared by functions, not by these methods, names them in ``_compare_with``, and the error shows that.
+
     Consequences: instances are **unhashable** (no dict keys / sets -- key by ``id(obj)`` and keep
     the object alive, as for numpy arrays), and ``x in list`` works only up to the first non-
     identical element (Python's containment calls ``==``). Subclasses must be
     ``@dataclass(frozen=True, eq=False)`` so this ``__eq__`` stands.
     """
 
+    _compare_with = None  # the calls that compare two of the class, in words, where they are not methods
+
     def __eq__(self, other: object) -> bool:  # True for the object itself; otherwise raises
         if self is other:
             return True
+        if self._compare_with is not None:
+            raise TypeError('%s does not define ==: say which equality you mean. %s; `a is b` is object identity. (Unhashable for the same reason -- key '
+                            'by id(obj) if you must.)' % (type(self).__name__, self._compare_with))
         bitwise = ('a.corewise_equal(b) compares the stored representation bitwise (a uniform object\'s real '
                    'slots)' if hasattr(type(self), 'corewise_equal') else
                    'np.array_equal on the arrays of a.data and b.data compares the stored arrays bitwise')
@@ -642,6 +652,13 @@ class ExplicitEquality:
             % (type(self).__name__, bitwise))
 
     __hash__ = None
+
+
+def ranks_in_words(
+        ranks: Annotated[NDArray, Spec(tags='HOST int', shape='(k,)+C')],  # k edges
+) -> str:  # '[2 1-3 2]': a rank for each edge, or the range of its ranks over the stack
+    ends = [(int(row.min()), int(row.max())) if row.size else (0, 0) for row in np.asarray(ranks)]
+    return '[%s]' % ' '.join('%d' % low if low == high else '%d-%d' % (low, high) for low, high in ends)
 
 
 def _rebuilt(

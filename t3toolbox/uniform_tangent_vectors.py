@@ -112,6 +112,11 @@ class UT3FrameMasks(common.ValueHashedMasks):
         when one is made."""
         match_types(UT3FrameMasks.validate, locals(), who='UT3FrameMasks')
 
+    def __repr__(self) -> str:
+        return 'UT3FrameMasks(%s, %s, stack_shape=%s)' % (
+            ', '.join('%s_ranks=%s' % (edge, common.ranks_in_words(m.sum(axis=-1))) for edge, m in zip(('down', 'up', 'left', 'right'), self.data)),
+            ', '.join('%s=%d' % (width, m.shape[-1]) for width, m in zip(('nD', 'nU', 'rL', 'rR'), self.data)), self.stack_shape)
+
     @property
     def data(self) -> Tuple[
         Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],

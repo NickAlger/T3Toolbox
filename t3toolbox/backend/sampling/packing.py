@@ -507,7 +507,7 @@ def _notes(
                 notes[name] = 'An index has no edge: it is one bare integer array, not a PackedVectors.'
             elif isinstance(value, (tuple, list)):
                 notes[name] = ("numpy's multi-index, a tuple or a list of d arrays, is the ragged form: pack it with "
-                               't3toolbox.backend.sampling.packing.pack_index(index).')
+                               'np.stack(index).')
         elif name == 'c' and not c_per_mode:
             if _is_packed_vectors(value):
                 notes[name] = 'c has no mode axis: it is one array; a PackedVectors holds a per-mode object.'

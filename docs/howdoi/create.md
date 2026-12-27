@@ -306,7 +306,7 @@ except ValueError as e:
 
 ```text
 True
-ValueError: the file holds a saved TuckerTensorTrain, not a UniformTuckerTensorTrain; load it with TuckerTensorTrain.load
+ValueError: the file holds a saved TuckerTensorTrain, not a uniform T3; load it with TuckerTensorTrain.load, then convert it with from_t3
 ```
 
 The file is a plain `.npz` with one array per core, named `f<family>_<core>`: family 0 holds the

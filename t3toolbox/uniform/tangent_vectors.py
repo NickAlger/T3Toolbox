@@ -106,6 +106,8 @@ class UT3FrameSupercores(common.ExplicitEquality):
     right_tt_supercore:     Annotated[NDArray, Spec(shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')]
     shape:                  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]
 
+    _compare_with = 'ut3.frame_allclose(frame, other, masks) compares the cores numerically'
+
     def validate(self) -> None:
         """Check that the arrays fit together: one ``d``, one stack, one width for each kind of edge, and a ``shape`` within ``N``. Runs when one is
         made."""
@@ -535,6 +537,7 @@ class UT3BasePointSupercores(_AtFrame):
     ]
 
     _pair_name = 'centers'
+    _compare_with = 'ut3.base_point_allclose(p, q, masks) compares the frames and the centers numerically'
 
     def validate(self) -> None:
         """Check that the centers fit the slots of the frame, with the frame's stack ``C``. Runs when one is made."""
@@ -647,6 +650,7 @@ class UT3TangentSupercores(_Coordinates):
     ]
 
     _sum = 'tangent_add'
+    _compare_with = 'ut3.tangent_allclose(u, v, masks) compares the vectors numerically, whatever their gauges'
 
     def validate(self) -> None:
         """Check that the coordinates fit the slots of the frame, with a stack ``K + C`` that ends in the frame's. Runs when one is made."""
@@ -691,6 +695,7 @@ class UT3CotangentSupercores(_Coordinates):
     ]
 
     _sum = 'cotangent_add'
+    _compare_with = 'ut3.cotangent_allclose(g, h, masks) compares the covectors numerically'
 
     def validate(self) -> None:
         """Check that the coordinates fit the slots of the frame, with a stack ``K + C`` that ends in the frame's. Runs when one is made."""

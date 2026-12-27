@@ -4,7 +4,9 @@
 """``t3toolbox.uniform``: a uniform T3 as supercores and masks. Each operation is compared with the same one on dense tensors, which a plain loop over
 the real slots builds here; every slot that is not real holds large junk, the masks have gaps, and the ranks vary over the stack."""
 import inspect
+import operator
 import os
+import re
 import tempfile
 import unittest
 
@@ -990,6 +992,35 @@ class TestRefusals(unittest.TestCase):
         self.assertGreater(found, 35)
         with self.assertRaisesRegex(TypeError, "missing 1 required positional argument: 'masks'"):
             ut3.norm(self.x)
+
+    def test_what_a_message_names_exists(self):
+        """``==`` names the functions that compare two of the class; an index as a tuple and a file of a ragged T3 name the way out."""
+        p, fm = ut3.orthogonal_representations(self.x, self.m)
+        v = p.as_tangent()
+        c = ut3.UT3CorewiseTangentSupercores(self.x.supercores, self.x.shape)
+        for a in (self.x, p.frame, p, v, ut3.UT3CotangentSupercores(p.frame, v.coordinates), c, ut3.UT3CorewiseCotangentSupercores(c.coordinates, c.shape)):
+            self.assertTrue(a == a)
+            with self.subTest(type(a).__name__), self.assertRaisesRegex(TypeError, 'does not define ==') as caught:
+                a == a.copy()
+            names = re.findall(r'ut3\.([\w.]+)\(', str(caught.exception))
+            self.assertTrue(names)
+            for name in names:
+                self.assertTrue(callable(operator.attrgetter(name)(ut3)), name)
+        with self.assertRaisesRegex(TypeError, r'np\.stack\(index\)'):
+            ut3.entries(self.x, (np.zeros(3, int),) * 3, self.m)
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, 'x.npz')
+            t3t.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1)).save(file)
+            with self.assertRaisesRegex(ValueError, r'TuckerTensorTrain\.load, then convert it with from_t3'):
+                ut3.load(file)
+
+    def test_printed_masks(self):
+        a, b = (t3t.TuckerTensorTrain.randn(SHAPE, *ranks) for ranks in (((2, 3, 2), (1, 2, 2, 1)), ((2, 1, 2), (1, 2, 1, 1))))
+        (x, m), (y, k) = (ut3.from_t3(c, n=3, r=2) for c in (a, b))
+        self.assertEqual(repr(m), 'UT3Masks(tucker_ranks=[2 3 2], tt_ranks=[1 2 2 1], n=3, r=2, stack_shape=())')
+        self.assertEqual(repr(ut3.UT3Masks.stack((m, k))), 'UT3Masks(tucker_ranks=[2 1-3 2], tt_ranks=[1 2 1-2 1], n=3, r=2, stack_shape=(2,))')
+        self.assertEqual(repr(ut3.orthogonal_representations(x, m)[1]),
+                         'UT3FrameMasks(down_ranks=[2 3 2], up_ranks=[2 3 2], left_ranks=[1 2 2 1], right_ranks=[1 2 2 1], nD=3, nU=3, rL=2, rR=2, stack_shape=())')
 
     def test_masks_check_themselves(self):
         """At once, and not at the first function that they are given to."""

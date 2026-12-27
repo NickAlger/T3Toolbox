@@ -96,6 +96,9 @@ class UT3Supercores(common.ExplicitEquality):
     tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')]
     shape:             Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]
 
+    _compare_with = ('ut3.allclose(x, y, x_masks, y_masks) compares the tensors numerically; ut3.corewise_equal(x, y, x_masks, y_masks) the stored '
+                     'cores bit by bit')
+
     def validate(self) -> None:
         """Check that the parts fit together: one ``d``, one stack, one ``n``, and ``shape`` within the padded ``N``. Run when the object is made."""
         match_types(UT3Supercores.validate, locals(), who='UT3Supercores')

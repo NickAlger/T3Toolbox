@@ -484,6 +484,11 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         """
         match_types(UT3Masks.validate, locals(), who='UT3Masks')
 
+    def __repr__(self) -> str:
+        return 'UT3Masks(tucker_ranks=%s, tt_ranks=%s, n=%d, r=%d, stack_shape=%s)' % (
+            common.ranks_in_words(self.tucker_ranks), common.ranks_in_words(self.tt_ranks), self.tucker_edge_mask.shape[-1],
+            self.tt_edge_mask.shape[-1], self.stack_shape)
+
     @property
     def data(self) -> Tuple[
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],

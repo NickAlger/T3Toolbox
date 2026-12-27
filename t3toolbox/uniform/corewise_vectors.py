@@ -234,6 +234,8 @@ class UT3CorewiseTangentSupercores(_CorewiseCoordinates):
         Annotated[NDArray, Spec(name='dG', space='X', shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]
 
+    _compare_with = 'ut3.coordinate_norm(u - v, masks) is how far apart the two are'
+
 
 @dataclass(frozen=True, eq=False, repr=False)
 class UT3CorewiseCotangentSupercores(_CorewiseCoordinates):
@@ -265,6 +267,8 @@ class UT3CorewiseCotangentSupercores(_CorewiseCoordinates):
         Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='dG', space='X*', shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]
+
+    _compare_with = 'ut3.coordinate_norm(ut3.COREWISE.riesz(g - h, masks), masks) is how far apart the two are'
 
 
 def _masks_over_the_stack(u, masks):
