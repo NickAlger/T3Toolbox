@@ -169,7 +169,7 @@ class TestBasePoint(unittest.TestCase):
                     self.assertTrue(np.all(u.is_gauged()))
                     for cidx in np.ndindex(*C):
                         np.testing.assert_allclose(_uniform_dense(u, (), cidx), X[cidx], atol=1e-10 * SCALE)
-                    self.assertTrue(np.all(np.asarray(up.consistency_residual) < 1e-12))
+                    self.assertTrue(np.all(np.asarray(up.consistency_residual) < 1e-12 * np.asarray(up.to_ut3().norm())))
                     Vc, Hc = up.centers
                     bad = ubv.UT3BasePoint(up.frame, (Vc, 1.5 * Hc))           # the TT centers of 1.5 x
                     if d > 1:

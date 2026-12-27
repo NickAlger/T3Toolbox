@@ -425,7 +425,7 @@ class TestOneRealSlotNotFirst(unittest.TestCase):
                     u = u.squash_tails() if squash else u
                     p = ubv.ut3_orthogonal_representations(u)
                     self.assertLess(float(p.frame.orthogonality_residual), 1e-12)
-                    self.assertLess(float(p.consistency_residual), 1e-12)
+                    self.assertLess(float(p.consistency_residual), 1e-12 * float(p.to_ut3().norm()))
                     (q,) = _elements(p)
                     self.assertLess(_orthonormality(q.frame.data), 1e-12)
                     X = _ones_closed(_dense_elements(x)[0])

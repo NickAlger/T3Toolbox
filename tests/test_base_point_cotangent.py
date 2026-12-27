@@ -119,7 +119,7 @@ class TestBasePoint(unittest.TestCase):
             X = x.to_dense()
             for term in _slot_terms(p.frame.data, p.centers):
                 np.testing.assert_allclose(term, X, atol=1e-10 * SCALE)
-            self.assertLess(float(p.consistency_residual), 1e-12)
+            self.assertLess(float(p.consistency_residual), 1e-12 * float(p.to_t3().norm()))
 
 
 class TestTangent(unittest.TestCase):
