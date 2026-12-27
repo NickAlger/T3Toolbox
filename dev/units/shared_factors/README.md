@@ -18,6 +18,19 @@ become a property of an object. I am not making that decision at this time. I am
 a word (one factor doubled: off by a fifth). `docs/numerical_contracts.md` says it ties "quasi-optimally on the manifold", which the code does not. Proposed: refuse, and name `x.share(...)`. Item 6 measured again: the layers
 differ by 1e-4 at most in projecting onto the tangent space at a point with a singular value of 1e-13; the 17 % was not reproduced. Item 7: 10 of 10 such points refuse. `has_numerically_minimal_ranks` has no `sharing=`.
 
+**The averaging, measured (2026-12-27), and left for this unit.** `shared(..., (0, 0, 1)).base_point(x)`, relative error of the tensor, both layers alike, beside `x.share(...)` at the same ranks:
+
+| `x` | mean, as `base_point` does | `share` |
+|---|---|---|
+| factors equal | 1e-15 | 1e-15 |
+| the same kind of tensor after a plain `t3svd`, which rotates each factor by itself | 0.69 | 1e-15 |
+| the same tensor, one factor rotated | 0.86 | 2e-15 |
+| unrelated factors | 0.80 | 0.27 |
+
+So a tensor that does have shared factors is destroyed if its factors are stored in different bases. Ideas, not decided: `base_point` refuses in safe mode what is not equal up to rounding, and names `share`, on both layers; examples, tests and
+the optimizers, which tie an untied start by the mean, would then call `share` first. `t3toolbox/uniform/` has no `share`: `ut3.to_t3(x, masks).share(...)`, then `ut3.from_t3`. A uniform one would be a new algorithm with masks; it is needed
+once, before a fit, unless someone wants it under `jit` or for a large stack.
+
 ## Items
 
 Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` =
