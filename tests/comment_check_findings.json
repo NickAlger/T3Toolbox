@@ -1,5 +1,10 @@
 {
- "flows": {},
+ "flows": {
+  "t3toolbox/backend/sampling/probing.py (doctest of t3_probe_ambient_transpose):<top>: pair(g=right)": "intended: the example defines a pair of its own, on dense arrays",
+  "t3toolbox/backend/sampling/probing.py (doctest of t3_probe_ambient_transpose):<top>: pair(g=wrong)": "intended: the example defines a pair of its own, on dense arrays",
+  "t3toolbox/tucker_tensor_train.py (doctest of probe_ambient_transpose):<top>: pair(g=right)": "intended: the example defines a pair of its own, on dense arrays",
+  "t3toolbox/tucker_tensor_train.py (doctest of probe_ambient_transpose):<top>: pair(g=wrong)": "intended: the example defines a pair of its own, on dense arrays"
+ },
  "seam": {
   "t3toolbox.backend.algebra.augmented_frames:_aligning_pass": "intended: the output frame's stores new_nD and so on, as tv_align_augmented_frame",
   "t3toolbox.backend.algebra.augmented_frames:_rank_stores": "intended: the four rank stores at the ranks n, r, as compute_orthogonal_representation_ranks",
@@ -226,6 +231,7 @@
   "t3toolbox.ut3:UT3Supercores.widened": "intended: the same slots in use at other padded widths, so new masks",
   "t3toolbox.ut3:down_orthogonalize_tucker_cores": "intended: the function computes new ranks, so new masks; the note says which",
   "t3toolbox.ut3:left_orthogonalize_tt_cores": "intended: the function computes new ranks, so new masks; the note says which",
+  "t3toolbox.ut3:pushforward": "intended: every edge twice, the legs in one block each, so new masks; the note says which",
   "t3toolbox.ut3:rank_adjustment_sweep": "intended: the function computes new ranks, so new masks; the note says which",
   "t3toolbox.ut3:right_orthogonalize_tt_cores": "intended: the function computes new ranks, so new masks; the note says which",
   "t3toolbox.ut3:squash_tails": "intended: a closed end has one slot in use; the note says it",

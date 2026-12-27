@@ -171,6 +171,178 @@ class TestAgainstDense(unittest.TestCase):
         self.assertTrue(ut3.corewise_equal(x, y, m, y_m))
 
 
+def random_vector(rng, x, masks, K=()):
+    """A vector of the core space at ``x`` with the stack ``K + C``, junk at the slots that are not in use."""
+    real = ut3.apply_masks(ut3.UT3Supercores(*map(np.ones_like, x.supercores), x.shape), masks).supercores
+    over_K = lambda A: np.broadcast_to(A.reshape(A.shape[:1] + (1,) * len(K) + A.shape[1:]), A.shape[:1] + K + A.shape[1:])
+    return ut3.UT3CorewiseTangentSupercores(tuple(np.where(over_K(m) != 0, rng.standard_normal(over_K(m).shape), JUNK * rng.standard_normal(over_K(m).shape))
+                                                  for m in real), x.shape)
+
+
+def dense_derivative(x, v, masks):
+    """The derivative of the tensor along ``v``, ``K + C + shape``: each core in turn replaced by its direction."""
+    K = v.stack_shape[:len(v.stack_shape) - len(x.stack_shape)]
+    out = np.zeros(K + x.stack_shape + x.shape)
+    for k in np.ndindex(*K):
+        for family in (0, 1):
+            for i in range(x.d):
+                cores = [np.array(A) for A in x.supercores]
+                cores[family][i] = v.coordinates[family][(i,) + k]
+                out[k] += dense(ut3.UT3Supercores(*cores, x.shape), masks)
+    return out
+
+
+class TestSampling(unittest.TestCase):
+
+    def setUp(self):
+        self.rng = np.random.default_rng(3)
+
+    def cases(self, W=(2,)):
+        """x, its masks, a vector stack, the samples (index, packed vectors), and the dense functions of them on a tensor with the stack in front."""
+        for C, K in (((), ()), ((), (3,)), ((2,), (3,)), ((2, 3), (2, 2))):
+            with self.subTest(C=C, K=K):
+                x, m = random_t3(self.rng, stack=C)
+                v = random_vector(self.rng, x, m, K)
+                index = np.stack([self.rng.integers(-N, N, W) for N in SHAPE])
+                ww = [self.rng.standard_normal(W + (N,)) for N in SHAPE]
+                packed = ut3.PackedVectors.pack(ww, N=x.N)
+                entries = lambda T: np.moveaxis(T[(...,) + tuple(index)], -1, 0)                      # W in front of the stack
+                apply = lambda T: np.einsum('...ijk,wi,wj,wk->w...', T, *ww)
+                probe = lambda T: [np.einsum(s, T, *(ww[j] for j in range(3) if j != i)) for i, s in enumerate(
+                    ('...ijk,wj,wk->w...i', '...ijk,wi,wk->w...j', '...ijk,wi,wj->w...k'))]
+                yield x, m, v, {'entries': (index, entries), 'apply': (packed, apply), 'probe': (packed, probe)}
+
+    def assert_values(self, z, expected):
+        z, expected = (z.unpack(), expected) if isinstance(z, ut3.PackedVectors) else ([z], [expected])
+        for a, b in zip(z, expected):
+            np.testing.assert_allclose(a, b, atol=1e-9 * (1.0 + np.abs(b).max()))
+
+    def random_value(self, z):
+        """Data of the shape of a value: a probe's packed, with junk past the real mode sizes."""
+        if isinstance(z, ut3.PackedVectors):
+            return ut3.PackedVectors.pack([self.rng.standard_normal(a.shape) for a in z.unpack()], N=z.N)
+        return self.rng.standard_normal(z.shape)
+
+    def dot(self, c, z, axes):
+        """``<c, z>``, summed over the leading ``axes`` and, for a probe, the mode."""
+        if isinstance(z, ut3.PackedVectors):
+            return sum((a * b).sum(axis=tuple(range(axes)) + (-1,)) for a, b in zip(c.unpack(), z.unpack()))
+        return (c * z).sum(axis=tuple(range(axes)))
+
+    def test_values(self):
+        for x, m, _, kinds in self.cases():
+            T = dense(x, m)
+            for kind, (sample, of) in kinds.items():
+                self.assert_values(getattr(ut3, kind)(x, sample, m), of(T))
+                self.assert_values(getattr(ut3, kind)(ut3.apply_masks(x, m), sample, None), of(T))
+
+    def test_derivatives(self):
+        for x, m, v, kinds in self.cases():
+            J = dense_derivative(x, v, m)
+            z, z_m = ut3.pushforward(x, v, m)
+            np.testing.assert_allclose(dense(z, z_m), J, atol=1e-8 * np.abs(J).max())
+            for kind, (sample, of) in kinds.items():
+                self.assert_values(getattr(ut3, kind + '_corewise_tangent')(x, sample, v, m), of(J))
+
+    def test_transposes(self):
+        """``<J^T c, v> = <c, J v>``, one covector for all samples or one for each."""
+        for x, m, v, kinds in self.cases():
+            for kind, (sample, _) in kinds.items():
+                Jv = getattr(ut3, kind + '_corewise_tangent')(x, sample, v, m)
+                c, transpose = self.random_value(Jv), getattr(ut3, kind + '_corewise_transpose')
+                np.testing.assert_allclose(ut3.pair(transpose(x, sample, c, m), v, m), self.dot(c, Jv, 1), rtol=1e-7)
+                each = transpose(x, sample, c, m, sum_over_samples=False)
+                over_W = ut3.UT3CorewiseTangentSupercores(tuple(np.stack([A] * 2, axis=1) for A in v.coordinates), x.shape)
+                np.testing.assert_allclose(ut3.pair(each, over_W, m), self.dot(c, Jv, 0), rtol=1e-7)
+
+    def test_hessians(self):
+        """The derivative of the gradient of ``<c, z(x)>``, by a central difference."""
+        for x, m, v, kinds in self.cases():
+            if len(v.stack_shape) > len(x.stack_shape):
+                v = ut3.UT3CorewiseTangentSupercores(tuple(A[(slice(None),) + (0,) * (len(v.stack_shape) - len(x.stack_shape))] for A in v.coordinates), x.shape)
+            x, v = ut3.apply_masks(x, m), ut3.UT3CorewiseTangentSupercores(ut3.apply_masks(ut3.UT3Supercores(*v.coordinates, x.shape), m).supercores, x.shape)
+            s = 1e-5
+            moved = [ut3.UT3Supercores(*(A + t * dA for A, dA in zip(x.supercores, v.coordinates)), x.shape) for t in (s, -s)]
+            for kind, (sample, _) in kinds.items():
+                c = self.random_value(getattr(ut3, kind)(x, sample, m))
+                plus, minus = (getattr(ut3, kind + '_corewise_transpose')(y, sample, c, m) for y in moved)
+                H = getattr(ut3, kind + '_corewise_hessian')(x, sample, c, v, m)
+                for a, b in zip(H.coordinates, ((plus - minus) / (2 * s)).coordinates):
+                    np.testing.assert_allclose(a, b, atol=1e-6 * (1.0 + np.abs(b).max()))
+
+    def test_jets_and_open_legs_as_the_ragged_layer(self):
+        x, m = random_t3(self.rng, legs=(2, 2))
+        a, order = ut3.to_t3(x, m), (2,)
+        ww = [self.rng.standard_normal((3, 4, N)) for N in SHAPE]                       # a jet of three terms, W = (4,)
+        packed = ut3.PackedVectors.pack(ww, N=x.N, order=order)
+        np.testing.assert_allclose(ut3.apply(x, packed, m, order=order), a.apply(ww, order=order), rtol=1e-8)
+        self.assert_values(ut3.probe(x, packed, m, order=order), a.probe(ww, order=order))
+        z = ut3.apply(x, packed, m, order=order, incoming_left='open')
+        np.testing.assert_allclose(z[..., m.tt_edge_mask[0]], a.apply(ww, order=order, incoming_left='open'), rtol=1e-8)
+        self.assertTrue(np.all(z[..., ~m.tt_edge_mask[0]] == 0.0))
+
+    def test_pushforward_boundaries(self):
+        x, m = random_t3(self.rng, legs=(2, 3))
+        v = random_vector(self.rng, x, m)
+        a, b = self.rng.standard_normal((2, x.r))
+        s = 1e-6
+        moved = ut3.UT3Supercores(*(A + s * dA for A, dA in zip(x.supercores, v.coordinates)), x.shape)
+        difference = (dense(moved, m, a, b) - dense(x, m, a, b)) / s
+        np.testing.assert_allclose(ut3.to_dense(*ut3.pushforward(x, v, m), *ut3.pushforward_boundaries(x, v, a, b)), difference, atol=1e-3)
+
+
+class TestCorewiseVectors(unittest.TestCase):
+
+    def setUp(self):
+        self.rng = np.random.default_rng(4)
+        self.x, self.m = random_t3(self.rng, stack=(2,))
+        self.u, self.v = (random_vector(self.rng, self.x, self.m, (3,)) for _ in range(2))
+
+    def test_the_vector_space(self):
+        w = 2.0 * self.u - self.v / 4.0 + (-self.u)
+        for a, b, c in zip(w.coordinates, self.u.coordinates, self.v.coordinates):
+            np.testing.assert_allclose(a, b - 0.25 * c)
+        self.assertTrue(all(np.all(A == 0) for A in ut3.UT3CorewiseTangentSupercores.zeros(self.x, (3,)).coordinates))
+        self.assertEqual(ut3.UT3CorewiseTangentSupercores.zeros(self.x, (3,)).stack_shape, (3, 2))
+
+    def test_the_metric(self):
+        """The dot of the entries in use, element by element of the stack."""
+        real = ut3.apply_masks(ut3.UT3Supercores(*map(np.ones_like, self.x.supercores), self.x.shape), self.m).supercores
+        expected = sum((a * b * r[:, None]).sum(axis=(0,) + tuple(range(3, a.ndim))) for a, b, r in zip(self.u.coordinates, self.v.coordinates, real))
+        np.testing.assert_allclose(ut3.coordinate_dot(self.u, self.v, self.m), expected, rtol=1e-10)
+        np.testing.assert_allclose(ut3.coordinate_norm(self.u, self.m) ** 2, ut3.coordinate_dot(self.u, self.u, self.m))
+        real_modes = ut3.apply_masks(ut3.UT3Supercores(*map(np.ones_like, self.x.supercores), self.x.shape), None).supercores
+        everything = sum((a * b * r[:, None]).sum(axis=(0,) + tuple(range(3, a.ndim))) for a, b, r in zip(self.u.coordinates, self.v.coordinates, real_modes))
+        np.testing.assert_allclose(ut3.coordinate_dot(self.u, self.v, None), everything, rtol=1e-10)
+
+    def test_from_a_ragged_vector(self):
+        a = t3t.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1))
+        v = t3t.COREWISE.randn(a)
+        x, m = ut3.from_t3(a, n=4, r=3)
+        w = ut3.from_t3corewisetangent(v, x, m)
+        np.testing.assert_allclose(ut3.coordinate_norm(w, m), v.coordinate_norm())
+        np.testing.assert_allclose(ut3.to_dense(*ut3.pushforward(x, w, m)), a.pushforward(v).to_dense(), atol=1e-10)
+
+    def test_refusals(self):
+        g = ut3.UT3CorewiseCotangentSupercores(self.u.coordinates, self.x.shape)
+        with self.assertRaisesRegex(TypeError, 'two of one class'):
+            self.u + g
+        with self.assertRaisesRegex(TypeError, 'UT3CorewiseTangentSupercores'):
+            ut3.pushforward(self.x, g, self.m)
+        with self.assertRaisesRegex(TypeError, 'UT3CorewiseTangentSupercores'):
+            ut3.pair(g, g, self.m)
+        with self.assertRaisesRegex(ValueError, 'different layouts'):
+            self.u + ut3.UT3CorewiseTangentSupercores.zeros(self.x)
+        with self.assertRaises(TypeError):
+            self.u * self.v
+        with self.assertRaisesRegex(TypeError, 'PackedVectors'):
+            ut3.apply(self.x, [np.ones(N) for N in SHAPE], self.m)
+        with self.assertRaisesRegex(TypeError, "'masks'"):
+            ut3.apply(self.x, ut3.PackedVectors.pack([np.ones(N) for N in SHAPE], N=self.x.N))
+        with self.assertRaisesRegex(ValueError, 'open'):
+            ut3.probe(self.x, ut3.PackedVectors.pack([np.ones(N) for N in SHAPE], N=self.x.N), self.m, incoming_right='open')
+
+
 class TestRefusals(unittest.TestCase):
 
     def setUp(self):
@@ -187,7 +359,7 @@ class TestRefusals(unittest.TestCase):
                     if p.name in ('masks', 'x_masks', 'y_masks'):
                         found += 1
                         self.assertIs(p.default, inspect.Parameter.empty, name)
-        self.assertGreater(found, 20)
+        self.assertGreater(found, 35)
         with self.assertRaisesRegex(TypeError, "missing 1 required positional argument: 'masks'"):
             ut3.norm(self.x)
 
@@ -256,6 +428,10 @@ class TestJax(unittest.TestCase):
         for f in (lambda z: ut3.norm(z, m), lambda z: ut3.to_dense(2.0 * z.direct_sum(z), m.direct_sum(m)), lambda z: ut3.norm(*ut3.t3svd(z, m, max_tt_ranks=2)[:2])):
             np.testing.assert_allclose(jax.jit(f)(xj), f(x), rtol=1e-3)
         self.assertIsInstance(jax.jit(lambda z: z.reverse())(xj), ut3.UT3Supercores)
+        v = random_vector(np.random.default_rng(5), x, m)
+        ww = ut3.PackedVectors.pack([np.ones((2, N)) for N in SHAPE], N=x.N)
+        value = lambda z, w: ut3.pair(ut3.apply_corewise_transpose(z, ww, ut3.apply(z, ww, m), m), w, m)
+        np.testing.assert_allclose(jax.jit(value)(xj, v.to_jax()), value(x, v), rtol=1e-3)
 
 
 if __name__ == '__main__':
