@@ -77,7 +77,7 @@ state, recomputed only at rank-continuation boundaries); the design record is
 - **On raw data**, the backend layout mirrors the class fields:
   ``.data = (tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`` —
   supercores first, then the static `shape` int tuple, then the two rank masks as a sub-tuple
-  (functions of the supercores alone take `.data[:3]`, the sampling functions only the two arrays; the masks
+  (functions of the supercores alone take `.data[:2]`, and `shape` as an argument of its own where they read it; the masks
   are `.data[3]`).
 - **Misuse is guarded, and the error explains the fix**: passing the masks among the *traced*
   arguments (e.g. `jax.jit(ut3_orthogonal_representations)(data)`, which traces every leaf, the `shape` too) raises an

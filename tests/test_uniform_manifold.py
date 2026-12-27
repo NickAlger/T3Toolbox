@@ -1482,7 +1482,7 @@ class TestUniformCorewiseGeometry(unittest.TestCase):
         g = cv.UT3CorewiseCotangent(v.coordinates, v.shape, v.masks)
         r = self.C.riesz(g)
         self.assertIsInstance(r, cv.UT3CorewiseTangent)
-        for a, b in zip(*(ut3_masking.ut3_apply_masks((*c, v.shape), v.masks.data) for c in (r.coordinates, v.coordinates))):
+        for a, b in zip(*(ut3_masking.ut3_apply_masks(c, v.shape, v.masks.data) for c in (r.coordinates, v.coordinates))):
             self.assertTrue(np.array_equal(a, b))
 
     def test_randn_zero_padding_keyword(self):

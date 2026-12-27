@@ -1173,7 +1173,7 @@ def check_given_base_point(
     if not safety.checks_active(*arrays):
         return
     if uniform:
-        base = ut3._from_cores_and_masks((*ufv_operations.ufv_point_cores(data[:4], centers), data[4]), ufv_masking.ufv_point_cores_masks(data[5]))
+        base = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(data[:4], centers), data[4], ufv_masking.ufv_point_cores_masks(data[5]))
         consistency = ufv_operations.ufv_centers_consistency_residual(data, centers)
     else:
         base = t3.TuckerTensorTrain(*fv_operations.fv_point_cores(data, centers))

@@ -426,18 +426,18 @@ class TestSweepCarriesItsBoundary(_Case):
     def test_from_sweep_takes_the_ragged_signature_and_reads_the_sweeps_boundary(self):
         import inspect
         params = lambda f: list(inspect.signature(f).parameters)
-        self.assertEqual(len(params(ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep)),
-                         len(params(t3_linalg.t3_inner_product_corewise_hessian_from_sweep)))
+        *arrays, last = params(ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep)
+        self.assertEqual((len(arrays), last), (len(params(t3_linalg.t3_inner_product_corewise_hessian_from_sweep)), 'shape'))
         theta = self.gappy_sum((4, 5, 6), (2, 3, 2), (2, 3, 3, 2), ())
         z = self.gappy_sum((4, 5, 6), (2, 3, 2), (2, 3, 3, 2), ())
         directions = (self.rng.standard_normal(theta.tucker_supercore.shape),
                       self.rng.standard_normal(theta.tt_supercore.shape))
-        cores = z.apply_masks().data[:3], theta.apply_masks().data[:3]
-        masked_directions = ut3_masking.ut3_apply_masks((*directions, theta.shape), theta.masks.data)
+        cores = z.apply_masks().supercores, theta.apply_masks().supercores
+        masked_directions = ut3_masking.ut3_apply_masks(directions, theta.shape, theta.masks.data)
         for left, right in self.boundary_choices(theta):
             with self.subTest(left=_kind(left), right=_kind(right)):
-                sweep = ut3_linalg.ut3_precompute_inner_product_sweep(*cores, *_wide_between(z, theta, left, right))
-                h = ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(*cores, masked_directions, sweep)
+                sweep = ut3_linalg.ut3_precompute_inner_product_sweep(*cores, theta.shape, *_wide_between(z, theta, left, right))
+                h = ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(*cores, masked_directions, sweep, theta.shape)
                 ref = t3_linalg.t3_inner_product_corewise_hessian(
                     _ragged(z).data, _ragged(theta).data,
                     _gather(directions[0], directions[1], theta.shape, *theta.masks.data), _between(left), _between(right))

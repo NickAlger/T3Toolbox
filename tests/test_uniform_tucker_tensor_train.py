@@ -675,13 +675,13 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
         self.assertLessEqual(relerr(
             dense_of(bo.ut3_down_orthogonalize_tucker_cores(ux.data)),
             ux.down_orthogonalize_tucker_cores().to_dense()), TOL)
-        summed = (*bl.ut3_direct_sum(masked_chain(ux.data), masked_chain(uy.data)), ux.shape)
+        summed = bl.ut3_direct_sum(masked_chain(ux.data), masked_chain(uy.data))
         self.assertLessEqual(relerr(
-            ut3_to_dense((*bops.ut3_squash_tails(summed), ux.shape)),
+            ut3_to_dense(bops.ut3_squash_tails(summed), ux.shape),
             ux.direct_sum(uy).to_dense()), TOL)
         orth_data = lambda d: masked_chain(bo.ut3_left_orthogonalize_tt_cores(bo.ut3_down_orthogonalize_tucker_cores(d)))
         self.assertLessEqual(relerr(
-            bl.ut3_inner_product(orth_data(ux.data), orth_data(uy.data)),
+            bl.ut3_inner_product(orth_data(ux.data), orth_data(uy.data), ux.shape),
             ux.inner(uy)), TOL)
 
 
@@ -1018,7 +1018,7 @@ class TestUt3svdSupercores(unittest.TestCase):
     def test_direct_call_matches_ragged(self):
         x = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4)
-        masked = masked_chain(ux.data)[:2]
+        masked = masked_chain(ux.data)
         caps = self.um.ut3_make_masks(ux.tucker_ranks, ux.tt_ranks, ux.n, ux.r)
         (tk, tt), sk, st = self.usvd.ut3svd_supercores(masked, caps)
         self.assertEqual(tk.shape, ux.tucker_supercore.shape)     # keeps the input padding
@@ -1037,12 +1037,12 @@ class TestUt3svdSupercores(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4)
         ro = ux.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
         (tk2, tt2), _, _ = self.usvd.ut3svd_supercores(
-            masked_chain(ro.data)[:2],
+            masked_chain(ro.data),
             self.um.ut3_make_masks(ro.tucker_ranks, ro.tt_ranks, ro.n, ro.r),
             skip_orthogonalization=True)
         self.assertLessEqual(relerr(
             dense_of((tk2, tt2, ro.shape, ro.masks.data)), x.to_dense()), TOL)
-        masked = masked_chain(ux.data)[:2]
+        masked = masked_chain(ux.data)
         caps = self.um.ut3_make_masks(ux.tucker_ranks, ux.tt_ranks, ux.n, ux.r)
         (tk3, tt3), _, _ = self.usvd.ut3svd_supercores(masked, caps)
         self.assertLessEqual(relerr(dense_of((tk3, tt3, ux.shape, caps)), x.to_dense()), TOL)

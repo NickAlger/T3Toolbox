@@ -688,7 +688,7 @@ r = x[1].shape[-1]
 x_again = t3_to_ut3(t3_from_vector(v, shape, tucker_ranks, tt_ranks), N=N, n=n, r=r)
 
 def dense(x):  # the tensor of raw data x
-    return ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))
+    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
 
 print(v.shape, np.allclose(dense(x_again), dense(x)))
 

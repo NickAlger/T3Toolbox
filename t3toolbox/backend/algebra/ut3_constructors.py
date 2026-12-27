@@ -115,7 +115,7 @@ def _ut3_constant(
     shape = tuple(int(Ni) for Ni in shape)  # static int tuple (N0,...,N(d-1))
     masks = ut3_masking.ut3_make_masks(tucker_ranks, tt_ranks, n, r)  # HOST bool rank masks, static
     # Mask the padded ("garbage") regions to zero so the represented tensor is exactly the fill value.
-    return (*ut3_masking.ut3_apply_masks((tucker_supercore, tt_supercore, shape), masks), shape, masks)
+    return (*ut3_masking.ut3_apply_masks((tucker_supercore, tt_supercore), shape, masks), shape, masks)
 
 
 def ut3_zeros(

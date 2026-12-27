@@ -789,7 +789,7 @@ print(uy[3][0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
 uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
 
 def dense(x):  # the tensor of raw data x
-    return ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))
+    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
 
 print(uz[3][0].sum(axis=-1), np.allclose(dense(uz), dense(ux)))
 
@@ -824,7 +824,7 @@ gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape))
 c = sharing.ufv_share_tucker_coordinates_corewise(gc, ux[2], ufv_masking.ufv_corewise_coordinate_masks(ux[3]), groups)
 print(np.allclose(c[0][0], c[0][1]))
 
-ux_c = (*ut3_operations.ut3_corewise_add(ux[:3], c), *ux[2:])  # the shape and the masks of ux
+ux_c = (*ut3_operations.ut3_corewise_add(ux[:2], c), *ux[2:])  # the shape and the masks of ux
 print(sharing.ut3_tucker_factors_shared(ux_c, labels))
 ```
 

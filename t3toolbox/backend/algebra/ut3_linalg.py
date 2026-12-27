@@ -4,14 +4,13 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Linear algebra on uniform supercores (dense-tensor semantics).
 
-The functions take ``cores = (tucker_supercore, tt_supercore, shape)``, a uniform T3 without masks: every slot of its Tucker and TT edges is
-real. Where they contract, orthogonalize or measure over the modes, they read the Tucker supercores through ``shape``. Two operands are tensors of
-one space, so of one ``shape``: ``ValueError`` otherwise, also under ``jax.jit``.
+The functions take ``cores = (tucker_supercore, tt_supercore)``, a uniform T3 without masks: every slot of its Tucker and TT edges is
+real. Those that contract, orthogonalize or measure over the modes also take ``shape``, the mode sizes, and read the Tucker supercores through it.
+Two operands are tensors of one space, so there is one ``shape`` for both.
 The masks of the direct sums are ``ut3_direct_sum_masks`` and ``ut3_direct_sum_stack_masks`` in
-:py:mod:`~t3toolbox.backend.algebra.ut3_masking`; those of ``ut3_scale`` do not change. A function that returns supercores returns the two
-arrays: their ``shape`` is the one it was given. ``ut3_inner_product_corewise_*`` are the gradient and the Hessian of ``<z, Phi(theta)>`` in the
-cores ``theta`` (the exact Riemannian Hessian's T3-T3 term): the caller masks what they return. A gradient or a direction is the bare pair
-``(dB, dG)``, read with the ``shape`` of ``theta``.
+:py:mod:`~t3toolbox.backend.algebra.ut3_masking`; those of ``ut3_scale`` do not change. ``ut3_inner_product_corewise_*`` are the gradient and the Hessian of ``<z, Phi(theta)>`` in the
+cores ``theta`` (the exact Riemannian Hessian's T3-T3 term): the caller masks what they return. A gradient or a direction is a pair
+``(dB, dG)`` shaped like ``theta``.
 """
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
@@ -50,17 +49,18 @@ __all__ = [
 
 
 def _supercores_read(
-        x: Tuple[NDArray, NDArray, Tuple[int, ...]],  # a uniform T3 without masks, or a direction beside its point's shape, with any stack
-) -> Tuple[NDArray, NDArray]:  # its supercores, the Tucker one read through the shape
-    return ut3_masking._read_through_shape(x[0], x[2]), x[1]
+        cores:  Tuple[NDArray, NDArray],  # supercores, or a direction, with any stack
+        shape:  Tuple[int, ...],
+) -> Tuple[NDArray, NDArray]:  # the Tucker one read through the shape
+    return ut3_masking._read_through_shape(cores[0], shape), cores[1]
 
 
 def ut3_even_out(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
@@ -71,7 +71,7 @@ def ut3_even_out(
     (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`)."""
     s = match_types(ut3_even_out, locals())
     xnp, _, _ = get_backend(True, tree_contains_jax(cores))
-    tk, tt = _supercores_read(cores)
+    tk, tt = _supercores_read(cores, shape)
     largest_tk, largest_tt = linalg._largest_magnitude(tk, 2), linalg._largest_magnitude(tt, 3)
     scaled_tk, scaled_tt = tk / largest_tk, tt / largest_tt      # squared in place of tk, tt, whose squares may overflow
     norms = xnp.concatenate([largest_tk[..., 0, 0] * xnp.sqrt(xnp.sum(scaled_tk * scaled_tk, axis=(-2, -1))),
@@ -85,7 +85,6 @@ def ut3_scale(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
 ) -> Annotated[
@@ -102,7 +101,7 @@ def ut3_scale(
     :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_scale`: tensor ``c`` is scaled by ``s[c]``.
     """
     p = match_types(ut3_scale, locals())
-    tk, tt, _ = cores
+    tk, tt = cores
     s_C111 = s if p.took['s'] == 'shape=()' else s[..., None, None, None]  # a stack of numbers, against a core's three axes
     xnp, _, _ = get_backend(True, tree_contains_jax((cores, s)))
     return tk, xnp.concatenate([tt[:-1], s_C111 * tt[-1:]], axis=0)
@@ -112,12 +111,10 @@ def ut3_direct_sum(
         x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx, nx, rx)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         y: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(ny, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx+ny, N)')],
@@ -125,14 +122,14 @@ def ut3_direct_sum(
 ]:  # not squashed
     """The direct sum of two uniform chains: their bonds and boundary legs joined end to end, the slots of ``x`` first. The uniform twin
     of :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_direct_sum`. The two may have different Tucker and TT widths, but one
-    ``shape``, stored at one width ``N``. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_direct_sum_masks`.
+    mode width ``N``, and are tensors of one ``shape``, which the caller checks. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_direct_sum_masks`.
 
     It is how uniform T3s are added. Closed by ``x``'s and ``y``'s closing vectors joined end to end, ``(a_x, a_y)`` and ``(b_x, b_y)``, it is the
     sum of the two closed tensors; closed with ones, the default, the sum of the two closed with ones. See :doc:`/boundary_legs`.
     """
     s = match_types(ut3_direct_sum, locals())
     xnp, _, _ = get_backend(True, tree_contains_jax((x, y)))
-    (tk_x, tt_x, _), (tk_y, tt_y, _) = x, y
+    (tk_x, tt_x), (tk_y, tt_y) = x, y
     rx, nx = tt_x.shape[-1], tt_x.shape[-2]
     ry, ny = tt_y.shape[-1], tt_y.shape[-2]
     Z = lambda a, b, c: xnp.zeros((s['d'],) + s['C'] + (a, b, c), dtype=xnp.result_type(tt_x, tt_y))
@@ -147,7 +144,6 @@ def ut3_direct_sum_stack(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         axis: Union[int, Sequence[int], None] = None,  # the axes of C summed over; None sums them all
 ) -> Tuple[
@@ -165,7 +161,7 @@ def ut3_direct_sum_stack(
     C = s['C']
     xnp, _, _ = get_backend(True, tree_contains_jax(cores))
     summed = stacking._stack_axes(axis, len(C), 'ut3_direct_sum_stack')
-    tk, tt = (stacking._summed_axes_last(a, summed, len(C)) for a in cores[:2])  # (d,)+S+(k,)+(n, N), (d,)+S+(k,)+(r, n, r)
+    tk, tt = (stacking._summed_axes_last(a, summed, len(C)) for a in cores)  # (d,)+S+(k,)+(n, N), (d,)+S+(k,)+(r, n, r)
     lead, (k, n, N), r = tk.shape[:-3], tk.shape[-3:], tt.shape[-1]
     I_kk = xnp.eye(k, dtype=tt.dtype)
     blocks = xnp.einsum('...saib,sx,sy,sz->...xayizb', tt, I_kk, I_kk, I_kk)     # block-diagonal in s
@@ -248,13 +244,12 @@ def ut3_inner_product(
         x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx, nx, rx)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         y: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(ny, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
+        shape:         Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         left_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx, ry) | C+(rx, ry)')]
         ] = 'ones',  # 'open' needs rx = ry
@@ -271,7 +266,7 @@ def ut3_inner_product(
     """
     s = match_types(ut3_inner_product, locals())
     xnp, _, xscan = get_backend(True, tree_contains_jax((x, y, left_boundary, right_boundary)))
-    big_x, big_y = (t3_operations.t3_absorb_tucker_into_tt(*_supercores_read(z)) for z in (x, y))             # (d,)+C+(rx, N, rx)
+    big_x, big_y = (t3_operations.t3_absorb_tucker_into_tt(*_supercores_read(z, shape)) for z in (x, y))             # (d,)+C+(rx, N, rx)
 
     C, rx, ry = s['C'], big_x.shape[-1], big_y.shape[-1]
     M0 = ut3_zipper_boundary(left_boundary, C, rx, ry, 'left', big_x, 'ut3_inner_product')
@@ -285,7 +280,6 @@ def ut3_norm_orthogonalized(
             Tuple[
                 Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
                 Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-                Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             ],
             Spec(properties='orthogonal(tt[d-1])')
         ],
@@ -309,8 +303,8 @@ def _ut3_left_orthogonalized(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, m, r)')],
@@ -321,7 +315,7 @@ def _ut3_left_orthogonalized(
     A masked chain has zero rows and columns, so its blocks are rank deficient. That does not matter to a value: a block is the product of its
     two factors whatever basis the SVD completes the first one with. So too where that basis has rows past a mode size (always if ``m > N[i]``):
     the TT core is zero there, and the norm of the chain is still that of its last core."""
-    tk, tt = ut3_orthogonalization.down_orthogonalize_tucker_supercores(*_supercores_read(cores))
+    tk, tt = ut3_orthogonalization.down_orthogonalize_tucker_supercores(*_supercores_read(cores, shape))
     return tk, tt_orthogonalization.tt_left_orthogonalize(tt)
 
 
@@ -340,20 +334,20 @@ def _ut3_left_orthogonalized(
 # primals. Eigenvalue-sensitivity-based derivatives are future work.
 # --------------------------------------------------------------------------------------------------
 def _norm_value(
-        arrays: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
         ],
-        shape:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 ) -> Annotated[NDArray, Spec(shape='C')]:  # ‖T(cores)‖, both legs open; the precise path
-    return ut3_norm_orthogonalized((*_ut3_left_orthogonalized((*arrays, shape)), shape))
+    return ut3_norm_orthogonalized(_ut3_left_orthogonalized(cores, shape))
 
 
-def _norm_jvp(shape, primals, tangents):  # (arrays,), (their directions,) -> (‖T‖, its derivative)
-    orthogonalized = (*_ut3_left_orthogonalized((*primals[0], shape)), shape)  # primals only: no SVD derivative
+def _norm_jvp(shape, primals, tangents):  # (cores,), (their directions,) -> (‖T‖, its derivative)
+    orthogonalized = _ut3_left_orthogonalized(primals[0], shape)  # primals only: no SVD derivative
     norm = ut3_norm_orthogonalized(orthogonalized)
-    unit = (*ut3_scale(orthogonalized, 1.0 / norm), shape)
-    _, d_norm = jax.jvp(lambda arrays: ut3_inner_product(unit, (*arrays, shape), 'open', 'open'), primals, tangents)
+    unit = ut3_scale(orthogonalized, 1.0 / norm)
+    _, d_norm = jax.jvp(lambda cores: ut3_inner_product(unit, cores, shape, 'open', 'open'), primals, tangents)
     return norm, d_norm
 
 
@@ -369,15 +363,15 @@ def _inner_value(
         shape:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         legs:   Tuple[Literal['open', 'ones'], Literal['open', 'ones']],  # the two boundary arguments
 ) -> Annotated[NDArray, Spec(shape='C')]:  # <T(x), T(y)>, both orthogonalized first
-    return ut3_inner_product(*((*_ut3_left_orthogonalized((*z, shape)), shape) for z in (x, y)), *legs)
+    return ut3_inner_product(*(_ut3_left_orthogonalized(z, shape) for z in (x, y)), shape, *legs)
 
 
 def _inner_jvp(shape, legs, primals, tangents):  # (x, y), (their directions) -> (<T(x), T(y)>, its derivative)
     (x, y), (dx, dy) = primals, tangents
-    xo, yo = ((*_ut3_left_orthogonalized((*z, shape)), shape) for z in (x, y))
-    _, d_y = jax.jvp(lambda arrays: ut3_inner_product(xo, (*arrays, shape), *legs), (y,), (dy,))
-    _, d_x = jax.jvp(lambda arrays: ut3_inner_product((*arrays, shape), yo, *legs), (x,), (dx,))
-    return ut3_inner_product(xo, yo, *legs), d_x + d_y
+    xo, yo = (_ut3_left_orthogonalized(z, shape) for z in (x, y))
+    _, d_y = jax.jvp(lambda cores: ut3_inner_product(xo, cores, shape, *legs), (y,), (dy,))
+    _, d_x = jax.jvp(lambda cores: ut3_inner_product(cores, yo, shape, *legs), (x,), (dx,))
+    return ut3_inner_product(xo, yo, shape, *legs), d_x + d_y
 
 
 if jax_available:
@@ -391,8 +385,8 @@ def ut3_norm(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
+        shape:           Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
 
@@ -419,32 +413,31 @@ def ut3_norm(
     >>> from t3toolbox.backend.algebra.ut3_linalg import ut3_norm
     >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
     >>> np.random.seed(0)
-    >>> x = ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> cores = (*ut3_apply_masks(x[:3], x[3]), x[2])
-    >>> print(np.isclose(ut3_norm(cores), np.linalg.norm(ut3_to_dense(cores))))
+    >>> tk, tt, shape, masks = ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> cores = ut3_apply_masks((tk, tt), shape, masks)
+    >>> print(np.isclose(ut3_norm(cores, shape), np.linalg.norm(ut3_to_dense(cores, shape))))
     True
     """
     match_types(ut3_norm, locals())
-    shape = tuple(cores[2])
-    arrays = ut3_operations.ut3_squash_tails(cores, left_boundary, right_boundary)   # a closed leg: slot 0 alone
+    shape = tuple(shape)                                                             # hashable: static in the rule above
+    cores = ut3_operations.ut3_squash_tails(cores, left_boundary, right_boundary)   # a closed leg: slot 0 alone
     if not use_orthogonalization:
-        xnp, _, _ = get_backend(True, tree_contains_jax(arrays))
-        even = (*ut3_even_out((*arrays, shape)), shape)      # the products along the zipper then lie between 1 and ||x||^2, up to the sizes
-        return xnp.sqrt(xnp.abs(ut3_inner_product(even, even, 'open', 'open')))
-    return (_norm_jax if tree_contains_jax(arrays) else _norm_value)(arrays, shape)
+        xnp, _, _ = get_backend(True, tree_contains_jax(cores))
+        even = ut3_even_out(cores, shape)      # the products along the zipper then lie between 1 and ||x||^2, up to the sizes
+        return xnp.sqrt(xnp.abs(ut3_inner_product(even, even, shape, 'open', 'open')))
+    return (_norm_jax if tree_contains_jax(cores) else _norm_value)(cores, shape)
 
 
 def _ut3_difference_norm(
         x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, nx, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         y: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(ny, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, ny, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 ) -> Annotated[NDArray, Spec(shape='C')]:  # the norm of x - y, both boundary legs open
     """The norm of the difference of two uniform T3s with their boundary legs open, slot ``k`` of ``x``'s leg with slot ``k`` of ``y``'s,
     so at one width ``r``. The caller compares the real slots of legs with masks
@@ -454,9 +447,8 @@ def _ut3_difference_norm(
     rounding of the larger norm, where ``<x, x> - 2 <x, y> + <y, y>`` would keep half the digits. The chain stays in here: a sum
     that shares the legs is no operation on uniform chains (:doc:`/boundary_legs`)."""
     match_types(_ut3_difference_norm, locals())
-    shape = x[2]
-    even_x, even_y = ((*ut3_even_out(z), shape) for z in (x, y))
-    tk, tt = ut3_direct_sum(even_x, (*ut3_scale(even_y, -1.0), shape))
+    even_x, even_y = (ut3_even_out(z, shape) for z in (x, y))
+    tk, tt = ut3_direct_sum(even_x, ut3_scale(even_y, -1.0))
     xnp, _, _ = get_backend(True, is_jax_ndarray(tt))
     r = x[1].shape[-1]
     E_xa = np.concatenate([np.eye(r, 2 * r, dtype=tt.dtype)] * 2, axis=0)                  # HOST: slot k of either block to slot k
@@ -464,7 +456,7 @@ def _ut3_difference_norm(
     tt = xnp.concatenate([first[None], tt[1:]], axis=0)
     last = contractions.contract('Caix,xb->Caib', tt[-1], E_xa)
     tt = xnp.concatenate([tt[:-1], last[None]], axis=0)
-    return ut3_norm((tk, tt, shape), 'open', 'open')
+    return ut3_norm((tk, tt), shape, 'open', 'open')
 
 
 def _masked_to_meet(
@@ -509,7 +501,7 @@ def _masked_to_meet(
 ]:  # M = max(Nx, Ny); qx = rx and qy = ry, but both max(rx, ry) if a leg is open
     """What a caller with masks does before two T3s are paired by a function without: where a leg is ``'open'`` the same slots must be
     real in both (``ValueError`` otherwise); both are masked, and brought to one mode width, and to one TT width if a leg is open. A matrix
-    between two legs grows with them, by zeros. What comes back is the two pairs of arrays: the ``shape`` is that of ``x`` and ``y``."""
+    between two legs grows with them, by zeros."""
     is_open = [tt_operations.tt_boundary_is_open(b) for b in (left_boundary, right_boundary)]
     rx, ry = x[1].shape[-1], y[1].shape[-1]
     for end, side, boundary in ((0, 'left', left_boundary), (-1, 'right', right_boundary)):
@@ -518,12 +510,11 @@ def _masked_to_meet(
         elif is_open[end]:
             ut3_masking.ut3_require_same_slots(x[3][1][end], y[3][1][end], 'the %s leg of x' % side, 'the %s leg of y' % side, who)
     N = max(x[0].shape[-1], y[0].shape[-1])
-    shape = x[2]
-    x, y = ((ut3_operations._widen_modes(tk, N), tt) for tk, tt in (ut3_masking.ut3_apply_masks(z[:3], z[3]) for z in (x, y)))
+    x, y = ((ut3_operations._widen_modes(tk, N), tt) for tk, tt in (ut3_masking.ut3_apply_masks(z[:2], z[2], z[3]) for z in (x, y)))
     if not any(is_open) or rx == ry:
         return x, y, left_boundary, right_boundary
     r = max(rx, ry)
-    return (*(ut3_operations.ut3_widened((*z, shape), r=r) for z in (x, y)),
+    return (*(ut3_operations.ut3_widened(z, r=r) for z in (x, y)),
             *(b if isinstance(b, str) else _padded_to(b, r) for b in (left_boundary, right_boundary)))
 
 
@@ -536,10 +527,10 @@ def _padded_to(
 
 
 def _absorb_boundary_matrices(x, y, left_boundary, right_boundary):  # two uniform T3s without masks; two boundary arguments
-    """A matrix between the legs of ``x`` and ``y`` contracted into the end core of ``x``, whose leg is then ``y``'s: the
-    arrays of ``x`` and of ``y`` at one padded bond width, and the two boundary arguments, each matrix now ``'open'``."""
+    """A matrix between the legs of ``x`` and ``y`` contracted into the end core of ``x``, whose leg is then ``y``'s:
+    ``x`` and ``y`` at one padded bond width, and the two boundary arguments, each matrix now ``'open'``."""
     if isinstance(left_boundary, str) and isinstance(right_boundary, str):
-        return x[:2], y[:2], left_boundary, right_boundary
+        return x, y, left_boundary, right_boundary
     r = max(x[1].shape[-1], y[1].shape[-1])
     M_Cxa, M_Cxb = (_padded_to(M, r) for M in _leg_matrices(x[1], y[1], left_boundary, right_boundary, 'ut3_inner_product'))
     xnp, _, _ = get_backend(True, tree_contains_jax((x, left_boundary, right_boundary)))
@@ -572,13 +563,12 @@ def ut3_inner(
         x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx, nx, rx)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         y: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(ny, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
+        shape:         Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         left_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx, ry) | C+(rx, ry)')]
         ] = 'ones',  # 'open' needs rx = ry
@@ -608,8 +598,8 @@ def ut3_inner(
     >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks, ut3_require_same_slots
     >>> np.random.seed(0)
     >>> x, y = (ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (left, 3, 3, 1)) for left in (2, 1))    # y's left leg has one real slot
-    >>> x_cores, y_cores = ((*ut3_apply_masks(z[:3], z[3]), z[2]) for z in (x, y))
-    >>> open_left = ut3_inner(x_cores, y_cores, 'open')      # no error: slot 0, the one real in both
+    >>> x_cores, y_cores = (ut3_apply_masks(z[:2], z[2], z[3]) for z in (x, y))
+    >>> open_left = ut3_inner(x_cores, y_cores, x[2], 'open')      # no error: slot 0, the one real in both
     >>> ut3_require_same_slots(x[3][1][0], y[3][1][0], 'the left leg of x', 'the left leg of y', 'my_function')
     Traceback (most recent call last):
     ...
@@ -617,11 +607,11 @@ def ut3_inner(
     """
     match_types(ut3_inner, locals())
     # a matrix goes into x; close the closed legs: each is then slot 0 alone, so closing it again with ones changes nothing
-    shape = tuple(x[2])
+    shape = tuple(shape)
     x, y, *legs = _absorb_boundary_matrices(x, y, left_boundary, right_boundary)
-    x, y = (ut3_operations.ut3_squash_tails((*z, shape), *legs) for z in (x, y))
+    x, y = (ut3_operations.ut3_squash_tails(z, *legs) for z in (x, y))
     if not use_orthogonalization:   # evened out, the products along the zipper lie between 1 and ||x|| ||y||, up to the sizes
-        return ut3_inner_product(*((*ut3_even_out((*z, shape)), shape) for z in (x, y)), *legs)
+        return ut3_inner_product(*(ut3_even_out(z, shape) for z in (x, y)), shape, *legs)
     return (_inner_jax if tree_contains_jax((x, y)) else _inner_value)(x, y, shape, tuple(legs))
 
 
@@ -633,13 +623,12 @@ def ut3_inner_product_corewise_transpose(
         z: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nZ, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rZ, nZ, rZ)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # the fixed uniform T3
         theta: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # the point: its raw cores are the variables
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 
         left_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ, r) | C+(rZ, r)')]
@@ -661,7 +650,7 @@ def ut3_inner_product_corewise_transpose(
     match_types(ut3_inner_product_corewise_transpose, locals())
     legs = _leg_matrices(z[1], theta[1], left_boundary, right_boundary, 'ut3_inner_product_corewise_transpose')
     xnp, _, _ = get_backend(True, tree_contains_jax((z, theta, legs)))
-    cores = lambda x: tuple(tuple(supercore) for supercore in _supercores_read(x))       # the kernel runs core by core, on tuples
+    cores = lambda x: tuple(tuple(supercore) for supercore in _supercores_read(x, shape))       # the kernel runs core by core, on tuples
     gradient = t3_linalg.t3_inner_product_corewise_transpose(cores(z), cores(theta), *legs)
     return tuple(xnp.stack(grad, axis=0) for grad in gradient)
 
@@ -670,13 +659,12 @@ def ut3_precompute_inner_product_sweep(
         z: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nZ, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rZ, nZ, rZ)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # the fixed uniform T3
         theta: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # the point
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 
         left_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ, r) | C+(rZ, r)')]
@@ -699,19 +687,17 @@ def ut3_precompute_inner_product_sweep(
     in slots of the output that its caller masks."""
     match_types(ut3_precompute_inner_product_sweep, locals())
     legs = _leg_matrices(z[1], theta[1], left_boundary, right_boundary, 'ut3_precompute_inner_product_sweep')
-    return t3_linalg.t3_precompute_inner_product_sweep(_supercores_read(z), _supercores_read(theta), *legs)
+    return t3_linalg.t3_precompute_inner_product_sweep(_supercores_read(z, shape), _supercores_read(theta, shape), *legs)
 
 
 def ut3_inner_product_corewise_hessian_from_sweep(
         z: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nZ, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rZ, nZ, rZ)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # the fixed uniform T3
         theta: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # the point
         core_directions: Tuple[
             Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)')],
@@ -723,7 +709,8 @@ def ut3_inner_product_corewise_hessian_from_sweep(
             Annotated[NDArray, Spec(name='ZL',  shape='(d,)+C+(rZ, r)')],
             Annotated[NDArray, Spec(name='ZR',  shape='(d,)+C+(rZ, r)')],
             Annotated[NDArray, Spec(name='env', shape='(d,)+C+(r, nZ, r)')],
-        ],  # ut3_precompute_inner_product_sweep(z, theta, ...)
+        ],  # ut3_precompute_inner_product_sweep(z, theta, shape, ...)
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 ) -> Tuple[
     Annotated[NDArray, Spec(shape='(d,)+K+C+(n, N)')],     # Tucker block of K_z theta_hat
     Annotated[NDArray, Spec(shape='(d,)+K+C+(r, n, r)')],  # TT block of K_z theta_hat
@@ -757,11 +744,11 @@ def ut3_inner_product_corewise_hessian_from_sweep(
     >>> pack = lambda xs: ut3.UniformTuckerTensorTrain.stack(
     ...     [ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x), N=7, n=4, r=4) for x in xs]).data
     >>> Z, TH, D = pack(zs), pack(thetas), pack(dirs)
-    >>> z, theta = ((*ut3_apply_masks(x[:3], x[3]), x[2]) for x in (Z, TH))
-    >>> theta_hat = ut3_apply_masks(D[:3], TH[3])                 # the direction with theta's masks
-    >>> sweep = ut3la.ut3_precompute_inner_product_sweep(z, theta)
-    >>> K = ut3la.ut3_inner_product_corewise_hessian_from_sweep(z, theta, theta_hat, sweep)
-    >>> KB, KG = ut3_apply_masks((*K, TH[2]), TH[3])
+    >>> z, theta = (ut3_apply_masks(x[:2], shape, x[3]) for x in (Z, TH))
+    >>> theta_hat = ut3_apply_masks(D[:2], shape, TH[3])          # the direction with theta's masks
+    >>> sweep = ut3la.ut3_precompute_inner_product_sweep(z, theta, shape)
+    >>> K = ut3la.ut3_inner_product_corewise_hessian_from_sweep(z, theta, theta_hat, sweep, shape)
+    >>> KB, KG = ut3_apply_masks(K, shape, TH[3])
     >>> KB.shape, KG.shape                                        # (d,)+C+(n, N), (d,)+C+(r, n, r)
     ((3, 2, 4, 7), (3, 2, 4, 4, 4))
     >>> ok = []
@@ -775,25 +762,24 @@ def ut3_inner_product_corewise_hessian_from_sweep(
     [True, False]
     """
     match_types(ut3_inner_product_corewise_hessian_from_sweep, locals())
-    theta_hat = (*core_directions, theta[2])
-    return t3_linalg.t3_inner_product_corewise_hessian_from_sweep(*map(_supercores_read, (z, theta, theta_hat)), sweep)
+    read = (_supercores_read(cores, shape) for cores in (z, theta, core_directions))
+    return t3_linalg.t3_inner_product_corewise_hessian_from_sweep(*read, sweep)
 
 
 def ut3_inner_product_corewise_hessian(
         z: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nZ, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rZ, nZ, rZ)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # the fixed uniform T3
         theta: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # the point
         core_directions: Tuple[
             Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)')],
             Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)')],
         ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 
         left_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ, r) | C+(rZ, r)')]
@@ -809,5 +795,5 @@ def ut3_inner_product_corewise_hessian(
     form: the sweep computed here); see :py:func:`ut3_inner_product_corewise_hessian_from_sweep`, for what to mask too. The boundary
     arguments close the legs as in :py:func:`ut3_inner` (:doc:`/boundary_legs`)."""
     match_types(ut3_inner_product_corewise_hessian, locals())
-    sweep = ut3_precompute_inner_product_sweep(z, theta, left_boundary, right_boundary)
-    return ut3_inner_product_corewise_hessian_from_sweep(z, theta, core_directions, sweep)
+    sweep = ut3_precompute_inner_product_sweep(z, theta, shape, left_boundary, right_boundary)
+    return ut3_inner_product_corewise_hessian_from_sweep(z, theta, core_directions, sweep, shape)

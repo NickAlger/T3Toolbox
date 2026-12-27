@@ -942,7 +942,7 @@ def ut3_unscale_modes(
     >>> print(cores_original[0].shape)                              # (d, n, N)
     (3, 3, 6)
     >>> x_original = prep.t3_unscale_modes(x, scales)               # the ragged function, for comparison
-    >>> dense = ut3_conversions.ut3_to_dense((*cores_original, mode_sizes))
+    >>> dense = ut3_conversions.ut3_to_dense(cores_original, mode_sizes)
     >>> print(bool(np.allclose(dense, t3_conversions.t3_to_dense(x_original))))
     True
     """

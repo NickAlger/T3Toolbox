@@ -73,7 +73,7 @@ class TestUniformGeometryOps(unittest.TestCase):
             proj_front = geom_front.riesz(cv.UT3CorewiseCotangent(v1.coordinates, x.shape, x.masks)).coordinates
             self.assertTrue(_sc_close(real(proj_front), real(ops.riesz(frame_back, v1.coordinates))), 'riesz')
             retr_front = geom_front.retract(x, v1)
-            masked = lambda y: ut3_masking.ut3_apply_masks((y[0], y[1], x.shape), x.masks.data)
+            masked = lambda y: ut3_masking.ut3_apply_masks((y[0], y[1]), x.shape, x.masks.data)
             self.assertTrue(_sc_close(masked(retr_front.data), masked(ops.retract(frame_back, centers_back,
                                                                                   v1.coordinates))), 'retract')
             self.assertTrue(np.isclose(float(v1.coordinate_dot(v2)), float(ops.inner(frame_back, v1.coordinates, v2.coordinates))),

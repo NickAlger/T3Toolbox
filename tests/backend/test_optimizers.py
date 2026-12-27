@@ -733,7 +733,7 @@ class TestBackendOptimizers(unittest.TestCase):
         tk, tt, shape, masks = Xum.data
         gops = bgeo.UniformManifoldGeometryOps.from_point(Xum.data)
         self.assertAlmostEqual(float(gops.point_norm_sq((tk, tt))) / Xn2, 1.0, places=5)     # == ‖X‖²_HS
-        onem = ut3mask.ut3_apply_masks((np.ones_like(tk), np.ones_like(tt), shape), masks)   # 1 in-mask, 0 padding
+        onem = ut3mask.ut3_apply_masks((np.ones_like(tk), np.ones_like(tt)), shape, masks)   # 1 in-mask, 0 padding
         g = (np.asarray(tk) + 1e6 * (1.0 - np.asarray(onem[0])),
              np.asarray(tt) + 1e6 * (1.0 - np.asarray(onem[1])))
         self.assertAlmostEqual(float(gops.point_norm_sq(g)) / Xn2, 1.0, places=5)            # garbage-robust
@@ -1613,7 +1613,7 @@ class TestOracleSeam(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=10, n=4, r=4)                    # forced padding on every axis
         tk, tt, shape, masks = ux.data
-        ones = ut3mask.ut3_apply_masks((np.ones_like(tk), np.ones_like(tt), shape), masks)
+        ones = ut3mask.ut3_apply_masks((np.ones_like(tk), np.ones_like(tt)), shape, masks)
         dirty = (tk + 1e3 * (1.0 - ones[0]), tt + 1e3 * (1.0 - ones[1]))
         ww = unit_vecs(20, SHAPE, self.rng)
         index = np.stack([self.rng.integers(0, N, 20) for N in SHAPE])

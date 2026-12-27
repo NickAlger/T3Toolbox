@@ -67,7 +67,7 @@ def junk_padding(sc, real, rng):
 def uniform_with_junk(x, d, rng):
     '''``x`` packed wider than its ranks, with junk in the padding of both supercores.'''
     ux = ut3.UniformTuckerTensorTrain.from_t3(x, **PAD[d])
-    real = common._supercore_real_slots(lambda c: ut3_masking.ut3_apply_masks((*c, ux.shape), ux.masks.data), ux.supercores)
+    real = common._supercore_real_slots(lambda c: ut3_masking.ut3_apply_masks(c, ux.shape, ux.masks.data), ux.supercores)
     tk, tt = (junk_padding(sc, m, rng) for sc, m in zip(ux.supercores, real))
     return ut3.UniformTuckerTensorTrain(tk, tt, ux.shape, ux.masks)
 
@@ -518,7 +518,7 @@ class TestBetweenTheLayers(unittest.TestCase):
         '''A uniform point whose masks have gaps (a padded sum) and junk in its padding, with its ragged twin.'''
         a, b = (t3.TuckerTensorTrain.randn(*STRUCTS[d], stack_shape=stack) for _ in range(2))
         ux = ut3.UniformTuckerTensorTrain.from_t3(a, **PAD[d]).direct_sum(ut3.UniformTuckerTensorTrain.from_t3(b, **PAD[d]))
-        real = common._supercore_real_slots(lambda c: ut3_masking.ut3_apply_masks((*c, ux.shape), ux.masks.data), ux.supercores)
+        real = common._supercore_real_slots(lambda c: ut3_masking.ut3_apply_masks(c, ux.shape, ux.masks.data), ux.supercores)
         tk, tt = (junk_padding(sc, m, self.rng) for sc, m in zip(ux.supercores, real))
         ux = ut3.UniformTuckerTensorTrain(tk, tt, ux.shape, ux.masks)
         return ux, a.direct_sum(b)

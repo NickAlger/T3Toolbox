@@ -601,7 +601,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
             reference = self.ragged_dense(x)
             for garbage in (False, True):
                 given = _corrupt(data, self.rng) if garbage else data
-                out = (*prep.ut3_unscale_modes(ut3_masking.ut3_apply_masks(given[:3], given[3]), packing.pack_vectors(self.scales, N=data[0].shape[-1])), *data[2:])
+                out = (*prep.ut3_unscale_modes(ut3_masking.ut3_apply_masks(given[:2], given[2], given[3]), packing.pack_vectors(self.scales, N=data[0].shape[-1])), *data[2:])
                 with self.subTest(case=label, garbage=garbage):
                     # prong 1: the represented tensor is the ragged one
                     self.assertLessEqual(relerr(dense_of(out), reference), TOL)
@@ -629,7 +629,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                 packed[i, :len(s)] = s                                                  # ... but on the real coordinates
             for garbage in (False, True):
                 given = _corrupt(data, self.rng) if garbage else data
-                out = (*prep.ut3_unscale_modes(ut3_masking.ut3_apply_masks(given[:3], given[3]), packed), *data[2:])
+                out = (*prep.ut3_unscale_modes(ut3_masking.ut3_apply_masks(given[:2], given[2], given[3]), packed), *data[2:])
                 with self.subTest(case=label, garbage=garbage):
                     self.assertLessEqual(relerr(dense_of(out), self.ragged_dense(x)), TOL)
                     # within each Ni the real block (by the down mask) is the input's times the scale of its coordinate

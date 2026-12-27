@@ -1077,7 +1077,7 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> print(y.tucker_ranks.tolist(), y.tt_ranks.tolist(), bool(np.allclose(y.to_dense(), x.to_dense())))
         [3, 4, 3] [1, 2, 2, 1] True
         """
-        return ut3._from_cores_and_masks((*ufv_operations.ufv_point_cores(self.frame.supercores, self.centers), self.frame.shape),
+        return ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(self.frame.supercores, self.centers), self.frame.shape,
                                          masking.ufv_point_cores_masks(self.frame.masks.data))
 
     def as_tangent(
@@ -1973,7 +1973,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         True
         """
         match_types(UT3Tangent.to_ut3_boundaries, locals())
-        return utv_operations.utv_to_ut3_boundaries(self.frame.data[:5], self.coordinates, left_boundary, right_boundary)
+        return utv_operations.utv_to_ut3_boundaries(self.frame.supercores, self.coordinates, left_boundary, right_boundary)
 
     def to_dense(
             self,

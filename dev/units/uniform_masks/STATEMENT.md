@@ -132,16 +132,16 @@ other afterwards, and each should be the same kind of object as the whole.
 
 | What follows | From |
 |---|---|
-| The forms: supercores are `(tucker_supercore, tt_supercore, shape)`; masks are `(tucker_edge_mask, tt_edge_mask)`, booleans of shape `(d,)+C+(n,)` and `(d+1,)+C+(r,)`; a frame is `(D, U, L, R, shape)` with masks `(down, up, left, right)`. | 1, 2 |
+| The forms, one argument for one mathematical object: supercores are `(tucker_supercore, tt_supercore)`; masks are `(tucker_edge_mask, tt_edge_mask)`, booleans of shape `(d,)+C+(n,)` and `(d+1,)+C+(r,)`; a frame is `(D, U, L, R)` with masks `(down, up, left, right)`; coordinates are `(V, H)`. In the backend `shape` is an argument of its own, after the arrays and before the masks: `ut3_inner(x, y, shape)`. | 1, 2 |
 | `shape` is static integers with `N[i] <= N`: never traced, never read from an array's values, and part of a compiled program's key, as the widths are. | 2 |
-| Operands that must be tensors in one space have one `shape`. A mismatch is a structural error, raised in every mode, under `jit` too. | 2 |
+| Operands that must be tensors in one space have one `shape`. A frontend object holds its own, so there a mismatch is a structural error, raised in every mode, under `jit` too. A backend function of two operands is given one `shape` for both, and cannot see that a caller mixed two. | 2 |
 | A function reads an array that has a mode axis through `shape`. `to_dense` returns the tensor, of shape `shape`. | 2 |
 | An index of `entries` is a value, not structure: it can be checked only where it is concrete. | 2 |
 | Masks may be numpy or jax, concrete or traced. A function that takes masks uses their values in arithmetic at shapes fixed by the widths, so one compiled program serves every mask. A function whose output shape is the ranks (conversion to ragged) needs concrete masks. | 1, 6 |
 | A width is never chosen from the values of a mask. A function returns arrays whose widths come from its inputs' widths and from explicit integers. | 6 |
 | No function promises zeros in the junk slots of its result, and no test asserts what is left there or puts nan or inf there. | 7 |
 | A check that reads values (mask values, an index) is made where they are concrete and skipped where they are traced. | 3, 4 |
-| A function returns what it computes or changes, and not what it was given unchanged. A returned value says "this is new"; an input handed back makes a reader wonder whether it changed, and makes every caller unpack and discard it. So a backend function of the supercores returns its two arrays alone when the shape is the one it was given, and returns a shape only when it made one (a reversal, a cut, a join). The same holds of masks: a function that leaves the masks as they were does not return them, and one that makes new masks does. A direction, a gradient or a Hessian shaped like the supercores is a bare pair of arrays, read with the point's shape. A frontend object that holds its shape is one new object, and is not a case of this. | a rule of its own, for both layers |
+| A backend function takes what it uses and returns what it computes or changes; this holds of the shape and of the masks. So `ut3_scale` takes no `shape`, and the T3-SVD, which leaves the shape as it was, does not return it. An unused argument makes a reader wonder what it is for; an input handed back makes them wonder whether it changed. Where a function uses its masks, they stay, without asking whether it could do without them. | a rule of its own, for both layers |
 
 ### In the backend
 

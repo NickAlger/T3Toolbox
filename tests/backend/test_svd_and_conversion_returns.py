@@ -125,7 +125,7 @@ class TestTheTruncationMasks(unittest.TestCase):
     def test_they_have_the_widths_of_the_cores(self):
         """A mask of width 1 was broadcast, and truncated nothing."""
         x = ut3_conversions.t3_to_ut3(next(ragged(False)))
-        cores = ut3_masking.ut3_apply_masks(x[:3], x[3])
+        cores = ut3_masking.ut3_apply_masks(x[:2], x[2], x[3])
         with self.assertRaisesRegex(ValueError, 'padded width n'):
             ut3_svd.ut3svd_supercores(cores, (np.ones((3, 1), bool), np.ones((4, 4), bool)))
         with self.assertRaisesRegex(ValueError, 'padded width r'):

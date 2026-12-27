@@ -22,7 +22,7 @@ print(tucker_mask.sum(-1), tt_mask.sum(-1))  # Tucker ranks, TT ranks
 print(math.prod(shape), tucker_supercore.size + tt_supercore.size)  # tensor size, stored numbers
 
 def dense(x):  # the tensor of raw data x
-    return ut3_conversions.ut3_to_dense((*ut3_masking.ut3_apply_masks(x[:3], x[3]), x[2]))
+    return ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(x[:2], x[2], x[3]), x[2])
 
 print(np.allclose(dense(z), 0.0), np.allclose(dense(o), 1.0))
 

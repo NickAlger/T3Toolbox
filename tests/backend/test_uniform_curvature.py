@@ -165,7 +165,7 @@ def _garbage(sc, masked, scale=1e3, seed=0):
 
 
 def _padding_indicator_ut3(sc_pair, shape, masks):
-    ones = ut3mask.ut3_apply_masks((np.ones_like(sc_pair[0]), np.ones_like(sc_pair[1]), shape), masks)
+    ones = ut3mask.ut3_apply_masks((np.ones_like(sc_pair[0]), np.ones_like(sc_pair[1])), shape, masks)
     return tuple(np.asarray(o) for o in ones)
 
 
@@ -416,7 +416,7 @@ class TestUniformLift(unittest.TestCase):
                         Lv = utvo.utv_corewise_lift(uframe, v, ulf)
                         LTy = utvo.utv_corewise_lift_transpose(uframe, y, ulf)
                         mv = ufm.ufv_apply_coordinates_masks(v, shape, vmasks)
-                        my = masked_chain(y + _theta_data(uframe)[2:])[:2]
+                        my = masked_chain(y + _theta_data(uframe)[2:])
                         axes = lambda a: (0,) + tuple(range(1 + len(KC), a.ndim))
                         lhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(Lv[:2], my))
                         rhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(mv, LTy[:2]))
@@ -467,8 +467,8 @@ class TestUniformInnerProductTwoHole(unittest.TestCase):
                     again = inner_product_derivative(dZ, dTH, D)
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, again)), 'garbage leaked')
                     if n == 1 and not K and len(structs[0][0]) > 1:      # negative control: the mask matters
-                        bare = ut3la.ut3_inner_product_corewise_hessian(masked_chain(Z), masked_chain(TH), D)
-                        masked = ut3mask.ut3_apply_masks((*bare, TH[2]), TH[3])
+                        bare = ut3la.ut3_inner_product_corewise_hessian(masked_chain(Z), masked_chain(TH), D, TH[2])
+                        masked = ut3mask.ut3_apply_masks(bare, TH[2], TH[3])
                         self.assertFalse(np.allclose(masked[1], out[1]), 'an unmasked direction went unnoticed')
 
 
@@ -551,7 +551,7 @@ class TestUniformPlainKindsTwoHole(unittest.TestCase):
         W = 7
         for kind in _PLAIN_KINDS:
             hess = lambda x, s, c, D: masked_chain(_PLAIN_UNIFORM[kind](
-                masked_chain(x)[:2], s, c, masked_chain(D + x[2:])[:2]) + x[2:])[:2]         # as the frontend calls it
+                masked_chain(x), s, c, masked_chain(D + x[2:])) + x[2:])         # as the frontend calls it
             ragged_hess = _plain_ragged_hessian(kind)
             for name in _CASES:
                 for K in _KS:
@@ -1372,7 +1372,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                         Lv = utvo.utv_corewise_lift(uframe, v, ulf)
                         LTy = utvo.utv_corewise_lift_transpose(uframe, y, ulf)
                         mv = ufm.ufv_apply_coordinates_masks(v, shape, vmasks)
-                        my = masked_chain(y + _theta_data(uframe)[2:])[:2]
+                        my = masked_chain(y + _theta_data(uframe)[2:])
                         axes = lambda a: (0,) + tuple(range(1 + len(KC), a.ndim))
                         lhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(Lv[:2], my))
                         rhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(mv, LTy[:2]))

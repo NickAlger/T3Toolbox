@@ -149,7 +149,7 @@ UNIFORM_T3 = tuple_pattern(
 )
 
 # The two halves: the T3 without masks, every slot of its Tucker and TT edges real, and the masks of those edges.
-UNIFORM_T3_CORES = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N)', tt_supercore='shape=(d,)+C+(r, n, r)', shape=MODE_SIZES)
+UNIFORM_T3_CORES = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N)', tt_supercore='shape=(d,)+C+(r, n, r)')
 UNIFORM_T3_MASKS = tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
                                  tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr')
 

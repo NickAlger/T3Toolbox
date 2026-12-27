@@ -91,8 +91,8 @@ def ut3_to_dense(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
+        shape:           Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='C+[(r,) if left_open]+(N[0],...,N[d-1])+[(r,) if right_open]')]:
@@ -115,14 +115,14 @@ def ut3_to_dense(
     >>> np.random.seed(0)
     >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
     >>> tk, tt, shape, masks = x.data
-    >>> to_dense = lambda tk, tt: ut3_to_dense((*ut3_apply_masks((tk, tt, shape), masks), shape))
+    >>> to_dense = lambda tk, tt: ut3_to_dense(ut3_apply_masks((tk, tt), shape, masks), shape)
     >>> print(tk.shape, to_dense(tk, tt).shape)                              # stored 6 wide in every mode
     (3, 3, 6) (4, 5, 6)
     >>> print(np.allclose(jax.jit(to_dense)(tk, tt), x.to_dense(), atol=1e-5))
     True
     """
     s = match_types(ut3_to_dense, locals())
-    tk, tt, shape = cores
+    tk, tt = cores
     N = tk.shape[-1]
     if max(shape) > N:
         raise ValueError('ut3_to_dense: shape=%s does not fit in the padded mode width N=%d' % (tuple(shape), N))

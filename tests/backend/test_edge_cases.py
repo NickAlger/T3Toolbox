@@ -70,9 +70,9 @@ class TestT3s(unittest.TestCase):
 
     def test_a_uniform_stack_has_one_shape(self):
         x, y = (UT3.from_t3(T3.randn(N, (2, 2), (1, 2, 1)), N=7) for N in ((5, 7), (7, 5)))
-        with self.assertRaisesRegex(ValueError, 'one shape'):
-            ut3_operations.ut3_stack((x.data[:3], y.data[:3]))
-        self.assertEqual(ut3_operations.ut3_stack((x.data[:3], x.data[:3]))[0].shape[1], 2)
+        with self.assertRaisesRegex(ValueError, 'the same static layout'):
+            UT3.stack((x, y))
+        self.assertEqual(UT3.stack((x, x)).stack_shape, (2,))
 
     def test_the_axes_of_a_sum(self):
         x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
@@ -98,7 +98,7 @@ class TestT3s(unittest.TestCase):
         for y in (x, UT3.from_t3(x)):
             got = jax.jit(lambda s: (y * s).to_dense())(jax.numpy.array(2.0))
             np.testing.assert_allclose(got, 2.0 * np.asarray(x.to_dense()), rtol=1e-4)
-        self.assertTrue(common.tree_contains_jax(ut3_linalg.ut3_scale(UT3.from_t3(x).data[:3], jax.numpy.array(2.0))))
+        self.assertTrue(common.tree_contains_jax(ut3_linalg.ut3_scale(UT3.from_t3(x).supercores, jax.numpy.array(2.0))))
 
 
 class TestRanksAndLegs(unittest.TestCase):
@@ -462,7 +462,7 @@ class TestNormsWhoseSquareIsNotRepresentable(unittest.TestCase):
         for case, dtype, rtol, c, x, X in self.cases():
             with self.subTest(**case):
                 if isinstance(x, UT3):
-                    tucker, tt = ut3_linalg.ut3_even_out(x.apply_masks().data[:3])
+                    tucker, tt = ut3_linalg.ut3_even_out(x.apply_masks().supercores, x.shape)
                     even, cores = UT3(tucker, tt, x.shape, x.masks), tuple(tucker) + tuple(tt)
                 else:
                     even = T3(*t3_linalg.t3_even_out(x.data))

@@ -599,8 +599,8 @@ makes the shape and the masks traced, and the library raises with a message that
 
 ```python
 shape, masks = xj[2], xj[3]
-X = ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))
-norm_jit = jax.jit(lambda tucker, tt: ut3_norm((*ut3_apply_masks((tucker, tt, shape), masks), shape)))
+X = ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
+norm_jit = jax.jit(lambda tucker, tt: ut3_norm(ut3_apply_masks((tucker, tt), shape, masks), shape))
 print(np.isclose(norm_jit(xj[0], xj[1]), np.linalg.norm(X), rtol=1e-5))
 
 try:

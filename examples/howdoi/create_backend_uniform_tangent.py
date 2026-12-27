@@ -21,7 +21,7 @@ u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_co
 
 def dense(frame, u):
     z = utv_operations.utv_to_ut3(frame, u)
-    return ut3_to_dense((*ut3_apply_masks(z[:3], z[3]), z[2]))
+    return ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2])
 
 U = dense(frame, u)
 

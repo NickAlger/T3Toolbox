@@ -5,9 +5,8 @@
 """Structural operations on uniform supercore data.
 
 ``ut3_squash_tails``/``ut3_reverse``/``ut3_segment``/``ut3_concatenate``, stack/unstack. A function that takes
-``cores = (tucker_supercore, tt_supercore, shape)`` knows no masks: every slot of the Tucker and TT edges is real, and mode ``i`` has the
-size ``shape[i]``, at most the width ``N``. It returns the two arrays, and a ``shape`` beside them only where it makes one: a piece, a join, a
-reversal. A direction is the bare pair ``(dB, dG)``, read with its point's ``shape``. Where the masks change too, the other half is the
+``cores = (tucker_supercore, tt_supercore)`` knows no masks: every slot of the Tucker and TT edges is real. It returns such a pair. None of them
+reads the mode sizes ``shape``, so none takes them: the ``shape`` of a piece is ``shape[start:stop]``, that of a reversal ``shape[::-1]``. Where the masks change too, the other half is the
 function of that name with ``_masks`` in :py:mod:`~t3toolbox.backend.algebra.ut3_masking`. The per-mode objects of the uniform layer
 (packing, unpacking, the form reader) are :py:mod:`~t3toolbox.backend.sampling.packing`'s.
 
@@ -44,7 +43,6 @@ def ut3_squash_tails(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
@@ -70,14 +68,13 @@ def ut3_squash_tails(
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
     >>> tk, tt, shape, masks = ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
-    >>> masked = (*ut3_masking.ut3_apply_masks((tk, tt, shape), masks), shape)
-    >>> tk, tt = ut3_operations.ut3_squash_tails(masked)
+    >>> tk, tt = ut3_operations.ut3_squash_tails(ut3_masking.ut3_apply_masks((tk, tt), shape, masks))
     >>> masks = ut3_masking.ut3_squash_tails_masks(masks)
     >>> print(masks[1][[0, -1]].astype(int).tolist())                                 # the end masks: slot 0 of each leg
     [[1, 0, 0], [1, 0, 0]]
     """
     s = match_types(ut3_squash_tails, locals())
-    tk, tt, _ = cores
+    tk, tt = cores
     for boundary, side in ((left_boundary, 'left'), (right_boundary, 'right')):
         ut3_masking._require_leg_width(boundary, tt.shape[-1], s['C'], side)
     return tk, tt_squash_tails(tt, left_boundary, right_boundary)
@@ -87,7 +84,6 @@ def ut3_corewise_add(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         directions: Tuple[
             Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)')],
@@ -98,7 +94,7 @@ def ut3_corewise_add(
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)')],
 ]:  # cores + directions
     """The uniform T3 whose supercores are the given ones plus the directions: the corewise sum, the retraction of the
-    core space. The directions are read with the T3's ``shape``. A stack ``K`` in front of the T3's own gives ``K`` sums: the
+    core space. A stack ``K`` in front of the T3's own gives ``K`` sums: the
     supercores lead with the site axis, so they get ``len(K)`` size-1 axes after it rather than numpy's leading broadcast. The masks:
     :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_corewise_add_masks`.
 
@@ -109,12 +105,12 @@ def ut3_corewise_add(
     >>> np.random.seed(0)
     >>> B, G = np.random.randn(3, 4, 6), np.random.randn(3, 5, 4, 5)
     >>> dB, dG = np.random.randn(3, 2, 4, 6), np.random.randn(3, 2, 5, 4, 5)       # K = (2,)
-    >>> tk, tt = ut3_operations.ut3_corewise_add((B, G, (4, 5, 6)), (dB, dG))
+    >>> tk, tt = ut3_operations.ut3_corewise_add((B, G), (dB, dG))
     >>> print(tt.shape, np.allclose(tt[:, 1], G + dG[:, 1]))
     (3, 2, 5, 4, 5) True
     """
     s = match_types(ut3_corewise_add, locals())
-    B, G = (a.reshape(a.shape[:1] + (1,) * len(s['K']) + a.shape[1:]) for a in cores[:2])     # (d,)+C+... -> (d,)+(1,)*|K|+C+...
+    B, G = (a.reshape(a.shape[:1] + (1,) * len(s['K']) + a.shape[1:]) for a in cores)     # (d,)+C+... -> (d,)+(1,)*|K|+C+...
     return B + directions[0], G + directions[1]
 
 
@@ -246,7 +242,6 @@ def ut3_pushforward_boundaries(
         x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         directions: Tuple[
             Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)')],
@@ -273,7 +268,7 @@ def ut3_pushforward_boundaries(
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
     >>> x, y = (ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2))) for _ in range(2))
-    >>> left, right = ut3_operations.ut3_pushforward_boundaries(x.data[:3], y.data[:2], right_boundary=np.array([5.0, 6.0, 0.0]))
+    >>> left, right = ut3_operations.ut3_pushforward_boundaries(x.supercores, y.supercores, right_boundary=np.array([5.0, 6.0, 0.0]))
     >>> print(left.tolist(), right.tolist())
     [1.0, 1.0, 1.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 5.0, 6.0, 0.0]
     """
@@ -352,7 +347,6 @@ def ut3_widened(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         n:  Optional[int] = None,  # the Tucker width of the result, at least the present one (None: the present one)
         r:  Optional[int] = None,  # the TT width of the result,     at least the present one (None: the present one)
@@ -364,7 +358,7 @@ def ut3_widened(
     as the bonds, so it widens with them, and the entries that a closing vector has at its new slots do not matter.
     The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks`."""
     match_types(ut3_widened, locals())
-    tk, tt, _ = cores
+    tk, tt = cores
     n0, r0 = tk.shape[-2], tt.shape[-1]
     n, r = ut3_masking._wider('ut3_widened', n, r, n0, r0)
     if (n, r) == (n0, r0):
@@ -427,7 +421,7 @@ def ut3_narrowed(
     >>> z = ut3_operations.ut3_narrowed(y, n=2, r=2)
     >>> print(z[0].shape, z[1].shape)
     (3, 2, 7) (3, 2, 2, 2)
-    >>> dense_y, dense_z = (ut3_conversions.ut3_to_dense((*ut3_masking.ut3_apply_masks(t[:3], t[3]), t[2])) for t in (y, z))
+    >>> dense_y, dense_z = (ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(t[:2], t[2], t[3]), t[2]) for t in (y, z))
     >>> bool(np.allclose(dense_z, dense_y))
     True
     >>> ut3_operations.ut3_narrowed(y, r=1)
@@ -456,7 +450,6 @@ def ut3_segment(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
@@ -464,20 +457,18 @@ def ut3_segment(
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(e,)+C+(n, N)')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(e,)+C+(r, n, r)')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            len='e')],
     ],
     Spec(properties='orthogonal(tt[0]) if cores')
-]:  # e = stop - start; shape[i] = N[start+i]; left-orthogonal if cores is
+]:  # e = stop - start; left-orthogonal if cores is
     """The piece of a uniform T3 at the sites ``start, ..., stop - 1``: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_segment`. A piece with no site raises ``ValueError``.
 
-    The supercores and ``shape`` are sliced over the sites; the cut bonds become the piece's boundary legs. Inverse of :py:func:`ut3_concatenate`.
-    The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks`.
+    The supercores are sliced over the sites; the cut bonds become the piece's boundary legs. Its mode sizes are ``shape[start:stop]``.
+    Inverse of :py:func:`ut3_concatenate`. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks`.
     """
     s = match_types(ut3_segment, locals())
-    tk, tt, shape = cores
     sites = ut3_masking._segment_sites(s['d'], start, stop)
-    return tuple(a[sites.start:sites.stop] for a in (tk, tt, tuple(shape)))
+    return tuple(a[sites.start:sites.stop] for a in cores)
 
 
 def _widen_modes(
@@ -494,13 +485,11 @@ def _widen_modes(
 
 
 def ut3_concatenate(
-        xx: Sequence[Tuple[NDArray, NDArray, Tuple[int, ...]]],  # the pieces' (tucker_supercore, tt_supercore, shape), in order, with one
-                                                                 #   stack and one N, n, r
+        xx: Sequence[Tuple[NDArray, NDArray]],  # the pieces' (tucker_supercore, tt_supercore), in order, with one stack and one N, n, r
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-]:  # the joined chain; shape: the pieces' shapes joined
+]:  # the joined chain
     """Join uniform T3 pieces end to end: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_concatenate` (inverse of :py:func:`ut3_segment`).
 
@@ -514,71 +503,56 @@ def ut3_concatenate(
     stacks = {match_types('ut3_concatenate', **{'xx[%d]' % k: (x, UNIFORM_T3_CORES)})['C'] for k, x in enumerate(xx)}
     if len(stacks) > 1:
         raise ValueError('ut3_concatenate: the pieces have different stack shapes %s' % sorted(stacks))
-    widths = {(tk.shape[-1], tk.shape[-2], tt.shape[-1]) for tk, tt, _ in xx}
+    widths = {(tk.shape[-1], tk.shape[-2], tt.shape[-1]) for tk, tt in xx}
     if len(widths) > 1:
         raise ValueError('ut3_concatenate: the pieces have different widths (N, n, r): %s. ut3_widened brings n and r to one width'
                          % sorted(widths))
     xnp, _, _ = get_backend(True, tree_contains_jax(xx))
-    tks, tts, shapes = zip(*xx)
-    return xnp.concatenate(tks, axis=0), xnp.concatenate(tts, axis=0), sum(map(tuple, shapes), ())
+    tks, tts = zip(*xx)
+    return xnp.concatenate(tks, axis=0), xnp.concatenate(tts, axis=0)
 
 
 def ut3_reverse(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(M[0],...,M[d-1])')],
-]:  # M[i] = N[d-1-i]; left-orthogonal if cores is right-orthogonal, and conversely
-    """Reverse the mode order: the sites in the other order, each TT core with its two bonds exchanged.
+]:  # left-orthogonal if cores is right-orthogonal, and conversely
+    """Reverse the mode order: the sites in the other order, each TT core with its two bonds exchanged. The mode sizes are then ``shape[::-1]``.
     The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks`."""
     match_types(ut3_reverse, locals())
-    tk, tt, shape = cores
-    return tk[::-1], tt_reverse(tt), tuple(shape)[::-1]
+    tk, tt = cores
+    return tk[::-1], tt_reverse(tt)
 
 
 def ut3_unstack(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
 ):  # -> nested tuple (shaped like C) of unstacked (tucker_supercore, tt_supercore) pairs
     """Unstack a uniform Tucker tensor train into an array-like tree of unstacked ones.
 
-    The stack lives at axes ``1 .. len(stack_shape)`` (axis 0 is the mode index ``d``). Every element has the ``shape`` of
-    the stack. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks`.
+    The stack lives at axes ``1 .. len(stack_shape)`` (axis 0 is the mode index ``d``). The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks`.
     """
     s = match_types(ut3_unstack, locals())
-    return stacking.unstack(tuple(cores[:2]), axes=tuple(range(1, 1 + len(s['C']))))
+    return stacking.unstack(tuple(cores), axes=tuple(range(1, 1 + len(s['C']))))
 
 
 def ut3_stack(
-        xx,  # nested tuple (shaped like C) of unstacked (tucker_supercore, tt_supercore, shape) triples, of one shape and one N, n, r
+        xx,  # nested tuple (shaped like C) of unstacked (tucker_supercore, tt_supercore) pairs, of one N, n, r
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
 ]:
     """Stack an array-like tree of uniform Tucker tensor trains into one, on the axes after the mode index.
 
-    A stack has one ``shape``: ``ValueError`` where the elements' differ. Inverse of :py:func:`ut3_unstack`, whose elements it takes with
-    their ``shape`` beside them. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks`.
+    A stack has one ``shape``, so the elements are to have the same mode sizes, which the caller checks. Inverse of :py:func:`ut3_unstack`. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks`.
     """
-    shapes = set()
-
-    def arrays(node):                                        # the tree without the shapes, which are collected
-        if is_ndarray(node[0]):
-            shapes.add(tuple(node[2]))
-            return tuple(node[:2])
-        return tuple(arrays(child) for child in node)
-    tree = arrays(xx)
-    if len(shapes) > 1:
-        raise ValueError('ut3_stack: a stack has one shape: the mode sizes N of its elements must be the same; got %s' % sorted(shapes))
-    return stacking.stack(tree, tuple(range(1, 1 + tree_depth_of_tree_over_leaf(tree))))
+    return stacking.stack(xx, tuple(range(1, 1 + tree_depth_of_tree_over_leaf(xx))))
 
 
 def tree_depth_of_tree_over_leaf(

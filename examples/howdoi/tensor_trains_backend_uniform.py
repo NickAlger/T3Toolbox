@@ -18,16 +18,16 @@ T = np.einsum('aib,bjc,ckd->ijk', *wide)
 x = ut3_conversions.t3_to_ut3(t3_conversions.t3_from_tensor_train(wide))
 
 def dense(x):  # the tensor of raw data x
-    return ut3_conversions.ut3_to_dense((*ut3_masking.ut3_apply_masks(x[:3], x[3]), x[2]))
+    return ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(x[:2], x[2], x[3]), x[2])
 
 print(x[3][1].sum(-1), np.allclose(dense(x), T))  # TT ranks from the masks
 
 tt_again = t3_conversions.t3_to_tensor_train(ut3_conversions.ut3_to_t3(x))
 print([G.shape for G in tt_again])
 
-y = (*ut3_linalg.ut3_direct_sum(x[:3], x[:3]), x[2], ut3_masking.ut3_direct_sum_masks(x[3], x[3]))
+y = (*ut3_linalg.ut3_direct_sum(x[:2], x[:2]), x[2], ut3_masking.ut3_direct_sum_masks(x[3], x[3]))
 print(y[3][1].sum(-1))
-squashed = ut3_operations.ut3_squash_tails((*ut3_masking.ut3_apply_masks(y[:3], y[3]), y[2]))
+squashed = ut3_operations.ut3_squash_tails(ut3_masking.ut3_apply_masks(y[:2], y[2], y[3]))
 y = (*squashed, y[2], ut3_masking.ut3_squash_tails_masks(y[3]))
 print(y[3][1].sum(-1), np.allclose(dense(y), 2 * T))
 

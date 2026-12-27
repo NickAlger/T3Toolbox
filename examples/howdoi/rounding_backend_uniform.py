@@ -19,7 +19,7 @@ y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 z = t3_to_ut3((x + y).data)
 
 def dense(x):  # the tensor of raw data x
-    return ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))
+    return ut3_to_dense(ut3_apply_masks(x[:2], x[2], x[3]), x[2])
 
 Z = dense(z)
 

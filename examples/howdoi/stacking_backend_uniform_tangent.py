@@ -24,7 +24,7 @@ masks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], (2,), (4, 2))  # t
 
 def dense(frame, u):
     z = utv_operations.utv_to_ut3(frame, u)
-    return ut3_to_dense((*ut3_apply_masks(z[:3], z[3]), z[2]))
+    return ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2])
 
 
 U = dense(frame, u)

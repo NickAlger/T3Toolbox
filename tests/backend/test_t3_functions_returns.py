@@ -39,9 +39,9 @@ def _with_gaps(data):
     return tk[..., ::-1, :], tt[..., ::-1, ::-1, ::-1], shape, (mn[..., ::-1], mr[..., ::-1])
 
 
-def _halves(on_cores, on_masks, data, *args):
-    """An operation of two halves on the raw data of a uniform T3: the T3 without masks by one, its masks by the other."""
-    return (*on_cores(data[:3], *args), on_masks(data[3], *args))
+def _halves(on_cores, on_shape, on_masks, data):
+    """An operation on the raw data of a uniform T3, done to the supercores, to the shape and to the masks."""
+    return (*on_cores(data[:2]), on_shape(data[2]), on_masks(data[3]))
 
 
 class TestStatedPropertiesOfReturns(unittest.TestCase):
@@ -85,7 +85,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
         for function, call in (
                 (ut3ops.ut3_pushforward,         lambda x: ut3ops.ut3_pushforward(x, x[:2])),
                 (ut3ops.ut3_pushforward_on_point_legs, lambda x: ut3ops.ut3_pushforward_on_point_legs(x, x[:2])),
-                (ut3ops.ut3_narrowed,            lambda x: ut3ops.ut3_narrowed((*ut3ops.ut3_widened(x[:3], 9, 6), x[2], ut3m.ut3_widened_masks(x[3], 9, 6)), 8, 5)),
+                (ut3ops.ut3_narrowed,            lambda x: ut3ops.ut3_narrowed((*ut3ops.ut3_widened(x[:2], 9, 6), x[2], ut3m.ut3_widened_masks(x[3], 9, 6)), 8, 5)),
                 (t3w_backend.ut3_absorb_weights,      lambda x: t3w_backend.ut3_absorb_weights(x, weights(x)))):
             with self.subTest(function=function.__name__):
                 self._check(function, call, points())
@@ -94,10 +94,10 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
         def points():                                                    # every slot is real, so all the ranks of a kind are equal
             for C in ((), (2,)):
                 x = t3.TuckerTensorTrain.randn((5, 5, 5), (3, 3, 3), (2, 2, 2, 2), stack_shape=C).data
-                yield from ((*(np.stack(cores) for cores in y), (5, 5, 5)) for y in (x, orth.t3_right_orthogonalize(x), orth.t3_left_orthogonalize(x)))
+                yield from (tuple(np.stack(cores) for cores in y) for y in (x, orth.t3_right_orthogonalize(x), orth.t3_left_orthogonalize(x)))
         for a, b in ((0, 2), (1, None)):
             self._check(ut3ops.ut3_segment, lambda x: ut3ops.ut3_segment(x, a, b), points())
-        self._check(ut3la.ut3_scale, lambda x: (*ut3la.ut3_scale(x, 2.5), x[2]), points())
+        self._check(ut3la.ut3_scale, lambda x: ut3la.ut3_scale(x, 2.5), points())
 
     def test_uniform_masks_alone(self):
         def points():
@@ -116,8 +116,9 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
             ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*orth.t3_left_orthogonalize(x)), n=5, r=4).data
             for a, b in ((0, 2), (1, 3)):
                 self.assertTrue(_properties.holds(left, t3ops.t3_segment(orth.t3_left_orthogonalize(x), a, b)))
-                self.assertTrue(_properties.holds(left, _halves(ut3ops.ut3_segment, ut3m.ut3_segment_masks, ux, a, b)))
-            self.assertTrue(_properties.holds(right, _halves(ut3ops.ut3_reverse, ut3m.ut3_reverse_masks, ux)))
+                self.assertTrue(_properties.holds(left, _halves(
+                    lambda x: ut3ops.ut3_segment(x, a, b), lambda N: N[a:b], lambda m: ut3m.ut3_segment_masks(m, a, b), ux)))
+            self.assertTrue(_properties.holds(right, _halves(ut3ops.ut3_reverse, lambda N: N[::-1], ut3m.ut3_reverse_masks, ux)))
 
     def test_truncating_products(self):
         left, right = 'orthogonal(tt[d-1])', 'orthogonal(tt[0])'

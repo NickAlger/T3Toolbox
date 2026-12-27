@@ -20,7 +20,7 @@ v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent
 
 def dense(frame, v):
     z = utv_operations.utv_to_ut3(frame, v)
-    return ut3_to_dense((*ut3_apply_masks(z[:3], z[3]), z[2]))
+    return ut3_to_dense(ut3_apply_masks(z[:2], z[2], z[3]), z[2])
 
 V = dense(frame, v)
 

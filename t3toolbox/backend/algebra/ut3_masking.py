@@ -93,8 +93,8 @@ def ut3_apply_masks(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # supercores with a stack K in front of the masks' C are masked alike over K
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
@@ -104,16 +104,14 @@ def ut3_apply_masks(
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
 ]:
     """The supercores, zero at the slots of the Tucker and TT edges that are not real: what a function of the chain, which knows no masks, is to
-    be given beside ``shape``. The Tucker supercore is read through ``shape`` on the way.
-
-    For a T3's ``.data``, the chain without its masks is ``(*ut3_apply_masks(x[:3], x[3]), x[2])``. A direction or a gradient ``(dB, dG)`` is
-    masked in the same way, ``ut3_apply_masks((dB, dG, shape), masks)`` with its point's shape and masks.
+    be given. The Tucker supercore is read through ``shape`` on the way. A direction or a gradient ``(dB, dG)`` is masked in the same way, with
+    its point's ``shape`` and masks.
 
     The mask chokepoint: every mask-using op masks on entry, so the refusal of a traced mask here covers the whole layer.
     ``xnp.einsum`` on the supercore with the numpy mask as a constant operand is fine (jax promotes it).
     """
     match_types(ut3_apply_masks, locals())
-    (tucker_supercore, tt_supercore, shape), (tucker_edge_mask, tt_edge_mask) = cores, masks
+    (tucker_supercore, tt_supercore), (tucker_edge_mask, tt_edge_mask) = cores, masks
     xnp, _, _ = get_backend(True, tree_contains_jax((tucker_supercore, tt_supercore)))
     masked_tucker_supercore = xnp.einsum('d...nN,d...n->d...nN', _read_through_shape(tucker_supercore, shape), tucker_edge_mask)
     masked_tt_supercore = xnp.einsum(

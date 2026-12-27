@@ -37,7 +37,7 @@ All notable changes to T3Toolbox are documented here. The format follows
     masks at every bond. A fit or an `augmented_start` takes a start whose legs have one real slot each, wherever it is.
   - **The T3 of a tangent (`UT3Tangent.to_ut3`, `utv_to_ut3`) has one form of core at every site, `[[L, H], [0, R]]`**, the two end sites included: a bond is `[left | right]`, where it was
     `[right | left]`. So the left leg is in the first block and the right leg in the second, as in `pushforward`, and closing vectors `a`, `b` of the point become `(a, 0)` and `(0, b)`. New, beside
-    each: the closing vectors (`UT3Tangent.to_ut3_boundaries`, `UniformTuckerTensorTrain.pushforward_boundaries`, `utv_to_ut3_boundaries`, `ut3_pushforward_boundaries`; the last two take the frame `(D, U, L, R, shape)` or the T3 without its masks), and the same T3 on the
+    each: the closing vectors (`UT3Tangent.to_ut3_boundaries`, `UniformTuckerTensorTrain.pushforward_boundaries`, `utv_to_ut3_boundaries`, `ut3_pushforward_boundaries`; the last two take the supercores of the frame or of the T3), and the same T3 on the
     point's own legs, slot for slot, for a projection or an open leg (`to_ut3_on_point_legs`, `pushforward_on_point_legs`, `utv_to_ut3_on_point_legs`, `ut3_pushforward_on_point_legs`).
   - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths; only the masks say what the ranks are. So do the
     functions built on them: the frame of `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, the start of a uniform fit.
@@ -45,18 +45,18 @@ All notable changes to T3Toolbox are documented here. The format follows
     increase that does not fit raises; it was as wide as the largest increase. An alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths, and a
     uniform `augmented_start` those of `x_old`.
 - **The raw uniform backend: functions of a uniform T3 without its masks.** `ut3_reverse`, `ut3_segment`, `ut3_concatenate`, `ut3_widened`, `ut3_stack` and `ut3_unstack` take
-  `(tucker_supercore, tt_supercore, shape)`, in which every slot of the Tucker and TT edges is real, where they took and returned the whole `.data`. `shape` is the tensor's, static
-  integers; operands that must be tensors of one space have one `shape`, or raise `ValueError`, also under `jax.jit`. **A function returns a `shape` only when it makes one**: `ut3_reverse`,
-  `ut3_segment` and `ut3_concatenate` return all three parts; every other function here that returns supercores returns the two arrays, of the `shape` it was given (`ut3_unstack` a tree of such pairs). What they do to the masks is a function of its own in
+  and return `cores = (tucker_supercore, tt_supercore)`, in which every slot of the Tucker and TT edges is real, where they took and returned the whole `.data` (`ut3_unstack` returns a tree of
+  such pairs, and `ut3_stack` takes one). **A function that reads the mode sizes takes `shape`, static integers, as an argument of its own**, after the arrays: `ut3_norm(cores, shape)`, one `shape`
+  for all its operands. The others do not take it, so the `shape` of a reversal, `shape[::-1]`, or of a segment, `shape[start:stop]`, is the caller's. What they do to the masks is a function of its own in
   `ut3_masking`, on `(tucker_edge_mask, tt_edge_mask)`: `ut3_reverse_masks`, `ut3_segment_masks`, `ut3_concatenate_masks`, `ut3_widened_masks`, `ut3_stack_masks`,
   `ut3_unstack_masks`. For raw data `x`, in place of `ut3_reverse(x)`:
 
   ```python
-  x_reversed = (*ut3_operations.ut3_reverse(x[:3]), ut3_masking.ut3_reverse_masks(x[3]))
-  x_wide = (*ut3_operations.ut3_widened(x[:3], n=8), x[2], ut3_masking.ut3_widened_masks(x[3], n=8))      # the shape is that of x
+  x_reversed = (*ut3_operations.ut3_reverse(x[:2]), x[2][::-1], ut3_masking.ut3_reverse_masks(x[3]))
+  x_wide = (*ut3_operations.ut3_widened(x[:2], n=8), x[2], ut3_masking.ut3_widened_masks(x[3], n=8))
   ```
 
-  `ut3_apply_masks(x)` is now `ut3_apply_masks(x[:3], x[3])`, and returns the two supercores.
+  `ut3_apply_masks(x)` is now `ut3_apply_masks(x[:2], x[2], x[3])`, and returns the two supercores.
 
   `ut3_concatenate` no longer pads the pieces to one width: widen them first, supercores and masks. Seams whose real slots differ are refused by `ut3_concatenate_masks`. The
   methods of `UniformTuckerTensorTrain` and of the corewise vectors are as before.
@@ -67,9 +67,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 
   ```python
   shape = x[2]
-  cores = ut3_masking.ut3_apply_masks(x[:3], x[3])
+  cores = ut3_masking.ut3_apply_masks(x[:2], shape, x[3])
   z = ut3_sampling.ut3_apply(cores, ww)                                                           # was ut3_apply(x, ww)
-  g = ut3_masking.ut3_apply_masks((*ut3_sampling.ut3_apply_corewise_transpose(cores, ww, c), shape), x[3])
+  g = ut3_masking.ut3_apply_masks(ut3_sampling.ut3_apply_corewise_transpose(cores, ww, c), shape, x[3])
   ```
 
   For a frame, `ufv_masking.ufv_apply_frame_masks` and `ufv_apply_coordinates_masks`. An entries index is read by the padded width `N`: `sampling_variables.uniform_index(index, shape)`, new,
@@ -81,11 +81,11 @@ All notable changes to T3Toolbox are documented here. The format follows
   whose right width is larger than its left runs, where it was refused if its real slots at bond `d` did not fit in the left width. `frame_shape` of supercores is `(N, ..., N)`.
   `ufv_point_cores` takes the four supercores and returns two; its masks are `ufv_masking.ufv_point_cores_masks(masks)`, of the frame's four.
 
-  `ut3_to_dense`, `ut3_direct_sum`, `ut3_direct_sum_stack` and `ut3_corewise_add` take `(tucker_supercore, tt_supercore, shape)` too, and a direction is the bare pair `(dB, dG)`.
+  `ut3_to_dense`, `ut3_direct_sum`, `ut3_direct_sum_stack` and `ut3_corewise_add` take `cores` too, `ut3_to_dense` with `shape`, and a direction is a pair `(dB, dG)`.
   For raw data `x`, mask first:
 
   ```python
-  X = ut3_conversions.ut3_to_dense((*ut3_masking.ut3_apply_masks(x[:3], x[3]), x[2]))              # was ut3_to_dense(x)
+  X = ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(x[:2], x[2], x[3]), x[2])              # was ut3_to_dense(x)
   ```
 
   The masks of the other three are `ut3_masking.ut3_direct_sum_masks`, `ut3_direct_sum_stack_masks`, and `ut3_corewise_add_masks(masks, K)` with `K` the stack of directions.
@@ -95,9 +95,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   `ut3_masking.ut3_squash_tails_masks`, new; `ut3_scale` and `ut3_even_out` do not change them. For raw data `x`, `y`:
 
   ```python
-  cores, cores_y = ((*ut3_masking.ut3_apply_masks(z[:3], z[3]), z[2]) for z in (x, y))
+  cores, cores_y = (ut3_masking.ut3_apply_masks(z[:2], z[2], z[3]) for z in (x, y))
   s = (*ut3_operations.ut3_squash_tails(cores), x[2], ut3_masking.ut3_squash_tails_masks(x[3]))   # was ut3_squash_tails(x)
-  ut3_linalg.ut3_inner(cores, cores_y)                                                            # was ut3_inner(x, y)
+  ut3_linalg.ut3_inner(cores, cores_y, x[2])                                                      # was ut3_inner(x, y)
   ```
 
   The two operands of an inner product have one `shape`, stored at one width `N`, and need one TT width `r` where a leg is `'open'`. **With an `'open'` leg nothing compares the real slots of the two legs
@@ -111,9 +111,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 
   ```python
   mask, shape = ut3_masking.ut3_apply_masks, theta[2]
-  direction = mask((*directions, shape), theta[3])
-  K = ut3_linalg.ut3_inner_product_corewise_hessian((*mask(z[:3], z[3]), shape), (*mask(theta[:3], theta[3]), shape), direction)
-  dB, dG = mask((*K, shape), theta[3])                                                            # was ut3_inner_product_corewise_hessian(z, theta, directions)
+  direction = mask(directions, shape, theta[3])
+  K = ut3_linalg.ut3_inner_product_corewise_hessian(mask(z[:2], shape, z[3]), mask(theta[:2], shape, theta[3]), direction, shape)
+  dB, dG = mask(K, shape, theta[3])                                                               # was ut3_inner_product_corewise_hessian(z, theta, directions)
   ```
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,

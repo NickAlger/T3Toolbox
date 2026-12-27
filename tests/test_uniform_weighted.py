@@ -556,10 +556,10 @@ class TestUniformNormGradients(unittest.TestCase):
         import t3toolbox.backend.algebra.ut3_masking as um
         jax, jnp, ul, ut3, ux, uy, W, Wy = self._setup()
         tk, tt, shape, masks = ux.data
-        masked = lambda a, b, m: (*um.ut3_apply_masks((a, b, shape), m), shape)
+        masked = lambda a, b, m: um.ut3_apply_masks((a, b), shape, m)
         funcs = {
-            'norm':           lambda a, b: ul.ut3_norm(masked(a, b, masks)),
-            'inner':          lambda a, b: ul.ut3_inner(masked(a, b, masks), masked(*uy.supercores, uy.data[3])),
+            'norm':           lambda a, b: ul.ut3_norm(masked(a, b, masks), shape),
+            'inner':          lambda a, b: ul.ut3_inner(masked(a, b, masks), masked(*uy.supercores, uy.data[3]), shape),
             'weighted_norm':  lambda a, b: t3w_backend.ut3_weighted_norm((a, b, shape, masks), W.data),
             'weighted_inner': lambda a, b: t3w_backend.ut3_weighted_inner((a, b, shape, masks), W.data, uy.data, Wy.data),
             'frontend norm':  lambda a, b: ut3.UniformTuckerTensorTrain(a, b, shape, ux.masks).norm(),

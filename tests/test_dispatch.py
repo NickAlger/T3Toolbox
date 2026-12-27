@@ -781,23 +781,24 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.algebra.ut3_conversions as uc
         import t3toolbox.backend.algebra.ut3_linalg as ul
         import t3toolbox.backend.algebra.ut3_operations as uo
-        n, r = self.ux.n + 1, self.ux.r + 2
+        n, r, shape = self.ux.n + 1, self.ux.r + 2, self.ux.shape
         numpy_cores = ut3.UniformTuckerTensorTrain.from_t3(self.x_np).supercores
         for name, fn in {'reverse': uo.ut3_reverse, 'segment': lambda x: uo.ut3_segment(x, 1, 3), 'widened': lambda x: uo.ut3_widened(x, n, r),
                          'concatenate': lambda x: uo.ut3_concatenate([x, x]), 'stack': lambda x: uo.ut3_stack((x, x)),
-                         'unstack': lambda x: uo.ut3_unstack((*uo.ut3_stack((x, x)), x[2])),
-                         'to_dense': lambda x: uc.ut3_to_dense(x, 'open'), 'direct_sum': lambda x: ul.ut3_direct_sum(x, x),
-                         'direct_sum_stack': lambda x: ul.ut3_direct_sum_stack((*uo.ut3_stack((x, x)), x[2]), 0),
+                         'unstack': lambda x: uo.ut3_unstack(uo.ut3_stack((x, x))),
+                         'to_dense': lambda x: uc.ut3_to_dense(x, shape, 'open'), 'direct_sum': lambda x: ul.ut3_direct_sum(x, x),
+                         'direct_sum_stack': lambda x: ul.ut3_direct_sum_stack(uo.ut3_stack((x, x)), 0),
                          'corewise_add': lambda x: uo.ut3_corewise_add(x, uo.ut3_stack((x, x))),
-                         'squash_tails': lambda x: uo.ut3_squash_tails(x, right_boundary='open'), 'even_out': ul.ut3_even_out,
-                         'scale': lambda x: ul.ut3_scale(x, 2.5), 'inner_product': lambda x: ul.ut3_inner_product(x, x, 'open'),
-                         'norm_orthogonalized': ul.ut3_norm_orthogonalized, 'norm': ul.ut3_norm, 'norm, the zipper': lambda x: ul.ut3_norm(x, use_orthogonalization=False),
-                         'inner': lambda x: ul.ut3_inner(x, x, 'open', np.ones((self.ux.r, self.ux.r))),
-                         'inner_product_corewise_transpose': lambda x: ul.ut3_inner_product_corewise_transpose(x, x, 'open'),
-                         'inner_product_corewise_hessian': lambda x: ul.ut3_inner_product_corewise_hessian(x, x, uo.ut3_stack((x, x)), 'open'),
+                         'squash_tails': lambda x: uo.ut3_squash_tails(x, right_boundary='open'), 'even_out': lambda x: ul.ut3_even_out(x, shape),
+                         'scale': lambda x: ul.ut3_scale(x, 2.5), 'inner_product': lambda x: ul.ut3_inner_product(x, x, shape, 'open'),
+                         'norm_orthogonalized': ul.ut3_norm_orthogonalized, 'norm': lambda x: ul.ut3_norm(x, shape),
+                         'norm, the zipper': lambda x: ul.ut3_norm(x, shape, use_orthogonalization=False),
+                         'inner': lambda x: ul.ut3_inner(x, x, shape, 'open', np.ones((self.ux.r, self.ux.r))),
+                         'inner_product_corewise_transpose': lambda x: ul.ut3_inner_product_corewise_transpose(x, x, shape, 'open'),
+                         'inner_product_corewise_hessian': lambda x: ul.ut3_inner_product_corewise_hessian(x, x, uo.ut3_stack((x, x)), shape, 'open'),
                          'zipper_boundary': lambda x: ul.ut3_zipper_boundary(x[1][0, :, 0], (), self.ux.r, self.ux.r, 'left', x[0])}.items():
             with self.subTest(name):
-                arrays = lambda pair: [a for a in jax.tree_util.tree_leaves(fn((*pair, self.ux.shape))) if not isinstance(a, int)]      # without a shape
+                arrays = lambda pair: jax.tree_util.tree_leaves(fn(pair))
                 self.assert_jit_jax(arrays, self.ux.supercores)
                 for a, b in zip(jax.jit(arrays)(self.ux.supercores), arrays(numpy_cores)):
                     self.assertIsInstance(b, (np.ndarray, np.generic))
@@ -2658,9 +2659,9 @@ class TestDispatch(unittest.TestCase):
         g = prob.local_model(sc).gradient
         z = utvo.utv_to_ut3(frame, (g[0], g[1]))
         point = frame[0], frame[2]
-        self.assert_jit_jax(lambda z, x: ut3la.ut3_inner_product_corewise_transpose((*z, shape), (*x, shape)), z[:2], point)
-        self.assert_jit_jax(lambda z, x: ut3la.ut3_precompute_inner_product_sweep((*z, shape), (*x, shape)), z[:2], point)
-        self.assert_jit_jax(lambda z, x, p: ut3la.ut3_inner_product_corewise_hessian((*z, shape), (*x, shape), p), z[:2], point, D)
+        self.assert_jit_jax(lambda z, x: ut3la.ut3_inner_product_corewise_transpose(z, x, shape), z[:2], point)
+        self.assert_jit_jax(lambda z, x: ut3la.ut3_precompute_inner_product_sweep(z, x, shape), z[:2], point)
+        self.assert_jit_jax(lambda z, x, p: ut3la.ut3_inner_product_corewise_hessian(z, x, p, shape), z[:2], point, D)
         geom = prob.geom
         self.assert_jit_jax(lambda s4, c0, c1, g0, g1: geom.curvature_precompute(F(s4), (c0, c1), (g0, g1), None,
                                                                                   1e-6), sc4, *cen, *g)
@@ -3260,7 +3261,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_uniform(  # an open leg is kept, never truncated: static shapes -> jit-able
             lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0], s, returns_ut3=True)
         self.assert_jit_uniform(lambda u, v, va: ut3_linalg.ut3_inner_product_corewise_transpose(
-            u.data[:3], v.data[:3], jnp.outer(va, va), 'open'), s, s, a)
+            u.supercores, v.supercores, u.shape, jnp.outer(va, va), 'open'), s, s, a)
         self.assert_jit_uniform(lambda u: ut3.UniformTuckerTensorTrain.concatenate(
             [u.segment(0, 1), u.segment(1, 3)]), s, returns_ut3=True)
         # a numpy uniform T3 with a jax closing vector: the vector alone selects jax (here traced by grad)
@@ -3269,7 +3270,7 @@ class TestDispatch(unittest.TestCase):
         self._leaves_all_jax(jax.grad(lambda vb: s_np.inner(s_np, right_boundary=jnp.outer(vb, vb)))(b))
         self._leaves_all_jax(jax.grad(lambda va: s_np.to_dense(left_boundary=va).sum())(a))
         self._leaves_all_jax(jax.grad(lambda va: ut3_linalg.ut3_inner_product_corewise_transpose(
-            s_np.data[:3], s_np.data[:3], jnp.outer(va, va))[1].sum())(a))
+            s_np.supercores, s_np.supercores, s_np.shape, jnp.outer(va, va))[1].sum())(a))
 
     # ---------------------------------------------------- jit bucket: ragged <-> uniform bv converters (2c-A)
     def test_jit_cross_layer_fv_converters(self):
@@ -5040,7 +5041,7 @@ class TestTracedMaskGuard(unittest.TestCase):
                             common.to_jax(uW.tt_weight_supercore), uW.masks)
 
         # plain layer
-        self._assert_parsed('ut3_apply_masks', lambda x: ut3_masking.ut3_apply_masks(x[:3], x[3]), ux.data)
+        self._assert_parsed('ut3_apply_masks', lambda x: ut3_masking.ut3_apply_masks(x[:2], x[2], x[3]), ux.data)
         self._assert_parsed('ut3_to_t3', ut3_conversions.ut3_to_t3, ux.data)
         self._assert_parsed('ut3_squash_tails_masks', ut3_masking.ut3_squash_tails_masks, ux.masks.data)
         # frame / coordinates (unguarded before 2026-07-15)

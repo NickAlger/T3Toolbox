@@ -118,8 +118,7 @@ def _uniform(x, rng):
     """``x`` packed one slot wider than every real size, with junk in the padding."""
     u = ut3.UniformTuckerTensorTrain.from_t3(x, N=max(x.shape) + 1, n=max(x.tucker_ranks) + 1,
                                              r=max(x.tt_ranks) + 2)
-    real = ut3_masking.ut3_apply_masks((np.ones_like(u.tucker_supercore), np.ones_like(u.tt_supercore), u.shape),
-                                       u.masks.data)
+    real = ut3_masking.ut3_apply_masks((np.ones_like(u.tucker_supercore), np.ones_like(u.tt_supercore)), u.shape, u.masks.data)
     junk = [np.where(m != 0, a, 100.0 * rng.standard_normal(a.shape).astype(a.dtype))
             for a, m in zip((u.tucker_supercore, u.tt_supercore), real)]
     return ut3.UniformTuckerTensorTrain(junk[0], junk[1], u.shape, u.masks)

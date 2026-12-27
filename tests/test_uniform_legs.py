@@ -495,7 +495,7 @@ class TestTheChainOfATangent(unittest.TestCase):
         for what, u, tensors in (('v', v.coordinates, V), ('p + v', shifted, shifted_V)):
             yield (what, ut3._from_data(utv_operations.utv_to_ut3(frame, u, **companion)),
                    ut3._from_data(utv_operations.utv_to_ut3_on_point_legs(frame, u, **companion)),
-                   lambda *ab, u=u: utv_operations.utv_to_ut3_boundaries(frame[:5], u, *ab), tensors, p.frame.rL)
+                   lambda *ab, u=u: utv_operations.utv_to_ut3_boundaries(frame[:4], u, *ab), tensors, p.frame.rL)
         if geometry is t3m.MANIFOLD:
             yield 'to_ut3', v.to_ut3(), v.to_ut3_on_point_legs(), v.to_ut3_boundaries, V, p.frame.rL
             w = t3m.COREWISE.randn(x, v.tangent_stack_shape)
@@ -895,7 +895,7 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
                                OF_TWO_T3S, lambda x, X, Y: 2 * x.d * np.sum(X * Y)),
         'its Hessian':        (lambda x, y: paired(y, inner_product_derivative(x.data, y.data, y.supercores, *OPEN)),
                                OF_TWO_T3S, lambda x, X, Y: 2 * x.d * (2 * x.d - 1) * np.sum(X * Y)),
-        'the difference':     (lambda x, y: ut3_linalg._ut3_difference_norm(*((*z, x.shape) for z in ut3_linalg._masked_to_meet(x.data, y.data, *OPEN, 'f')[:2])), OF_TWO_T3S, lambda x, X, Y: np.linalg.norm(X - Y)),
+        'the difference':     (lambda x, y: ut3_linalg._ut3_difference_norm(*ut3_linalg._masked_to_meet(x.data, y.data, *OPEN, 'f')[:2], x.shape), OF_TWO_T3S, lambda x, X, Y: np.linalg.norm(X - Y)),
         'allclose':           (lambda x, y: x.allclose(y, *(0.0, 1e9) + OPEN), OF_TWO_T3S, lambda x, X, Y: 1.0),
         'project_ambient':    (lambda x, y, M=M: M.project_ambient(M.base_point(x).frame, y), AT_A_FRAME,
                                lambda x, X, Y, M=M, legs=AS_AXES: M.project_ambient(M.base_point(x).frame, Y, **legs)),
@@ -1032,7 +1032,7 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
                 self.assert_compacted(frame, p.frame.data, widths)
                 for f in (wide, frame):
                     centers = uniform_augmented_frames.ufv_augmented_centers(p.centers, old_masks, f)
-                    y = ut3._from_cores_and_masks((*ufv_operations.ufv_point_cores(f[:4], centers), f[4]), ufv_masking.ufv_point_cores_masks(f[5]))
+                    y = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(f[:4], centers), f[4], ufv_masking.ufv_point_cores_masks(f[5]))
                     for c in np.ndindex(x.stack_shape):
                         ends = [m[c] for m in (y.masks.tt_edge_mask[0], y.masks.tt_edge_mask[-1])]
                         w = max(len(m) for m in ends)

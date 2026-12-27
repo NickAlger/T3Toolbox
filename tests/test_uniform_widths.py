@@ -91,7 +91,7 @@ def _dense(cores):
 
 def _widened(x, n=None, r=None):
     """The raw data of a uniform T3 at larger widths: its supercores and its masks widened."""
-    return (*ut3_operations.ut3_widened(x[:3], n=n, r=r), x[2], ut3_masking.ut3_widened_masks(x[3], n=n, r=r))
+    return (*ut3_operations.ut3_widened(x[:2], n=n, r=r), x[2], ut3_masking.ut3_widened_masks(x[3], n=n, r=r))
 
 
 class TestWidths(unittest.TestCase):

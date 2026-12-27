@@ -689,7 +689,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         """Unstack over the whole stack into a nested tuple shaped like :py:attr:`stack_shape`; each leaf has the
         masks of its stack element."""
         return ut3._map_leaf_pairs(lambda coordinates, masks: type(self)(coordinates, self.shape, ut3.UT3Masks(*masks)),
-                                   ut3_operations.ut3_unstack((*self.coordinates, self.shape)),
+                                   ut3_operations.ut3_unstack(self.coordinates),
                                    ut3_masking.ut3_unstack_masks(self._full_masks), len(self.stack_shape))
 
     @classmethod
@@ -703,7 +703,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         key = lambda v: (tuple(np.shape(c) for c in v.coordinates), v.shape)
         if any(key(v) != key(leaves[0]) for v in leaves[1:]):
             raise ValueError('%s.stack: every leaf must have the same padded shapes, mode sizes and stack' % cls.__name__)
-        coordinates = ut3_operations.ut3_stack(_leaves_map(tree, None, lambda v: (*v.coordinates, v.shape)))
+        coordinates = ut3_operations.ut3_stack(_leaves_map(tree, None, lambda v: v.coordinates))
         masks = ut3_masking.ut3_stack_masks(_leaves_map(tree, None, lambda v: v._full_masks))
         return cls(coordinates, leaves[0].shape, ut3.UT3Masks(*masks))
 
