@@ -417,7 +417,8 @@ def ufv_augmented_centers(
     other slot is zero. That is where an augmented frame keeps the old frame, in both layouts: the block layout of
     :py:func:`ufv_augmented_frame` and of each alignment pass (the old block, then the completion), and the compacted
     result of :py:func:`ufv_aligned_augmented_frame` (real slots first). On the two boundary legs an augmented frame of the old one has
-    the old frame's mask, so there every slot stays, and a frame with other real slots there raises ``ValueError``. The masks of both arguments are host arrays.
+    the old frame's mask, so there every slot stays, and a frame with other real slots there raises ``ValueError``. Of traced masks
+    the slots are not compared.
     In the frame's array type and dtype. From the zero tensor, which has no centers, ``old_centers`` and
     ``old_masks`` are both ``None`` and the result is zero. A store of the frame with fewer real slots than the old
     centers' raises ``ValueError``.
@@ -451,14 +452,14 @@ def ufv_augmented_centers(
         return tuple(xnp.zeros(s, dtype=dtype) for s in shapes)
     new_masks = ufv_masking.ufv_coordinate_masks(frame_masks)
     for name, old_mask, new_mask in zip(('down', 'up', 'left', 'right'), old_masks, new_masks):
-        if np.any(np.sum(old_mask, axis=-1) > np.sum(new_mask, axis=-1)):
+        if not is_traced((old_mask, new_mask)) and np.any(np.sum(old_mask, axis=-1) > np.sum(new_mask, axis=-1)):
             raise ValueError("ufv_augmented_centers: old_masks.%s has more real slots than the frame's %s store. A padded "
                              "frame holds the old one, so each of its ranks is at least the old centers'." % (name, name))
     for leg, k, end in (('left[0]', 2, 0), ('right[d]', 3, -1)):                       # a leg's slots are not moved
         ut3_masking.ut3_require_same_slots(old_masks[k][end], new_masks[k][end], '%s of the old frame' % leg, '%s of the frame' % leg,
                                            'ufv_augmented_centers')
-    first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')    # real slots first
-    place = lambda m: np.argsort(first(m), axis=-1, kind='stable')                     # and back, at m's real slots
+    first = real_slots_first_order
+    place = lambda m: mask_numpy(m).argsort(first(m), axis=-1)                         # and back, at m's real slots
     take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
     a3, b3, c3 = (lambda i: i[..., :, None, None]), (lambda i: i[..., None, :, None]), (lambda i: i[..., None, None, :])
     down, up, left, right = old_masks
@@ -791,7 +792,8 @@ def _end_core(
     """An end core of an augmented frame: the old core, zero-padded; from the zero tensor, the unit core with its one at
     the first real slot of every leg. Its outer leg gains no slot from a nonzero old point."""
     xnp, _, _ = get_backend(True, tree_contains_jax(old))
-    first = [(np.cumsum(m, axis=-1) == 1) & m for m in masks]          # one-hot at each leg's first real slot
+    mnp = mask_numpy(masks)
+    first = [(mnp.cumsum(m, axis=-1) == 1) & m for m in masks]         # one-hot at each leg's first real slot
     unit = first[0][..., :, None, None] & first[1][..., None, :, None] & first[2][..., None, None, :]
     return xnp.where(empty[..., None, None, None], xnp.asarray(unit, dtype=old.dtype), _pad_trailing(old, widths))
 
@@ -811,7 +813,8 @@ def _utv_align_kernel(
     Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])')],
     Annotated[NDArray, Spec(name='movement',              shape='C')],
 ]:  # the new supercores, at the padded widths nT1 = Na + Ka1 (Tucker) and rT1 = Rb + Kb1 (bonds)
-    """The arithmetic of :py:func:`utv_align_augmented_frame` (jittable: every static is in ``skeleton``, ``split``, ``update``)."""
+    """The arithmetic of :py:func:`utv_align_augmented_frame` (jittable: every static is in ``skeleton``, ``split``, ``update``). Masks on jax are among
+    the dynamic leaves."""
     (D, U, L, R), (V, H), host = rebuild_static(dynamic, skeleton)
     shape, masks, (rowD, rowL, rowR, rowU), (pinD, pinL, pinR, pinU), (selD, selL, selR, selU), groups, ends = host
     members, valid, first, group_of = (np.asarray(t) for t in groups)
@@ -895,6 +898,92 @@ def _utv_align_kernel(
     return D1, U1, L1, R1, movement
 
 
+def _step_structure(
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nT,)')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nT,)')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rT,)')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rT,)')],
+        ],  # block layout
+        split:      Annotated[Tuple[int, int], Spec(value='(Na, Rb)')],
+        N:          int,             # the padded mode size
+        out_ranks:  Tuple[Any, Any], # tucker_ranks and tt_ranks of utv_align_augmented_frame
+        sharing:    Optional[Annotated[Sequence, Spec(len='d')]],
+        update:     Tuple[str, ...], # canonical letters
+) -> Tuple[
+    Tuple,  # what _utv_align_kernel reads beside the arrays: shape, masks, row masks, pins, selections, group tables, end cores
+    Tuple[NDArray, NDArray, NDArray, NDArray],  # the masks of the step's output
+]:
+    """What one alignment step needs to know of the ranks, worked out on the host and checked. The shapes of these arrays come from the widths, so on jax they
+    are data, and one compiled step serves every set of ranks."""
+    s = match_types(_step_structure, locals())
+    d, C = s['d'], s['C']
+    mD, mU, mL, mR = frame_masks
+    Na, Rb = split
+    tucker_ranks, tt_ranks = out_ranks
+
+    old = (mD[..., :Na].sum(-1), mU[..., :Na].sum(-1), mL[..., :Rb].sum(-1), mR[..., :Rb].sum(-1))   # HOST int
+    own = (mD.sum(-1), mU.sum(-1), mL.sum(-1), mR.sum(-1))
+    for which, counts in (('old-block', old), ('frame', own)):
+        layout = ranks.compute_orthogonal_representation_ranks(shape, counts[0], np.concatenate([counts[2][:-1], counts[3][-1:]]))
+        bounds = (counts[2][0], counts[3][-1])                                    # the tensor's boundary legs
+        if any(not np.array_equal(c, w) for c, w in zip(counts, layout)) or any(np.any(b != 1) for b in bounds):
+            raise ValueError('the %s masks do not count an orthogonal representation (stores %r, which its down and left '
+                             'counts give as %r, boundary bonds 1)' % (which, [c.tolist() for c in counts],
+                                                                      [w.tolist() for w in layout]))
+    if (tucker_ranks is None) != (tt_ranks is None):
+        raise ValueError('give both output rank sequences (tucker_ranks, tt_ranks) or neither')
+    out = own
+    if tucker_ranks is not None:
+        tt = _rank_array(tt_ranks, d + 1, C, 'tt_ranks')
+        if np.any(tt[0] != 1) or np.any(tt[-1] != 1):
+            raise ValueError('the output boundary TT ranks are not 1. The augmented frames are built for boundary TT ranks of 1 only, a '
+                             'limitation of this implementation.')
+        out = ranks.compute_orthogonal_representation_ranks(shape, _rank_array(tucker_ranks, d, C, 'tucker_ranks'), tt)
+    out = tuple(np.broadcast_to(np.asarray(s), np.shape(o)) for s, o in zip(out, old))
+    for store, letter, o, s1, s in zip(('down', 'up', 'left', 'right'), _STORE_LETTERS, old, out, own):
+        if np.any(o > s1) or np.any(s1 > s):
+            raise ValueError('%s stores: old %s, output %s, frame %s; the old block must fit the output and the output '
+                             'the frame' % (store, o.tolist(), s1.tolist(), s.tolist()))
+        if letter not in update and np.any(s1 < s):
+            raise ValueError('%s stores are truncated (%s -> %s) but not updated: a pass may not both transport and '
+                             'truncate' % (store, s.tolist(), s1.tolist()))
+    groups = tuple((i,) for i in range(d)) if sharing is None else sharing_module.validate_sharing(sharing, shape)
+    for group in groups:
+        f = group[0]
+        if any(not (np.array_equal(old[0][i], old[0][f]) and np.array_equal(out[0][i], out[0][f])
+                    and np.array_equal(own[0][i], own[0][f]) and np.array_equal(mD[i, ..., :Na], mD[f, ..., :Na]))
+               for i in group):
+            raise ValueError('sharing group %r: unequal Tucker stores or old down masks; a shared factor needs one layout '
+                             'per group' % (group,))
+
+    k1 = tuple(np.asarray(s1) - o for s1, o in zip(out, old))                  # the output completion counts
+    Ka, Kb = mD.shape[-1] - Na, mL.shape[-1] - Rb                              # the new blocks keep their widths
+    pD, pU, pL, pR = prefix_mask(k1[0], Ka), prefix_mask(k1[1], Ka), prefix_mask(k1[2], Kb), prefix_mask(k1[3], Kb)
+    mD1, mU1 = np.concatenate([mD[..., :Na], pD], -1), np.concatenate([mU[..., :Na], pU], -1)
+    mL1, mR1 = np.concatenate([mL[..., :Rb], pL], -1), np.concatenate([mR[..., :Rb], pR], -1)
+
+    m = max(len(g) for g in groups)
+    members = tuple(tuple(g) + (g[0],) * (m - len(g)) for g in groups)
+    valid = np.array([[j < len(g) for j in range(m)] for g in groups], dtype=bool)
+    first = tuple(g[0] for g in groups)
+    group_of = tuple(next(k for k, g in enumerate(groups) if i in g) for i in range(d))
+    lead = lambda a: a.reshape(a.shape[:1 + len(C)] + (-1,))
+    rows = (np.broadcast_to(prefix_mask(np.asarray(shape), N)[list(first)].reshape((len(groups),) + (1,) * len(C) + (N,)),
+                            (len(groups),) + C + (N,)),
+            lead(mL1[:-1][..., :, None] & mD1[..., None, :])[:-1],
+            lead(mD1[..., :, None] & mR1[1:][..., None, :])[1:],
+            lead(mL1[:-1][..., :, None] & mR1[1:][..., None, :]))
+    pins = (mD[list(first)][..., :Na], mL[1:-1][..., :Rb], mR[1:-1][..., :Rb], mU[..., :Na])
+    sels = (_selection(pins[0].sum(-1), pD[list(first)], Na), _selection(pins[1].sum(-1), pL[1:-1], Rb),
+            _selection(pins[2].sum(-1), pR[1:-1], Rb), _selection(pins[3].sum(-1), pU, Na))
+    ends = ((old[2][-1] == 0, (mL1[-2], mD1[-1], mL1[-1])),   # left[d-1], right[0]: whether their old blocks are
+            (old[3][0] == 0, (mR1[0], mD1[0], mR1[1])))        #   empty, and their legs' masks
+    host = (shape, (mD, mU, mL, mR), rows, pins, sels, (members, valid, first, group_of), ends)
+    return host, (mD1, mU1, mL1, mR1)
+
+
 def utv_align_augmented_frame(
         frame: Annotated[
             Tuple[
@@ -955,7 +1044,7 @@ def utv_align_augmented_frame(
     d, C = s['d'], s['C']
     D, U, L, R = frame
     V, H = coordinates
-    mD, mU, mL, mR = (np.asarray(m, dtype=bool) for m in frame_masks)
+    mD, mU, mL, mR = host_masks(frame_masks, 'utv_align_augmented_frame', 'frame_masks')
     shape = tuple(int(n) for n in shape)
     nT, N = int(D.shape[-2]), int(D.shape[-1])
     rT = int(L.shape[-1])
@@ -971,67 +1060,10 @@ def utv_align_augmented_frame(
     if not (0 <= Na <= nT and 1 <= Rb <= rT):
         raise ValueError('split %r is outside the widths (nT, rT) = (%d, %d)' % ((Na, Rb), nT, rT))
 
-    old = (mD[..., :Na].sum(-1), mU[..., :Na].sum(-1), mL[..., :Rb].sum(-1), mR[..., :Rb].sum(-1))   # HOST int
-    own = (mD.sum(-1), mU.sum(-1), mL.sum(-1), mR.sum(-1))
-    for which, counts in (('old-block', old), ('frame', own)):
-        layout = ranks.compute_orthogonal_representation_ranks(shape, counts[0], np.concatenate([counts[2][:-1], counts[3][-1:]]))
-        bounds = (counts[2][0], counts[3][-1])                                    # the tensor's boundary legs
-        if any(not np.array_equal(c, w) for c, w in zip(counts, layout)) or any(np.any(b != 1) for b in bounds):
-            raise ValueError('the %s masks do not count an orthogonal representation (stores %r, which its down and left '
-                             'counts give as %r, boundary bonds 1)' % (which, [c.tolist() for c in counts],
-                                                                      [w.tolist() for w in layout]))
-    if (tucker_ranks is None) != (tt_ranks is None):
-        raise ValueError('give both output rank sequences (tucker_ranks, tt_ranks) or neither')
-    out = own
-    if tucker_ranks is not None:
-        tt = _rank_array(tt_ranks, d + 1, C, 'tt_ranks')
-        if np.any(tt[0] != 1) or np.any(tt[-1] != 1):
-            raise ValueError('the output boundary TT ranks are not 1. The augmented frames are built for boundary TT ranks of 1 only, a '
-                             'limitation of this implementation.')
-        out = ranks.compute_orthogonal_representation_ranks(shape, _rank_array(tucker_ranks, d, C, 'tucker_ranks'), tt)
-    out = tuple(np.broadcast_to(np.asarray(s), np.shape(o)) for s, o in zip(out, old))
-    for store, letter, o, s1, s in zip(('down', 'up', 'left', 'right'), _STORE_LETTERS, old, out, own):
-        if np.any(o > s1) or np.any(s1 > s):
-            raise ValueError('%s stores: old %s, output %s, frame %s; the old block must fit the output and the output '
-                             'the frame' % (store, o.tolist(), s1.tolist(), s.tolist()))
-        if letter not in update and np.any(s1 < s):
-            raise ValueError('%s stores are truncated (%s -> %s) but not updated: a pass may not both transport and '
-                             'truncate' % (store, s.tolist(), s1.tolist()))
-    groups = tuple((i,) for i in range(d)) if sharing is None else sharing_module.validate_sharing(sharing, shape)
-    for group in groups:
-        f = group[0]
-        if any(not (np.array_equal(old[0][i], old[0][f]) and np.array_equal(out[0][i], out[0][f])
-                    and np.array_equal(own[0][i], own[0][f]) and np.array_equal(mD[i, ..., :Na], mD[f, ..., :Na]))
-               for i in group):
-            raise ValueError('sharing group %r: unequal Tucker stores or old down masks; a shared factor needs one layout '
-                             'per group' % (group,))
-
-    k1 = tuple(np.asarray(s1) - o for s1, o in zip(out, old))                  # the output completion counts
-    Ka, Kb = nT - Na, rT - Rb                                                  # the new blocks keep their widths
-    pD, pU, pL, pR = prefix_mask(k1[0], Ka), prefix_mask(k1[1], Ka), prefix_mask(k1[2], Kb), prefix_mask(k1[3], Kb)
-    mD1, mU1 = np.concatenate([mD[..., :Na], pD], -1), np.concatenate([mU[..., :Na], pU], -1)
-    mL1, mR1 = np.concatenate([mL[..., :Rb], pL], -1), np.concatenate([mR[..., :Rb], pR], -1)
-
-    m = max(len(g) for g in groups)
-    members = tuple(tuple(g) + (g[0],) * (m - len(g)) for g in groups)
-    valid = np.array([[j < len(g) for j in range(m)] for g in groups], dtype=bool)
-    first = tuple(g[0] for g in groups)
-    group_of = tuple(next(k for k, g in enumerate(groups) if i in g) for i in range(d))
-    lead = lambda a: a.reshape(a.shape[:1 + len(C)] + (-1,))
-    rows = (np.broadcast_to(prefix_mask(np.asarray(shape), N)[list(first)].reshape((len(groups),) + (1,) * len(C) + (N,)),
-                            (len(groups),) + C + (N,)),
-            lead(mL1[:-1][..., :, None] & mD1[..., None, :])[:-1],
-            lead(mD1[..., :, None] & mR1[1:][..., None, :])[1:],
-            lead(mL1[:-1][..., :, None] & mR1[1:][..., None, :]))
-    pins = (mD[list(first)][..., :Na], mL[1:-1][..., :Rb], mR[1:-1][..., :Rb], mU[..., :Na])
-    sels = (_selection(pins[0].sum(-1), pD[list(first)], Na), _selection(pins[1].sum(-1), pL[1:-1], Rb),
-            _selection(pins[2].sum(-1), pR[1:-1], Rb), _selection(pins[3].sum(-1), pU, Na))
-    ends = ((old[2][-1] == 0, (mL1[-2], mD1[-1], mL1[-1])),   # left[d-1], right[0]: whether their old blocks are
-            (old[3][0] == 0, (mR1[0], mD1[0], mR1[1])))        #   empty, and their legs' masks
-    host = (shape, (mD, mU, mL, mR), rows, pins, sels, (members, valid, first, group_of), ends)
+    host, new_masks = _step_structure(shape, (mD, mU, mL, mR), (Na, Rb), N, (tucker_ranks, tt_ranks), sharing, update)
     dynamic, skeleton = partition_static(((D, U, L, R), (V, H), host))
     D1, U1, L1, R1, movement = _utv_align_kernel(dynamic, skeleton, (Na, Rb), update)
-    return (D1, U1, L1, R1), (mD1, mU1, mL1, mR1), movement
+    return (D1, U1, L1, R1), new_masks, movement
 
 
 # --------------------------------------------------------------------------------------------------
@@ -1117,17 +1149,21 @@ def _record(
 
 
 def _aligning_pass(
-        statics:  Tuple,                # (project, hint, shape, masks, split, (tucker, tt) output ranks or (None, None),
-                                        #   sharing, update)
-        cores:    Tuple[NDArray, ...],  # (D, U, L, R) in block layout at `masks`
+        statics:  Tuple,                # (project, hint, structure, split, update); structure: _step_structure's
+        cores:    Tuple[NDArray, ...],  # (D, U, L, R) in block layout at the masks of the structure
 ) -> Tuple[
-    Tuple[NDArray, ...],                                    # the cores after the pass
-    Tuple[NDArray, NDArray, NDArray, NDArray],              # their masks (host)
-    Annotated[NDArray, Spec(name='movement', shape='()')],  # the pass's movement
+    Tuple[NDArray, ...],                    # the cores after the pass
+    Annotated[NDArray, Spec(shape='()')],   # its movement
 ]:
     """One pass: project at the block-layout frame, then one step. Every pass of the loop runs here."""
-    project, hint, shape, masks, split, out_ranks, sharing, update = statics
-    return utv_align_augmented_frame(cores, project(cores, hint, shape, masks), shape, masks, split, *out_ranks, sharing=sharing, update=update)
+    project, hint, structure, split, update = statics
+    coordinates = tuple(project(cores, hint, *structure[:2]))
+    have, want = tuple(tuple(a.shape) for a in coordinates), ufv_operations.ufv_coordinate_shapes(cores)
+    if have != tuple(tuple(shape) for shape in want):
+        raise ValueError('project gives coordinates of shapes %s; at this frame they have shapes %s' % (have, tuple(want)))
+    dynamic, skeleton = partition_static((tuple(cores), coordinates, structure))
+    *cores, movement = _utv_align_kernel(dynamic, skeleton, split, update)
+    return tuple(cores), movement
 
 
 def _oversampled_body(
@@ -1137,7 +1173,7 @@ def _oversampled_body(
 ) -> Tuple[Tuple[NDArray, ...], NDArray]:
     """One oversampled pass (fori body)."""
     cores, movements = state
-    cores, _, movement = _aligning_pass(statics, cores)
+    cores, movement = _aligning_pass(statics, cores)
     return cores, _record(movements, i, movement)
 
 
@@ -1156,8 +1192,8 @@ def _pairs_body(
     """One (('D', 'L'), ('U', 'R')) pair; the stop: both movements below tol (a NaN never stops)."""
     xnp, _, _ = get_backend(True, tree_contains_jax(state[1:3]))
     i, cores, movements, _, tol, cap = state
-    cores, _, a = _aligning_pass(statics[0], cores)
-    cores, _, b = _aligning_pass(statics[1], cores)
+    cores, a = _aligning_pass(statics[0], cores)
+    cores, b = _aligning_pass(statics[1], cores)
     movements = _record(_record(movements, i, a), i + 1, b)
     return i + 2, cores, movements, xnp.maximum(a, b) < tol, tol, cap
 
@@ -1168,7 +1204,7 @@ def _final_pass(
 ) -> Tuple[Any, Tuple[NDArray, ...], NDArray, Any, Any, int]:  # the state after it
     """The odd remainder's final ('D', 'L') pass."""
     i, cores, movements, stop, tol, cap = state
-    cores, _, movement = _aligning_pass(statics, cores)
+    cores, movement = _aligning_pass(statics, cores)
     return i + 1, cores, _record(movements, i, movement), stop, tol, cap
 
 
@@ -1193,12 +1229,12 @@ def _single_body(
 ) -> Tuple[Any, Tuple[NDArray, ...], NDArray, Any, Any, int]:  # the state after it
     """One simultaneous pass; the stop: its movement below tol."""
     i, cores, movements, _, tol, cap = state
-    cores, _, movement = _aligning_pass(statics, cores)
+    cores, movement = _aligning_pass(statics, cores)
     return i + 1, cores, _record(movements, i, movement), movement < tol, tol, cap
 
 
 def _fori(
-        n:        int,
+        n:        Any,       # an int; traced where the ranks are data
         body:     Callable,  # body(i, state) -> the next state
         state:    Tuple,     # any tuple of arrays, tuples of arrays and numbers
         use_jit:  bool,      # inside jax.jit
@@ -1226,57 +1262,45 @@ def _cond(
     return true_fn(state) if bool(pred) else false_fn(state)
 
 
-def _nested_tuple(
-        a: Annotated[NDArray, Spec(tags='HOST int', shape='S')],
-) -> Any:  # nested tuples of Python ints (hashable; np.asarray restores the array)
-    """A host int array as a static (hashable) value."""
-    return tuple(_nested_tuple(x) for x in a) if np.ndim(a) else int(a)
-
-
 def _ufv_aligned_loop_kernel(
-        dynamic:   Tuple,            # partition_static's dynamic leaves of (old_frame, shape, old_frame_masks, hint)
-        tol:       Any,              # the stop threshold (traced under jit)
-        skeleton:  StaticSkeleton,   # the rest of them
-        project:   Callable,         # project(frame, hint, shape, frame_masks) -> coordinates (module-level under jit)
-        schedule:  Tuple,            # (working ranks, target ranks, sharing, seed, n_over, max_passes, alternate,
-                                     #   the new blocks' widths, level_widths), hashable
-        use_jit:   bool,             # True: inside jax.jit (lax loops); False: Python loops, eager
+        dynamic:   Tuple,           # partition_static's dynamic leaves of (start, hint, structures, n_over)
+        tol:       Any,             # the stop threshold (traced under jit)
+        skeleton:  StaticSkeleton,  # the rest of them
+        project:   Callable,        # project(frame, hint, shape, frame_masks) -> coordinates (module-level under jit)
+        schedule:  Tuple,           # (split, max_passes, alternate), hashable
+        use_jit:   bool,            # True: inside jax.jit (lax loops); False: Python loops, eager
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
-    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nT, N)')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rT, nT, rT)')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rT, nT, rT)')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rT, nT, rT)')],
     Annotated[NDArray, Spec(name='movements',             shape='(passes,)')],
-    Annotated[NDArray, Spec(name='count',                 shape='()')],
-]:  # the aligned frame's supercores, compacted to level_widths; passes = max_passes, NaN after the last pass; the
-    #   number of passes run
-    """The loop of :py:func:`ufv_aligned_augmented_frame`: the start, the passes on the pair schedule, the compaction.
+    Any,
+]:  # the aligned frame's supercores in block layout; passes = max_passes, NaN after the last pass; the number of passes run
+    """The passes of :py:func:`ufv_aligned_augmented_frame` from its start, on the pair schedule. The ranks enter through the structures, one for each kind of
+    pass, and the number of oversampled passes: with the masks on jax they are data.
 
     Its loop bodies are bound with ``functools.partial``; those partials reach a lax primitive only under
     ``use_jit=True``, inside the one memoized jit whose cache is keyed on ``skeleton``, ``project``, ``schedule`` and
     ``use_jit``; eagerly the loops are Python loops. This binding is accepted in this instance only and sets no
     precedent for other loop bodies."""
-    old_frame, shape, old_frame_masks, hint = rebuild_static(dynamic, skeleton)
-    working, target, sharing, seed, n_over, max_passes, alternate, blocks, level_widths = schedule
-    working, target = tuple(tuple(np.asarray(r) for r in ranks_) for ranks_ in (working, target))
-    frame, masks, split = ufv_augmented_frame(old_frame, shape, old_frame_masks, *working, sharing, seed, *blocks)
+    frame, hint, (oversampled, truncating, aligned), n_over = rebuild_static(dynamic, skeleton)
+    split, max_passes, alternate = schedule
     xnp, _, _ = get_backend(True, tree_contains_jax(frame))
     movements = xnp.full((max_passes,), np.nan, dtype=frame[0].dtype)
 
-    statics = (project, hint, shape, masks, split, (None, None), sharing, _STORE_LETTERS)
-    cores, movements = _fori(n_over, ft.partial(_oversampled_body, statics), (frame, movements), use_jit)
-    cores, masks, movement = _aligning_pass(statics[:5] + (target,) + statics[6:], cores)   # the truncating pass
+    statics = lambda structure, update: (project, hint, structure, split, update)
+    cores, movements = _fori(n_over, ft.partial(_oversampled_body, statics(oversampled, _STORE_LETTERS)), (tuple(frame), movements), use_jit)
+    cores, movement = _aligning_pass(statics(truncating, _STORE_LETTERS), cores)
     movements = _record(movements, n_over, movement)
-    at = lambda update: (project, hint, shape, masks, split, (None, None), sharing, update)
     if alternate:
         state = (xnp.asarray(n_over + 1), cores, movements, xnp.asarray(False), tol, max_passes)
-        state = xwhile(_pairs_cond, ft.partial(_pairs_body, (at(_COLOURS[0]), at(_COLOURS[1]))), state, use_jit)
-        state = _cond(_single_cond(state), ft.partial(_final_pass, at(_COLOURS[0])), _no_pass, state, use_jit)
+        state = xwhile(_pairs_cond, ft.partial(_pairs_body, tuple(statics(aligned, colour) for colour in _COLOURS)), state, use_jit)
+        state = _cond(_single_cond(state), ft.partial(_final_pass, statics(aligned, _COLOURS[0])), _no_pass, state, use_jit)
     else:
         state = (xnp.asarray(n_over + 1), cores, movements, movement < tol, tol, max_passes)
-        state = xwhile(_single_cond, ft.partial(_single_body, at(_STORE_LETTERS)), state, use_jit)
-    compact, _ = ufv_compact_frame(tuple(state[1]), shape, masks, level_widths)
-    return compact + (state[2], state[0])
+        state = xwhile(_single_cond, ft.partial(_single_body, statics(aligned, _STORE_LETTERS)), state, use_jit)
+    return (*state[1], state[2], state[0])
 
 
 def ufv_aligned_augmented_frame(
@@ -1344,7 +1368,8 @@ def ufv_aligned_augmented_frame(
 
     Every pass runs at the widths of the old frame plus a new block of ``max(WD, WU) + oversampling`` Tucker slots (at
     most ``N``) and ``max(WL, WR) + oversampling`` bond slots: room for the oversampled ranks of any target that fits the level.
-    So the shapes come from the widths and ``oversampling``, not from the ranks."""
+    So the shapes come from the widths and ``oversampling``, not from the ranks. Under ``use_jit`` with the masks on jax the loop is compiled once for every set
+    of ranks at the same widths, and the masks come back on jax; with host masks they are constants of the program."""
     match_types(ufv_aligned_augmented_frame, locals(), notes={'old_frame': _NO_STACK_NOTES['old_frame']})
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
@@ -1353,7 +1378,9 @@ def ufv_aligned_augmented_frame(
     jitted = bool(use_jit) and jax_or_warn('use_jit=True')      # no jax: a warning, then eager on numpy
     if jitted:                                                  # asking for jit opts into jax: the old frame's
         old_frame = tuple(tree_to_jax(a) for a in old_frame)    #   supercores
-    D0, masks = old_frame[0], old_frame_masks
+    as_data = tree_contains_jax(tuple(old_frame_masks))         # masks on jax are data of the program, on the host constants of it
+    given = lambda frame_masks: tree_to_jax(tuple(frame_masks)) if as_data else frame_masks
+    D0, masks = old_frame[0], host_masks(old_frame_masks, 'ufv_aligned_augmented_frame', 'old_frame_masks')
     shape = tuple(int(n) for n in shape)
     d = len(shape)
     level_widths = tuple(int(w) for w in level_widths)
@@ -1373,23 +1400,39 @@ def ufv_aligned_augmented_frame(
     WD, WU, WL, WR = level_widths
     blocks = min(max(WD, WU) + int(oversampling), int(D0.shape[-1])), max(WL, WR) + int(oversampling)
     no_pass = np.zeros((0,), dtype=D0.dtype)
+    def start(ranks_):                                          # on the host under use_jit: its many small steps would each be compiled
+        frame, frame_masks, split = ufv_augmented_frame(tree_to_numpy(tuple(old_frame)) if jitted else old_frame, shape, masks, *ranks_, sharing, seed, *blocks)
+        return tree_to_jax(frame) if jitted else frame, frame_masks, split
+
+    def compacted(frame, frame_masks):
+        frame, frame_masks = ufv_compact_frame(frame, shape, frame_masks, level_widths)
+        return frame, given(frame_masks)
+
     if max_passes == 0:                                         # the hint-free start at the target, compacted
-        start, start_masks, _ = ufv_augmented_frame(old_frame, shape, masks, tucker, tt, sharing, seed, *blocks)
-        return (*ufv_compact_frame(start, shape, start_masks, level_widths), no_pass)
+        return (*compacted(*start((tucker, tt))[:2]), no_pass)
     if all(np.array_equal(s, o) for s, o in zip(target_stores, old)):   # nothing to complete
-        return (*ufv_compact_frame(old_frame, shape, masks, level_widths), no_pass)
+        return (*compacted(old_frame, masks), no_pass)
 
     working = ranks.oversampled_ranks(shape, tucker, tt, oversampling, sharing)
     working_stores = ranks.compute_orthogonal_representation_ranks(shape, *working)
     same = all(np.array_equal(w, t) for w, t in zip(working_stores, target_stores))
     n_over = min(0 if same else oversampled_passes, max_passes - 1)   # the cap counts the truncating pass
-    schedule = (tuple(_nested_tuple(np.asarray(r)) for r in working), (_nested_tuple(tucker), _nested_tuple(tt)),
-                None if sharing is None else tuple(sharing), int(seed), int(n_over), int(max_passes), bool(alternate),
-                blocks, level_widths)
-    dynamic, skeleton = partition_static((old_frame, shape, masks, hint))
+    sharing = None if sharing is None else tuple(sharing)
+    frame, working_masks, split = start(working)
+    step = lambda frame_masks, out_ranks: _step_structure(shape, frame_masks, split, int(D0.shape[-1]), out_ranks, sharing, _STORE_LETTERS)
+    truncating, target_masks = step(working_masks, (tucker, tt))
+    structures = step(working_masks, (None, None))[0], truncating, step(target_masks, (None, None))[0]
+    if as_data:                                                 # all but the shape and the group tables
+        structures = tuple((shape_, *tree_to_jax(arrays), groups, tree_to_jax(ends)) for shape_, *arrays, groups, ends in structures)
+        n_over = tree_to_jax(np.asarray(n_over))
+    dynamic, skeleton = partition_static((tuple(frame), hint, structures, n_over))
+    schedule = (split, int(max_passes), bool(alternate))
     if jitted:
         out = _jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))(dynamic, tol, skeleton, project, schedule, True)
     else:
         out = _ufv_aligned_loop_kernel(dynamic, tol, skeleton, project, schedule, False)
-    level_masks = _level_masks(target_stores, np.asarray(masks[2][0], dtype=bool), np.asarray(masks[3][-1], dtype=bool), level_widths)
-    return tuple(out[:4]), level_masks, out[4][:int(out[5])]
+    movements = np.asarray(out[4])[:int(out[5])]                # cut on the host: on jax each length would be a program,
+    if tree_contains_jax(out[4]):                               #   and so would asarray, but not device_put
+        import jax
+        movements = jax.device_put(movements)
+    return (*compacted(tuple(out[:4]), target_masks), movements)

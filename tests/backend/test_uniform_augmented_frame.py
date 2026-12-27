@@ -779,44 +779,45 @@ class TestLoopSchedule(unittest.TestCase):
         self.project = project_onto
 
     def run_recorded(self, **kw):
-        """[(update, output Tucker ranks or None)] per pass."""
-        real, calls = uniform_augmented_frames.utv_align_augmented_frame, []
+        """[(update, output Tucker ranks)] per pass."""
+        real, calls = uniform_augmented_frames._aligning_pass, []
 
-        @functools.wraps(real)              # the real step reads its annotations through its own name, now this one
-        def step(*args, **kwargs):
-            calls.append((kwargs['update'], None if args[5] is None else tuple(np.asarray(args[5]).tolist())))
-            return real(*args, **kwargs)
-        with unittest.mock.patch.object(uniform_augmented_frames, 'utv_align_augmented_frame', step):
+        def step(statics, cores):
+            _, _, (_, _, _, pins, selections, _, _), _, update = statics     # an output slot: a pin, or a selected triplet
+            calls.append((update, tuple((pins[0].sum(axis=-1) + selections[0].any(axis=-2).sum(axis=-1)).tolist())))
+            return real(statics, cores)
+        with unittest.mock.patch.object(uniform_augmented_frames, '_aligning_pass', step):
             frames_as_data.ufv_aligned_augmented_frame(self.old, *self.target, self.hint.data, self.project,
                                                            self.widths, **kw)
         return calls
 
     def test_the_schedule(self):
         t = self.target[0]
+        w = tuple(int(n) for n in ranks.oversampled_ranks(self.shape, *self.target, augmented_frames.ALIGN_OVERSAMPLING)[0])
+        self.assertNotEqual(w, t)
         self.assertEqual(self.run_recorded(max_passes=6, tol=0.0),
-                         [(('D', 'U', 'L', 'R'), None), (('D', 'U', 'L', 'R'), None), (('D', 'U', 'L', 'R'), t),
-                          (('D', 'L'), None), (('U', 'R'), None), (('D', 'L'), None)])
+                         [(('D', 'U', 'L', 'R'), w), (('D', 'U', 'L', 'R'), w), (('D', 'U', 'L', 'R'), t),
+                          (('D', 'L'), t), (('U', 'R'), t), (('D', 'L'), t)])
         self.assertEqual(self.run_recorded(max_passes=4, tol=0.0, alternate=False),
-                         [(('D', 'U', 'L', 'R'), None), (('D', 'U', 'L', 'R'), None), (('D', 'U', 'L', 'R'), t),
-                          (('D', 'U', 'L', 'R'), None)])
+                         [(('D', 'U', 'L', 'R'), w), (('D', 'U', 'L', 'R'), w), (('D', 'U', 'L', 'R'), t),
+                          (('D', 'U', 'L', 'R'), t)])
         self.assertEqual(self.run_recorded(oversampling=0, max_passes=2, tol=0.0),
-                         [(('D', 'U', 'L', 'R'), t), (('D', 'L'), None)])
+                         [(('D', 'U', 'L', 'R'), t), (('D', 'L'), t)])
         self.assertEqual(self.run_recorded(oversampled_passes=5, max_passes=3, tol=0.0),
-                         [(('D', 'U', 'L', 'R'), None), (('D', 'U', 'L', 'R'), None), (('D', 'U', 'L', 'R'), t)])
+                         [(('D', 'U', 'L', 'R'), w), (('D', 'U', 'L', 'R'), w), (('D', 'U', 'L', 'R'), t)])
 
     def stop_after(self, prescribed, **kw):
         """The passes the loop runs when the step returns the prescribed movements in turn (the real frames); each is
         recorded, in order."""
         moves = iter(prescribed)
-        real = uniform_augmented_frames.utv_align_augmented_frame
+        real = uniform_augmented_frames._aligning_pass
         seen = []
 
-        @functools.wraps(real)              # as in run_recorded
-        def fake(*args, **kws):
-            F, masks, _ = real(*args, **kws)
+        def fake(statics, cores):
+            cores, _ = real(statics, cores)
             seen.append(float(next(moves)))
-            return F, masks, np.asarray(seen[-1])
-        with unittest.mock.patch.object(uniform_augmented_frames, 'utv_align_augmented_frame', fake):
+            return cores, np.asarray(seen[-1])
+        with unittest.mock.patch.object(uniform_augmented_frames, '_aligning_pass', fake):
             _, movements = frames_as_data.ufv_aligned_augmented_frame(self.old, *self.target, self.hint.data,
                                                                           self.project, self.widths, **kw)
         np.testing.assert_array_equal(movements, seen)

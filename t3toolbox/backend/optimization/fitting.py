@@ -1994,7 +1994,7 @@ def _augmented_misfit_gradient(
             (old_centers, old_masks), (shape, frame_masks) = old, structure
             centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, frame, shape, old_masks, frame_masks)
             frame = (*frame, shape, frame_masks)
-            geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, (frame_masks[0], frame_masks[2]), sharing)
+            geom = bgeo.UT3ManifoldGeometryOps(tuple(shape)).with_sharing(sharing)
         else:
             centers = augmented_frames.fv_augmented_centers(*old, frame)
             geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
@@ -2038,7 +2038,8 @@ def augmented_start(
     Riesz map of the manifold geometry with ``sharing``. The centers of the start are the old point's, padded: the
     start is ``x_old`` at the target ranks. A uniform start has the widths of the frame of ``x_old``
     (``ufv_frame_widths(N, n, r)``), so the ranks change its masks only; a target rank above ``x_old``'s width raises
-    ``ValueError``, and ``ut3_widened`` makes room first. ``max_passes=0`` is the hint-free augmented start.
+    ``ValueError``, and ``ut3_widened`` makes room first. With ``use_jit`` and the masks of ``x_old`` on jax, one compiled loop serves
+    every set of ranks. ``max_passes=0`` is the hint-free augmented start.
     ``x_old`` has no stack (the loop stops on a tolerance; align the elements one at a time), and boundary legs of size 1. The
     seconds are those of the whole call, so that the alignment's cost can be set against the fit's.
 
@@ -2110,4 +2111,4 @@ def augmented_start(
             old_frame, tucker_ranks, tt_ranks, (batch, old_centers), project, **options)
         centers = augmented_frames.fv_augmented_centers(old_centers, frame)
     tree_block_until_ready((frame, centers))
-    return (frame, centers), tuple(float(m) for m in movements), time.perf_counter() - t_start
+    return (frame, centers), tuple(np.asarray(movements).tolist()), time.perf_counter() - t_start
