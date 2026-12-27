@@ -56,8 +56,9 @@ Rank continuation is another job.
   answer would be wrong without an error. A function that makes a new object returns it and its masks, `ut3.t3svd(x, masks, ...) -> x, masks, ss_tucker, ss_tt`.
 - **Namespaces.** A function of one layer is never at the top level, which has the classes and what serves both layers. `from t3toolbox import t3, ut3`: small modules that gather the public functions of a layer, with
   plain names, `ut3.inner`, `t3.orthogonal_representations`, `ut3.orthogonal_representations`. The ragged half of this is a commit of its own.
-- **Built:** `t3toolbox/ut3.py`, with `tests/test_ut3.py`: the T3 but for sampling and `pushforward`, which return corewise vectors. `UniformTuckerTensorTrain` stays beside it until its callers have moved.
-  Then the top level gets `ut3`.
+- **Built:** `t3toolbox/ut3.py`, with `tests/test_ut3.py`: the uniform T3, whole, and the vectors and covectors of its core space. `UniformTuckerTensorTrain` stays beside it until its callers have moved:
+  the corewise vectors' files, the tangent layer, the geometries, fitting, the optimizers, the examples and tests. Then the top level gets `ut3`.
+- **The masks come after every array:** `ut3.apply_corewise_hessian(x, ww, c, v, masks, ...)`. A vector at a point is read through the point's masks, so there is one set.
 - **Open:** where the functions of frames and tangents live (`to_dense`, `norm` are names of both); how the geometries, which serve both layers, take masks; how safe mode checks orthogonality when arrays and masks come apart.
 
 ## Practical
