@@ -1939,8 +1939,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def _masked_data(self) -> Tuple[Tuple[NDArray, NDArray, NDArray, NDArray], Tuple[NDArray, NDArray]]:
         """The frame's supercores and the coordinates, zero at the slots that are not real."""
-        return (masking.ufv_apply_frame_masks(self.frame.supercores, self.frame.shape, self.frame.masks.data),
-                masking.ufv_apply_coordinates_masks(self.coordinates, self.shape, self._coordinate_masks))
+        return utv_operations.utv_apply_masks(self.frame.supercores, self.coordinates, self.shape, self.frame.masks.data)
 
     def to_ut3_boundaries(
             self,
@@ -1985,14 +1984,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """The vector's dense tensor: its boundary legs are the frame's ``left[0]`` and ``right[d]``, closed or kept as for a uniform T3 (:doc:`/boundary_legs`); a closing
         vector is one for all, ``(rL,)`` or ``(rR,)``, or one per base point, with ``C`` in front, shared by the stack ``K``."""
         match_types(UT3Tangent.to_dense, locals())
-        left_open, right_open = (isinstance(b, str) and b == 'open' for b in (left_boundary, right_boundary))
-        a, b = self.to_ut3_boundaries('ones' if left_open else left_boundary, 'ones' if right_open else right_boundary)
-        T = self.to_ut3().to_dense('open' if left_open else a, 'open' if right_open else b)
-        if left_open:                                # the first block of the left leg, the second of the right one
-            T = T[(slice(None),) * len(self.stack_shape) + (slice(self.frame.rL),)]
-        if right_open:
-            T = T[..., self.frame.rL:]
-        return T
+        return utv_operations.utv_to_dense(*self._masked_data(), self.shape, left_boundary, right_boundary)
 
     def squash_tails(
             self,

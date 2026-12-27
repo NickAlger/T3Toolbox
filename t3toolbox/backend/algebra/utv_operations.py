@@ -26,6 +26,7 @@ import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
@@ -41,6 +42,8 @@ from t3toolbox.backend.algebra.algebra_types import UNIFORM_COORDINATES, UNIFORM
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
+    'utv_apply_masks',
+    'utv_to_dense',
     'utv_to_ut3',
     'utv_to_ut3_masks',
     'utv_to_ut3_boundaries',
@@ -212,6 +215,79 @@ def utv_sum_tangent_stack(
     new_tkv = xnp.sum(tkv, axis=k_axes)
     new_ttv = xnp.sum(ttv, axis=k_axes)
     return new_tkv, new_ttv
+
+
+def utv_apply_masks(
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],
+        Spec(name='frame')
+    ],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        Spec(name='coordinates')
+    ],
+]:  # masked
+    """A frame and coordinates at it, zero at the slots that are not real: what a function of a tangent vector that takes no masks is to be given."""
+    match_types(utv_apply_masks, locals())
+    masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, frame[0].shape[1:-2], coordinates[0].shape[1:-2])
+    return ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks), ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
+
+
+def utv_to_dense(
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)')],
+            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+) -> Annotated[NDArray, Spec(shape='K+C+[(rL,) if left_open]+(N[0],...,N[d-1])+[(rR,) if right_open]')]:
+    """The dense tensor of a uniform tangent vector, the uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_to_dense`.
+
+    Every slot is read: for a frame with masks, call :py:func:`utv_apply_masks` first. The boundary legs are the frame's ``left[0]`` and
+    ``right[d]``. A closing vector is one for all or one per frame, shared by the stack ``K``; an open leg is an axis."""
+    s = match_types(utv_to_dense, locals())
+    left_open, right_open, rL = s['left_open'], s['right_open'], frame[2].shape[-1]
+    a, b = utv_to_ut3_boundaries(frame, coordinates, 'ones' if left_open else left_boundary, 'ones' if right_open else right_boundary)
+    T = ut3_conversions.ut3_to_dense(utv_to_ut3(frame, coordinates), shape, 'open' if left_open else a, 'open' if right_open else b)
+    if left_open:                                # the chain's left leg has its slots in the first block, its right leg in the second
+        T = T[(slice(None),) * (coordinates[0].ndim - 3) + (slice(rL),)]
+    if right_open:
+        T = T[..., rL:]
+    return T
 
 
 def utv_to_ut3(

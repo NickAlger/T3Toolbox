@@ -291,6 +291,100 @@ class TestSampling(unittest.TestCase):
         np.testing.assert_allclose(ut3.to_dense(*ut3.pushforward(x, v, m), *ut3.pushforward_boundaries(x, v, a, b)), difference, atol=1e-3)
 
 
+W_FRAME = dict(D=4, U=3, L=5, R=6)                                      # the padded widths of the edges
+
+
+def random_tangent(rng, C=(), K=(), shape=SHAPE):
+    """A tangent vector at a frame with random masks, gaps included, the two bases of different ranks, and junk at every slot that is not in use."""
+    d, N = len(shape), max(shape) + 1
+    masks = {}
+    for edge, width in W_FRAME.items():
+        m = masks[edge] = np.zeros((d + (edge in 'LR'),) + C + (width,), dtype=bool)
+        for index in np.ndindex(*m.shape[:-1]):
+            m[index][rng.choice(width, rng.integers(1, width), replace=False)] = True
+    D, U, L, R = masks.values()
+    modes = np.broadcast_to((np.arange(N) < np.array(shape)[:, None]).reshape((d,) + (1,) * len(C) + (N,)), (d,) + C + (N,))
+    def array(legs, K=()):
+        real = np.ones((d,) + C, dtype=bool)
+        for leg in legs:
+            real = real[..., None] & leg.reshape((d,) + C + (1,) * (real.ndim - 1 - len(C)) + leg.shape[-1:])
+        real = np.broadcast_to(real.reshape((d,) + (1,) * len(K) + real.shape[1:]), (d,) + K + real.shape[1:])
+        return np.where(real, 1.0, JUNK) * rng.standard_normal(real.shape)
+    frame = ut3.UT3FrameSupercores(*map(array, ((D, modes), (L[:-1], U, R[1:]), (L[:-1], D, L[1:]), (R[:-1], D, R[1:]))), shape)
+    return ut3.UT3TangentSupercores(frame, (array((U, modes), K), array((L[:-1], D, R[1:]), K))), ut3.UT3FrameMasks(D, U, L, R)
+
+
+def dense_tangent(v, masks, A, B):
+    """The sum of the 2d networks, element by element of the stack, from the slots in use, the legs closed with the matrices ``A: (p, rL)`` and
+    ``B: (rR, q)``: ``K + C + (p,) + shape + (q,)``."""
+    f, C = v.frame, v.frame.stack_shape
+    out = np.zeros(v.stack_shape + A.shape[:1] + v.shape + B.shape[1:])
+    for s in np.ndindex(*v.stack_shape):
+        c = s[len(s) - len(C):]
+        mD, mU, mL, mR = (m[(slice(None),) + c] for m in masks.data)
+        D, U, L, R = (S[(slice(None),) + c] for S in f.supercores)
+        V, H = (S[(slice(None),) + s] for S in v.coordinates)
+        for j in range(v.d):
+            for varied in ((U, V, mU), (H, D, mD)):
+                T = A[:, None, mL[0]]                                                     # (p, entries so far, bond)
+                for i, N_i in enumerate(v.shape):
+                    G, M, n = varied if i == j else ((L if i < j else R), D, mD)
+                    a, b = (mL if i <= j else mR)[i], (mL if i < j else mR)[i + 1]
+                    T = np.einsum('pea,anb,no->peob', T, G[i][np.ix_(a, n[i], b)], M[i][n[i], :N_i]).reshape(len(A), -1, b.sum())
+                out[s] += np.einsum('peb,bq->peq', T, B[mR[-1]]).reshape(out[s].shape)
+    return out
+
+
+class TestTangents(unittest.TestCase):
+
+    def setUp(self):
+        self.rng = np.random.default_rng(6)
+
+    def cases(self):
+        for C, K in (((), ()), ((2,), ()), ((), (3,)), ((2,), (3, 2))):
+            with self.subTest(C=C, K=K):
+                yield random_tangent(self.rng, C, K)
+
+    def assert_close(self, a, b):
+        self.assertEqual(a.shape, b.shape)
+        np.testing.assert_allclose(a, b, atol=1e-10 * np.abs(b).max())
+
+    def test_to_dense(self):
+        rL, rR = W_FRAME['L'], W_FRAME['R']
+        for v, m in self.cases():
+            a, b, n = self.rng.standard_normal(rL), self.rng.standard_normal(rR), len(v.stack_shape)
+            for left, A in (('ones', np.ones((1, rL))), (a, a[None]), ('open', np.eye(rL))):
+                for right, B in (('ones', np.ones((rR, 1))), (b, b[:, None]), ('open', np.eye(rR))):
+                    T = dense_tangent(v, m, A, B)
+                    T = T if isinstance(right, str) and right == 'open' else T[..., 0]
+                    T = T if isinstance(left, str) and left == 'open' else T.squeeze(n)
+                    self.assert_close(ut3.tangent_to_dense(v, m, left, right), T)
+
+    def test_a_closing_vector_per_frame(self):
+        v, m = random_tangent(self.rng, (2,), (3,))
+        a = self.rng.standard_normal((2, W_FRAME['L']))
+        one = lambda c: dense_tangent(v, m, a[c][None], np.ones((W_FRAME['R'], 1)))[:, c, 0, ..., 0]
+        self.assert_close(ut3.tangent_to_dense(v, m, a), np.stack([one(0), one(1)], axis=1))
+
+    def test_none_reads_every_slot(self):
+        for v, m in self.cases():
+            full = ut3.UT3FrameMasks(*map(np.ones_like, m.data))
+            T = dense_tangent(v, full, np.ones((1, W_FRAME['L'])), np.ones((W_FRAME['R'], 1)))
+            self.assert_close(ut3.tangent_to_dense(v, None), T.reshape(v.stack_shape + v.shape))
+
+    def test_refusals(self):
+        v, m = random_tangent(self.rng, (2,), (3,))
+        D, U, L, R = m.data
+        with self.assertRaisesRegex(ValueError, 'tangent_to_dense: .*rL'):
+            ut3.tangent_to_dense(v, ut3.UT3FrameMasks(D, U, R, L))                       # left and right exchanged
+        with self.assertRaisesRegex(TypeError, 'got a UT3Masks'):
+            ut3.tangent_to_dense(v, ut3.UT3Masks(D, L))
+        with self.assertRaisesRegex(ValueError, 'UT3FrameSupercores: .*nD'):
+            ut3.UT3FrameSupercores(v.frame.down_tucker_supercore[..., :-1, :], *v.frame.supercores[1:], SHAPE)
+        with self.assertRaisesRegex(ValueError, 'UT3TangentSupercores: '):
+            ut3.UT3TangentSupercores(v.frame, (v.coordinates[0][..., :-1], v.coordinates[1]))
+
+
 class TestCorewiseVectors(unittest.TestCase):
 
     def setUp(self):
@@ -432,6 +526,15 @@ class TestJax(unittest.TestCase):
         ww = ut3.PackedVectors.pack([np.ones((2, N)) for N in SHAPE], N=x.N)
         value = lambda z, w: ut3.pair(ut3.apply_corewise_transpose(z, ww, ut3.apply(z, ww, m), m), w, m)
         np.testing.assert_allclose(jax.jit(value)(xj, v.to_jax()), value(x, v), rtol=1e-3)
+
+    def test_jit_of_a_tangent(self):
+        import jax
+        v, m = random_tangent(np.random.default_rng(7), (2,), (3,))
+        v = jax.tree_util.tree_map(lambda A: A / JUNK, v)                    # smaller numbers for single precision
+        f = lambda w: ut3.tangent_to_dense(w, m)
+        vj = jax.tree_util.tree_map(common.to_jax, v)
+        self.assertTrue(vj.contains_jax and not v.contains_jax)
+        np.testing.assert_allclose(jax.jit(f)(vj), f(v), atol=1e-3 * np.abs(f(v)).max())
 
 
 if __name__ == '__main__':

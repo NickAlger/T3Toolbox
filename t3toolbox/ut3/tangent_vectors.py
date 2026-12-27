@@ -1,0 +1,202 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+# Documentation: https://nickalger.github.io/T3Toolbox/index.html
+"""Frames and tangent vectors of the uniform layer: :py:class:`UT3FrameSupercores`, :py:class:`UT3TangentSupercores`, and the functions of them and
+the frame's masks. The public names are in :py:mod:`t3toolbox.ut3`."""
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Annotated, Literal, Tuple, Union
+
+import numpy as np
+
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.base.common as common
+from t3toolbox.backend.base.common import NDArray
+from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.uniform_tangent_vectors import UT3FrameMasks
+
+if common.jax_available:
+    import jax
+
+__all__ = ['UT3FrameSupercores', 'UT3FrameMasks', 'UT3TangentSupercores', 'tangent_to_dense']
+
+
+@dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
+class UT3FrameSupercores(common.ExplicitEquality):
+    """The arrays of a uniform frame: the four families of :py:class:`~t3toolbox.tangent_vectors.T3Frame`, each padded and stacked into one supercore,
+    and the ``shape`` of the tensors. A frame only with a :py:class:`UT3FrameMasks`, which says which slots of its four kinds of edges are in use.
+
+    The mode index ``d`` leads, then the stack ``C``. What is in a slot that is not in use is arbitrary."""
+    down_tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')]
+    up_tt_supercore:        Annotated[NDArray, Spec(shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')]
+    left_tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')]
+    right_tt_supercore:     Annotated[NDArray, Spec(shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')]
+    shape:                  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]
+
+    def validate(self) -> None:
+        """Check that the parts fit together: one ``d``, one stack, one width for each kind of edge, and ``shape`` within the padded ``N``."""
+        match_types(UT3FrameSupercores.validate, locals(), who='UT3FrameSupercores')
+
+    def __post_init__(self):
+        self.validate()
+        object.__setattr__(self, 'shape', tuple(int(N) for N in self.shape))         # Python ints: a static key
+
+    def __repr__(self) -> str:
+        ss = ', stack_shape=%s' % (self.stack_shape,) if self.stack_shape else ''
+        return 'UT3FrameSupercores(shape=%s, N=%d, nD=%d, nU=%d, rL=%d, rR=%d%s)' % (self.shape, self.N, self.nD, self.nU, self.rL, self.rR, ss)
+
+    @property
+    def supercores(self) -> Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+    ]:
+        """The four arrays, ``(down, up, left, right)``, as the backend's functions take them."""
+        return self.down_tucker_supercore, self.up_tt_supercore, self.left_tt_supercore, self.right_tt_supercore
+
+    @property
+    def d(self) -> int:
+        """The number of modes."""
+        return self.down_tucker_supercore.shape[0]
+
+    @property
+    def N(self) -> int:
+        """The padded mode size."""
+        return self.down_tucker_supercore.shape[-1]
+
+    @property
+    def nD(self) -> int:
+        """The padded down rank."""
+        return self.down_tucker_supercore.shape[-2]
+
+    @property
+    def nU(self) -> int:
+        """The padded up rank."""
+        return self.up_tt_supercore.shape[-2]
+
+    @property
+    def rL(self) -> int:
+        """The padded left rank."""
+        return self.left_tt_supercore.shape[-1]
+
+    @property
+    def rR(self) -> int:
+        """The padded right rank."""
+        return self.right_tt_supercore.shape[-1]
+
+    @property
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
+        """The stack ``C``; ``()`` if there is none."""
+        return self.down_tucker_supercore.shape[1:-2]
+
+    @cached_property
+    def contains_jax(self) -> bool:
+        return common.tree_contains_jax(self.supercores)
+
+
+@dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
+class UT3TangentSupercores(common.ExplicitEquality):
+    """The arrays of a uniform tangent vector: a frame's, and coordinates ``(V, H)`` in its slots. ``V[i]`` stands on the frame's up edge and the mode,
+    ``H[i]`` on its left, down and right edges, so the masks of a tangent vector are its frame's, the same for a whole stack ``K`` of vectors at a frame.
+
+    The coordinates alone determine no tensor: at another frame the same numbers are another vector."""
+    frame: UT3FrameSupercores
+    coordinates: Tuple[
+        Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+    ]
+
+    def validate(self) -> None:
+        """Check that the coordinates fit the frame's slots, with a stack that ends with the frame's."""
+        match_types(UT3TangentSupercores.validate, locals(), who='UT3TangentSupercores')
+
+    def __post_init__(self):
+        if isinstance(self.coordinates, list):
+            object.__setattr__(self, 'coordinates', tuple(self.coordinates))
+        self.validate()
+
+    def __repr__(self) -> str:
+        return 'UT3TangentSupercores(%r, tangent_stack_shape=%s)' % (self.frame, self.tangent_stack_shape)
+
+    @property
+    def d(self) -> int:
+        """The number of modes."""
+        return self.frame.d
+
+    @property
+    def shape(self) -> Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]:
+        """The mode sizes of the tensor."""
+        return self.frame.shape
+
+    @property
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='K+C')]:
+        """The whole stack: of the vectors, ``K``, then of the frame, ``C``."""
+        return self.coordinates[0].shape[1:-2]
+
+    @property
+    def tangent_stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='K')]:
+        """The stack ``K`` of vectors at one frame."""
+        return self.stack_shape[:len(self.stack_shape) - len(self.frame.stack_shape)]
+
+    @cached_property
+    def contains_jax(self) -> bool:
+        return common.tree_contains_jax((self.frame.supercores, self.coordinates))
+
+
+def _given(frame: UT3FrameSupercores, masks: Union[UT3FrameMasks, None]) -> UT3FrameMasks:
+    """The masks, or for ``None`` those on which every slot is in use."""
+    if masks is not None:
+        return masks
+    d, C = frame.d, frame.stack_shape
+    return UT3FrameMasks(*(np.ones((length,) + C + (width,), dtype=bool)
+                           for length, width in ((d, frame.nD), (d, frame.nU), (d + 1, frame.rL), (d + 1, frame.rR))))
+
+
+def _masked(v: UT3TangentSupercores, masks: Union[UT3FrameMasks, None]):
+    """The frame's four supercores and the coordinates of ``v``, zero at the slots that are not in use."""
+    return utv_operations.utv_apply_masks(v.frame.supercores, v.coordinates, v.shape, _given(v.frame, masks).data)
+
+
+def tangent_to_dense(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+) -> Annotated[NDArray, Spec(shape='K+C+[(rL,) if left_open]+(N[0],...,N[d-1])+[(rR,) if right_open]')]:
+    """The dense tensor of a tangent vector: the sum of the ``2d`` networks in which one core of the frame gives way to a coordinate.
+
+    Its boundary legs are the frame's ``left[0]`` and ``right[d]``. A leg is closed with ones, or with a given vector whose entry ``k`` closes slot ``k``, one
+    for all or one per frame; ``'open'`` makes it an axis, zero at the slots that are not in use (:doc:`/boundary_legs`).
+
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.ut3 as ut3
+    >>> import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+    >>> np.random.seed(0)
+    >>> p = t3t.MANIFOLD.base_point(t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+    >>> u = t3t.MANIFOLD.randn(p.frame)
+    >>> supercores, coordinates, shape, masks = ufv_conversions.t3tangent_to_ut3tangent(u.frame.data, u.coordinates)
+    >>> v, masks = ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*supercores, shape), coordinates), ut3.UT3FrameMasks(*masks)
+    >>> print(np.allclose(ut3.tangent_to_dense(v, masks), u.to_dense()))
+    True
+    """
+    match_types(tangent_to_dense, locals())
+    frame, coordinates = _masked(v, masks)
+    return utv_operations.utv_to_dense(frame, coordinates, v.shape, left_boundary, right_boundary)
+
+
+if common.jax_available:
+    jax.tree_util.register_pytree_node(                # the arrays are traced; the shape is static, a key by value
+        UT3FrameSupercores,
+        lambda f: (f.supercores, f.shape),
+        lambda shape, cores: common._rebuilt(UT3FrameSupercores, cores, dict(
+            down_tucker_supercore=cores[0], up_tt_supercore=cores[1], left_tt_supercore=cores[2], right_tt_supercore=cores[3], shape=shape)),
+    )
+    jax.tree_util.register_pytree_node(
+        UT3TangentSupercores,
+        lambda v: ((v.frame, v.coordinates), None),
+        lambda _, parts: common._rebuilt(UT3TangentSupercores, jax.tree_util.tree_leaves(parts), dict(frame=parts[0], coordinates=parts[1])),
+    )
