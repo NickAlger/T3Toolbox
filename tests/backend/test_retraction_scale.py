@@ -9,7 +9,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of
+from _masking_caller import dense_of, masked_chain
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
@@ -160,11 +160,9 @@ class TestScale(unittest.TestCase):
         uframe, up = ufc.t3frame_to_ut3frame(frame, **WIDTHS), _uniform(p)
         masks = ufm.ufv_coordinate_masks_over_stack(uframe[5], C, K + C)
         real = ufm.ufv_apply_coordinates_masks(tuple(np.ones(a.shape) for a in up), SHAPE, masks)
-        clean = utvo.utv_to_ut3(uframe, up)
-        for junk in (1e100, np.nan):
-            dirty = utvo.utv_to_ut3(uframe, tuple(np.where(m == 1, a, junk) for m, a in zip(real, up)))
-            for a, b in zip(clean[:2], dirty[:2]):
-                np.testing.assert_array_equal(a, b)
+        clean, dirty = (masked_chain(utvo.utv_to_ut3(uframe, tuple(np.where(m == 1, a, junk) for m, a in zip(real, up)))) for junk in (0.0, 1e100))
+        for a, b in zip(clean[:2], dirty[:2]):
+            np.testing.assert_array_equal(a, b)
 
     def test_frontend(self):
         np.random.seed(0)

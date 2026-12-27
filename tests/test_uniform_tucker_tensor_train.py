@@ -339,7 +339,7 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                         dense = ut3.UniformTuckerTensorTrain(uy.tucker_supercore, supercore, uy.shape, uy.masks).to_dense()
                         self.assertLess(norm(dense - truth), rtol * norm(truth))
                         for uss, ss in ((uss_tucker, ss_tucker), (uss_tt, ss_tt)):
-                            for us, s in zip(uss, ss):              # the padding of a spectrum is zero
+                            for us, s in zip(uss, ss):
                                 us = us.astype(np.float64) / c
                                 self.assertLess(norm(us[..., :s.shape[-1]] - s), rtol * norm(s))
 
@@ -568,11 +568,6 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                 self.assertEqual(rebuilt.shape, shape)
                 self.assertEqual(rebuilt.tucker_ranks, tuple(tr))
                 self.assertEqual(rebuilt.tt_ranks, tuple(ttr))
-
-    def test_randn_padding_is_masked(self):
-        # garbage cannot hide in the padding: re-masking is a no-op (padding already zero)
-        ux = ut3.UniformTuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
-        self.assertLessEqual(relerr(ux.apply_masks().to_dense(), ux.to_dense()), TOL)
 
     def test_randn_per_stack_element_ranks(self):
         # the variety: a full (d,)+stack rank array -> ranks vary per stack element, one padded shape

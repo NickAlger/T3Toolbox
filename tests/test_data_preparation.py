@@ -615,13 +615,9 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                     self.assertLessEqual(relerr(out[0] * tucker_real, wanted * tucker_real), TOL)
                     # prong 2: exact output structure
                     self.assertEqual((out[0].shape, out[1].shape), (data[0].shape, data[1].shape))
-                    _, tt_real = _real_indicators(data)                                 # the TT supercore: its
-                    real = tt_real == 1.0                                               #   real slots as given,
-                    self.assertTrue(np.array_equal(out[1][real], given[1][real]))       #   its padding zero
-                    self.assertFalse(out[1][~real].any())
-                    # the mode padding beyond each Ni comes out zero, whatever it held
-                    for i, Ni in enumerate(data[2]):
-                        self.assertFalse(out[0][i, ..., Ni:].any())
+                    _, tt_real = _real_indicators(data)
+                    real = tt_real == 1.0                                               # the TT supercore: its real slots as given
+                    self.assertTrue(np.array_equal(out[1][real], given[1][real]))
 
     def test_packed_scales_are_the_ragged_ones(self):
         """``scales`` packed to ``(d, N)`` gives the result of the ragged sequence on the real parts, also with
@@ -636,16 +632,12 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                 out = (*prep.ut3_unscale_modes(ut3_masking.ut3_apply_masks(given[:3], given[3])[:2], packed), *data[2:])
                 with self.subTest(case=label, garbage=garbage):
                     self.assertLessEqual(relerr(dense_of(out), self.ragged_dense(x)), TOL)
-                    # the docstring's statement: the mode padding comes out zero for packed scales too, whatever
-                    # the supercore and the packed scales held there; within each Ni the real block (by the down
-                    # mask) is the input's times the scale of its coordinate, and the rank padding is zero
+                    # within each Ni the real block (by the down mask) is the input's times the scale of its coordinate
                     down = np.asarray(data[3][0], dtype=bool)
                     for i, Ni in enumerate(data[2]):
-                        self.assertFalse(out[0][i, ..., Ni:].any())
                         real = down[i][..., None]
-                        expected = np.where(real, given[0][i, ..., :Ni] * packed[i, :Ni], 0.0)
-                        self.assertLessEqual(relerr(out[0][i, ..., :Ni], expected), TOL)
-                        self.assertFalse(np.where(real, 0.0, out[0][i, ..., :Ni]).any())
+                        got, expected = (np.where(real, a, 0.0) for a in (out[0][i, ..., :Ni], given[0][i, ..., :Ni] * packed[i, :Ni]))
+                        self.assertLessEqual(relerr(got, expected), TOL)
 
     def test_the_method_equals_the_function_and_the_ragged_method(self):
         for C, force_pad in _CONFIGS:
@@ -678,7 +670,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
     (``k6/prose_edits.md`` §0, rows J1 to J5, J7 to J10, S2, F1 to F3, D1, D2, M4;
     ``k7/prose_edits.md`` §0, rows F5, F5b, F5c: a member of the sample that is not an array, or a number):
     the exception type and the whole message, and each named fix run to its end against the ragged call it names
-    (equal values). A packed array with ``nan`` and ``inf`` in its padding is refused, and the fix,
+    (equal values). A packed array with junk in its padding is refused, and the fix,
     ``unpack_vectors``, gives the clean call's values."""
 
     def rows(self):

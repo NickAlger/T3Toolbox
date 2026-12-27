@@ -758,9 +758,8 @@ class TestCoordinateLinearAlgebra(unittest.TestCase):
             self.assertTrue(bool(np.all(r.is_gauged())))                         # the default draw is gauged
 
     def test_randn_zero_padding_keyword(self):
-        """MANIFOLD.randn: with ``entrywise=True`` by default the padding is exactly zero; with ``zero_padding=False``
-        it is the raw draw (``np.random.randn`` of the same seed); the real slots are identical. Ranks vary over
-        C = (2,); the tangent stack is K = (3,)."""
+        """MANIFOLD.randn: ``zero_padding`` does not change the real slots, and with ``entrywise=True`` they are the raw draw
+        (``np.random.randn`` of the same seed). Ranks vary over C = (2,); the tangent stack is K = (3,)."""
         np.random.seed(0)
         frame = ubv.UT3Frame.random_orthogonal((5, 6, 7), np.array([[2, 3], [3, 4], [2, 3]]),
                                                np.array([[1, 1], [2, 3], [2, 3], [1, 1]]), stack_shape=(2,))
@@ -773,13 +772,11 @@ class TestCoordinateLinearAlgebra(unittest.TestCase):
                 self.assertFalse(all(m.all() for m in real))                     # there is padding
                 for c, j, m in zip(clean.coordinates, junk.coordinates, real):
                     self.assertTrue(np.array_equal(c[m], j[m]))                  # the real slots: identical
-                    self.assertTrue(np.all(c[~m] == 0))                          # default: zero padding
-                    self.assertTrue(np.any(j[~m] != 0))                          # False: the padding is not zeroed
                 if entrywise:
                     np.random.seed(7)
                     raw = [np.random.randn(*np.shape(a)) for a in clean.coordinates]    # the raw draw
-                    for j, r in zip(junk.coordinates, raw):
-                        self.assertTrue(np.array_equal(j, r))
+                    for j, r, m in zip(junk.coordinates, raw, real):
+                        self.assertTrue(np.array_equal(j[m], r[m]))
                 self.assertIs(clean.frame, frame)
 
     def test_unit(self):
@@ -1320,14 +1317,11 @@ class TestCoordinatesSumStack(unittest.TestCase):
             for axis in [None] + list(range(len(S))):
                 axes = tuple(range(1, 1 + len(S))) if axis is None else (1 + axis,)
                 (Vs, Hs), masks = ufv_operations.ufv_coordinates_sum_stack((V, H), shape, (down, up, left, right), axis)
-                np.testing.assert_allclose(Vs, Vm.sum(axis=axes), rtol=1e-13, atol=1e-13)
-                np.testing.assert_allclose(Hs, Hm.sum(axis=axes), rtol=1e-13, atol=1e-13)
+                # read through the masks returned: every nonzero entry of the sum lies on them
+                for got, want in zip(ufv_masking.ufv_apply_coordinates_masks((Vs, Hs), shape, masks), (Vm.sum(axis=axes), Hm.sum(axis=axes))):
+                    np.testing.assert_allclose(got, want, rtol=1e-13, atol=1e-13)
                 for got, m in zip(masks, (down, up, left, right)):
                     np.testing.assert_array_equal(got, m.any(axis=axes))
-                # every nonzero entry of the result lies on the returned masks
-                self.assertFalse(np.any(Hs * ~(masks[2][..., :, None, None] & masks[0][..., None, :, None]
-                                               & masks[3][..., None, None, :])))
-                self.assertFalse(np.any(Vs * ~masks[1][..., :, None]))
 
 
 

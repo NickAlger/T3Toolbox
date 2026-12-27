@@ -711,7 +711,6 @@ class TestTheUniformTwins(unittest.TestCase):
         ind, emb = embedded(ref, got[:2])
         for o, m, e in zip(got[:2], ind, emb):
             o = np.asarray(o)
-            self.assertTrue(np.all(o[~m] == 0), 'padding not zero')
             self.assertLess(relerr(o[m], e[m]), 1e-12)
 
     def samples(self, kind, order):

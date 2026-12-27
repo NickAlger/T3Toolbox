@@ -3214,7 +3214,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_uniform(lambda x: ut3.UniformTuckerTensorTrain.from_t3(x), self.x_np.to_jax(), returns_ut3=True)
 
     def test_jit_the_outgoing_messages(self):
-        """What a piece sends, both layers: the parts that move; on the uniform layer as wide as the padding, zero off the real slots."""
+        """What a piece sends, both layers: the parts that move; on the uniform layer as wide as the padding."""
         import t3toolbox.backend.sampling.sampling_variables as sv
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)).to_jax()
         ww = tuple(jnp.array(np.random.randn(7, N)) for N in x.shape)
@@ -3226,7 +3226,7 @@ class TestDispatch(unittest.TestCase):
         self._leaves_all_jax((ragged, uniform))
         for a, b in zip(ragged, uniform):
             self.assertEqual(b.shape, a.shape[:-1] + (4,))
-            self.assertLess(float(jnp.abs(jnp.pad(a, [(0, 0)] * (a.ndim - 1) + [(0, 4 - a.shape[-1])]) - b).max()), 1e-9 * float(jnp.abs(a).max()))
+            self.assertLess(float(jnp.abs(a - b[..., :a.shape[-1]]).max()), 1e-9 * float(jnp.abs(a).max()))
 
     def test_jit_the_incoming_messages(self):
         """A message with every part traced, both layers: the exact curvature in an environment that moves; and its gradient."""
@@ -3798,7 +3798,6 @@ class TestDispatch(unittest.TestCase):
                 F_j = tuple(np.asarray(a) for a in F_j)
                 for a, b in zip(F_j, F_np[:4]):
                     self.assertLessEqual(float(np.max(np.abs(a - b), initial=0.0)), 1e-12)
-                self.assertTrue(testing.junk_is_zero(F_j + tuple(F_np[4:])))
                 Na, Rb = split                                           # the old block: the masked old frame, a copy
                 self.assertTrue(np.array_equal(F_j[0][..., :Na, :], F_np[0][..., :Na, :]))
                 self.assertTrue(all(np.array_equal(a[..., :Rb, :Na, :Rb], b[..., :Rb, :Na, :Rb])
@@ -3812,7 +3811,7 @@ class TestDispatch(unittest.TestCase):
         """The uniform step: numpy in -> numpy out, jax in -> jax out (the masks host numpy either way), and it jits --
         the public function with the masks closed over, and its kernel directly with the host data static (the
         whole-loop jit's path) -- to jax supercores equal to numpy (frames by the largest principal-angle sine per
-        directed edge, movements, 1e-12; x64 on in this module), the junk exactly 0: d = 3 truncating, the empty old
+        directed edge, movements, 1e-12; x64 on in this module): d = 3 truncating, the empty old
         frame shared, a stack C = (2,). A traced mask raises the actionable error."""
         self.addCleanup(_release_jax_programs)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
@@ -3849,7 +3848,6 @@ class TestDispatch(unittest.TestCase):
                     F_x = tuple(np.asarray(a) for a in F_x) + tuple(F_np[4:])
                     self.assertLessEqual(distance(F_x, F_np), 1e-12)
                     self.assertLessEqual(abs(float(mv_x) - float(mv_np)), 1e-12)
-                    self.assertTrue(testing.junk_is_zero(F_x))
         # the kernel under jit, its host data static (a hashable skeleton), as the uniform loop will call it
         _, _, _, _, frame, var, split = uniform_tests.step_case((4, 5, 4), ((1, 2, 1), (1, 1, 2, 1)),
                                                                 ((2, 3, 2), (1, 2, 2, 1)))

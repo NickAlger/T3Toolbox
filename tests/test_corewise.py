@@ -71,8 +71,8 @@ def _junked(X, M, junk):
 
 class TestCorewiseMask(unittest.TestCase):
     """``mask=`` on ``corewise_equal``, ``corewise_dot``, ``corewise_stack_dot``, the norms and the errors: each against
-    a reference computed on the real entries only (``x[m]``); ``mask=None`` bitwise today's; ``nan``, ``inf`` and
-    finite junk outside the mask change nothing; a mask tree that does not match ``X``'s raises."""
+    a reference computed on the real entries only (``x[m]``); ``mask=None`` bitwise today's;
+    finite junk outside the mask changes nothing; a mask tree that does not match ``X``'s raises."""
 
     def setUp(self):
         self.X = _tree()

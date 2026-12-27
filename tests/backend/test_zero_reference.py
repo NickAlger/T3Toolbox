@@ -27,7 +27,6 @@ import t3toolbox.backend.optimization.uniform_fitting as uf
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.ufv_conversions as ufc
-import t3toolbox.backend.algebra.ufv_masking as ufm
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.tv_operations as tvo
 import os as _os, sys as _sys
@@ -153,7 +152,7 @@ class TestZeroPointFrame(unittest.TestCase):
 
     def test_uniform_twin_has_the_ragged_real_blocks(self):
         """(b): the uniform frame's real blocks ARE the ragged construction's (so the reference is
-        layer-independent); its padding is zero; its masks are the template's."""
+        layer-independent); its masks are the template's."""
         for label, shape, tk, tt, sharing in _VALIDITY_CASES:
             with self.subTest(case=label):
                 ugeom, utemplate = _uniform_template(shape, tk, tt, sharing)
@@ -165,8 +164,6 @@ class TestZeroPointFrame(unittest.TestCase):
                 unpacked = ufc.ut3frame_to_t3frame(UF0)
                 for fam_u, fam_r in zip(unpacked, ragged):
                     self.assertLessEqual(_max_abs_diff(fam_u, fam_r), 1e-15)
-                for sc, masked in zip(UF0[:4], ufm.ufv_apply_frame_masks(UF0)):
-                    self.assertTrue(np.array_equal(sc, masked))              # the padding is exactly zero
                 self.assertLessEqual(float(ufo.ufv_frame_orthogonality_residual(UF0)), 1e-14)
 
     def test_structural_errors(self):

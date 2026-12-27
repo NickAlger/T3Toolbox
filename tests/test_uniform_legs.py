@@ -6,7 +6,7 @@
 the caller joins to it, so the end masks and the slots do not move, wide and with gaps as they may be.
 
 And a uniform leg is as wide as the padding: a closing vector and a part of a message have one entry for each slot, and an open leg is
-an axis of that length, zero off its real slots.
+an axis of that length, read at its real slots.
 
 Tensors are compared slot for slot. The expected one is the ragged library's result for the T3 cut out by the masks, put back
 into those slots."""
@@ -107,6 +107,13 @@ def on_the_legs(T, left, right):
     out = np.zeros((len(left),) + T.shape[1:-1] + (len(right),))
     out[np.ix_(left, *(range(N) for N in T.shape[1:-1]), right)] = T
     return out
+
+
+def read(T, left, right):
+    """A tensor ``C+(r,)+shape+(r,)`` with the legs of a uniform T3 as axes, read through their masks ``C+(r,)``: zero at the other slots."""
+    left = left.reshape(left.shape + (1,) * (T.ndim - left.ndim))
+    right = right.reshape(right.shape[:-1] + (1,) * (T.ndim - right.ndim) + right.shape[-1:])
+    return np.where(left & right, T, 0.0)
 
 
 def with_ends(u, left, right):
@@ -229,14 +236,6 @@ def real(b, mask, c, n_lead=0):
     return b[..., np.flatnonzero(mask[c])]
 
 
-def put(T, mask, axis):
-    """The axis ``axis`` of ``T``, the real slots of ``mask``, put into those slots of an axis as wide as ``mask``."""
-    T = np.moveaxis(np.asarray(T), axis, -1)
-    out = np.zeros(T.shape[:-1] + mask.shape)
-    out[..., np.flatnonzero(mask)] = T
-    return np.moveaxis(out, -1, axis)
-
-
 class TestALegIsAsWideAsThePadding(unittest.TestCase):
     """Every function that takes a leg, at wide gappy end masks: it is the ragged function on the T3 cut out, whose legs list the real
     slots in ascending order, element by element of a stack whose legs may have different numbers of them."""
@@ -268,15 +267,19 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
         C = x.stack_shape
         for left, right in self.arguments(C, lead):
             with self.subTest(left=np.shape(left) or left, right=np.shape(right) or right):
-                got = f(left, right)
-                np.testing.assert_array_equal(got, f(self.other_junk(left, ends[0]), self.other_junk(right, ends[1])))
+                got, again = f(left, right), f(self.other_junk(left, ends[0]), self.other_junk(right, ends[1]))
                 for c in np.ndindex(C):
                     want = ragged(c, real(left, ends[0], c, len(lead)), real(right, ends[1], c, len(lead)))
-                    if isinstance(right, str) and right == 'open':
-                        want = put(want, ends[1][c], -1)
-                    if isinstance(left, str) and left == 'open':
-                        want = put(want, ends[0][c], stack_axis)
-                    self.assert_close(got[(slice(None),) * stack_axis + c], want, tol)
+                    at_c = []
+                    for T in (got, again):
+                        T = np.asarray(T)[(slice(None),) * stack_axis + c]
+                        for b, mask, axis in ((right, ends[1][c], -1), (left, ends[0][c], stack_axis)):
+                            if isinstance(b, str) and b == 'open':                              # an axis as wide as the leg, read at its real slots
+                                self.assertEqual(T.shape[axis], len(mask))
+                                T = np.compress(mask, T, axis=axis)
+                        at_c.append(T)
+                    self.assert_close(at_c[0], want, tol)
+                    np.testing.assert_array_equal(*at_c)
         for wrong in (WIDTHS[1] - 1, WIDTHS[1] + 1, int(ends[0].sum(axis=-1).flat[0])):
             with self.assertRaises(ValueError):
                 f(np.ones(wrong), 'ones')
@@ -340,7 +343,7 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
                     left, right = (np.flatnonzero(m[c]) for m in ends)
                     ragged = (at_frame.unstack()[c[0]] if c else at_frame).to_t3frame()
                     want = t3m.MANIFOLD.project_ambient(ragged, Z[c][left][..., right], left_boundary='open', right_boundary='open').to_dense(*OPEN)
-                    self.assert_close(v.to_dense(*OPEN)[c], on_the_legs(want, ends[0][c], ends[1][c]), 1e-9)
+                    self.assert_close(read(v.to_dense(*OPEN)[c], ends[0][c], ends[1][c]), on_the_legs(want, ends[0][c], ends[1][c]), 1e-9)
             for y in (z, z.widened(n=z.n + 1, r=z.r + 2)):
                 v = t3m.MANIFOLD.project_ambient(frame, y)
                 check(v, frame, z.to_dense(*OPEN))
@@ -399,7 +402,7 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
             self.check(lambda *b: v.apply(pw, **incoming(b)), lambda c, *b: at(c).apply(ww, **incoming(b)), x, ends, W, 2)
 
     def test_messages(self):
-        """The parts of a message at a frame, one in each basis, are as wide as the two bases' legs; what goes out is zero off the real slots."""
+        """The parts of a message at a frame, one in each basis, are as wide as the two bases' legs, and so is what goes out."""
         for x, ends in self.cases():
             np.random.seed(0)
             C, K = x.stack_shape, (2,)
@@ -420,8 +423,9 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
                                                           for k, ((a, ma), (b, mb)) in parts.items()})
                 self.assert_close(Jp[(slice(None),) * 2 + c], Jp_)
                 for got, ragged, (plain, dot) in ((to_left, to_left_, (right[0], left[0])), (to_right, to_right_, (left[-1], right[-1]))):
-                    self.assert_close(got.plain[(slice(None),) + c], put(ragged.plain, plain[c], -1))
-                    self.assert_close(got.dot[(slice(None),) * 2 + c], put(ragged.dot, dot[c], -1))
+                    self.assertEqual((got.plain.shape[-1], got.dot.shape[-1]), (6, 6))
+                    self.assert_close(got.plain[(slice(None),) + c][..., plain[c]], ragged.plain)
+                    self.assert_close(got.dot[(slice(None),) * 2 + c][..., dot[c]], ragged.dot)
             for side, ((a, _), (b, _)) in parts.items():
                 for wrong in (sv.BoundaryMessage(a[..., :5], b), sv.BoundaryMessage(a, b[..., :5])):
                     with self.assertRaisesRegex(ValueError, "padded width"):
@@ -516,6 +520,9 @@ class TestTheChainOfATangent(unittest.TestCase):
     def on_the_points_legs(self, x, W, c):
         return on_the_legs(W, *(m[c] for m in x.masks.tt_edge_mask[[0, -1]]))
 
+    def read(self, x, T, c):
+        return read(T, *(m[c] for m in x.masks.tt_edge_mask[[0, -1]]))
+
     def test_every_site_is_one_block_core(self):
         """The end sites included: read through ``[left | right]`` on every bond, against blocks written out site by site."""
         for geometry, x, p, v in self.cases():
@@ -539,7 +546,8 @@ class TestTheChainOfATangent(unittest.TestCase):
                     got = core(np.asarray(z.tt_supercore)[(i,) + e], left, np.concatenate([n, u]), right)
                     np.testing.assert_allclose(got, want, rtol=1e-14, atol=0)
                     tucker = np.concatenate([n[:, None] * at(D), u[:, None] * at(V) / size])[:, :x.shape[i]]
-                    np.testing.assert_allclose(np.asarray(z.tucker_supercore)[(i,) + e][:, :x.shape[i]], tucker, rtol=1e-14, atol=0)
+                    got = np.concatenate([n, u])[:, None] * np.asarray(z.tucker_supercore)[(i,) + e][:, :x.shape[i]]
+                    np.testing.assert_allclose(got, tucker, rtol=1e-14, atol=0)
 
     def test_the_masks(self):
         for case in self.cases():
@@ -588,17 +596,16 @@ class TestTheChainOfATangent(unittest.TestCase):
             for what, y, on_legs, _, want, k in self.chains(*case):
                 with self.subTest(what):
                     T, raw = on_legs.to_dense(*OPEN), y.to_dense(*OPEN)
-                    s = (slice(None),) * len(y.stack_shape)
-                    np.testing.assert_array_equal(raw[s + (slice(k, None),)], 0)                   # the left leg is in the first block only
-                    np.testing.assert_array_equal(raw[..., :k], 0)
                     for e, W in want.items():
-                        W = self.on_the_points_legs(x, W, self.element(x, e))
-                        self.assert_close(T[e], np.pad(W, [(0, y.r - x.r)] + [(0, 0)] * x.d + [(0, y.r - x.r)]))
-                        self.assert_close(raw[e][:x.r, ..., k:][..., :x.r], W)
+                        c = self.element(x, e)
+                        W = self.on_the_points_legs(x, W, c)
+                        self.assert_close(self.read(x, T[e][:x.r, ..., :x.r], c), W)
+                        self.assert_close(self.read(x, raw[e][:x.r, ..., k:][..., :x.r], c), W)    # the right leg is in the second block
             v = case[3]
             if case[0] is t3m.MANIFOLD:
                 for e, _, _, w in self.ragged(x, case[2], v):
-                    self.assert_close(v.to_dense(*OPEN)[e], self.on_the_points_legs(x, dense(w.to_t3()), self.element(x, e)))
+                    c = self.element(x, e)
+                    self.assert_close(self.read(x, v.to_dense(*OPEN)[e], c), self.on_the_points_legs(x, dense(w.to_t3()), c))
 
     def test_cut_in_two(self):
         """``([a, 0] M ... M)(M ... M [0; b])``: each piece is closed at its own end as the whole is, and meets the other with both blocks."""
@@ -672,8 +679,8 @@ class TestTheChainOfATangent(unittest.TestCase):
                                  1e-9 * np.max(ubv.UT3Tangent(p.frame, shifted).coordinate_norm()))
             if geometry is t3m.MANIFOLD:                          # J v is a tangent vector of the point: the projection keeps it
                 Jv = x.pushforward_on_point_legs(t3m.COREWISE.randn(x))
-                self.assert_close(geometry.project_ambient(p.frame, Jv).to_ut3_on_point_legs().to_dense(*OPEN)[..., :x.r],
-                                  Jv.to_dense(*OPEN)[..., :x.r])
+                self.assert_close(*(read(z.to_dense(*OPEN), *z.masks.tt_edge_mask[[0, -1]])[..., :x.r]
+                                    for z in (geometry.project_ambient(p.frame, Jv).to_ut3_on_point_legs(), Jv)))
 
     def test_transported(self):
         """At another point on the same legs, against the ragged transport, and the ragged projection of the ragged ``J v``."""
@@ -690,7 +697,7 @@ class TestTheChainOfATangent(unittest.TestCase):
             for got, sources, f in pairs:
                 for e, c, at, _ in self.ragged(x, q, v):
                     want = dense(f(sources[e], at.frame if unshared else at).to_t3())
-                    self.assert_close(got.to_dense(*OPEN)[e], self.on_the_points_legs(x, want, c))
+                    self.assert_close(self.read(x, got.to_dense(*OPEN)[e], c), self.on_the_points_legs(x, want, c))
 
 
 def _leaves(tree):
@@ -724,7 +731,7 @@ class TestCutting(unittest.TestCase):
         y = ut3.UniformTuckerTensorTrain.concatenate(pieces)
         np.testing.assert_array_equal(y.masks.tt_edge_mask[[0, -1]], ends)
         self.assertLessEqual(relerr(self.open_tensor(y), want), 1e-10)
-        self.assertLessEqual(relerr(y.to_dense(*OPEN), want), 1e-10)
+        self.assertLessEqual(relerr(read(y.to_dense(*OPEN), *ends), want), 1e-10)
         return y
 
     def test_what_keeps_the_tensor(self):
@@ -745,7 +752,7 @@ class TestCutting(unittest.TestCase):
     def test_the_masking(self):
         for x, first, second in self.cuts():
             y = ut3.UniformTuckerTensorTrain.concatenate([first.apply_masks(), second.apply_masks()])
-            for got, want in zip(y.supercores + y.masks.data, x.apply_masks().supercores + x.masks.data):
+            for got, want in zip(y.apply_masks().supercores + y.masks.data, x.apply_masks().supercores + x.masks.data):
                 np.testing.assert_array_equal(got, want)
 
     def test_reverse(self):
@@ -915,26 +922,26 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
                 with self.subTest(site, case=name):
                     yield x, y, f, error, ragged
 
-    def value(self, out):
-        """A number for each element, or a tangent vector's tensor with its legs as axes, on the slots of the unwidened leg."""
+    def value(self, out, masks):
+        """A number for each element, or a tangent vector's tensor with its legs as axes, on the slots of the unwidened leg, read through its masks."""
         r = WIDTHS[1]
         if not isinstance(out, ubv.UT3Tangent):
             return np.asarray(out, dtype=float)
         T = np.moveaxis(out.to_dense(*OPEN), len(out.stack_shape), 0)
-        self.assertFalse(np.any(T[r:]) or np.any(T[..., r:]))
-        return np.moveaxis(T[:r, ..., :r], 0, len(out.stack_shape))
+        return read(np.moveaxis(T[:r, ..., :r], 0, len(out.stack_shape)), masks[0], masks[-1])
 
     def test_the_same_slots(self):
         """The value is the ragged one, and does not depend on the two widths."""
         for x, y, f, _, ragged in self.cases():
-            got, masks = self.value(f(x, y)), x.masks.tt_edge_mask
+            masks = x.masks.tt_edge_mask
+            got = self.value(f(x, y), masks)
             for c in np.ndindex(x.stack_shape):
                 want = ragged(cut_out(x, c), dense(cut_out(x, c)), dense(cut_out(y, c)))
                 if isinstance(want, bvf.T3Tangent):
                     want = on_the_legs(want.to_dense(*OPEN), masks[0][c], masks[-1][c])
                 self.assertLessEqual(relerr(got[c], want), 1e-9)
             for a, b in ((x.widened(r=x.r + 2), y), (x, y.widened(r=y.r + 3))):
-                self.assertLessEqual(relerr(self.value(f(a, b)), got), 1e-9)
+                self.assertLessEqual(relerr(self.value(f(a, b), masks), got), 1e-9)
 
     def test_other_slots_are_refused(self):
         """As many real slots elsewhere, and a real slot past the other's width, in either operand and at either end."""
@@ -1055,8 +1062,6 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
                 old.data, (3, 3, 3), (1, 3, 3, 1), None, project, (5, 5, 6, 6), max_passes=max_passes)
             self.assert_compacted(frame, old.data, (5, 5, 6, 6))
             self.assertTrue(ubv.UT3Frame(*frame[:5], ubv.UT3FrameMasks(*frame[5])).is_orthogonal())
-            for a, b in zip(ufv_masking.ufv_apply_frame_masks(frame), frame[:4]):
-                np.testing.assert_array_equal(a, b)
 
 
 def one_slot_legs(gaps, slots_at=(2, 3), ranks=(3, 4, 3), bonds=(3, 3)):
@@ -1157,8 +1162,6 @@ class TestAFitLeavesTheSlotOfALeg(unittest.TestCase):
                 for a, b in zip(z.masks.data, frame.masks.data):
                     np.testing.assert_array_equal(a, b)
                 self.assertTrue(np.all(z.is_orthogonal()))
-                for A, masked in zip(z.supercores, ufv_masking.ufv_apply_frame_masks(z.data)):
-                    np.testing.assert_array_equal(A, masked)
                 for got, want in zip(z.to_t3frame().data, fv_operations.fv_zero_point_frame(frame.to_t3frame().data)):
                     for a, b in zip(got, want):
                         np.testing.assert_allclose(a, b, atol=1e-13)

@@ -29,6 +29,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.sampling import apply as bapply
@@ -345,6 +346,7 @@ class TestTheSumFlag(Fixture):
                 c = residual_like(kind, self.rng, getattr(self.x, kind)(tuple(s)))
                 su = s if kind == 'entries' else ut3.PackedVectors.pack(s, N=self.xu.N)     # the uniform call's
                 cu = ut3.PackedVectors.pack(c, N=self.xu.N) if kind == 'probe' else c
+                real = lambda g: ut3_masking.ut3_apply_masks((*g, self.xu.shape), self.xu.masks.data)[:2]
                 calls = [          # (the call, the axis of W: 0 on core tuples, 1 on supercores, after d)
                     (lambda f: getattr(self.x, kind + '_corewise_transpose')(tuple(s), c=c,
                                                                             sum_over_samples=f).coordinates, 0),
@@ -353,8 +355,8 @@ class TestTheSumFlag(Fixture):
                         sum_over_samples=f).coordinates, 0),
                     (lambda f: getattr(bvf.T3Frame, kind + '_transpose')(self.frame, tuple(s), c=c,
                                                                            sum_over_samples=f).coordinates, 0),
-                    (lambda f: getattr(self.xu, kind + '_corewise_transpose')(su, c=cu,
-                                                                             sum_over_samples=f).coordinates, 1),
+                    (lambda f: real(getattr(self.xu, kind + '_corewise_transpose')(su, c=cu,
+                                                                                  sum_over_samples=f).coordinates), 1),
                 ]
                 for k, (call, axis) in enumerate(calls):
                     kept, summed = leaves(call(False)), leaves(call(True))

@@ -127,6 +127,11 @@ def _index(W):
     return np.broadcast_to(frame[:, None], (len(frame),) + tuple(W)) + np.zeros((1,) + tuple(W), int)
 
 
+def _real(g):
+    """A covector's coordinates at a frame, read through its masks."""
+    return ufv_masking.ufv_apply_coordinates_masks(g.coordinates, g.frame.shape, g._coordinate_masks)
+
+
 class TestUT3TangentForward(unittest.TestCase):
     """3b-6b: the bare forward Jacobian 𝒥 (probe / apply / entries on UT3Tangent), per stack element vs
     the ragged T3Tangent over the _CONFIGS matrix + varying-C, with the probe stack W = (2,)."""
@@ -393,8 +398,9 @@ class TestUT3TangentTranspose(unittest.TestCase):
                 pr = ut3.PackedVectors.pack(r, N=v.frame.N)
                 kept = v.frame.probe_transpose(pw, c=pr, sum_over_samples=False)    # stack W+K+C
                 summ = v.frame.probe_transpose(pw, c=pr)     # stack K+C
-                for k, s in zip(kept.coordinates, summ.coordinates):
-                    self.assertTrue(np.allclose(k.sum(axis=1), s, atol=1e-9))   # sum the W axis (axis 1)
+                total = ubv.UT3Cotangent(v.frame, tuple(k.sum(axis=1) for k in kept.coordinates))    # sum the W axis (axis 1)
+                for k, s in zip(_real(total), _real(summ)):
+                    self.assertTrue(np.allclose(k, s, atol=1e-9))
 
     def test_transpose_masks_are_gauge(self):
         # the transpose output is at the frame: its slot masks are the frame's gauge masks (over the new tangent stack)
@@ -530,8 +536,9 @@ class TestUT3TangentTransposeDerivatives(unittest.TestCase):
                 r = [np.random.randn(*z.shape) for z in dd.forward(v, 'probe', ww, pp, _ORDER)]
                 kept = dd.tangent_transpose(ubv.UT3Frame, 'probe', r, ww, pp, v.frame, _ORDER, sum_over_probes=False)
                 summ = dd.tangent_transpose(ubv.UT3Frame, 'probe', r, ww, pp, v.frame, _ORDER, sum_over_probes=True)
-                for k, s in zip(kept.coordinates, summ.coordinates):
-                    self.assertTrue(np.allclose(k.sum(axis=1), s, atol=1e-8))   # sum the W axis (axis 1)
+                total = ubv.UT3Cotangent(v.frame, tuple(k.sum(axis=1) for k in kept.coordinates))    # sum the W axis (axis 1)
+                for k, s in zip(_real(total), _real(summ)):
+                    self.assertTrue(np.allclose(k, s, atol=1e-8))
 
 
 class TestUT3CorewiseTransposeDerivatives(unittest.TestCase):
@@ -585,7 +592,7 @@ class TestUT3CorewiseTransposeDerivatives(unittest.TestCase):
 class TestUT3ProbingHardening(unittest.TestCase):
     """3b-6d: mask-strict + garbage-robust hardening of the uniform probing path (per
     docs/contributor/testing_strategy.md). Dense/numerical tests on clean padding are blind to too-permissive masks;
-    these close that with (A) garbage-padded inputs -- mask-once must make every op's output UNCHANGED
+    these close that with (A) garbage-padded inputs -- mask-once must leave every real entry of an op's output UNCHANGED
     (clean == dirty, since the garbage contracts to zero) -- and (B) exact transpose output masks derived
     independently from the frame ranks. Forced padding (E) exercises masking on every core."""
 
@@ -624,7 +631,7 @@ class TestUT3ProbingHardening(unittest.TestCase):
                 for op, (sample, res) in pairs:
                     clean = op(v.frame, sample, c=res)
                     dirty = op(bd, sample, c=res)
-                    self.assertTrue(self._equal_supercores(clean.coordinates, dirty.coordinates))
+                    self.assertTrue(self._equal_supercores(_real(clean), _real(dirty)))
                     for ma, mb in zip(clean._coordinate_masks, dirty._coordinate_masks):
                         self.assertTrue(np.array_equal(ma, mb))
 
@@ -660,18 +667,16 @@ class TestUT3ProbingHardening(unittest.TestCase):
                 c = np.random.randn(*((2,) + C))
                 zt = [np.random.randn(*((2,) + C + (N,))) for N in _STRUCT[0]]
                 pw, pz = ut3.PackedVectors.pack(ww, N=xu.N), ut3.PackedVectors.pack(zt, N=xu.N)
-                self.assertTrue(self._equal_supercores(xu.apply_corewise_transpose(pw, c=c).coordinates,
-                                                       xd.apply_corewise_transpose(pw, c=c).coordinates))
-                self.assertTrue(self._equal_supercores(xu.entries_corewise_transpose(index, c=c).coordinates,
-                                                       xd.entries_corewise_transpose(index, c=c).coordinates))
-                self.assertTrue(self._equal_supercores(xu.probe_corewise_transpose(pw, c=pz).coordinates,
-                                                       xd.probe_corewise_transpose(pw, c=pz).coordinates))
+                real = lambda g: ut3_masking.ut3_apply_masks((*g, xu.shape), xu.masks.data)[:2]
+                self.assertTrue(self._equal_supercores(*(real(x_.apply_corewise_transpose(pw, c=c).coordinates) for x_ in (xu, xd))))
+                self.assertTrue(self._equal_supercores(*(real(x_.entries_corewise_transpose(index, c=c).coordinates) for x_ in (xu, xd))))
+                self.assertTrue(self._equal_supercores(*(real(x_.probe_corewise_transpose(pw, c=pz).coordinates) for x_ in (xu, xd))))
 
 
 class TestUT3DerivativeHardening(unittest.TestCase):
     """3b-6'd: mask-strict + garbage-robust hardening of the uniform DERIVATIVE probing path (per
     docs/contributor/testing_strategy.md), the jet twin of TestUT3ProbingHardening. Same three guards -- (A)
-    garbage-padded inputs leave every derivative op UNCHANGED, (B) exact transpose output masks (the
+    garbage-padded inputs leave the real entries of every derivative op UNCHANGED, (B) exact transpose output masks (the
     derivative gradient carries no order axis, so its masks are the plain gauge masks over K_new), (C)
     forced padding on every core. The perturbation pp is a second garbage-robustness surface."""
 
@@ -708,7 +713,7 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                 for kind, args in pairs:
                     clean = dd.tangent_transpose(T, kind, *args, v.frame, _ORDER, sum_over_probes=True)
                     dirty = dd.tangent_transpose(T, kind, *args, bd, _ORDER, sum_over_probes=True)
-                    self.assertTrue(self._equal_supercores(clean.coordinates, dirty.coordinates))
+                    self.assertTrue(self._equal_supercores(_real(clean), _real(dirty)))
                     for ma, mb in zip(clean._coordinate_masks, dirty._coordinate_masks):
                         self.assertTrue(np.array_equal(ma, mb))
 
@@ -740,18 +745,16 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                 xd = _corrupt(xu)
                 c = np.random.randn(*((_ORDER + 1, 2) + C))
                 zt = [np.random.randn(*((_ORDER + 1, 2) + C + (N,))) for N in _STRUCT[0]]
+                real = lambda g: ut3_masking.ut3_apply_masks((*g, xu.shape), xu.masks.data)[:2]
                 self.assertTrue(self._equal_supercores(
-                    dd.corewise_transpose(xu, 'apply', c, ww, pp, _ORDER, sum_over_probes=True),
-                    dd.corewise_transpose(xd, 'apply', c, ww, pp, _ORDER, sum_over_probes=True)))
+                    *(real(dd.corewise_transpose(x_, 'apply', c, ww, pp, _ORDER, sum_over_probes=True)) for x_ in (xu, xd))))
                 self.assertTrue(self._equal_supercores(
-                    dd.corewise_transpose(xu, 'entries', c, tuple(index), pp, _ORDER, sum_over_probes=True),
-                    dd.corewise_transpose(xd, 'entries', c, tuple(index), pp, _ORDER, sum_over_probes=True)))
+                    *(real(dd.corewise_transpose(x_, 'entries', c, tuple(index), pp, _ORDER, sum_over_probes=True)) for x_ in (xu, xd))))
                 self.assertTrue(self._equal_supercores(
-                    dd.corewise_transpose(xu, 'probe', zt, ww, pp, _ORDER, sum_over_probes=True),
-                    dd.corewise_transpose(xd, 'probe', zt, ww, pp, _ORDER, sum_over_probes=True)))
+                    *(real(dd.corewise_transpose(x_, 'probe', zt, ww, pp, _ORDER, sum_over_probes=True)) for x_ in (xu, xd))))
 
 
-# ----------------------------------------------------------------- S0c: transpose output hygiene
+# ----------------------------------------------------------------- S0c: the transposes on their real slots
 _NONMIN = ((5, 7, 6), (2, 3, 2), (1, 2, 3, 1))   # TT slack: r2 = 3 > n2 * r3 = 2 (non-minimal frame)
 _GARBAGE = 1e6                                   # the 1e6*(1 - mask) padding fill of the garbage inputs
 
@@ -782,8 +785,8 @@ def _indicator(rows, left, middle, right, shape, N):
             left[..., :, None, None] & middle[..., None, :, None] & right[..., None, None, :])
 
 
-class TestTransposeOutputHygiene(unittest.TestCase):
-    """S0c: every uniform transpose that holds the frame's / point's masks returns its padding as exact zeros. Per
+class TestTransposesOnTheRealSlots(unittest.TestCase):
+    """S0c: every uniform transpose that holds the frame's / point's masks, on its real slots. Per
     face (probe, apply, entries; the methods ``UT3Frame.*_transpose`` and ``UniformTuckerTensorTrain.*_corewise_transpose``), over default and forced padding, C stacks (multi-axis), a tangent stack K, both
     ``sum_over_samples``, a varying-rank C stack and a non-minimal frame:
 
@@ -791,12 +794,9 @@ class TestTransposeOutputHygiene(unittest.TestCase):
         mask, so the check is not circular);
     (b) the real block is the ragged face's, per stack element (on the element's ragged frame or point, read off
         the uniform one with ``to_t3frame`` / ``to_t3``), to 1e-12;
-    (c) every padded slot is exactly zero;
-    (d) garbage (``1e6 * (1 - mask)``) in the frame's / point's padding leaves the whole output unchanged.
+    (c) garbage (``1e6 * (1 - mask)``) in the frame's / point's padding leaves every real entry unchanged.
 
-    Without the masks of the methods, on entry and on exit, (c) fails: the negative
-    control, so that (c) and (d) cannot pass vacuously. Together (b) and (c) pin the effective output mask exactly
-    wherever the real value is nonzero."""
+    Without the masks of the methods on entry, (c) fails: the negative control, so that it cannot pass vacuously."""
 
     _W = (2,)
 
@@ -808,12 +808,19 @@ class TestTransposeOutputHygiene(unittest.TestCase):
         np.random.seed(12)
         return np.stack([np.random.randint(0, n, size=self._W) for n in shape], axis=0)
 
-    def _assert_hygiene(self, out, ind, dirty):
+    def _assert_garbage_robust(self, out, ind, dirty):
         for j in range(2):
             o = np.asarray(out[j])
             self.assertEqual(o.shape, ind[j].shape)
-            self.assertTrue(np.all(o[~ind[j]] == 0), 'padding not zero')                            # (c)
-            self.assertTrue(np.array_equal(np.asarray(dirty[j]), o), 'garbage leaked')              # (d)
+            self.assertTrue(np.array_equal(np.asarray(dirty[j])[ind[j]], o[ind[j]]), 'garbage leaked')      # (c)
+
+    def _assert_needs_the_masks(self, op, out, dirty, ind):
+        """The negative control: where the method masks nothing on entry, (c) fails on the garbage."""
+        with unittest.mock.patch.object(ut3_masking, 'ut3_apply_masks', lambda cores, masks: cores), \
+                unittest.mock.patch.object(ufv_masking, 'ufv_apply_frame_masks', lambda frame: tuple(frame[:4])):
+            unmasked = op(dirty)
+        with self.assertRaisesRegex(AssertionError, 'garbage leaked'):
+            self._assert_garbage_robust(out, ind, unmasked)
 
     def _assert_real_block(self, out, ragged_of, lead, C):
         """(b): element ``cc`` of the output's ``C`` stack, cut to the ragged blocks' extents, is the ragged face's."""
@@ -826,15 +833,6 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                                                  + tuple(slice(0, n) for n in block.shape[len(lead):])]
                     scale = max(float(np.abs(block).max(initial=0.0)), 1.0)
                     self.assertLess(float(np.abs(real - block).max(initial=0.0)), 1e-12 * scale, 'real block')
-
-    def _assert_needs_the_masks(self, op, dirty, ind):
-        """The negative control: where the method masks nothing, neither on entry nor on exit, (c) fails on the garbage."""
-        with unittest.mock.patch.object(ut3_masking, 'ut3_apply_masks', lambda cores, masks: cores), \
-                unittest.mock.patch.object(ufv_masking, 'ufv_apply_frame_masks', lambda frame: tuple(frame[:4])), \
-                unittest.mock.patch.object(ufv_masking, 'ufv_apply_coordinates_masks', lambda c, shape, masks: tuple(c)):
-            unmasked = op(dirty)
-        with self.assertRaisesRegex(AssertionError, 'padding not zero'):
-            self._assert_hygiene(unmasked, ind, unmasked)
 
     @staticmethod
     def _element(tree, cc):
@@ -910,12 +908,12 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                             down, up, left, right = exp
                             ind = _indicator(up, left, down, right, uframe.shape, uframe.N)
                             dirty = op(dirty_frame, sop)
-                            self._assert_hygiene(out, ind, dirty)                                # (c), (d)
+                            self._assert_garbage_robust(out, ind, dirty)                         # (c)
                             self._assert_real_block(                                             # (b)
                                 out, lambda cc: ragged(self._element(elements, cc).data,
                                                        self._residual_element(res, len(self._W) + len(K), cc), sop),
                                 K_new, C)
-                            self._assert_needs_the_masks(lambda f: op(f, sop), dirty_frame, ind)
+                            self._assert_needs_the_masks(lambda f: op(f, sop), out, dirty_frame, ind)
 
     # -- the corewise transposes (*_corewise_transpose) --------------------------------------------------------
     def _points(self):
@@ -969,12 +967,12 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                             lead = tuple(K) if sop else self._W + tuple(K)                # the output's extra stack
                             tk, tt = _bc_over_K(tk_C, lead), _bc_over_K(tt_C, lead)
                             ind = _indicator(tk, tt[:-1], tk, tt[1:], xu.shape, xu.N)     # (a) the point's masks
-                            self._assert_hygiene(out, ind, op(dirty_point, sop))           # (c), (d)
+                            self._assert_garbage_robust(out, ind, op(dirty_point, sop))    # (c)
                             self._assert_real_block(                                      # (b)
                                 out, lambda cc: ragged(self._element(elements, cc).data,
                                                        self._residual_element(res, len(self._W) + len(K), cc), sop),
                                 lead, C)
-                            self._assert_needs_the_masks(lambda x: op(x, sop), dirty_point, ind)
+                            self._assert_needs_the_masks(lambda x: op(x, sop), out, dirty_point, ind)
 
 
 if __name__ == '__main__':

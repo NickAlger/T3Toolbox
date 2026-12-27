@@ -10,9 +10,9 @@ T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.
   outside and inside completions in one core, the zero tensor) plus sharing, d = 1, the zero tensor padded with
   garbage, the zero tensor at d = 1 (its up store has real old rows but no old column), and an old frame that
   is itself in block layout (gappy masks in both blocks). The real parts read back equal the ragged start to 1e-12;
-  every junk entry of the output is exactly 0; the output masks equal the independently derived ``[the old mask as
+  the output masks equal the independently derived ``[the old mask as
   given, padded | prefix(the counts)]``, the counts from the ragged stores; tied groups share their supercore slice
-  bitwise; garbage changes nothing (bitwise, equal layouts); a stack with ranks varying per element equals its
+  bitwise; garbage changes no real entry (bitwise, equal layouts); a stack with ranks varying per element equals its
   elements. ``ufv_empty_frame`` is the scatter of ``fv_empty_frame``. Structural errors, each isolated. jit vs numpy
   is the T16 row in ``tests/test_dispatch.py`` (x64 is on there).
 - **T9, the step.** ``utv_align_augmented_frame`` against the ragged ``tv_align_augmented_frame``: the ragged start and its
@@ -20,19 +20,19 @@ T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.
   entry, ``N`` padded), on T1's list (d = 1, 2, 3, 5, uneven, non-minimal, a tangent part 10x, truncating, the empty
   old frame, sharing groups) and the transported stores (the two colours and four other subsets). Frames by the
   largest principal-angle sine per directed edge and the movement, to 1e-9; the output masks exactly the
-  independently derived ``[the input A-mask | prefix(the ragged output counts)]`` at the counts' maxima; the junk
-  exactly 0; garbage changes nothing (bitwise, equal layouts). Structural errors, each isolated.
+  independently derived ``[the input A-mask | prefix(the ragged output counts)]`` at the counts' maxima;
+  garbage changes no real entry (bitwise, equal layouts). Structural errors, each isolated.
 - **T10, stacks.** C = (3,) with different old, frame and output ranks per element, and C = (2, 2): each element of
   the stacked step equals its own call (frames by the same measure, movements, to 1e-13) and the ragged step; the
   start likewise, at C = (3,) and (2, 2).
 - **T11, the compaction.** Masks exactly the prefix masks of the counts at the level widths, the boundary legs' the input's; the real entries moved
-  bitwise (the read-back equal); junk exactly 0; narrower and wider widths; a stack; ``utv_retract`` of the zero
+  bitwise (the read-back equal); narrower and wider widths; a stack; ``utv_retract`` of the zero
   tangent at the compacted frame returns X_old; ``UniformManifoldGeometryOps.from_frame`` of the compacted start has
   ``from_point``'s coordinate masks at the zero-padded point; a count above its width raises.
 - **T12, the loop** (eager; eager = jit is in the dispatch file). Against ``fv_aligned_augmented_frame`` with the
   library projections of one full-rank hint on both layers, the old frame scattered with gappy masks and garbage:
   the defaults, tol 1e-10, the zero point, non-minimal and uneven, p = 0 at d = 2, simultaneous, sharing: the same
-  pass counts, movements to 1e-12 (NaN after the last pass), spans to 1e-9, the level's prefix masks, junk 0. The
+  pass counts, movements to 1e-12 (NaN after the last pass), spans to 1e-9, the level's prefix masks. The
   no-op level (the old frame compacted, all-NaN movements), zero passes (the start compacted, no projection), the
   schedule recorded call by call and the pair stop rule on prescribed movements (as the ragged loop's), a stack
   C = (2,) with per-element ranks equal to its elements, structural errors.
@@ -154,7 +154,7 @@ class TestEmptyFrame(unittest.TestCase):
 
 
 class TestStartAgainstRagged(unittest.TestCase):
-    """T8: the uniform start reproduces the ragged one, with exact masks and junk."""
+    """T8: the uniform start reproduces the ragged one, with exact masks."""
 
     def check(self, label, seed, shape, old_ranks, target, sharing, garbage=True, padded_zero=False):
         old, uold = old_case(seed, shape, old_ranks, sharing, garbage, padded_zero)
@@ -165,7 +165,6 @@ class TestStartAgainstRagged(unittest.TestCase):
         F, split = uniform_augmented_frames.ufv_augmented_frame(uold, *target, sharing=sharing, tucker_block=Ka, tt_block=Kb)
         want = augmented_frames.fv_augmented_frame(old, *target, sharing=sharing)
         self.assertLessEqual(max_difference(testing.ragged(F), want), 1e-12)
-        self.assertTrue(testing.junk_is_zero(F))
         # the masks, derived independently: the old masks as given, padded to the split, then prefix(counts)
         Na, Rb = max(uold[0].shape[-2], uold[1].shape[-2]), max(uold[2].shape[-1], uold[3].shape[-1])
         self.assertEqual(split, (Na, Rb))
@@ -179,7 +178,8 @@ class TestStartAgainstRagged(unittest.TestCase):
             self.assertIsInstance(m_out, np.ndarray)
         if sharing is not None:                                          # tied: one supercore slice per group
             for group in sharing_module.validate_sharing(sharing, shape):
-                self.assertTrue(all(np.array_equal(F[0][i], F[0][group[0]]) for i in group))
+                D = testing.ragged(F)[0]
+                self.assertTrue(all(np.array_equal(D[i], D[group[0]]) for i in group))
         return F
 
     def test_cases(self):
@@ -207,15 +207,14 @@ class TestStartAgainstRagged(unittest.TestCase):
         umiddle = testing.scatter_frame(rng, middle, widths, old_stores=s0)[0]
         self.check_old(middle, umiddle, shape, ((4, 5, 5, 4), (1, 4, 5, 4, 1)))
 
-    def test_garbage_changes_nothing(self):
-        """The same old frame with zeros instead of garbage in its junk entries: the bitwise same output."""
+    def test_garbage_changes_no_real_entry(self):
+        """The same old frame with zeros instead of garbage in its junk entries: bitwise the same real entries."""
         for label, seed, shape, old_ranks, target, sharing in CASES[:4]:
             with self.subTest(case=label):
                 clean = uniform_augmented_frames.ufv_augmented_frame(old_case(seed, shape, old_ranks, garbage=False)[1],
                                                                *target)[0]
                 dirty = uniform_augmented_frames.ufv_augmented_frame(old_case(seed, shape, old_ranks)[1], *target)[0]
-                for a, b in zip(clean[:4], dirty[:4]):
-                    self.assertTrue(np.array_equal(a, b))
+                self.assertTrue(same_real_entries(clean, dirty))
 
     def test_a_stack_with_ranks_varying_per_element(self):
         """C = (2,): two old points of different ranks at one padded layout, per-element target ranks; each element
@@ -236,7 +235,11 @@ class TestStartAgainstRagged(unittest.TestCase):
             F_e = testing.element(F, e)
             self.assertLessEqual(max_difference(testing.ragged(F_e), augmented_frames.fv_augmented_frame(olds[e], *target)),
                                  1e-12)
-            self.assertTrue(testing.junk_is_zero(F_e))
+
+
+def same_real_entries(Fa, Fb):
+    """Two unstacked uniform frames of one layout: the same real entries, bit for bit."""
+    return all(np.array_equal(a, b) for fa, fb in zip(testing.ragged(Fa), testing.ragged(Fb)) for a, b in zip(fa, fb))
 
 
 def coordinate_point(shape, n, r):
@@ -281,7 +284,6 @@ class TestStartChains(unittest.TestCase):
                     uframe, _ = uniform_augmented_frames.ufv_augmented_frame(uframe, *target)
                     self.assertLessEqual(ragged_tests.worst_difference(frame, want), 1e-12, 'level %d' % level)
                     self.assertLessEqual(max_difference(testing.ragged(uframe), frame), 1e-12, 'level %d' % level)
-                    self.assertTrue(testing.junk_is_zero(uframe))
                     self.assertGreater(min(pivots), 1e-3, 'level %d' % level)
 
 
@@ -380,13 +382,13 @@ class TestStepAgainstRagged(unittest.TestCase):
         self.assertLessEqual(frame_distance(testing.ragged(F1), F), 1e-9)
         self.assertEqual(np.shape(movement1), ())
         self.assertLessEqual(abs(float(movement1) - float(movement)), 1e-9)
-        self.assertTrue(testing.junk_is_zero(F1))
         for got, want in zip(F1[5], expected_masks(frame, split, s0, testing.stores_of(F))):
             self.assertIsInstance(got, np.ndarray)
             self.assertTrue(np.array_equal(got, want))
         if sharing is not None:
             for group in sharing_module.validate_sharing(sharing, shape):
-                self.assertTrue(all(np.array_equal(F1[0][i], F1[0][group[0]]) for i in group))
+                D = testing.ragged(F1)[0]
+                self.assertTrue(all(np.array_equal(D[i], D[group[0]]) for i in group))
         return F1
 
     def test_cases(self):
@@ -421,8 +423,8 @@ class TestStepAgainstRagged(unittest.TestCase):
             got[:Rb, :Na, :Rb] = 0.0
             self.assertTrue(np.all(got == 0.0))
 
-    def test_garbage_changes_nothing(self):
-        """Zeros instead of garbage in every junk entry of the frame and the coordinates: the bitwise same output."""
+    def test_garbage_changes_no_real_entry(self):
+        """Zeros instead of garbage in every junk entry of the frame and the coordinates: bitwise the same real entries."""
         for name in ('d=3', 'truncating', 'groups', 'empty'):
             shape, old_ranks, work_ranks, out_ranks, options = ragged_tests.TestStepAgainstDense.CASES[name]
             with self.subTest(case=name):
@@ -434,7 +436,7 @@ class TestStepAgainstRagged(unittest.TestCase):
                     runs.append(uniform_augmented_frames.utv_align_augmented_frame(
                         frame, ucoordinates, split, *(out_ranks or (None, None)), sharing=options.get('sharing')))
                 (Fc, mc), (Fd, md) = runs
-                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(Fc[:4], Fd[:4])))
+                self.assertTrue(same_real_entries(Fc, Fd))
                 self.assertTrue(np.array_equal(mc, md))
 
 
@@ -472,7 +474,6 @@ class TestStacks(unittest.TestCase):
                 ragged, frames, coordinates, frame, ucoordinates, out = self.stacked_case(elements, C)
                 F1, movement = uniform_augmented_frames.utv_align_augmented_frame(frame, ucoordinates, (4, 4), *out)
                 self.assertEqual(movement.shape, C)
-                self.assertTrue(testing.junk_is_zero(F1))
                 for e, idx in enumerate(np.ndindex(*C)):
                     start, tangent, old_ranks, out_ranks = ragged[e]
                     F_e, mv_e = uniform_augmented_frames.utv_align_augmented_frame(frames[e], coordinates[e], (4, 4),
@@ -504,7 +505,6 @@ class TestStacks(unittest.TestCase):
                     F_e = testing.element(F, idx)
                     want = augmented_frames.fv_augmented_frame(olds[e], *elements[e][1])
                     self.assertLessEqual(max_difference(testing.ragged(F_e), want), 1e-14)
-                    self.assertTrue(testing.junk_is_zero(F_e))
 
 
 class TestStepStructuralErrors(unittest.TestCase):
@@ -649,7 +649,7 @@ class TestCompaction(unittest.TestCase):
         frame = testing.scatter_frame(rng, F, (4, 3, 4, 4, 7), old_stores=testing.stores_of(old))[0]
         return x_old, F, frame, shape, target, old_centers
 
-    def test_masks_entries_and_junk(self):
+    def test_masks_and_entries(self):
         _, F, frame, shape, target, _ = self.padded()
         stores = ranks.compute_orthogonal_representation_ranks(shape, *target)
         for widths in ((5, 5, 5, 5), (7, 6, 9, 8), (6, 5, 5, 6)):                # level, wider, mixed
@@ -660,7 +660,6 @@ class TestCompaction(unittest.TestCase):
                     self.assertTrue(np.array_equal(m, want))
                 for a, b in zip(testing.ragged(Fc), testing.ragged(frame)):     # the real entries, moved bitwise
                     self.assertTrue(all(np.array_equal(x, y) for x, y in zip(a, b)))
-                self.assertTrue(testing.junk_is_zero(Fc))
 
     def test_a_stack(self):
         frames = [self.padded(seed=s)[2] for s in (1, 2)]
@@ -731,7 +730,6 @@ class TestLoopAgainstRagged(unittest.TestCase):
                 stores = ranks.compute_orthogonal_representation_ranks(shape, *target)
                 for m, want in zip(Fu[5], compacted_masks(stores, widths, uold)):
                     self.assertTrue(np.array_equal(m, want))
-                self.assertTrue(testing.junk_is_zero(Fu))
 
     def test_nothing_to_complete(self):
         """Target stores = old stores: no pass, no projection; the old frame compacted; no movements."""

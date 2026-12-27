@@ -657,19 +657,19 @@ class TestTheSamplingFunctions(Case):
 
 
 class TestTheMethodsMask(Case):
-    """The frontend's sampling methods at gappy masks, the legs' too: what the arrays hold outside the masks is not read, and a covector is
-    zero there."""
+    """The frontend's sampling methods at gappy masks, the legs' too: what the arrays hold outside the masks changes no
+    real entry of a result."""
 
     def junk(self, arrays, clean):
         return tuple(np.where(c == 0.0, 1e3, a) for a, c in zip(arrays, clean))
 
-    def assert_the_same(self, clean, dirty, masked_result=None):
-        """The result at masked arrays, and at the same with junk outside the masks; ``masked_result``: the covector masked by hand."""
+    def assert_the_same(self, clean, dirty, real=None):
+        """The result at masked arrays, and at the same with junk outside the masks; ``real``: how a covector is read through the masks."""
         clean, dirty = (z.coordinates if hasattr(z, 'coordinates') else (getattr(z, 'array', z),) for z in (clean, dirty))
-        self.assert_equal_arrays(dirty, clean)
-        if masked_result is not None:
-            self.assert_equal_arrays(clean, masked_result(clean))
+        if real is not None:
+            clean, dirty = real(clean), real(dirty)
             self.assertTrue(all(np.any(a) for a in clean))
+        self.assert_equal_arrays(dirty, clean)
 
     def test_at_a_point(self):
         for rng, d, C in self.cases():
@@ -694,7 +694,7 @@ class TestTheMethodsMask(Case):
                     self.assert_the_same(f(x0, '_corewise_hessian', c, p0), f(x1, '_corewise_hessian', c, p1), zero_out)
             self.assert_the_same(x0.sum(), x1.sum())
             scales = ut3.PackedVectors(rng.standard_normal((d, N)), shape)
-            self.assert_equal_arrays(x1.unscale_modes(scales).supercores, x0.unscale_modes(scales).supercores)
+            self.assert_equal_arrays(*(zero_out(x.unscale_modes(scales).supercores) for x in (x1, x0)))
             T = x0.to_dense()                                       # a negative index counts from the real mode size
             self.assert_close(x1.entries(index), np.moveaxis(T[(...,) + tuple(index)], -1, 0))
 

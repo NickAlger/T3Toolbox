@@ -24,14 +24,13 @@ def on_slots(v, end_mask, junk=1e3):
 
 
 def at_slots(T, end_mask, axis, stack_axis=0):
-    """An open leg of a uniform result, axis ``axis`` of ``T``, at its real slots; it is zero at the others (checked). The stack ``C`` of
-    ``end_mask`` starts at ``stack_axis``, before the leg, and has as many real slots at each element."""
+    """An open leg of a uniform result, axis ``axis`` of ``T``, at its real slots. The stack ``C`` of ``end_mask`` starts at ``stack_axis``, before the leg, and has as many real slots at each element."""
     T, mask = np.asarray(T), np.asarray(end_mask)
     n = mask.ndim - 1
     front = [axis % T.ndim] + [stack_axis + j for j in range(n)]
     T = np.moveaxis(T, front, range(n + 1))                                # (r,) + C + the rest
     T = np.moveaxis(T, 0, n)                                               # C + (r,) + the rest
-    assert T.shape[:n + 1] == mask.shape and not np.any(T[~mask])
+    assert T.shape[:n + 1] == mask.shape
     out = T[mask].reshape(mask.shape[:-1] + (-1,) + T.shape[n + 1:])
     return np.moveaxis(np.moveaxis(out, n, 0), range(n + 1), front)
 

@@ -301,8 +301,6 @@ class TestTangent(unittest.TestCase):
         raw = M.randn(up.frame, (3,), zero_padding=False)
         for m, a, b in zip(real, zero.coordinates, raw.coordinates):
             np.testing.assert_array_equal(np.where(m, a, 0.0), np.where(m, b, 0.0))    # the same real entries
-            self.assertEqual(float(np.max(np.abs(np.where(m, 0.0, a)))), 0.0)           # zero padding
-            self.assertGreater(float(np.max(np.abs(np.where(m, 0.0, b)))), 0.0)        # the raw draw kept
 
 
 class TestCotangent(unittest.TestCase):

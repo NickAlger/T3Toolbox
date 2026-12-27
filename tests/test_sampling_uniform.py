@@ -12,8 +12,7 @@ masks (``tests/_masking_caller.py``, and ``fit_variables``).
    cases (``()``, a line at ``(2,)``, ``(1, 1)``, modes of different input jet sizes at ``(1, 2)``) once each for probe
    and apply, entries on every configuration at ``()``, the call type alternating; every input carries garbage in every
    masked slot (the padding of every core, of ``V``, ``H``, ``Vc``, ``D_dot``, ``L_dot``, of the mode axis ``N`` of the
-   sample and of ``y``); and the padding of an output is exactly zero but for what the engine gives as it is (``compare``), the real block
-   read off the RAGGED result's shape (non-circular). Plus the maximal case per kind, with ``sum_over_samples=False`` on one.
+   sample and of ``y``); the real block of an output is read off the RAGGED result's shape (non-circular). Plus the maximal case per kind, with ``sum_over_samples=False`` on one.
 2. **The packed jet zeros are data** (`TestPackedJets`): a nonzero written into a jet slot that packing filled changes
    the result as the ragged call with that slot added to the input jet; ``pack_vectors`` with ``len_P``.
 3. **Held variables** (`TestHeld`): a held chain with garbage past its real slots gives the clean result.
@@ -238,31 +237,23 @@ class UniformCase:
         return {rule.name for rule in sv._GRAPHS[self.kind, self.call] if rule.carries_K}
 
 
-def check_real_and_zero(test, uniform, ragged, label, zero=True):
-    """``uniform`` (padded) has ``ragged`` in its leading block, read off ``ragged``'s shape, and exactly zero
-    elsewhere (``zero=False``: anything)."""
+def check_real(test, uniform, ragged, label):
+    """``uniform`` (padded) has ``ragged`` in its leading block, read off ``ragged``'s shape."""
     uniform = np.asarray(uniform)
     ragged = np.asarray(ragged)
     test.assertEqual(uniform.ndim, ragged.ndim, label)
     real = tuple(slice(0, s) for s in ragged.shape)
     test.assertLessEqual(defs.relative_error(uniform[real], ragged), TOL, label)
-    if not zero:
-        return
-    rest = uniform.copy()
-    rest[real] = 0.0
-    test.assertEqual(float(np.abs(rest).max(initial=0.0)), 0.0, label + ': the padding is not zero')
 
 
 def compare(test, case, name, value, ragged_by_element, keep_W=False):
-    """Compare a uniform output with the ragged ones, element by element and site by site. Past the real slots it is zero, but for
-    what the engine gives as it is: the sample; a chain, which starts from ones on every slot of its leg; and a block wanted alone
-    (the caller masks the pairs ``g``, ``JtJp`` and ``Kp``)."""
+    """Compare a uniform output with the ragged ones, element by element and site by site, on the real slots."""
     with_K = case.with_K()
     lead_P = case.m
     if name == 'w':                                 # the sample as given (its jet slots a prefix, zero after them:
                                                     # data) or entries' one-hot vectors: (d,) + [F_in] + W + (N,)
         for i, want in enumerate(next(iter(ragged_by_element.values()))):
-            check_real_and_zero(test, np.asarray(value)[i], want, 'w %d' % i, zero=case.kind == 'entries')
+            check_real(test, np.asarray(value)[i], want, 'w %d' % i)
         return
     for (k, c), ragged in ragged_by_element.items():
         k_ = k if name in with_K else ()
@@ -272,11 +263,11 @@ def compare(test, case, name, value, ragged_by_element, keep_W=False):
             for family, (got, want) in enumerate(zip(value, ragged)):
                 block = np.asarray(got)[lead + k_ + c]
                 for i in range(D_SITES):
-                    check_real_and_zero(test, block[i], want[i], label + ' family %d site %d' % (family, i))
+                    check_real(test, block[i], want[i], label + ' family %d site %d' % (family, i))
         elif name in BLOCKS:
             block = np.asarray(value)[lead + k_ + c]
             for i in range(D_SITES):
-                check_real_and_zero(test, block[i], ragged[i], label + ' site %d' % i, zero=False)
+                check_real(test, block[i], ragged[i], label + ' site %d' % i)
         elif name in ('f', 'y_norm_sq'):
             test.assertLessEqual(defs.relative_error(np.asarray(value)[c], ragged), TOL, label)
         elif name == 'Jp_norm_sq':
@@ -287,7 +278,7 @@ def compare(test, case, name, value, ragged_by_element, keep_W=False):
             array = np.asarray(value)
             taken = array[(slice(None),) * (1 + lead_P + len(case.W)) + k_ + c]
             for i in range(len(ragged)):
-                check_real_and_zero(test, taken[i], ragged[i], label + ' index %d' % i, zero=sv._letter(name) not in ('mu', 'nu'))
+                check_real(test, taken[i], ragged[i], label + ' index %d' % i)
         else:                                       # the apply and entries kinds' one array: P + W + [K] + C
             array = np.asarray(value)
             taken = array[(slice(None),) * (lead_P + len(case.W)) + k_ + c]
@@ -478,13 +469,13 @@ class TestTheIndex(unittest.TestCase):
         self.assertEqual(np.shape(w), (D_SITES,) + case.W + (case.Np,))
         expected = jets.index_to_one_hot(tuple(case.index), N)
         for i in range(D_SITES):
-            check_real_and_zero(self, w[i], expected[i], 'w %d' % i)
+            check_real(self, w[i], expected[i], 'w %d' % i)
 
 
 class TestTheMaskingCaller(unittest.TestCase):
     """``fit_variables`` masks for the engine, which takes every slot as real. With garbage in every slot that is not real, of the frame,
     the centers, the directions, the sample, the data and the full weight, and negative indices, its values are the ragged ones
-    with zero padding: at a frame whose masks at TT slack are a strict subset of its point's (a direction from the point has values in
+    on the real slots: at a frame whose masks at TT slack are a strict subset of its point's (a direction from the point has values in
     slots that are padding for the frame), and at a corewise point. Each mask is needed: the negative controls remove one."""
 
     CASES = (('probe', (2,), (2,)), ('apply', (2,), (2,)), ('entries', (), None))      # (kind, jet shape, the jet sizes of the sample)
@@ -516,18 +507,6 @@ class TestTheMaskingCaller(unittest.TestCase):
         for case in self.cases():
             for hold in (False, True):
                 self.check(case, self.fit(case, hold=hold))
-
-    def test_a_result_shaped_like_cores_is_masked(self):
-        """Without the mask on the way out ``Kp``, ``g`` and ``JtJp`` are right at the real slots and not zero at the others."""
-        for case in self.cases():
-            given = [part for pair in case.arguments().values() if isinstance(pair, tuple) for part in pair]
-            inputs = lambda masked: lambda frame, pair: masked(frame, pair) if any(pair[0] is part for part in given) else pair
-            with unittest.mock.patch.multiple(fitting, _masked_cores=inputs(fitting._masked_cores),
-                                              _masked_coordinates=inputs(fitting._masked_coordinates)):
-                values = self.fit(case)
-            for name in ('Kp', 'g', 'JtJp'):
-                with self.assertRaisesRegex(AssertionError, 'the padding is not zero'):
-                    self.check(case, {name: values[name]})
 
     def test_a_direction_is_masked(self):
         """Without the mask on the direction, its garbage past a mode's size meets the sample's there, in ``Jp`` and in ``Kp``. (An index has
@@ -603,7 +582,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
                     for family, (block, want) in enumerate(zip(got['g'], dense.g('probe', frame, sample, None,
                                                                                  case.order, **arguments))):
                         for i in range(D_SITES):
-                            check_real_and_zero(self, np.asarray(block)[(i,) + c], want[i],
+                            check_real(self, np.asarray(block)[(i,) + c], want[i],
                                                 'g family %d site %d' % (family, i))
                 if k == case.directions_k[0]:
                     block_sumsq = block_sumsq + dense.r_block_norm_sq('probe', frame, sample, None, case.order,

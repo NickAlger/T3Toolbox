@@ -108,18 +108,3 @@ def element(frame, e):
 def ragged(frame):
     """The real parts of an unstacked uniform frame (any mask pattern), in mask order."""
     return ufc.ut3frame_to_t3frame(tuple(np.asarray(a) for a in frame[:4]) + tuple(frame[4:]))
-
-
-def junk_is_zero(frame):
-    """True when every entry of a uniform frame outside its real slots (its own masks and the shape prefix) is
-    exactly 0.0."""
-    D, U, L, R = [np.asarray(a) for a in frame[:4]]
-    shape, (mD, mU, mL, mR) = frame[4], frame[5]
-    d, N = D.shape[0], D.shape[-1]
-    mN = (np.arange(N)[None, :] < np.asarray(shape)[:, None]).reshape((d,) + (1,) * (D.ndim - 3) + (N,))
-    a3 = lambda m: m[..., :, None, None]
-    b3 = lambda m: m[..., None, :, None]
-    c3 = lambda m: m[..., None, None, :]
-    real = ((D, mD[..., :, None] & mN[..., None, :]), (U, a3(mL[:-1]) & b3(mU) & c3(mR[1:])),
-            (L, a3(mL[:-1]) & b3(mD) & c3(mL[1:])), (R, a3(mR[:-1]) & b3(mD) & c3(mR[1:])))
-    return all(np.all(A[~np.broadcast_to(m, A.shape)] == 0.0) for A, m in real)

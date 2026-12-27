@@ -148,7 +148,7 @@ class InputLaw:
 
     def packed_mode_dual(self, block):
         """A packed block of ``X*`` on the mode axis, ``(d,) + ... + (N,)`` (a uniform Tucker or ``V`` block): times
-        ``Delta_i`` padded with ones to ``N`` (the padding is zero by the masks, so its factor does not matter)."""
+        ``Delta_i`` padded with ones to ``N`` (what the padding holds is not compared, so its factor does not matter)."""
         block = np.asarray(block)
         N = block.shape[-1]
         pad = np.ones((len(self.deltas), N))

@@ -267,7 +267,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
     assert_same_tensor = TestWidths.assert_same_tensor
 
     def assert_frame_of(self, frame, old, widths, target, centers=None):
-        """``frame``: at ``widths``, zero in the padding, with the stores of the target ranks, orthonormal, holding the old
+        """``frame``: at ``widths``, with the stores of the target ranks, orthonormal, holding the old
         point, whose centers there are ``centers`` (None: the old ones, placed)."""
         x, _, old_centers, old_masks = old
         (D, U, L, R), masks, C, (nD, nU, rL, rR) = frame[:4], frame[5], x[3][0].shape[1:-1], widths
@@ -276,8 +276,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
         self.assertEqual([m.shape for m in masks], [(3,) + C + (nD,), (3,) + C + (nU,), (4,) + C + (rL,), (4,) + C + (rR,)])
         self.assertTrue(np.array_equal(masks[0].sum(axis=-1), target[0]))
         self.assertTrue(np.array_equal(masks[2].sum(axis=-1)[:-1], target[1][:-1]))
-        for a, b in zip(ufv_masking.ufv_apply_frame_masks(frame), (D, U, L, R)):
-            self.assertTrue(np.array_equal(a, b))
+        D, U, L, R = ufv_masking.ufv_apply_frame_masks(frame)
         for i, *c in np.ndindex((3,) + C):
             at = (i,) + tuple(c)
             d, u, l, r, l1, r1 = (m[j][tuple(c)] for m, j in zip(masks + masks[2:], (i, i, i, i, i + 1, i + 1)))

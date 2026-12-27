@@ -30,6 +30,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.entries as bentries
 import t3toolbox.backend.sampling.probing as bprobing
@@ -148,6 +149,7 @@ def families(kind, order):
     o = {} if kind == 'entries' else {'order': order}
     m = BACKEND[kind]
     T, UT = t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
+    real = lambda g: ufv_masking.ufv_apply_coordinates_masks(g.coordinates, g.shape, g._coordinate_masks)     # a uniform covector's real entries
     out = [
         ('tv', 'frame', lambda b, s, c, dd: getattr(m, 'tv_%s_transpose' % kind)(b, s, c, **o), 'coordinates'),
         ('t3 corewise transpose', 'point',
@@ -169,7 +171,7 @@ def families(kind, order):
          lambda b, s, c, dd: getattr(bvf.T3Frame(*b), '%s_transpose' % kind)(s, c, **o).coordinates,
          'coordinates'),
         ('UT3Frame', 'frame',
-         lambda b, s, c, dd: getattr(_uframe(b), '%s_transpose' % kind)(_pv(s, order), _pv(c), **o).coordinates,
+         lambda b, s, c, dd: real(getattr(_uframe(b), '%s_transpose' % kind)(_pv(s, order), _pv(c), **o)),
          'packed'),
         ('TT corewise transpose', 'point',
          lambda b, s, c, dd: getattr(T(*b), '%s_corewise_transpose' % kind)(s, c, **o).coordinates, 'tucker'),
@@ -177,11 +179,10 @@ def families(kind, order):
          lambda b, s, c, dd: getattr(T(*b), '%s_corewise_hessian' % kind)(
              s, c, _cwd.direction(T(*b), dd), **o).coordinates, 'tucker'),
         ('UTT corewise transpose', 'point',
-         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_transpose' % kind)(_pv(s, order), _pv(c),
-                                                                                 **o).coordinates, 'packed'),
+         lambda b, s, c, dd: real(getattr(_upoint(b), '%s_corewise_transpose' % kind)(_pv(s, order), _pv(c), **o)), 'packed'),
         ('UTT corewise hessian', 'point',
-         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_hessian' % kind)(
-             _pv(s, order), _pv(c), _cwd.direction(_upoint(b), _upoint(dd).data[:2]), **o).coordinates,
+         lambda b, s, c, dd: real(getattr(_upoint(b), '%s_corewise_hessian' % kind)(
+             _pv(s, order), _pv(c), _cwd.direction(_upoint(b), _upoint(dd).data[:2]), **o)),
          'packed'),
     ]
     if kind == 'entries':

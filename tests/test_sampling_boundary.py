@@ -25,6 +25,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.corewise_vectors as cv
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.sampling.sampling_variables as sv
 
 UT3 = ut3.UniformTuckerTensorTrain
@@ -351,8 +352,10 @@ class TestTransposes(_Case):
         c = self.rng.standard_normal(W + (2, u.r, u.r))                 # the uniform layer: W + C + (r, r)
         each = u.apply_corewise_transpose(PV.pack(ww, N=u.N), c, sum_over_samples=False, **legs)
         whole = u.apply_corewise_transpose(PV.pack(ww, N=u.N), c, **legs)
-        for got, expected in zip(each.data[:2], whole.data[:2]):
-            self.assertClose(got.sum(axis=1), expected)                 # (d,) + W + C + ...: W after the mode axis
+        real = lambda pair: ut3_masking.ut3_apply_masks((*pair, u.shape), u.masks.data)[:2]
+        summed = tuple(a.sum(axis=1) for a in each.data[:2])            # (d,) + W + C + ...: W after the mode axis
+        for got, expected in zip(real(summed), real(whole.data[:2])):
+            self.assertClose(got, expected)
 
     def test_the_corewise_hessians(self):
         """The Hessian of ``<c, z(x)>`` applied to ``v`` is the derivative of the transpose along ``v``, a polynomial
@@ -558,8 +561,9 @@ class TestAcrossACut(_Case):
         g = u.apply_corewise_transpose(PV.pack(ww, N=8), c, incoming_left=lam, incoming_right=rho)
         ga = a.apply_corewise_transpose(PV.pack(ww[:2], N=8), c, incoming_left=lam, incoming_right=back)
         gb = b.apply_corewise_transpose(PV.pack(ww[2:], N=8), c, incoming_left=message, incoming_right=rho)
-        for part in (0, 1):
-            self.assertClose(np.concatenate([ga.data[part], gb.data[part]]), g.data[part])
+        real = lambda pair: ut3_masking.ut3_apply_masks((*pair, u.shape), u.masks.data)[:2]
+        for got, expected in zip(real(tuple(np.concatenate(parts) for parts in zip(ga.data[:2], gb.data[:2]))), real(g.data[:2])):
+            self.assertClose(got, expected)
         # a tangent at a uniform frame, cut in two
         legs = dict(incoming_left='open', incoming_right='open')
         frame = t3m.MANIFOLD.base_point(u).frame

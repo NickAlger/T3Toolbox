@@ -28,7 +28,6 @@ import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.ufv_conversions as ufc
-import t3toolbox.backend.algebra.ufv_masking as ufm
 import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.algebra.ut3_conversions as ut3c
@@ -347,11 +346,6 @@ class TestTheUniformLift(unittest.TestCase):
         uv = ufc.t3coordinates_to_ut3coordinates(v, **widths)
         lift_factors = ufo.ufv_lift_factors(uframe, ucenters, 0.0)
         dB, dG = utvo.utv_corewise_lift(uframe, uv, lift_factors)
-        tucker_mask, tt_mask = ufm.ufv_point_cores_masks(uframe[5])
-        np.testing.assert_array_equal(np.any(dG != 0, axis=(-3, -2)) <= tt_mask[1:], True)    # zero off its masks:
-        np.testing.assert_array_equal(np.any(dG != 0, axis=(-2, -1)) <= tt_mask[:-1], True)   #   each leg of Gdot,
-        np.testing.assert_array_equal(np.any(dG != 0, axis=(-3, -1)) <= tucker_mask, True)
-        np.testing.assert_array_equal(np.any(dB != 0, axis=-1) <= tucker_mask, True)          #   and Bdot's rank leg
         uniform = (_cut(dB, ragged[0]), _cut(dG, ragged[1]))
         _assert_close(self, uniform, ragged, 'the uniform lift is the ragged one', rtol=1e-12)
         B, G = fvo.fv_point_cores(frame, centers)

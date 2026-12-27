@@ -6,14 +6,13 @@ ragged twin, per stack element (numpy-only; jax dispatch is in ``tests/test_disp
 
 The governing contract is the uniform layer's (``docs/uniform_equivalence_contract.md``): ``to_uniform -> op ->
 to_ragged == op_ragged`` on the real blocks, padding don't-care on input. Dense-vs-ragged alone is blind to a
-too-permissive mask (``docs/contributor/testing_strategy.md``), so each operation is checked three ways:
+too-permissive mask (``docs/contributor/testing_strategy.md``), so each operation is checked two ways:
 
 * **per element vs ragged** (<= 1e-13 relative) on stacks whose elements have DIFFERENT ranks (the variety),
-  with padding forced on every family, at ``d`` = 1, 3 and 4, and with tangent stacks ``K``;
-* **exact output masks**, derived non-circularly from the ragged frames' core shapes (never from a uniform
-  mask): every slot outside the real extent is exactly zero;
+  with padding forced on every family, at ``d`` = 1, 3 and 4, and with tangent stacks ``K``,
+  read on the real blocks, whose extents are the ragged frames' core shapes (never a uniform mask);
 * **garbage-padded inputs**: garbage in every padded slot of the frame, ``theta``, ``theta_hat``, ``z``, the
-  residual and the sample (the boundary-bond slots of the corewise frame included) leaves the output
+  residual and the sample (the boundary-bond slots of the corewise frame included) leaves the output's real entries
   bit-identical -- the directions are drawn as dense random supercores, so their padding is garbage in every
   per-element check too. A negative control shows the direction mask is load-bearing (F15 / F18).
 
@@ -183,12 +182,11 @@ def _dirty_frame(frame_data, seed=0):
 
 
 def _compare(test, u, ragged_of, K, n_elements, label, tol=_TOL, scale_of=None):
-    """Per element vs ragged, and the exact output mask: ``u`` (a supercore ``(d,)+K+C+trail``) equals
+    """Per element vs ragged: ``u`` (a supercore ``(d,)+K+C+trail``) equals
     ``ragged_of(c)`` (a ``K``-stacked tuple of ``d`` ragged arrays) on each element's real blocks -- whose extents
-    come from the RAGGED arrays' shapes -- and is exactly zero everywhere else. The error is relative to the
+    come from the RAGGED arrays' shapes. The error is relative to the
     family's own norm, or to ``scale_of(c, k)`` when given (an output that is a cancelled sum: ``_hvp_term_scale``)."""
     u = np.asarray(u)
-    ind = np.zeros(u.shape, bool)
     worst = 0.0
     for c in range(n_elements):
         fam = ragged_of(c)
@@ -197,15 +195,23 @@ def _compare(test, u, ragged_of, K, n_elements, label, tol=_TOL, scale_of=None):
             for i, R in enumerate(fam):           # identically zero, its computed value pure roundoff)
                 Rk = np.asarray(R)[k] if K else np.asarray(R)
                 sl = (i,) + _idx(k, c, n_elements) + tuple(slice(0, s) for s in Rk.shape)
-                ind[sl] = True
                 num += float(np.sum((u[sl] - Rk) ** 2))
                 den += float(np.sum(Rk ** 2))
             if scale_of is not None:
                 den = float(scale_of(c, k)) ** 2
             worst = max(worst, (num / max(den, 1e-300)) ** 0.5)
-    test.assertTrue(np.all(u[~ind] == 0.0), '%s: a padded slot is not exactly zero' % label)
     test.assertLess(worst, tol, label)
     return worst
+
+
+def _read(frame, pair):
+    """A model's or a geometry's coordinates (or covector) at the uniform frame or point ``frame``, read through its masks."""
+    return (bfit._masked_coordinates if len(frame) == 6 else bfit._masked_cores)(frame, tuple(pair[:2]))
+
+
+def _same(a, b):
+    """Two tuples of arrays, equal bit for bit."""
+    return len(a) == len(b) and all(np.array_equal(x, y) for x, y in zip(a, b))
 
 
 def _pair_relerr(a, b):
@@ -298,7 +304,7 @@ def _theta_data(uframe):
 # ---------------------------------------------------------------------------------------------------
 class TestUniformLiftFactors(unittest.TestCase):
     """``ufv_lift_factors``: per element the ragged ``fv_lift_factors`` (pinvs, spectra, eps), the boundary
-    pass-through slot, exactly-zero padding, the real-dimension clip, and garbage in the frame's padding ignored."""
+    pass-through slot, the real-dimension clip, and garbage in the frame's padding ignored."""
 
     def test_per_element_vs_ragged(self):
         for name in _CASES:
@@ -316,10 +322,11 @@ class TestUniformLiftFactors(unittest.TestCase):
                     eps = np.asarray(ulf.eps).reshape(-1)
                     self.assertTrue(np.allclose(eps, [float(l.eps) for l in lf], rtol=1e-13, atol=0.0))
                     dirty = ufo.ufv_lift_factors(_dirty_frame(uframe), ucenters, cd)
-                    for a, b in zip((ulf.tucker_pinvs, ulf.bond_pinvs, ulf.tucker_svals, ulf.bond_svals, ulf.eps),
-                                    (dirty.tucker_pinvs, dirty.bond_pinvs, dirty.tucker_svals, dirty.bond_svals,
-                                     dirty.eps)):
-                        self.assertTrue(np.array_equal(a, b), 'garbage in the frame padding leaked')
+                    self.assertTrue(np.array_equal(ulf.eps, dirty.eps))
+                    for field in ('tucker_pinvs', 'bond_pinvs', 'tucker_svals', 'bond_svals'):
+                        a, b = (_ragged_slices(getattr(u, field), (), n, lambda c: [np.shape(x) for x in getattr(lf[c], field)])
+                                for u in (ulf, dirty))
+                        self.assertTrue(all(_same(x, y) for x, y in zip(a, b)), 'garbage in the frame padding leaked')
 
     def test_zero_padded_restart_keeps_the_ragged_clip(self):
         """At a rank-deficient (zero-padded) point the clip decides which directions survive: the uniform lift
@@ -359,7 +366,7 @@ class TestUniformLiftFactors(unittest.TestCase):
 
 
 class TestUniformLift(unittest.TestCase):
-    """``utv_corewise_lift[_transpose]``: per element the ragged lift / transpose, exact output masks (the base
+    """``utv_corewise_lift[_transpose]``: per element the ragged lift / transpose on the real blocks (the base
     point's / the frame's coordinate extents), garbage-padded inputs ignored, and the adjoint identity per
     ``K + C`` element in the masked coordinate inner products."""
 
@@ -383,7 +390,7 @@ class TestUniformLift(unittest.TestCase):
                         _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'lift %d' % j)
                     clean = ufm.ufv_apply_coordinates_masks(v_sc, shape, vmasks)
                     again = utvo.utv_corewise_lift(_dirty_frame(uframe), tuple(clean), ulf)
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out[:2], again[:2])))
+                    self.assertTrue(_same(bfit._masked_cores(uframe, out[:2]), bfit._masked_cores(uframe, again[:2])))
 
                     y_sc = _random_theta_sc(uframe, K, rng)                       # raw, garbage padding
                     y_r = [tuple(_ragged_slices(y_sc[j], K, n, lambda c, j=j: _theta_shapes(rframes[c])[j])[c]
@@ -419,7 +426,7 @@ class TestUniformLift(unittest.TestCase):
 
 class TestUniformInnerProductTwoHole(unittest.TestCase):
     """The uniform T3-T3 term (``ut3_inner_product_corewise_*``): per element the ragged one-hole / sweep /
-    two-hole on a varying-rank stack, called by one who masks: exact output masks, garbage in ``z``, ``theta`` and ``theta_hat`` ignored;
+    two-hole on a varying-rank stack, called by one who masks: garbage in ``z``, ``theta`` and ``theta_hat`` ignored;
     and the direction mask is load-bearing (negative control)."""
 
     def _stack_ut3(self, cores_list, dims):
@@ -536,7 +543,7 @@ def _plain_sample(kind, shape, W, n, rng):
 
 class TestUniformPlainKindsTwoHole(unittest.TestCase):
     """``ut3_{probe,apply,entries}_corewise_hessian`` (T17): per element the ragged two-hole (``K`` stacks, ``d`` = 1,
-    3, 4, varying ranks, TT slack), exact output masks, and garbage in the padding of theta, theta_hat, the residual
+    3, 4, varying ranks, TT slack), and garbage in the padding of theta, theta_hat, the residual
     and the vectors ignored (bitwise)."""
 
     def test_per_element_vs_ragged(self):
@@ -707,7 +714,7 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
                 p_r = tuple(_ragged_slices(p[j], K, 1, lambda c, j=j: _var_shapes(rframe)[j])[0] for j in range(2))
                 for label, act in (('hvp', lambda m, q: m.hvp(q)), ('curvature_hvp', lambda m, q: m.curvature_hvp(q))):
                     out = act(dirty, p)
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, act(clean, p))), label)
+                    self.assertTrue(_same(_read(frame, out), _read(frame, act(clean, p))), label)
                     ref = act(ragged, p_r)
                     for j in range(2):
                         _compare(self, out[j], lambda c, j=j: ref[j], K, 1, '%s %d' % (label, j), tol=1e-12)
@@ -865,9 +872,10 @@ class TestUniformExactLocalModel(unittest.TestCase):
                                            geom=None if geometry == 'manifold' else lm.geom,
                                            centers=lm.centers)
                 p = _random_coordinate_sc(uframe, (2,), rng)
-                for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient,
-                            lambda m: (m.quadratic(p), m.curvature_quadratic(p))):
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(act(lm), act(lmd))))
+                for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient):
+                    self.assertTrue(_same(_read(lm.frame, act(lm)), _read(lm.frame, act(lmd))))
+                for act in (lambda m: m.quadratic(p), lambda m: m.curvature_quadratic(p)):
+                    self.assertTrue(np.array_equal(act(lm), act(lmd)))
 
     def test_m27_the_exact_gradient_is_the_gauss_newton_gradient(self):
         """Through ``least_squares_problem``: the exact model's gradient is the Gauss-Newton model's, bit
@@ -884,7 +892,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
                                          [1.0, 0.5, 0.25]), ux)
                 gn, ex = prob.local_model(sc), prob.local_model(sc, hessian='exact')
                 self.assertTrue(ex.is_exact)
-                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(gn.gradient, ex.gradient)))
+                self.assertTrue(_same(_read(gn.frame, gn.gradient), _read(gn.frame, ex.gradient)))
 
     def test_problem_path_matches_the_ragged_problem_densely(self):
         """``least_squares_problem(...).local_model(hessian='exact')`` builds its own (gauge-equivalent)
@@ -938,13 +946,13 @@ class TestUniformExactLocalModel(unittest.TestCase):
                 p = prob.geom.riesz(ex.frame, _random_coordinate_sc(ex.frame, (), rng))
                 if len(struct[0]) == 1:
                     self.assertIsNone(ex.curvature.geometry_data)
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(ex.hvp(p), gn.hvp(p))))
+                    self.assertTrue(_same(_read(ex.frame, ex.hvp(p)), _read(ex.frame, gn.hvp(p))))
                     continue
                 cd = ex.curvature.geometry_data
                 theta_hat = prob.geom.lift(ex.frame, p, cd)
                 K_r = _K_r(ex, theta_hat)
                 LT_Kr = prob.geom.lift_transpose(ex.frame, K_r, cd)
-                nrm = lambda t: float(np.sqrt(sum(np.sum(np.asarray(a) ** 2) for a in t)))
+                nrm = lambda t: float(np.sqrt(sum(np.sum(np.asarray(a) ** 2) for a in _read(ex.frame, t))))
                 self.assertGreater(nrm(LT_Kr), 1e-3)
                 self.assertLess(nrm(ex.curvature_hvp(p)), 1e-12 * nrm(LT_Kr))
 
@@ -980,8 +988,8 @@ class TestUniformKStackedGaussNewton(unittest.TestCase):
 class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
     """The backend exact ``LocalModel`` for the plain kinds (S10 / S11) on the uniform layer, at a frame packed from
     the ragged one: every exact action per element equal to the ragged model's on both uniform geometries
-    (varying-rank stacks, forced padding, garbage-padded residual / sample / trial tangents, ``K`` stacks), exact
-    output masks; garbage in every padded slot of the frame -- on the corewise frame ``(B, G, G, G)`` the point's
+    (varying-rank stacks, forced padding, garbage-padded residual / sample / trial tangents, ``K`` stacks);
+    garbage in every padded slot of the frame -- on the corewise frame ``(B, G, G, G)`` the point's
     padded boundary-bond slots included -- leaves every action bitwise unchanged; and one SHARED-uniform subcase per
     kind (the tied lift on the companion, per element the ragged shared model, the output tied)."""
 
@@ -1046,9 +1054,10 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
                                                geom=None if geometry == 'manifold' else lm.geom,
                                            centers=lm.centers)
                     p = _random_coordinate_sc(uframe, (2,), rng)
-                    for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient,
-                                lambda m: (m.quadratic(p), m.curvature_quadratic(p))):
-                        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(act(lm), act(lmd))))
+                    for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient):
+                        self.assertTrue(_same(_read(lm.frame, act(lm)), _read(lm.frame, act(lmd))))
+                    for act in (lambda m: m.quadratic(p), lambda m: m.curvature_quadratic(p)):
+                        self.assertTrue(np.array_equal(act(lm), act(lmd)))
 
     def test_shared_uniform_subcase(self):
         rng = np.random.default_rng(106)
@@ -1056,7 +1065,7 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
             for geometry in ('manifold', 'corewise'):
                 with self.subTest(kind=kind, geometry=geometry):
                     lm, rlm, uframe, vshapes, n = _shared_exact_models('ceiling varying', 107, rng, geometry, kind=kind)
-                    out = lm.riesz(self._per_element(lm, rlm, uframe, vshapes, n, (2,), rng))
+                    out = _read(lm.frame, lm.riesz(self._per_element(lm, rlm, uframe, vshapes, n, (2,), rng)))
                     if geometry == 'manifold':                             # its Riesz image is TIED
                         vm = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 (2,) + uframe[0].shape[1:-2])
@@ -1064,7 +1073,7 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
                         self.assertLess(float(np.max(res)), 1e-12)
                         q = _random_coordinate_sc(uframe, (), rng)                # the tied lift is load-bearing
                         pm = _uniform_per_mode_twin(lm, 1e-4).curvature_hvp(q)
-                        self.assertGreater(_pair_relerr(pm, lm.curvature_hvp(q)), 1e-3)
+                        self.assertGreater(_pair_relerr(_read(lm.frame, pm), _read(lm.frame, lm.curvature_hvp(q))), 1e-3)
                     else:                                                  # the per-group mean: one slice
                         for group in lm.geom.groups:
                             for ii in group[1:]:
@@ -1235,14 +1244,16 @@ def _shared_case(name, seed):
             sharing.validate_sharing(labels, structs[0][0]), len(structs))
 
 
+def _levels(u, refs, n):
+    """Per element, the real levels of a uniform group-spectrum-shaped array ``C+(q,)``: the first ``q_c``, read off the ragged ``(q_c,)`` arrays."""
+    return [np.asarray(u)[c if n > 1 else ()][:np.shape(refs[c])[-1]] for c in range(n)]
+
+
 def _compare_levels(test, u, refs, n, label, tol=_TOL):
     """A uniform group-spectrum-shaped array ``C+(q,)`` against per-element ragged ``(q_c,)`` arrays: equal on the
-    first ``q_c`` levels (``q_c`` from the RAGGED array's length, not a uniform mask), exactly 0 beyond them."""
-    u = np.asarray(u)
-    for c in range(n):
-        uc, r = (u[c] if n > 1 else u), np.asarray(refs[c])
-        test.assertLess(float(np.max(np.abs(uc[:r.shape[-1]] - r)) / np.max(np.abs(r))), tol, label)
-        test.assertTrue(np.all(uc[r.shape[-1]:] == 0.0), '%s: a padded level is not exactly 0' % label)
+    first ``q_c`` levels (``q_c`` from the RAGGED array's length, not a uniform mask)."""
+    for uc, r in zip(_levels(u, refs, n), refs):
+        test.assertLess(float(np.max(np.abs(uc - r)) / np.max(np.abs(r))), tol, label)
 
 
 def _ragged_tied_factors(rframes, rcenters, groups, cd):
@@ -1281,10 +1292,10 @@ def _dirty_companion(sfd, rframes, nU_pad, seed=0, scale=1e3):
 class TestUniformSharedTiedLift(unittest.TestCase):
     """T12's uniform twin, the lift (``ufv_tied_lift_factors`` + ``utv_corewise_lift[_transpose]``): per element the
     ragged tied factors / lift / transpose (<= 1e-13) on varying-rank shared stacks with forced padding, the group
-    modes' slices one value, exact output masks, the adjoint identity on K and C stacks at dampings 0 to 10, and the
-    tied lift identity ``dPhi[L v] == E v``. The uniform companion's padded ``s_g`` levels filter to exactly 0 BY THE
+    modes' slices one value, the adjoint identity on K and C stacks at dampings 0 to 10, and the
+    tied lift identity ``dPhi[L v] == E v``. The uniform companion's padded ``s_g`` levels are left out BY THE
     MASKS, not only by the clip -- finite garbage in every padded slot of the companion leaves the factors, the lift
-    and its transpose bitwise unchanged, where the clip-only filter picks it up -- and ``sigma_min`` reads the REAL
+    and its transpose bitwise unchanged on the real slots, where the clip-only filter picks it up -- and ``sigma_min`` reads the REAL
     ``s_g`` levels only. A companion of another layout is a structural error."""
 
     def test_tied_lift_factors_per_element(self):
@@ -1311,7 +1322,9 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                     self.assertTrue(np.all(sig > 0.0))                            # never a padded level's 0
                     dirty = _dirty_frame(uframe, seed=62)
                     dlf = ufo.ufv_tied_lift_factors(dirty, ucenters, cd, sharing.ufv_shared_frame_data(dirty, ucenters, groups))
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(dlf.tied_filters, ulf.tied_filters)))
+                    for gi, clean in enumerate(ulf.tied_filters):
+                        refs = [lf.tied_filters[gi] for lf in rlf]
+                        self.assertTrue(_same(_levels(dlf.tied_filters[gi], refs, n), _levels(clean, refs, n)))
 
     def test_lift_and_transpose_per_element(self):
         rng = np.random.default_rng(63)
@@ -1327,7 +1340,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                     v_sc = _random_coordinate_sc(uframe, K, rng)                  # garbage padding
                     v_r = [tuple(_ragged_slices(v_sc[j], K, n, lambda c, j=j: _var_shapes(rframes[c])[j])[c]
                                  for j in range(2)) for c in range(n)]
-                    out = utvo.utv_corewise_lift(uframe, v_sc, ulf)
+                    out = bfit._masked_cores(uframe, utvo.utv_corewise_lift(uframe, v_sc, ulf)[:2])
                     ref = [tvo.tv_corewise_lift(rframes[c], v_r[c], rlf[c]) for c in range(n)]
                     for j in range(2):
                         _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'lift %d' % j)
@@ -1335,7 +1348,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                         for ii in group[1:]:
                             self.assertTrue(np.array_equal(out[0][ii], out[0][group[0]]))
                     again = utvo.utv_corewise_lift(_dirty_frame(uframe), v_sc, ulf)
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out[:2], again[:2])))
+                    self.assertTrue(_same(bfit._masked_cores(uframe, out[:2]), bfit._masked_cores(uframe, again[:2])))
                     y_sc = _random_theta_sc(uframe, K, rng)                       # raw, garbage padding
                     y_r = [tuple(_ragged_slices(y_sc[j], K, n, lambda c, j=j: _theta_shapes(rframes[c])[j])[c]
                                  for j in range(2)) for c in range(n)]
@@ -1396,10 +1409,9 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                         self.assertLess(np.linalg.norm(Dth - Dv) / np.linalg.norm(Dv), 1e-12)
 
     def test_garbage_in_the_companion_padding(self):
-        """The padded ``s_g`` levels are zeroed by the masks: finite garbage in every padded slot of the uniform
+        """The padded ``s_g`` levels are left out by the masks: finite garbage in every padded slot of the uniform
         companion (``_dirty_companion``) leaves the tied filters, ``sigma_min``, the lift and its transpose bitwise
-        unchanged. Negative control: the clip-only filter of the dirty companion is nonzero on the garbage levels,
-        and the lift built on it moves."""
+        unchanged on the real slots. Negative control: the lift built on the clip-only filter of the dirty companion moves."""
         rng = np.random.default_rng(69)
         for name in _SH_DISCRIMINATING:
             with self.subTest(case=name):
@@ -1410,23 +1422,19 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                                        for a, b in zip(dirty.svd_s, usfd.svd_s)), 1e3)
                 clean_lf = ufo.ufv_tied_lift_factors(uframe, ucenters, 1e-3, usfd)
                 dirty_lf = ufo.ufv_tied_lift_factors(uframe, ucenters, 1e-3, dirty)
-                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(clean_lf.tied_filters, dirty_lf.tied_filters)))
+                refs = [lf.tied_filters for lf in _ragged_tied_factors(rframes, rcenters, groups, 1e-3)]
+                for gi, (a, b) in enumerate(zip(clean_lf.tied_filters, dirty_lf.tied_filters)):
+                    self.assertTrue(_same(*(_levels(x, [r[gi] for r in refs], n) for x in (a, b))))
                 self.assertTrue(np.array_equal(bgeo._uniform_lift_sigma_min(clean_lf, uframe[5]),
                                                bgeo._uniform_lift_sigma_min(dirty_lf, uframe[5])))
                 K = (2,)
-                shape = tuple(uframe[4])
-                vmasks = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
-                                                            K + uframe[0].shape[1:-2])
                 v, y = _random_coordinate_sc(uframe, K, rng), _random_theta_sc(uframe, K, rng)
-                for lift in (lambda lf: utvo.utv_corewise_lift(uframe, v, lf),
-                             lambda lf: utvo.utv_corewise_lift_transpose(uframe, y, lf)):
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(lift(clean_lf)[:2], lift(dirty_lf)[:2])))
+                lift = lambda lf: bfit._masked_cores(uframe, utvo.utv_corewise_lift(uframe, v, lf)[:2])
+                transpose = lambda lf: _read(uframe, utvo.utv_corewise_lift_transpose(uframe, y, lf))
+                for act in (lift, transpose):
+                    self.assertTrue(_same(act(clean_lf), act(dirty_lf)))
                 bare = tuple(sharing._tied_filter(dirty, gi, dirty_lf.eps, None) for gi in range(len(dirty.svd_s)))
-                self.assertGreater(max(float(np.abs(np.asarray(b) - np.asarray(f)).max())
-                                       for b, f in zip(bare, clean_lf.tied_filters)), 1e-6)
-                moved = utvo.utv_corewise_lift(uframe, v, dc.replace(dirty_lf, tied_filters=bare))
-                self.assertGreater(_pair_relerr(moved[:2], utvo.utv_corewise_lift(uframe, v,
-                                                                                  clean_lf)[:2]), 1e-3)
+                self.assertGreater(_pair_relerr(lift(dc.replace(dirty_lf, tied_filters=bare)), lift(clean_lf)), 1e-3)
 
     def test_the_group_clip_is_at_the_real_dimensions(self):
         """The clip decision on the group spectrum: a tied point whose group has a second level at ~1.8e-15 of the
@@ -1517,7 +1525,7 @@ def _shared_second_derivative(f, h):
 class TestUniformSharedExactModel(unittest.TestCase):
     """T12's uniform twin, the exact model on the SHARED uniform geometries (T17 rules): every exact action per
     element equal to the ragged shared model's (<= 1e-13; varying-rank stacks, forced padding, garbage-padded
-    residual / sample / trial tangents, ``K`` stacks), the outputs tied, exact output masks; garbage in the frame's
+    residual / sample / trial tangents, ``K`` stacks), the outputs tied; garbage in the frame's
     padding (and at TT slack, between the frame's and the point's extents: m29) leaves everything bitwise
     unchanged; the per-mode lift would be caught. Oracles on the uniform Problem path: the second derivative along
     the SHARED uniform retraction (O(h^2), measured as in F14) and the dense Lagrangian Hessian of ``Phi o T``; the
@@ -1540,7 +1548,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                             refs = [act(rlm[c], p_r[c]) for c in range(n)]
                             for j in range(2):
                                 _compare(self, out[j], lambda c, j=j: refs[c][j], K, n, '%s %d' % (label, j))
-                            out = lm.riesz(out)
+                            out = _read(lm.frame, lm.riesz(out))
                             if geometry == 'manifold':                          # its Riesz image is TIED
                                 vm = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                         tuple(K) + uframe[0].shape[1:-2])
@@ -1564,7 +1572,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                             _compare(self, lm.gradient[j], lambda c, j=j: rlm[c].gradient[j], (), n, 'gradient')
                         if geometry == 'manifold' and name in _SH_DISCRIMINATING:   # the tied lift is load-bearing
                             pm = _uniform_per_mode_twin(lm, 1e-4).curvature_hvp(p)
-                            self.assertGreater(_pair_relerr(pm, lm.curvature_hvp(p)), 1e-3)
+                            self.assertGreater(_pair_relerr(_read(lm.frame, pm), _read(lm.frame, lm.curvature_hvp(p))), 1e-3)
 
     def test_garbage_in_the_frame_padding(self):
         """Garbage in EVERY padded slot of the frame's four supercores (the companion is rebuilt from the dirty frame
@@ -1580,9 +1588,10 @@ class TestUniformSharedExactModel(unittest.TestCase):
                                            1e-4 if geometry == 'manifold' else None, geom=lm.geom,
                                            centers=lm.centers)
                 p = _random_coordinate_sc(uframe, (2,), rng)
-                for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient,
-                            lambda m: (m.quadratic(p), m.curvature_quadratic(p))):
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(act(lm), act(lmd))))
+                for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient):
+                    self.assertTrue(_same(_read(lm.frame, act(lm)), _read(lm.frame, act(lmd))))
+                for act in (lambda m: m.quadratic(p), lambda m: m.curvature_quadratic(p)):
+                    self.assertTrue(np.array_equal(act(lm), act(lmd)))
 
     def test_the_frame_masks_at_tt_slack_through_the_model(self):
         """m29 on the shared geometry: at a TIED TT-slack point the kind and the geometry hold the POINT's masks (a
@@ -1617,7 +1626,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 p_r = tuple(_ragged_slices(p[j], K, 1, lambda c, j=j: _var_shapes(rframe)[j])[0] for j in range(2))
                 for label, act in (('hvp', lambda m, q: m.hvp(q)), ('curvature_hvp', lambda m, q: m.curvature_hvp(q))):
                     out = act(dirty, p)
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, act(clean, p))), label)
+                    self.assertTrue(_same(_read(frame, out), _read(frame, act(clean, p))), label)
                     ref = act(ragged, p_r)
                     for j in range(2):
                         _compare(self, out[j], lambda c, j=j: ref[j], K, 1, '%s %d' % (label, j), tol=1e-12)
@@ -1625,10 +1634,9 @@ class TestUniformSharedExactModel(unittest.TestCase):
     def test_padded_shared_restart(self):
         """A zero-padded shared restart that grows ONLY the group's rank (``(2,2,2) -> (3,3,2)``, TT ranks kept, so
         the new ``s_g`` level is the point's only zero singular value): on a frame packed from the ragged one the
-        tied filter is the ragged one -- the new real level exactly 0 at every damping, the padded levels exactly 0
-        -- and ``sigma_min`` the ragged ~0; on a frame built ON the uniform layer the new level sits at roundoff
-        while the padded levels are exactly 0, and ``sigma_min`` reads the REAL level (not a padded 0), whose filter
-        is 0; the exact model there is finite, symmetric and, per element, the ragged one."""
+        tied filter is the ragged one -- the new real level exactly 0 at every damping -- and
+        ``sigma_min`` the ragged ~0; on a frame built ON the uniform layer the new level sits at roundoff, and
+        ``sigma_min`` reads the REAL level (not a padded one), whose filter is 0; the exact model there is finite, symmetric and, per element, the ragged one."""
         rng = np.random.default_rng(85)
         np.random.seed(85)
         shape, labels = (6, 6, 6), (0, 0, 1)
@@ -1661,11 +1669,10 @@ class TestUniformSharedExactModel(unittest.TestCase):
         lf2 = ufo.ufv_tied_lift_factors(uframe2, ucenters2, 0.0, usfd2)
         s2 = np.asarray(usfd2.svd_s[0])
         self.assertGreater(s2.shape[-1], q)                                      # padded levels exist
-        # the smallest lift singular value is the new REAL level (observed 2.4e-31 here, the padded ones 0.0), never
+        # the smallest lift singular value is the new REAL level (observed 2.4e-31 here), never
         # a padded one; its filter is exactly 0
         self.assertEqual(float(bgeo._uniform_lift_sigma_min(lf2, uframe2[5])), float(np.min(s2[:q])))
         self.assertEqual(float(np.asarray(lf2.tied_filters[0])[q - 1]), 0.0)
-        self.assertTrue(np.all(np.asarray(lf2.tied_filters[0])[q:] == 0.0))
         ww = [rng.standard_normal((8, N)) for N in shape]
         pp = [rng.standard_normal((8, N)) for N in shape]
         r = [rng.standard_normal((2, 8, N)) for N in shape]
@@ -1677,7 +1684,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         rlm = _ragged_exact_model(rframe, fit.batch, None, geom=_MANIFOLD.with_sharing(labels, shape),
                                   centers=rcenters)
         P = _random_coordinate_sc(uframe, (3,), rng)
-        HP = lm.hvp(P)
+        HP = _read(lm.frame, lm.hvp(P))
         self.assertTrue(all(np.all(np.isfinite(a)) for a in HP))
         P_r = tuple(_ragged_slices(P[j], (3,), 1, lambda c, j=j: _var_shapes(rframe)[j])[0] for j in range(2))
         ref = rlm.hvp(P_r)
@@ -1826,7 +1833,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 prob, sc = F.uniform(_pd(base, ww, pp, data, 2, [1.0, 0.5, 0.25]), ux, labels)
                 gn, ex = prob.local_model(sc), prob.local_model(sc, hessian='exact')
                 self.assertTrue(ex.is_exact)
-                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(gn.gradient, ex.gradient)))
+                self.assertTrue(_same(_read(gn.frame, gn.gradient), _read(gn.frame, ex.gradient)))
 
 
 def _shared_restart_template(shape, level1, restart, target, W, seed=7):

@@ -797,8 +797,7 @@ class TestTheCarriedRefusals(unittest.TestCase):
     end against the call it names (equal values). The probe converters name ``unpack_vectors`` for one packed array
     and a ``PackedVectors``' ``.unpack()``; the apply and entries faces name their probe twin; the functions that take
     both forms (``probe_data_metric``, ``affine_jet``) name a ``PackedVectors``' ``.unpack()`` (K7: they hold no
-    masks, so its ``.array``, whose padding may hold anything, is not a fix), and the full weight of a packed ``r``
-    states that its padding must be finite."""
+    masks, so its ``.array``, whose padding may hold anything, is not a fix)."""
 
     def rows(self):
         rng = np.random.default_rng(40)
@@ -857,7 +856,7 @@ class TestTheCarriedRefusals(unittest.TestCase):
             ('C4 probe_data_metric packed r, the full weight a PackedVectors',
              lambda: metric(packed, ut3.PackedVectors.pack(full)), TypeError,
              'probe_data_metric: the full weight is in the form of r, one packed array; got a PackedVectors (its '
-             '.array is the packed array, whose padding must be finite: this function holds no masks)',
+             '.array is the packed array)',
              lambda: metric(packed, ut3.PackedVectors.pack(full).array),
              lambda: metric(packed, packing.pack_vectors(full))),
         ]

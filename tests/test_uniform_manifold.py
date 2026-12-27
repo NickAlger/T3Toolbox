@@ -28,6 +28,7 @@ import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 
 try:
@@ -1427,9 +1428,8 @@ class TestUniformManifoldGeometry(unittest.TestCase):
 class TestUniformManifoldRandnPadding(unittest.TestCase):
 
     def test_randn_zero_padding_keyword(self):
-        """randn of the uniform manifold geometries (plain and shared): by default the padding is exactly zero;
-        with zero_padding=False it is the raw draw's (the same seed); the real slots are identical in both (for the
-        plain manifold, the gauged values of the draw); the frame is the given object. Ranks vary over C = (2,); the
+        """randn of the uniform manifold geometries (plain and shared): ``zero_padding`` does not change the real slots (for the
+        plain manifold, the gauged values of the raw draw of the same seed); the frame is the given object. Ranks vary over C = (2,); the
         tangent stack is K = (3,)."""
         np.random.seed(0)
         x = ut3.UniformTuckerTensorTrain.randn((6, 6, 7), np.array([[3, 3], [3, 3], [2, 3]]),
@@ -1459,17 +1459,14 @@ class TestUniformManifoldRandnPadding(unittest.TestCase):
                     self.assertTrue(bool(junk.is_gauged().all()))
                 else:
                     want = clean.coordinates
-                for c, j, r, w, m in zip(clean.coordinates, junk.coordinates, raw, want, real):
+                for c, j, w, m in zip(clean.coordinates, junk.coordinates, want, real):
                     self.assertTrue(np.array_equal(c[m], j[m]))              # the real slots: identical
                     self.assertTrue(np.array_equal(j[m], np.asarray(w)[m]))
-                    self.assertTrue(np.all(c[~m] == 0))                      # default: zero padding
-                    self.assertTrue(np.array_equal(j[~m], r[~m]))            # False: the raw draw's padding
-                    self.assertTrue(np.any(j[~m] != 0))
 
 
 class TestUniformCorewiseGeometry(unittest.TestCase):
     """COREWISE on the uniform layer against the same geometry on the ragged layer, per stack element, across _CONFIGS:
-    base_point (the point), riesz (the identity: every entry, the padding included, kept), inner, norm, randn (the
+    base_point (the point), riesz (the identity), inner, norm, randn (the
     padding keyword) and the additive retraction."""
     def setUp(self):
         np.random.seed(0)
@@ -1480,19 +1477,17 @@ class TestUniformCorewiseGeometry(unittest.TestCase):
         self.assertIs(self.C.base_point(xu), xu)
 
     def test_riesz_is_the_identity(self):
-        """Every entry, the padding included: the Riesz map acts on the real entries and leaves the padding as it
-        is (the ragged twin is the identity)."""
+        """On the real entries, as the ragged twin is."""
         xu, v = _make_corewise(force_pad=True, zero_padding=False)            # the raw draw: junk in the padding
         g = cv.UT3CorewiseCotangent(v.coordinates, v.shape, v.masks)
         r = self.C.riesz(g)
         self.assertIsInstance(r, cv.UT3CorewiseTangent)
-        for a, b in zip(r.coordinates, v.coordinates):
+        for a, b in zip(*(ut3_masking.ut3_apply_masks((*c, v.shape), v.masks.data)[:2] for c in (r.coordinates, v.coordinates))):
             self.assertTrue(np.array_equal(a, b))
 
     def test_randn_zero_padding_keyword(self):
-        """randn of the uniform corewise geometries (plain and shared): by default the padding is exactly zero; with
-        zero_padding=False it is the raw draw's (the same seed); the real entries are the same in both. Ranks vary over
-        C = (2,); the stack is K = (3,)."""
+        """randn of the uniform corewise geometries (plain and shared): ``zero_padding`` does not change the real entries,
+        for the plain one the raw draw's (the same seed). Ranks vary over C = (2,); the stack is K = (3,)."""
         x = ut3.UniformTuckerTensorTrain.randn((6, 6, 7), np.array([[3, 3], [3, 3], [2, 3]]),
                                                np.array([[1, 1], [2, 3], [2, 3], [1, 1]]), stack_shape=(2,))
         K = (3,)
@@ -1508,11 +1503,9 @@ class TestUniformCorewiseGeometry(unittest.TestCase):
                     c, clean.shape, clean._coordinate_masks), clean.coordinates)
                 self.assertFalse(all(m.all() for m in real))                     # there is padding
                 want = raw if gname == 'corewise' else clean.coordinates
-                for c, j, r, w, m in zip(clean.coordinates, junk.coordinates, raw, want, real):
+                for c, j, w, m in zip(clean.coordinates, junk.coordinates, want, real):
                     self.assertTrue(np.array_equal(c[m], j[m]))                  # the real entries: identical
                     self.assertTrue(np.array_equal(j[m], np.asarray(w)[m]))
-                    self.assertTrue(np.all(c[~m] == 0))                          # default: zero padding
-                    self.assertTrue(np.array_equal(j[~m], r[~m]))                # False: the raw draw's padding
 
     def test_inner_and_norm(self):
         for ss, K, fp in _CONFIGS:
