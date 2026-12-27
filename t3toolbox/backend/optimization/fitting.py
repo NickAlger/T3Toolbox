@@ -1046,7 +1046,7 @@ def local_model(
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the point to linearize at (uniform: the bare supercore pair)
+        ],  # the point to linearize at (uniform: the bare supercore pair, or (cores, masks) for a geometry whose points carry their masks)
         regularizer:        Optional[Regularizer] = None,
         hessian:            str = 'gauss_newton',    # or 'exact' (case-insensitive): the model's Hessian
         curvature_damping:  Optional[Annotated[Union[NDArray, float], Spec(shape='() | C')]] = None,  # exact only: the lift's; None -> the geometry's
@@ -1123,7 +1123,7 @@ def local_model(
     >>> bool(abs(float(exact.quadratic(p)) - fd) < 1e-4 * abs(fd)), bool(abs(float(model.quadratic(p)) - fd) < 1e-2 * abs(fd))
     (True, False)
     """
-    match_types(local_model, locals(), given=_jets_given(batch), first=('x_cores',))
+    match_types(local_model, {**locals(), 'x_cores': _cores_of(x_cores)}, given=_jets_given(batch), first=('x_cores',))
     return _local_model_phases(geom, batch, x_cores, regularizer, hessian, curvature_damping, base_point,
                                Plan() if plan is None else plan, None, misfit_scale)
 
@@ -1389,7 +1389,7 @@ def plan_within(
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the start of the fit (uniform: the bare supercore pair)
+        ],  # the start of the fit (uniform: as for local_model)
         memory:       Union[int, float],                    # bytes, for the batch and the fit
         regularizer:  Optional[Regularizer] = None,
         hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
@@ -1449,7 +1449,7 @@ def plan_within(
         ...
     ValueError: plan_within: no plan fits in 1,000,000 bytes. The batch alone takes 12,800,000; ...
     """
-    match_types(plan_within, locals(), given=_jets_given(batch), first=('x_cores',))
+    match_types(plan_within, {**locals(), 'x_cores': _cores_of(x_cores)}, given=_jets_given(batch), first=('x_cores',))
     exact = _check_hessian(hessian, 'plan_within', _HESSIAN_MODES + ('switch',)) != 'gauss_newton'     # 'switch' builds exact models
     given = Plan() if plan is None else plan
     if given.mesh is not None:
@@ -1536,7 +1536,7 @@ def measured_plan(
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the start of the fit (uniform: the bare supercore pair)
+        ],  # the start of the fit (uniform: as for local_model)
         memory:       Union[int, float],                    # bytes, for the batch and the fit
         regularizer:  Optional[Regularizer] = None,
         hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
@@ -1604,13 +1604,13 @@ def measured_plan(
     [('start', None), ('chunk', 256), ('chunk', 512)] hold
     >>> model = bfit.local_model(ManifoldGeometryOps(), batch if B is None else batch.chunked(B), x, hessian='exact', plan=plan)
     """
-    match_types(measured_plan, locals(), given=_jets_given(batch), first=('x_cores',))
+    match_types(measured_plan, {**locals(), 'x_cores': _cores_of(x_cores)}, given=_jets_given(batch), first=('x_cores',))
     if repeats < 1:
         raise ValueError('measured_plan: repeats, the number of timed products, is at least 1; got %r' % (repeats,))
     given = Plan() if plan is None else plan
     start, B, predicted = plan_within(geom, batch, x_cores, memory, regularizer, hessian, given)
     hessian = 'gauss_newton' if hessian.lower() == 'gauss_newton' else 'exact'
-    use_jax, uniform = tree_contains_jax((x_cores, batch.sample, batch.y)), is_ndarray(x_cores[1])
+    use_jax, uniform = tree_contains_jax((x_cores, batch.sample, batch.y)), is_ndarray(_cores_of(x_cores)[1])
 
     # a model of two samples in numpy: which names and steps its product has, and the shapes of a direction
     few = batch.take(np.arange(2) % batch.n_measurements), x_cores
@@ -1675,6 +1675,20 @@ def measured_plan(
     return best[0], best[1], table
 
 
+def _carries_masks(
+        x: Tuple,  # a point: ragged cores (B, G); a bare supercore pair; or (cores, masks), a pair of supercores and a pair of masks
+) -> bool:  # whether it is the last
+    return isinstance(x, tuple) and len(x) == 2 and isinstance(x[1], tuple) and len(x[1]) == 2 and is_ndarray(x[1][0]) and x[1][0].dtype == bool
+
+
+def _cores_of(
+        x: Tuple,  # a point, as _carries_masks
+) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # its cores
+    """A point as the signatures state it. One that carries its masks is a point of :py:class:`~t3toolbox.backend.optimization.geometry.UT3ManifoldGeometryOps`
+    or its corewise sibling, whose members check the masks against the cores."""
+    return x[0] if _carries_masks(x) else x
+
+
 def _require_closed(
         x_cores:  Tuple[RaggedOrUniform, RaggedOrUniform],  # the point's Tucker and TT cores
         who:      str,                                      # the function, for the message
@@ -1690,7 +1704,7 @@ def point_objective(
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the raw cores (B, G), ragged or the uniform supercore pair
+        ],  # the raw cores (B, G), ragged or the uniform supercore pair, or (cores, masks), as for local_model
         regularizer: Optional[Regularizer] = None,
         plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Annotated[NDArray, Spec(shape='C')]:  # f (+ rho(x))
@@ -1716,8 +1730,8 @@ def point_objective(
     >>> print(bool(np.isclose(f, 0.5 * np.sum((t3_apply(x, ww) - y) ** 2))))
     True
     """
-    match_types(point_objective, locals(), given=_jets_given(batch), first=('x_cores',))
-    _require_closed(x_cores, 'point_objective')
+    match_types(point_objective, {**locals(), 'x_cores': _cores_of(x_cores)}, given=_jets_given(batch), first=('x_cores',))
+    _require_closed(_cores_of(x_cores), 'point_objective')
     f, rho = _point_objective_parts(geom, batch, x_cores, regularizer, Plan() if plan is None else plan)
     return f if rho is None else f + rho
 

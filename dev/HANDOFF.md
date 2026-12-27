@@ -22,9 +22,9 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   the Cauchy length. Faults found and fixed: the retraction's loss of accuracy with the tensor's norm, a ragged fit with six modes,
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
-- **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` (the idea, where it stands, what comes next and in what order), then the package `t3toolbox/uniform/`, which is the design.
-  Done: the backend; the uniform T3, frames, points, tangent vectors, covectors, the core space, sampling and the geometries, with their documentation. The old uniform modules stand beside the package, and the rest of the library uses them.
-  The smaller questions of the audit are settled. Next: fitting and the optimizers on the new package, with the augmented frames they need; what to move and what to drop, each with the maintainer's yes; then the tests; then the old modules go.
+- **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md`, "The state of the work" first; then the package `t3toolbox/uniform/`, which is the design.
+  Done: the uniform T3, frames, vectors, sampling and geometries, documented; masks as data in the backend and as arguments of `jax.jit`. Being done: fitting and the optimizers on points that carry their masks. The old uniform modules stand beside the package, and the rest of the library uses them.
+  The last commit on the branch (`WIP`) is local and has failing tests of its own; everything before it is pushed.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.

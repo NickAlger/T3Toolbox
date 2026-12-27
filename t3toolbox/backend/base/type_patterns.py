@@ -1138,6 +1138,8 @@ def _above_minimal(fields: typ.Sequence, sharing: typ.Optional[typ.Sequence]) ->
         N = [B.shape[-1] for B in fields[0]]
         n = [np.array(B.shape[-2]) for B in fields[0]]
         r = [np.array(G.shape[-3]) for G in fields[1]] + [np.array(G.shape[-1]) for G in fields[1][-1:]]
+    elif any(_traced(mask) for mask in fields[3]):
+        return None                                  # known at run time only
     else:
         N, (n, r) = fields[2], (np.asarray(mask).sum(axis=-1) for mask in fields[3])
     d = len(N)
@@ -1172,6 +1174,8 @@ def _wide_legs(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
         legs = first[0].shape[-3], last[-1].shape[-1]
     else:
         masks = fields[-1]                                                        # (mn, mr), or (mnD, mnU, mrL, mrR)
+        if any(_traced(m) for m in masks):
+            return None                                                           # known at run time only
         legs = tuple(int(np.asarray(m).sum(axis=-1).max(initial=0)) for m in (masks[1 if len(masks) == 2 else 2][0], masks[-1][-1]))
     return None if max(legs) <= 1 else 'its boundary legs have sizes %d and %d' % legs
 
@@ -1179,7 +1183,7 @@ def _wide_legs(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
 def _with_gaps(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
     """Says that a mask of an interior edge of an object has a slot of padding before a real one; ``None`` if none has. The
     boundary legs are left out: rows ``0`` and ``d`` of a T3's TT masks, ``left[0]`` and ``right[d]`` of a frame's."""
-    masks = [value for value in fields if type(value) is np.ndarray and value.dtype == bool]
+    masks = [np.asarray(value) for value in fields if getattr(value, 'dtype', None) == bool and not _traced(value)]
     if len(masks) == 2:                                                           # (mn, mr)
         masks = [masks[0], masks[1][1:-1]]
     elif len(masks) == 4:                                                         # (mnD, mnU, mrL, mrR)

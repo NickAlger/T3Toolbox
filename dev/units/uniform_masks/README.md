@@ -59,7 +59,32 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 - **The new package was compared with the old modules** (`audit_2026-12-27/README.md`), and its types, checks and docstrings were put right. It had been written beside the old modules and not made from them, so what nobody thought to carry over was lost
   without anyone deciding it. That is the thing to avoid from here on: **start from the old function**, its signature, checks, docstring and tests, and let each departure from it have a reason.
 
-## What comes next, in this order
+## The state of the work (2026-12-27, evening)
+
+The maintainer is away for some hours and has asked for the work below to go on without them, with a pause only for a big problem, and a report at the end (the `independent-work` and `briefing` skills). They said: the backend user can optimize without the frontend; the frontend may import the backend, never the other way.
+
+| Step | State |
+|---|---|
+| 1. The backend takes masks as data | done, `0c9a6a108`; `tests/backend/test_traced_masks.py` |
+| 2. `UT3Masks`, `UT3FrameMasks` are arguments of `jax.jit` | done, `804200141`; `tests/test_ut3_traced_masks.py` |
+| 3a. Backend: geometries whose points are `(cores, masks)`, `UT3ManifoldGeometryOps` and `UT3CorewiseGeometryOps` | in the `WIP` commit. `newton_cg` gives the losses of the old geometry digit for digit: all four geometries, the three kinds, the exact Hessian, on the host and traced |
+| 3b. Frontend: the existing `newton_cg`, `gradient_descent`, `mc_sgd`, `adam`, `local_model`, `augmented_start` take the pair | not begun |
+| 4. Augmented frames on masks as data; `augmented_start` | not begun |
+| 5. `resize`, `continuation_ranks` for the uniform layer | not begun |
+| 6. The continuation driver in `experimental/` | not begun |
+
+**How it works.** The existing loops are generic over the geometry, so there are no copies for the new package (the maintainer's remark). A host mask is a constant of a compiled program and a jax mask is data: `partition_static` in `backend/base/common.py` decides by that alone, and `use_jit=True` moves a start with its
+masks to jax. The old geometries hold the masks in the key of the program, the new ones do not. The frontend call is to be one signature for both layers, `(x, masks), stats = newton_cg(ut3.MANIFOLD, batch, (x, masks))`: told to the maintainer, who has not objected.
+
+**Open in the `WIP` commit** (`tests/backend/test_points_with_masks.py`, 11 failures):
+- `mc_sgd` and `adam` are called with a wrong argument name in the test (`n_iter`);
+- ranks that grow still compile about 29 small programs at each level. Probably the zero-tensor reference: `zero_base_point` runs outside a program, by operations on jax arrays whose shapes are the ranks (`ut3frame_to_t3frame`). Do it on numpy arrays, and convert at the end;
+- a start with a redundant rank: the test expects the retraction to remove it. It need not (`retract`'s docstring says so): correct the test;
+- `point_objective` does not refuse wide legs of a point with masks: `_require_closed` sees only the cores. And see why the foreign frame is not refused.
+- `test_geometry.py::TestTheBaseClass::test_every_geometry_has_the_listed_members` lists the direct subclasses of `GeometryOps`: the members that do not need held masks moved to `_UniformManifoldMembers` and `_UniformCorewiseMembers`, so it has to look one level down, and find the two new ones.
+Then: the source checks, `test_geometry`, `test_uniform_fitting`, `test_fitting`, `test_oracle_sweep`, the full suite (25 minutes on 4 workers; run it on a copy, or leave the tree alone).
+
+## The plan
 
 1. **The smaller questions**: settled (`audit_2026-12-27/README.md`). Item 3 comes next.
 2. **What to move and what to drop.** `audit_2026-12-27/old_against_new.md`, part 1, has every old name. Nothing is dropped, neither a function nor an option nor a test, without the maintainer's yes to that item. For each, it helps to say what it does, who uses it,

@@ -350,7 +350,8 @@ def _resolve_g0_reference(
     if g0_reference is None and not compute:
         return None, None                   # the overrides fix both references: nothing to resolve
     explicit = g0_reference == 'zero'
-    base0 = bgeo._member(geom, compiled, 'zero_base_point', frame)
+    on_host = len(frame) == 6 and is_jax_ndarray(frame[5][0])               # masks that are data: the frame is drawn outside a program, by the ranks
+    base0 = bgeo._member(geom, compiled and not on_host, 'zero_base_point', frame)
     if base0 is None:
         if explicit:
             raise ValueError("%s: g0_reference='zero' has no meaning on %s, which defines no zero-point frame "
@@ -377,8 +378,8 @@ def gradient_descent(
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
-            #   no stack, squashed: limitations
+        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks, or the pair (cores, masks), for a geometry whose
+            #   points carry their masks, and so is the result; tied if the geometry is shared; no stack, squashed: limitations
         regularizer:              Optional[Regularizer] = None,
         n_iter:                   int = 100,
         gtol_rel:                 float = 1e-8,            # stop when ‖g‖ <= gtol_rel * ‖g_0‖
@@ -416,7 +417,7 @@ def gradient_descent(
     :py:func:`newton_cg` -- by default the gradient norm at the zero tensor of ``x0``'s ranks on a manifold
     geometry, the warm-start ``‖g(x0)‖`` on a corewise one. ``g0norm``, a number, is the reference itself, as
     ``g0norm_newton`` is :py:func:`newton_cg`'s: given, it wins and nothing is resolved."""
-    match_types(gradient_descent, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
+    match_types(gradient_descent, {**locals(), 'x0': bfit._cores_of(x0)}, given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     plan = bfit.Plan() if plan is None else plan
     olsf = str(on_line_search_failure).lower()
     if olsf not in ('stop', 'accept'):
@@ -466,8 +467,8 @@ def mc_sgd(
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
-            #   no stack, squashed: limitations
+        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks, or the pair (cores, masks), for a geometry whose
+            #   points carry their masks, and so is the result; tied if the geometry is shared; no stack, squashed: limitations
         rng:          np.random.Generator,           # passed to the draw each step
         batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # not scaled on a draw
@@ -505,7 +506,7 @@ def mc_sgd(
     minibatches; the full-batch stop check stays on the host), auto-converting numpy inputs to jax first
     (:py:func:`_prepare_jit_inputs`) -- so the
     **default** draw then slices the on-device batch (a custom ``draw`` should return jax batches to stay on device)."""
-    match_types(mc_sgd, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
+    match_types(mc_sgd, {**locals(), 'x0': bfit._cores_of(x0)}, given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     plan = bfit.Plan() if plan is None else plan
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
@@ -534,8 +535,8 @@ def adam(
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
-            #   no stack, squashed: limitations
+        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks, or the pair (cores, masks), for a geometry whose
+            #   points carry their masks, and so is the result; tied if the geometry is shared; no stack, squashed: limitations
         rng:          np.random.Generator,           # passed to the draw each step
         batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # not scaled on a draw
@@ -571,7 +572,7 @@ def adam(
     ``use_jit`` jits the per-step kernel (``lr_t``/``t`` flow in as traced args, so the schedule does not force a
     recompile), auto-converting numpy inputs to jax first (:py:func:`_prepare_jit_inputs`). ``stats['losses']`` is
     the full-batch objective (:py:func:`point_objective`) every 50 steps."""
-    match_types(adam, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
+    match_types(adam, {**locals(), 'x0': bfit._cores_of(x0)}, given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     plan = bfit.Plan() if plan is None else plan
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     b1, b2 = betas
@@ -1325,8 +1326,8 @@ def newton_cg(
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
-            #   no stack, squashed: limitations
+        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks, or the pair (cores, masks), for a geometry whose
+            #   points carry their masks, and so is the result; tied if the geometry is shared; no stack, squashed: limitations
         regularizer: Optional[Regularizer] = None,
 
         max_newton:              int = 30,      # Newton iterations (history rows) -- rejected trust-region trials included
@@ -1571,7 +1572,7 @@ def newton_cg(
     >>> gn['newton_steps'] > 2 * ex['newton_steps']     # Gauss-Newton is linear here; exact has the Newton tail
     True
     """
-    match_types(newton_cg, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
+    match_types(newton_cg, {**locals(), 'x0': bfit._cores_of(x0)}, given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     plan = bfit.Plan() if plan is None else plan
     t_entry = time.perf_counter() if timing else None                   # timing: the run's first reading
     olsf = str(on_line_search_failure).lower()
