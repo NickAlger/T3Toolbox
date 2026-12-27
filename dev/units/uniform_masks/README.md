@@ -44,6 +44,20 @@ first thing he will *see*); masks that may be traced by jax, one function at a t
 describe bundled masks. `uniform_minimal` and the optimization layer (`frame_data` of six parts in `geometry.py`, `fitting.py`) go with the optimizers.
 Rank continuation is another job.
 
+## The frontend, as agreed with the maintainer so far (2026-12-27)
+
+- **Classes.** `UT3Supercores` (two supercores and the shape) and `UT3Masks`; `UT3FrameSupercores` and `UT3FrameMasks`. The suffix means "needs masks before it is a tensor", and goes on the others too (a lean):
+  `UT3BasePointSupercores`, `UT3TangentSupercores`, `UT3CotangentSupercores`, read through the frame's masks, and the two corewise ones, read through the point's.
+- **Where a method of the bundled class goes.** Can it be done to the arrays alone, the matching thing to the masks, and the two still belong together? Then it is a method of both, of one name
+  (`reverse`, `segment`, `concatenate`, `direct_sum`, `stack`, `unstack`, `widened`, `narrowed`); of the supercores alone if the masks do not change (`2.5 * x`, `-x`). It is a function if junk would reach the result
+  (`inner`, `norm`, `allclose`, `to_dense`, `squash_tails`, `t3svd`, the orthogonalizations, sampling), or if one half has to be told something about the other (`pushforward`, `minimal_ranks`, `has_minimal_ranks`, `oversampled_ranks`).
+  What reads only the masks is on the masks (`tucker_ranks`, `tt_ranks`). In doubt, a function. Whether real slots fit is for the masks' method to refuse, as in `concatenate` and `narrowed`.
+- **The masks of a function are a required argument,** after all the objects: `ut3.inner(x, y, x_masks, y_masks)`. `None`, every slot in use, has to be written out: left out by accident, the
+  answer would be wrong without an error. A function that makes a new object returns it and its masks, `ut3.t3svd(x, masks, ...) -> x, masks, ss_tucker, ss_tt`.
+- **Namespaces.** A function of one layer is never at the top level, which has the classes and what serves both layers. `from t3toolbox import t3, ut3`: small modules that gather the public functions of a layer, with
+  plain names, `ut3.inner`, `t3.orthogonal_representations`, `ut3.orthogonal_representations`. The ragged half of this is a commit of its own.
+- **Open:** where the functions of frames and tangents live (`to_dense`, `norm` are names of both); how the geometries, which serve both layers, take masks; how safe mode checks orthogonality when arrays and masks come apart.
+
 ## Practical
 
 - `scripts/codemod.py` rewrites calls by parsing the code, not by text patterns; it converted about 250 of the last piece's calls and listed 22 it could not. Its tables are for
