@@ -1968,12 +1968,12 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> v, a = t3m.MANIFOLD.randn(x.frame), np.array([2.0, 3.0, 0.0])
         >>> left, right = v.to_ut3_boundaries(a)
         >>> print(left.tolist(), right.tolist())
-        [2.0, 3.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        [2.0, 3.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
         >>> bool(np.allclose(v.to_ut3().to_dense(left, right), v.to_dense(a)))
         True
         """
         match_types(UT3Tangent.to_ut3_boundaries, locals())
-        return utv_operations.utv_to_ut3_boundaries(self.frame.data, self.coordinates, left_boundary, right_boundary)
+        return utv_operations.utv_to_ut3_boundaries(self.frame.data[:5], self.coordinates, left_boundary, right_boundary)
 
     def to_dense(
             self,

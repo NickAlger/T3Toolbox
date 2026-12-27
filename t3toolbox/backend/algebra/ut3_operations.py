@@ -244,20 +244,13 @@ def ut3_pushforward_on_point_legs(
 
 def ut3_pushforward_boundaries(
         x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
             Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
         ],
         directions: Tuple[
-            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)')],
+            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)')],
         ],  # of x's padded shapes
 
         left_boundary:   Union[Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
@@ -269,8 +262,8 @@ def ut3_pushforward_boundaries(
     """The closing vectors of :py:func:`ut3_pushforward`'s chain, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of ``x``: closed
     with them, the chain is the derivative of the tensor of ``x`` closed with ``a``, ``b``.
 
-    ``'ones'`` is ones on the leg's real slots, as everywhere (:doc:`/boundary_legs`). Of the directions only the stack ``K`` is read: the
-    vectors have the chain's stack, ``K + C``.
+    ``'ones'`` is ones on every slot of the leg (:doc:`/boundary_legs`). Of ``x`` and the directions only the TT width and the stacks are
+    read: the vectors have the chain's stack, ``K + C``.
 
     Examples
     --------
@@ -280,13 +273,13 @@ def ut3_pushforward_boundaries(
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
     >>> x, y = (ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2))) for _ in range(2))
-    >>> left, right = ut3_operations.ut3_pushforward_boundaries(x.data, y.data[:2], right_boundary=np.array([5.0, 6.0, 0.0]))
+    >>> left, right = ut3_operations.ut3_pushforward_boundaries(x.data[:3], y.data[:2], right_boundary=np.array([5.0, 6.0, 0.0]))
     >>> print(left.tolist(), right.tolist())
-    [1.0, 0.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 5.0, 6.0, 0.0]
+    [1.0, 1.0, 1.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 5.0, 6.0, 0.0]
     """
     s = match_types(ut3_pushforward_boundaries, locals())
-    end_masks = x[3][1]
-    return _two_block_boundaries(left_boundary, right_boundary, end_masks[0], end_masks[-1], s['K'], x[1])
+    r = x[1].shape[-1]
+    return _two_block_boundaries(left_boundary, right_boundary, r, r, s['K'], s['C'], x[1])
 
 
 def _on_point_legs(
@@ -334,21 +327,25 @@ def _on_point_legs(
 def _two_block_boundaries(
         left_boundary:   Union[Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]],
         right_boundary:  Union[Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]],
-        left_mask:       Annotated[NDArray, Spec(tags='HOST bool', shape='C+(a,)')],  # the point's end masks
-        right_mask:      Annotated[NDArray, Spec(tags='HOST bool', shape='C+(b,)')],
-        K:               Annotated[Sequence[int], Spec(value='K')],                    # the stack of vectors at one point
-        like:            NDArray,                                                     # its dtype; numpy or jax
+        width_left:      int,                                          # a, the width of the point's left leg
+        width_right:     int,                                          # b, and of its right one
+        K:               Annotated[Tuple[int, ...], Spec(value='K')],  # the stack of vectors at one point
+        C:               Annotated[Tuple[int, ...], Spec(value='C')],  # and of points
+        like:            NDArray,                                      # its dtype; numpy or jax
 ) -> Tuple[
     Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+(q,)')],
     Annotated[NDArray, Spec(name='right_boundary', shape='K+C+(q,)')],
 ]:  # q = a+b
     """The closing vectors ``(left, 0)`` and ``(0, right)`` of a chain whose left leg is in the first block and right leg in the second."""
-    left = ut3_masking.ut3_boundary_vector(left_boundary, left_mask, 'left', like)                 # these check the lengths
-    right = ut3_masking.ut3_boundary_vector(right_boundary, right_mask, 'right', like)
-    xnp, _, _ = get_backend(False, tree_contains_jax((like, left, right)))
-    left, right = (xnp.broadcast_to(xnp.asarray(v), tuple(K) + v.shape) for v in (left, right))
-    return (xnp.concatenate([left, xnp.zeros_like(right)], axis=-1),
-            xnp.concatenate([xnp.zeros_like(left), right], axis=-1))
+    ut3_masking._require_leg_width(left_boundary, width_left, C, 'left')
+    ut3_masking._require_leg_width(right_boundary, width_right, C, 'right')
+    xnp, _, _ = get_backend(False, tree_contains_jax((like, left_boundary, right_boundary)))
+    left, right = (xnp.ones(width, dtype=like.dtype) if isinstance(v, str) else v
+                   for v, width in ((left_boundary, width_left), (right_boundary, width_right)))
+    block = lambda v, width: xnp.broadcast_to(v, K + C + (width,))
+    zeros = lambda width: xnp.zeros(K + C + (width,), dtype=like.dtype)
+    return (xnp.concatenate([block(left, width_left), zeros(width_right)], axis=-1),
+            xnp.concatenate([zeros(width_left), block(right, width_right)], axis=-1))
 
 
 def ut3_widened(

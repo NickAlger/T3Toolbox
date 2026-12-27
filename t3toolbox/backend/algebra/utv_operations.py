@@ -493,25 +493,16 @@ def utv_to_ut3_on_point_legs(
 
 
 def utv_to_ut3_boundaries(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
             Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
         ],
         coordinates: Tuple[
-            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)')],
+            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)')],
         ],
 
         left_boundary:   Union[Literal['ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
@@ -523,8 +514,8 @@ def utv_to_ut3_boundaries(
     """The closing vectors of :py:func:`utv_to_ut3`'s chain, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of the
     frame's legs ``left[0]``, ``right[d]``: closed with them, the chain is the vector's tensor closed with ``a``, ``b``.
 
-    ``'ones'`` is ones on the leg's real slots, as everywhere (:doc:`/boundary_legs`). Of the coordinates only the stack ``K`` is read: the
-    vectors have the chain's stack, ``K + C``.
+    ``'ones'`` is ones on every slot of the leg (:doc:`/boundary_legs`). Of the frame and the coordinates only the TT widths and the stacks are
+    read: the vectors have the chain's stack, ``K + C``.
 
     Examples
     --------
@@ -539,17 +530,17 @@ def utv_to_ut3_boundaries(
     >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1)))
     >>> frame = t3m.MANIFOLD.base_point(x).frame
     >>> v = t3m.MANIFOLD.randn(frame)
-    >>> left, right = utv_operations.utv_to_ut3_boundaries(frame.data, v.coordinates, np.array([2.0, 3.0, 0.0]))
+    >>> left, right = utv_operations.utv_to_ut3_boundaries(frame.data[:5], v.coordinates, np.array([2.0, 3.0, 0.0]))
     >>> print(left.tolist(), right.tolist())
-    [2.0, 3.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    [2.0, 3.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
     >>> chain = utv_operations.utv_to_ut3(frame.data, v.coordinates)
     >>> closed = ut3_conversions.ut3_to_dense((*ut3_masking.ut3_apply_masks(chain[:3], chain[3]), chain[2]), left, right)
     >>> bool(np.allclose(closed, v.to_dense(np.array([2.0, 3.0, 0.0]))))
     True
     """
     s = match_types(utv_to_ut3_boundaries, locals())
-    masks = frame_data[5]
-    return ut3_operations._two_block_boundaries(left_boundary, right_boundary, masks[2][0], masks[3][-1], s['K'], coordinates[1])
+    rL, rR = frame[2].shape[-1], frame[3].shape[-1]
+    return ut3_operations._two_block_boundaries(left_boundary, right_boundary, rL, rR, s['K'], s['C'], coordinates[1])
 
 
 def utv_retract(

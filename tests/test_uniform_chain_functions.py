@@ -15,6 +15,7 @@ import t3toolbox.backend.algebra.ufv_operations as fo
 import t3toolbox.backend.algebra.ut3_linalg as ul
 import t3toolbox.backend.algebra.ut3_masking as um
 import t3toolbox.backend.algebra.ut3_operations as uo
+import t3toolbox.backend.algebra.utv_operations as uto
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.sampling.ut3_sampling as us
 import t3toolbox.backend.sampling.utv_sampling as uvs
@@ -597,6 +598,46 @@ class TestThePointOfAFrame(Case):
                 clean = fm.ufv_apply_frame_masks((D, U, L, R, shape, (down, up, left, right)))
                 Hc = centers[1] * left[:-1][..., None, None] * down[..., None, :, None] * right[1:][..., None, None, :]
                 self.assert_equal_arrays(fo.ufv_point_cores(clean, (centers[0], Hc)), masked(point, masks))
+
+
+class TestTheClosingVectorsOfATangentsChain(Case):
+    """Every slot real: the two-block chain closed by the vectors that the function gives is the derivative closed by the point's own."""
+
+    def closing_cases(self):
+        for rng, d, C in self.cases():
+            for K in ((), (3,), (3, 2)):
+                for stack in ((), C):
+                    yield rng, d, C, K, lambda k: ('ones', rng.standard_normal(stack + (k,)))
+
+    def all_real(self, d, C, *widths):
+        return tuple(np.ones((d + e,) + C + (k,), dtype=bool) for e, k in widths)
+
+    def test_pushforward(self):
+        for rng, d, C, K, choices in self.closing_cases():
+            x, p = cores_of(rng, d, C), cores_of(rng, d, K + C)
+            z = uo.ut3_pushforward((*x, self.all_real(d, C, (0, n), (1, r))), p[:2])
+            for a, b in itertools.product(choices(r), repeat=2):
+                left, right = uo.ut3_pushforward_boundaries(x, p[:2], a, b)
+                self.assertEqual((left.shape, right.shape), (K + C + (2 * r,),) * 2)
+                self.assert_close(closed(dense(z[:3]), d, left, right), closed(derivative(x, p, K + C), d, a, b))
+
+    def test_the_t3_of_a_tangent(self):
+        for rng, d, C, K, choices in self.closing_cases():
+            frame, v, shape = frame_of(rng, d, C), coordinates_of(rng, d, K + C), (N,) * d
+            z = uto.utv_to_ut3((*frame, shape, self.all_real(d, C, (0, nD), (0, nU), (1, rL), (1, rR))), v)
+            for a, b in itertools.product(choices(rL), choices(rR)):
+                left, right = uto.utv_to_ut3_boundaries((*frame, shape), v, a, b)
+                self.assertEqual((left.shape, right.shape), (K + C + (rL + rR,),) * 2)
+                self.assert_close(closed(dense(z[:3]), d, left, right), closed(tangent(frame, v, K + C), d, a, b))
+
+    def test_a_vector_of_another_length_is_refused(self):
+        rng = np.random.default_rng(0)
+        x, p, frame, v = cores_of(rng, 2), cores_of(rng, 2), frame_of(rng, 2), coordinates_of(rng, 2)
+        for side, k in (('left', rL), ('right', rR)):
+            with self.assertRaisesRegex(ValueError, 'the %s boundary vector has shape' % side):
+                uo.ut3_pushforward_boundaries(x, p[:2], **{side + '_boundary': np.ones(r - 1)})
+            with self.assertRaisesRegex(ValueError, 'the %s boundary vector has shape' % side):
+                uto.utv_to_ut3_boundaries((*frame, (N, N)), v, **{side + '_boundary': np.ones(k - 1)})
 
 
 class TestTheSamplingFunctions(Case):

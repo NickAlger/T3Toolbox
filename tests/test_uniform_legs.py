@@ -495,7 +495,7 @@ class TestTheChainOfATangent(unittest.TestCase):
         for what, u, tensors in (('v', v.coordinates, V), ('p + v', shifted, shifted_V)):
             yield (what, ut3._from_data(utv_operations.utv_to_ut3(frame, u, **companion)),
                    ut3._from_data(utv_operations.utv_to_ut3_on_point_legs(frame, u, **companion)),
-                   lambda *ab, u=u: utv_operations.utv_to_ut3_boundaries(frame, u, *ab), tensors, p.frame.rL)
+                   lambda *ab, u=u: utv_operations.utv_to_ut3_boundaries(frame[:5], u, *ab), tensors, p.frame.rL)
         if geometry is t3m.MANIFOLD:
             yield 'to_ut3', v.to_ut3(), v.to_ut3_on_point_legs(), v.to_ut3_boundaries, V, p.frame.rL
             w = t3m.COREWISE.randn(x, v.tangent_stack_shape)

@@ -1640,7 +1640,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> v, b = t3m.COREWISE.randn(x), np.array([5.0, 6.0, 0.0])
         >>> left, right = x.pushforward_boundaries(v, right_boundary=b)
         >>> print(left.tolist(), right.tolist())
-        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 5.0, 6.0, 0.0]
+        [1.0, 1.0, 1.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 5.0, 6.0, 0.0]
         >>> s = 1e-6
         >>> fd = (t3m.COREWISE.retract(x, s * v).to_dense('ones', b) - x.to_dense('ones', b)) / s
         >>> bool(np.allclose(x.pushforward(v).to_dense(left, right), fd, atol=1e-3))
@@ -1648,7 +1648,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(UniformTuckerTensorTrain.pushforward_boundaries, locals())
         directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward_boundaries', 'v')
-        return ut3_operations.ut3_pushforward_boundaries(self.data, directions, left_boundary, right_boundary)
+        return ut3_operations.ut3_pushforward_boundaries(self.data[:3], directions, left_boundary, right_boundary)
 
 
     def probe_corewise_tangent(
