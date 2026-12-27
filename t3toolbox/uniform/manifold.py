@@ -2,9 +2,21 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The geometries of the uniform layer: ``MANIFOLD``, the manifold of Tucker tensor trains of fixed ranks; ``COREWISE``, the flat core space; and
-``shared(MANIFOLD, sharing)``, ``shared(COREWISE, sharing)``, with tied Tucker factors. The twins of those in :py:mod:`t3toolbox.manifold`, on supercores with
-their masks beside them. The public names are in :py:mod:`t3toolbox.uniform`."""
+"""The geometries of the uniform layer, which an optimizer moves by:
+
+- ``ut3.MANIFOLD``, the manifold of Tucker tensor trains of fixed ranks (:py:class:`UT3ManifoldGeometry`);
+- ``ut3.COREWISE``, the flat space of the cores (:py:class:`UT3CorewiseGeometry`);
+- ``ut3.shared(ut3.MANIFOLD, sharing)`` and ``ut3.shared(ut3.COREWISE, sharing)``, the same with Tucker factors that are equal within groups of
+  modes (:py:func:`shared`).
+
+A geometry is three choices: what stands at a point (``base_point``), the metric (``inner``, ``norm``, and ``riesz``, which turns a derivative into
+a gradient), and the retraction (``retract``), which turns a step into the next point.
+
+One loop can serve all four: the members that a step needs are called alike, except that ``riesz`` of the shared manifold takes the point first. The
+rest differs by the kind of vector. Tangent vectors add with :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_add` and are sampled with
+:py:func:`~t3toolbox.uniform.tangent_sampling.tangent_apply` and its siblings; vectors of the core space add with ``+`` and are sampled with
+:py:func:`~t3toolbox.uniform.corewise_vectors.apply_corewise_tangent` and its siblings.
+"""
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
@@ -62,12 +74,43 @@ def _transported(v, frame, v_masks, masks, shared_data, who) -> UT3TangentSuperc
 # --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class UT3ManifoldGeometry:
-    """The Riemannian geometry of the manifold of Tucker tensor trains of fixed ranks: how a frame is put at a point, the metric, which is that of the tensors, and the
-    retraction, the T3-SVD of ``x + v`` truncated to the ranks of ``x``. The instance is ``ut3.MANIFOLD``.
+    """The Riemannian geometry of the manifold of Tucker tensor trains of fixed ranks. The instance is ``ut3.MANIFOLD``.
 
-    :py:meth:`base_point` takes a T3 with its two masks and gives the point with a frame at it and the frame's four, through which everything at the point is read;
-    :py:meth:`retract` gives the two of the new T3. The padded widths are those of ``x`` after the first step, so in a loop only the masks can change.
+    The metric is the inner product of the tensors, and the retraction truncates ``p + v`` to the ranks of ``p``. One step of an optimizer, and whose
+    masks it holds::
 
+        x, x_masks                                          a T3 and its masks
+            |  base_point
+            v
+        p, masks                                            the point with a frame at it, and the masks of the frame
+            |  a transpose of the sampling, then riesz      the gradient
+            |  inner, norm, tangent_add                     the search for a step v
+            |  retract
+            v
+        x_new, x_new_masks                                  a T3 and its masks
+
+    Between :py:meth:`base_point` and :py:meth:`retract` everything is read through the masks of the frame. Each of the two returns new masks, which
+    replace the old ones: the slots in use can move even if the ranks stay, and the ranks can drop. The masks of another step give a wrong number, with
+    no error if the widths fit. Safe mode notices in most cases where a member needs an orthonormal frame, but not in :py:meth:`retract`. From the first
+    retraction on the widths stay, so in a loop only the masks can change.
+
+    What uses the metric needs an orthonormal frame. Safe mode checks it at every call, which an inner loop may want to skip (:doc:`/howdoi/safety`).
+
+    The projections, by what they take and give:
+
+    =========================  ==================  ==============================================================
+    projection                 domain -> range     function
+    =========================  ==================  ==============================================================
+    Riesz map                  covector -> vector  :py:meth:`riesz`
+    ambient projection         tensor -> vector    :py:meth:`project_ambient`
+    the same vector, gauged    vector -> vector    :py:func:`~t3toolbox.uniform.tangent_vectors.gauged`
+    =========================  ==================  ==============================================================
+
+    The metric is that of the tensors with their boundary legs, each summed over like a mode. For the metric of the tensors with a leg closed, close it
+    first, with :py:func:`~t3toolbox.uniform.tucker_tensor_train.squash_tails`, and take the frame of the closed point (:doc:`/boundary_legs`).
+
+    Examples
+    --------
     A step of gradient descent for ``1/2 ||apply(x, ww) - y||^2``:
 
     >>> import numpy as np
@@ -77,12 +120,33 @@ class UT3ManifoldGeometry:
     >>> ww, y = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]), np.random.randn(20)
     >>> misfit = lambda x, x_masks: 0.5 * np.sum((ut3.apply(x, ww, x_masks) - y) ** 2)
     >>> p, masks = ut3.MANIFOLD.base_point(x, x_masks)
-    >>> c = np.array(ut3.apply(x, ww, x_masks) - y)                                        # the derivative of the misfit in the data
-    >>> g = ut3.tangent_apply_transpose(p.frame, ww, c, masks)                             # and in the point, a covector
-    >>> v = ut3.MANIFOLD.riesz(g, masks)                                                   # the gradient, a vector
+    >>> r = ut3.apply(x, ww, x_masks) - y                                    # the residual
+    >>> g = ut3.tangent_apply_transpose(p.frame, ww, r, masks)               # the derivative of the misfit, a covector
+    >>> v = ut3.MANIFOLD.riesz(g, masks)                                     # the gradient, a vector
     >>> x_new, x_new_masks = ut3.MANIFOLD.retract(p, -1e-4 * v, masks)
     >>> print(misfit(x_new, x_new_masks) < misfit(x, x_masks), x_new_masks.tt_ranks)
     True [1 2 2 1]
+
+    A Gauss-Newton step, near the solution. Conjugate gradients solve ``H s = -gradient``, where ``H v`` is the gradient's formula with the residual
+    replaced by the change of the data along ``v``. All vectors here are gauged, since :py:meth:`riesz` gives gauged ones and sums of them are gauged.
+    So their inner product is the dot of their coordinates, which costs less than :py:meth:`inner`:
+
+    >>> ww = ut3.PackedVectors.pack([np.random.randn(200, N) for N in x.shape])
+    >>> y = ut3.apply(x, ww, x_masks)                                        # exact data, of the solution x
+    >>> x, x_masks = ut3.MANIFOLD.retract(p, 0.1 * ut3.MANIFOLD.randn(p.frame, masks), masks)            # the start
+    >>> p, masks = ut3.MANIFOLD.base_point(x, x_masks)
+    >>> gradient = lambda r: ut3.MANIFOLD.riesz(ut3.tangent_apply_transpose(p.frame, ww, r, masks), masks)
+    >>> dot = lambda u, v: ut3.tangent_coordinate_dot(u, v, masks)
+    >>> r = -gradient(ut3.apply(x, ww, x_masks) - y)
+    >>> s, d = 0.0 * r, r
+    >>> for _ in range(20):
+    ...     Jd = ut3.tangent_apply(d, ww, masks)
+    ...     a, old = dot(r, r) / np.sum(Jd ** 2), dot(r, r)
+    ...     s, r = ut3.tangent_add(s, a * d, masks), ut3.tangent_add(r, -a * gradient(Jd), masks)
+    ...     d = ut3.tangent_add(r, (dot(r, r) / old) * d, masks)
+    >>> x_new, x_new_masks = ut3.MANIFOLD.retract(p, s, masks)
+    >>> print(misfit(x_new, x_new_masks) < 1e-2 * misfit(x, x_masks))
+    True
     """
 
     def __repr__(self) -> str:
@@ -96,7 +160,22 @@ class UT3ManifoldGeometry:
         Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
         Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
     ]:
-        """``x`` with an orthonormal frame at it, and the masks of the frame: :py:func:`~t3toolbox.uniform.orthogonal_representations`."""
+        """``x`` with an orthonormal frame at it, and the masks of the frame, through which all that is at the point is read. ``masks`` are those of ``x``.
+
+        It is :py:func:`~t3toolbox.uniform.tangent_vectors.orthogonal_representations`. The tensor is the same, and the boundary legs are kept.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        >>> p, masks = ut3.MANIFOLD.base_point(x, x_masks)
+        >>> print(ut3.frame_is_orthogonal(p.frame, masks))
+        True
+        >>> print(np.allclose(ut3.to_dense(*ut3.base_point_to_ut3(p, masks)), ut3.to_dense(x, x_masks)))
+        True
+        """
         match_types(UT3ManifoldGeometry.base_point, locals())
         return orthogonal_representations(x, masks)
 
@@ -105,7 +184,22 @@ class UT3ManifoldGeometry:
             g:      Annotated[UT3CotangentSupercores, Spec(frame='F', properties='orthonormal frame')],
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged')]:
-        """The vector that represents the covector ``g``: ``inner(riesz(g), v) = tangent_pair(g, v)`` for every ``v``. Of a derivative it is the gradient."""
+        """The vector that represents the covector ``g``: ``inner(riesz(g), v) = tangent_pair(g, v)`` for every ``v``. Of a derivative it is the gradient.
+
+        It is gauged: the orthogonal projection of the coordinates of ``g`` onto the gauged ones.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+        >>> ww = ut3.PackedVectors.pack([np.random.randn(4, N) for N in p.shape])
+        >>> g = ut3.tangent_apply_transpose(p.frame, ww, np.random.randn(4), masks)
+        >>> v = ut3.MANIFOLD.randn(p.frame, masks)
+        >>> print(np.isclose(ut3.MANIFOLD.inner(ut3.MANIFOLD.riesz(g, masks), v, masks), ut3.tangent_pair(g, v, masks)))
+        True
+        """
         match_types(UT3ManifoldGeometry.riesz, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.riesz, locals())
         return _projected(g.frame, g.coordinates, masks, None, 'UT3ManifoldGeometry.riesz')
@@ -116,8 +210,27 @@ class UT3ManifoldGeometry:
             v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The inner product of the tensors of two vectors at one frame, whatever their gauges. Of vectors that are gauged already, as :py:meth:`riesz` gives them and
-        sums of them are, it is the cheaper :py:func:`~t3toolbox.uniform.tangent_coordinate_dot`."""
+        """The inner product of the tensors of two vectors at one frame, whatever their gauges. The tensors are those with their boundary legs
+        (:doc:`/boundary_legs`).
+
+        It gauges both, then takes the dot of the coordinates. For vectors that are gauged already, as :py:meth:`riesz`, :py:meth:`randn` and the
+        projections give them and sums of them are, call :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_coordinate_dot`: the same number for less
+        work.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+        >>> u, v = (ut3.MANIFOLD.randn(p.frame, masks, entrywise=True) for _ in range(2))                 # not gauged
+        >>> U, V = (ut3.tangent_to_dense(w, masks) for w in (u, v))
+        >>> print(np.isclose(ut3.MANIFOLD.inner(u, v, masks), np.sum(U * V)), np.isclose(ut3.tangent_coordinate_dot(u, v, masks), np.sum(U * V)))
+        True False
+        >>> u, v = ut3.gauged(u, masks), ut3.gauged(v, masks)                                              # the same vectors
+        >>> print(np.isclose(ut3.tangent_coordinate_dot(u, v, masks), np.sum(U * V)))
+        True
+        """
         match_types(UT3ManifoldGeometry.inner, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.inner, locals())
         a = gauged(u, masks)
@@ -128,7 +241,8 @@ class UT3ManifoldGeometry:
             v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The norm of the tensor of a vector, whatever its gauge."""
+        """The norm of the tensor of a vector, whatever its gauge: ``inner(v, v) ** 0.5``. Of a gauged vector it is the cheaper
+        :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_coordinate_norm`."""
         match_types(UT3ManifoldGeometry.norm, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.norm, locals())
         return tangent_coordinate_norm(gauged(v, masks), masks)
@@ -153,8 +267,33 @@ class UT3ManifoldGeometry:
             Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
     ]:  # m = nD, q = max(rL, rR); at most the point's slots in use: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
-        """The point ``p + v`` truncated to the ranks of ``p`` by the T3-SVD, as a uniform T3 and its masks. It depends on the tensor ``p + v`` only, so the frame need not be
-        orthonormal. On a frame of minimal ranks it is a retraction of second order."""
+        """The next point: the tensor ``p + v`` truncated to the ranks of ``p`` by the T3-SVD, as a T3 and its masks. Read the new T3 through these masks, not
+        through those of the T3 that ``p`` came from.
+
+        It is a retraction of second order: ``p + v`` up to an error of size ``||v||^2``, whose part in the tangent space is of size ``||v||^3``. The
+        smaller the smallest singular value of ``p``, the shorter the steps for which this shows. Where a singular value is zero that the ranks leave room
+        for, as at a zero T3 or one padded with zeros to larger ranks, the result need not be near ``p + v`` even to first order.
+
+        Ranks of ``p`` that are more than minimal do no harm. The result may have lower ones, or still have redundant ones, which
+        :py:func:`~t3toolbox.uniform.tucker_tensor_train.rank_adjustment_sweep` removes.
+
+        The result depends on the tensor ``p + v`` only, so ``v`` need not be gauged, nor the frame orthonormal. A stack ``K`` of vectors gives ``K``
+        points, such as the trials of a line search.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+        >>> v = 1e-3 * ut3.MANIFOLD.randn(p.frame, masks)
+        >>> y, y_masks = ut3.MANIFOLD.retract(p, v, masks)
+        >>> print(y_masks.tucker_ranks, y_masks.tt_ranks)                        # the ranks of p
+        [2 3 2] [1 2 2 1]
+        >>> X, V = ut3.to_dense(*ut3.base_point_to_ut3(p, masks)), ut3.tangent_to_dense(v, masks)
+        >>> print(np.linalg.norm(ut3.to_dense(y, y_masks) - (X + V)) < 1e-3 * np.linalg.norm(V))
+        True
+        """
         match_types(UT3ManifoldGeometry.retract, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.retract, locals())
         return _retracted(p, v.coordinates, masks, None)
@@ -181,10 +320,40 @@ class UT3ManifoldGeometry:
             left_boundary:   Union[Literal['open'], Annotated[NDArray, Spec(shape='(rL, rZ) | K+C+(rL, rZ)')]] = 'open',
             right_boundary:  Union[Literal['open'], Annotated[NDArray, Spec(shape='(rR, rZ) | K+C+(rR, rZ)')]] = 'open',
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged')]:
-        """The orthogonal projection of the tensor ``z`` onto the tangent space at ``frame``. Of the ambient gradient of a function it is the Riemannian gradient.
+        """The orthogonal projection of the tensor ``z`` onto the tangent space at ``frame``. Of the ambient gradient of a function it is the Riemannian
+        gradient.
 
-        ``z`` and the frame stand in one environment. With ``'open'`` slot ``k`` of a leg of ``z`` is slot ``k`` of the frame's, so the same slots must be in use in both,
-        ``ValueError`` otherwise. A matrix says how ``z`` is attached otherwise: for the T3 of a tangent vector, those of ``tangent_to_ut3_boundaries(v, 'open', 'open')``."""
+        ``masks`` are those of the frame and ``z_masks`` those of ``z``, whose ranks and widths are its own. Where the stack of ``z`` has an axis of size 1,
+        one ``z`` serves all frames along that axis.
+
+        The boundary legs of ``z`` are joined to those of the frame, and ``left_boundary`` and ``right_boundary`` say how:
+
+        - ``'open'``, the default: slot ``k`` to slot ``k``. The same slots must be in use in both (``ValueError`` otherwise).
+        - a matrix: its row ``k`` is the vector that closes the leg of ``z`` for slot ``k`` of the frame's leg. For the T3 of a tangent vector the two
+          matrices are :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_to_ut3_boundaries` with ``'open'`` at both ends.
+
+        Examples
+        --------
+        What is left of ``z`` is orthogonal to the tangent space:
+
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+        >>> z, z_masks = ut3.randn((5, 6, 7), (4, 4, 4), (1, 4, 4, 1))
+        >>> w = ut3.MANIFOLD.project_ambient(p.frame, z, masks, z_masks)
+        >>> v = ut3.MANIFOLD.randn(p.frame, masks)
+        >>> Z, W, V = ut3.to_dense(z, z_masks), ut3.tangent_to_dense(w, masks), ut3.tangent_to_dense(v, masks)
+        >>> print(np.isclose(np.sum((Z - W) * V), 0.0))
+        True
+
+        The T3 of a tangent vector has legs of another size, so it needs the matrices. Its projection is the vector itself:
+
+        >>> z, z_masks = ut3.tangent_to_ut3(v, masks)
+        >>> w = ut3.MANIFOLD.project_ambient(p.frame, z, masks, z_masks, *ut3.tangent_to_ut3_boundaries(v, 'open', 'open'))
+        >>> print(ut3.tangent_allclose(w, v, masks))
+        True
+        """
         match_types(UT3ManifoldGeometry.project_ambient, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.project_ambient, locals())
         return _ambient(frame, z, masks, z_masks, left_boundary, right_boundary, None, 'UT3ManifoldGeometry.project_ambient')
@@ -215,7 +384,28 @@ class UT3ManifoldGeometry:
             ],  # of v's frame; required; None: every slot is in use
             masks: Union[UT3FrameMasks, None],  # of the new frame; required; None: every slot is in use
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged')]:
-        """The tensor of ``v`` projected orthogonally onto the tangent space at another frame. The boundary legs of the two frames must have the same slots in use."""
+        """The tensor of ``v`` projected orthogonally onto the tangent space at another frame, for a method that combines vectors of two steps, such as
+        momentum or nonlinear conjugate gradients.
+
+        ``v_masks`` are those of the frame of ``v`` and ``masks`` those of the new frame.
+
+        The boundary legs of the two frames must have the same slots in use (``ValueError`` otherwise). If they do not, close them first, with
+        :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_squash_tails` on ``v``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+        >>> v = ut3.MANIFOLD.randn(p.frame, masks)
+        >>> q, q_masks = ut3.MANIFOLD.base_point(*ut3.MANIFOLD.retract(p, v, masks))                       # the next point
+        >>> w = ut3.MANIFOLD.transport(v, q.frame, masks, q_masks)
+        >>> u = ut3.MANIFOLD.randn(q.frame, q_masks)
+        >>> V, W, U = ut3.tangent_to_dense(v, masks), ut3.tangent_to_dense(w, q_masks), ut3.tangent_to_dense(u, q_masks)
+        >>> print(np.isclose(np.sum((V - W) * U), 0.0))                          # what is lost is orthogonal to the new tangent space
+        True
+        """
         match_types(UT3ManifoldGeometry.transport, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.transport, locals())
         return _transported(v, frame, v_masks, masks, None, 'UT3ManifoldGeometry.transport')
@@ -227,8 +417,25 @@ class UT3ManifoldGeometry:
             stack:      Annotated[Sequence[int], Spec(value='K')] = (),
             entrywise:  bool = False,                              # True: the standard normal coordinates themselves
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged if not entrywise')]:
-        """A standard Gaussian vector of the tangent space, or a stack ``K`` of them, from numpy's global state. ``entrywise=True`` leaves the coordinates as drawn: not gauged,
-        and not the standard Gaussian of the tangent space."""
+        """A standard Gaussian vector of the tangent space, or a stack ``K`` of them, from numpy's global random state.
+
+        Its tensor is the orthogonal projection of white noise, so it does not depend on the choice of the frame. The coordinates are gauged.
+
+        With ``entrywise=True`` the coordinates are independent standard normal numbers instead, for a test that wants a vector in general coordinates: not
+        gauged, and not the standard Gaussian of the tangent space. The slots that are not in use then hold random numbers too.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+        >>> v = ut3.MANIFOLD.randn(p.frame, masks, (3,))
+        >>> print(v.tangent_stack_shape, ut3.is_gauged(v, masks))
+        (3,) [ True  True  True]
+        >>> print(ut3.is_gauged(ut3.MANIFOLD.randn(p.frame, masks, entrywise=True), masks))
+        False
+        """
         match_types(UT3ManifoldGeometry.randn, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.randn, locals())
         noise = ufv_operations.ufv_coordinates_randn(frame.supercores, tuple(stack))
@@ -270,19 +477,41 @@ class _Sharing:
 # --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True, eq=False)
 class UT3SharedManifoldGeometry(_Sharing):
-    """The manifold of Tucker tensor trains of fixed ranks whose Tucker factors are tied within groups of modes: ``ut3.shared(ut3.MANIFOLD, sharing)``. The twin of
-    :py:class:`~t3toolbox.manifold.SharedManifoldGeometry`, which says what a tied vector is.
+    """The manifold of Tucker tensor trains of fixed ranks whose Tucker factors are equal within groups of modes. Make it with
+    ``ut3.shared(ut3.MANIFOLD, sharing)``.
 
-    Its tangent space depends on the point and not on the frame alone, so its members take a point where :py:class:`UT3ManifoldGeometry` takes a frame, and
-    :py:meth:`riesz` takes one besides the covector. What they need of the point, its companion, is :py:meth:`shared_frame_data`: give it as ``shared_data=`` to reuse it.
-    Equal partitions give equal geometries.
+    A step goes as with :py:class:`UT3ManifoldGeometry`, and the metric is the same. The vectors are fewer: the tied ones, along which the factors of a
+    group stay equal. They are the tangent vectors whose Tucker coordinates in a group ``g`` come from one motion ``D_g`` of its factor,
+    ``V[i] = S_i^T D_g``, where ``S_i^T`` contracts the up core of mode ``i`` with the center of the point there.
+
+    So the tied vectors depend on the centers, not only on the frame, and every member that projects onto them takes the point ``p``: :py:meth:`riesz`,
+    :py:meth:`retract`, :py:meth:`project_ambient`, :py:meth:`transport`, :py:meth:`randn`, :py:meth:`project_tied`. :py:meth:`inner` and
+    :py:meth:`norm` need only the vectors.
+
+    What these members read from the point is its companion: the matrices ``S_i^T`` and an SVD of them for each group. Each call computes it anew unless
+    it is given. In a loop at one point, compute it once with :py:meth:`shared_frame_data` and pass it as ``shared_data=``. It is of that point only;
+    safe mode checks this.
+
+    :doc:`/sharing` has more on shared factors.
+
+    Examples
+    --------
+    The product with the Gauss-Newton Hessian at a point, as conjugate gradients make many of, and a step:
 
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
-    >>> geom = ut3.shared(ut3.MANIFOLD, (0, 0, 1))
-    >>> p, masks = geom.base_point(*ut3.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1)))         # tied first, by the mean
-    >>> x, x_masks = geom.retract(p, geom.randn(p, masks), masks)
+    >>> geom = ut3.shared(ut3.MANIFOLD, (0, 0, 1))                           # modes 0 and 1 have one factor
+    >>> p, masks = geom.base_point(*ut3.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1)))
+    >>> ww = ut3.PackedVectors.pack([np.random.randn(20, N) for N in p.shape])
+    >>> companion = geom.shared_frame_data(p, masks)
+    >>> gradient = lambda r: geom.riesz(p, ut3.tangent_apply_transpose(p.frame, ww, r, masks), masks, shared_data=companion)       # of a residual r
+    >>> v = geom.randn(p, masks, shared_data=companion)
+    >>> Jv = ut3.tangent_apply(v, ww, masks)
+    >>> Hv = gradient(Jv)
+    >>> print(np.isclose(geom.inner(v, Hv, masks), np.sum(Jv ** 2)))
+    True
+    >>> x, x_masks = geom.retract(p, v, masks, shared_data=companion)
     >>> print(ut3.has_shared_tucker_factors(x, x_masks, (0, 0, 1)))
     True
     """
@@ -299,7 +528,14 @@ class UT3SharedManifoldGeometry(_Sharing):
         Annotated[UT3BasePointSupercores, Spec(properties='orthonormal frame, tied')],
         Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
     ]:
-        """``x``, its factors tied by the mean over each group, with an orthonormal frame at it, and the masks of the frame. An ``x`` that is tied stays as it is."""
+        """``x`` with an orthonormal frame at it, and the masks of the frame, as :py:meth:`UT3ManifoldGeometry.base_point`, after its factors are tied: each is
+        replaced by the mean over its group. ``masks`` are those of ``x``.
+
+        An ``x`` that is tied stays as it is. The mean is there to remove rounding errors and to make a start. If the factors of ``x`` are unrelated, it
+        gives an altogether different tensor. To approximate such a tensor by one with shared factors, see
+        :py:meth:`TuckerTensorTrain.share <t3toolbox.tucker_tensor_train.TuckerTensorTrain.share>`.
+
+        The factors of a group must have the same slots in use (``ValueError`` otherwise)."""
         match_types(UT3SharedManifoldGeometry.base_point, locals())
         return orthogonal_representations(*_tied_t3(self, x, masks))
 
@@ -323,7 +559,23 @@ class UT3SharedManifoldGeometry(_Sharing):
             p:      Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
     ) -> Annotated[sharing_module.SharedFrameData, Spec(point='X')]:
-        """The companion of the point: the factors of its centers and their SVD for each group. Its ``svd_s`` is the spectrum of the group."""
+        """The companion of the point, to pass as ``shared_data=`` to the other members at this point: the matrices ``S_i^T`` of each group and their SVD.
+
+        It has an entry for each group of two modes or more. ``svd_s`` holds the spectrum of each group: the singular values of the unfoldings of the tensor
+        along the modes of the group, side by side in one matrix. A small one says that the group's factor is badly determined.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> geom = ut3.shared(ut3.MANIFOLD, (0, 0, 1))
+        >>> p, masks = geom.base_point(*ut3.randn((6, 6, 5), (3, 3, 2), (1, 3, 2, 1)))
+        >>> X = ut3.to_dense(*ut3.base_point_to_ut3(p, masks))
+        >>> unfoldings = np.concatenate([X.reshape(6, -1), np.moveaxis(X, 1, 0).reshape(6, -1)], axis=1)
+        >>> print(np.allclose(geom.shared_frame_data(p, masks).svd_s[0], np.linalg.svd(unfoldings, compute_uv=False)[:3]))
+        True
+        """
         match_types(UT3SharedManifoldGeometry.shared_frame_data, locals())
         safety.check_numerical_properties(UT3SharedManifoldGeometry.shared_frame_data, locals())
         return self._companion(p, masks, None)
@@ -336,7 +588,10 @@ class UT3SharedManifoldGeometry(_Sharing):
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
-        """The tied vector that represents the covector ``g`` on the tied vectors at ``p``."""
+        """The tied vector that represents the covector ``g`` on the tied vectors at ``p``: ``inner(riesz(p, g), v) = tangent_pair(g, v)`` for every tied
+        ``v``. Of a derivative it is the gradient on the shared manifold.
+
+        ``shared_data`` is the companion of ``p`` (:py:meth:`shared_frame_data`), computed if not given. The example of the class uses both."""
         match_types(UT3SharedManifoldGeometry.riesz, locals())
         self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.riesz, locals(), sharing=self.sharing)
@@ -348,7 +603,8 @@ class UT3SharedManifoldGeometry(_Sharing):
             v:      Annotated[UT3TangentSupercores, Spec(frame='F')],
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The inner product of the tensors, as :py:meth:`UT3ManifoldGeometry.inner`."""
+        """The inner product of the tensors of two vectors, tied or not: :py:meth:`UT3ManifoldGeometry.inner`. For gauged vectors, and those of this geometry
+        are, it is the cheaper :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_coordinate_dot`."""
         return MANIFOLD.inner(u, v, masks)
 
     def norm(
@@ -356,7 +612,7 @@ class UT3SharedManifoldGeometry(_Sharing):
             v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The norm of the tensor, as :py:meth:`UT3ManifoldGeometry.norm`."""
+        """The norm of the tensor of a vector, tied or not: :py:meth:`UT3ManifoldGeometry.norm`."""
         return MANIFOLD.norm(v, masks)
 
     def retract(
@@ -381,8 +637,13 @@ class UT3SharedManifoldGeometry(_Sharing):
             Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
     ]:  # m = nD, q = max(rL, rR); at most the point's slots in use: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
-        """The point ``p + v`` truncated to the ranks of ``p`` by the grouped T3-SVD, which keeps the factors tied, and its masks. That ``v`` is tied is checked in safe mode;
-        :py:meth:`project_tied` makes one."""
+        """The next point: the tensor ``p + v`` truncated to the ranks of ``p`` by the grouped T3-SVD, which keeps the factors tied, as a T3 and its masks.
+
+        ``v`` must be tied, which is checked in safe mode; in unsafe mode any other is projected to a tied one. The vectors that this geometry gives are
+        tied, and so are their sums; :py:meth:`project_tied` makes a tied one of any other. ``shared_data`` is the companion of ``p``
+        (:py:meth:`shared_frame_data`), computed if not given.
+
+        The order of the retraction, and where it is less, are as for :py:meth:`UT3ManifoldGeometry.retract`."""
         match_types(UT3SharedManifoldGeometry.retract, locals())
         self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.retract, locals(), sharing=self.sharing)
@@ -419,7 +680,10 @@ class UT3SharedManifoldGeometry(_Sharing):
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
-        """The orthogonal projection of the tensor ``z`` onto the tied tangent space at ``p``, as :py:meth:`UT3ManifoldGeometry.project_ambient`."""
+        """The orthogonal projection of the tensor ``z`` onto the tied tangent space at ``p``. The masks and the boundary arguments are those of
+        :py:meth:`UT3ManifoldGeometry.project_ambient`, which has examples.
+
+        ``shared_data`` is the companion of ``p`` (:py:meth:`shared_frame_data`), computed if not given."""
         match_types(UT3SharedManifoldGeometry.project_ambient, locals())
         self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.project_ambient, locals(), sharing=self.sharing)
@@ -453,7 +717,11 @@ class UT3SharedManifoldGeometry(_Sharing):
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
-        """The tensor of ``v`` projected orthogonally onto the tied tangent space at another point, as :py:meth:`UT3ManifoldGeometry.transport`."""
+        """The tensor of ``v`` projected orthogonally onto the tied tangent space at another point ``p``, as :py:meth:`UT3ManifoldGeometry.transport`, which
+        has an example.
+
+        ``v`` need not be tied. ``v_masks`` are those of the frame of ``v``, and ``masks`` those of the frame of ``p``. ``shared_data`` is the companion of
+        ``p``, the new point (:py:meth:`shared_frame_data`), computed if not given."""
         match_types(UT3SharedManifoldGeometry.transport, locals())
         self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
@@ -467,7 +735,9 @@ class UT3SharedManifoldGeometry(_Sharing):
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
-        """A standard Gaussian vector of the tied tangent space, or a stack ``K`` of them, from numpy's global state."""
+        """A standard Gaussian vector of the tied tangent space, or a stack ``K`` of them, from numpy's global random state. It is gauged.
+
+        ``shared_data`` is the companion of ``p`` (:py:meth:`shared_frame_data`), computed if not given."""
         match_types(UT3SharedManifoldGeometry.randn, locals())
         self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.randn, locals(), sharing=self.sharing)
@@ -482,7 +752,23 @@ class UT3SharedManifoldGeometry(_Sharing):
 
             shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
-        """The tied vector nearest to ``v``: the orthogonal projection of the tangent space onto its tied vectors."""
+        """The tied vector nearest to ``v``: the orthogonal projection of the tangent space at ``p`` onto its tied vectors.
+
+        ``shared_data`` is the companion of ``p`` (:py:meth:`shared_frame_data`), computed if not given.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> geom = ut3.shared(ut3.MANIFOLD, (0, 0, 1))
+        >>> p, masks = geom.base_point(*ut3.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1)))
+        >>> v = ut3.MANIFOLD.randn(p.frame, masks)                               # not tied
+        >>> w = geom.project_tied(p, v, masks)
+        >>> u = geom.randn(p, masks)                                             # any tied vector
+        >>> print(np.isclose(geom.inner(ut3.tangent_add(v, -w, masks), u, masks), 0.0))
+        True
+        """
         match_types(UT3SharedManifoldGeometry.project_tied, locals())
         self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.project_tied, locals(), sharing=self.sharing)
@@ -502,12 +788,26 @@ def _tied_t3(geometry, x, masks):
 # --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True, eq=False)
 class UT3CorewiseGeometry(_Sharing):
-    """The flat geometry of the core space: a point is the supercores of a T3, a vector a direction in which they move, the metric is the dot of the entries in use, and the
-    retraction is the sum. The instance is ``ut3.COREWISE``; ``ut3.shared(ut3.COREWISE, sharing)`` has tied Tucker factors.
+    """The flat geometry of the core space: a point is the supercores of a T3, and a vector a change of them. The instance is ``ut3.COREWISE``.
 
-    The masks stay those of the point throughout. Its members are called as those of :py:class:`UT3ManifoldGeometry` are, with the masks also where the numbers do not depend on
-    them, so that one loop serves both.
+    There is no frame. The metric is the dot of the entries in use, and the retraction is the sum ``x + v``. The masks are those of the point
+    throughout, and stay the same. Members whose numbers do not depend on the masks take them too, so that a loop can call them as those of
+    :py:class:`UT3ManifoldGeometry`.
 
+    Different vectors can be the same change of the tensor, :py:func:`~t3toolbox.uniform.corewise_vectors.pushforward`: it is zero along the gauge
+    directions of the cores. So the Gauss-Newton Hessian of a fit is singular here, however much data there is. What that means for a method:
+
+    - gradient descent and quasi-Newton methods need nothing;
+    - conjugate gradients that start at zero work, stopped as usual by a tolerance or a trust region, since the gradient is in the range of the Hessian;
+    - a method that factors or inverts the Hessian needs a regularizer.
+
+    The manifold has no such directions. A fit cannot start here at cores that are all zero, where the derivative is zero.
+
+    With ``ut3.shared(ut3.COREWISE, sharing)`` the Tucker factors are equal within groups of modes. The vectors are then those whose Tucker coordinates
+    are equal within each group.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
@@ -516,6 +816,15 @@ class UT3CorewiseGeometry(_Sharing):
     >>> y, y_masks = ut3.COREWISE.retract(x, v, masks)
     >>> print(np.allclose(y.tt_supercore, x.tt_supercore + v.coordinates[1]), y_masks == masks)
     True True
+
+    A step of gradient descent for ``1/2 ||apply(x, ww) - b||^2``:
+
+    >>> ww, b = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]), np.random.randn(20)
+    >>> misfit = lambda x, masks: 0.5 * np.sum((ut3.apply(x, ww, masks) - b) ** 2)
+    >>> g = ut3.apply_corewise_transpose(x, ww, ut3.apply(x, ww, masks) - b, masks)                    # the derivative of the misfit, a covector
+    >>> y, y_masks = ut3.COREWISE.retract(x, -1e-5 * ut3.COREWISE.riesz(g, masks), masks)
+    >>> print(misfit(y, y_masks) < misfit(x, masks))
+    True
     """
     sharing: Optional[Tuple] = None  # a hashable group label per mode; None: no tied factors
 
@@ -536,7 +845,10 @@ class UT3CorewiseGeometry(_Sharing):
         ],
         Annotated[UT3Masks, Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks')],
     ]:
-        """``x`` itself, and its masks: the core space puts no frame at it. Shared, ``x`` with its factors tied by the mean over each group."""
+        """``x`` itself and its masks: the core space puts no frame at a point.
+
+        Shared, the Tucker factors of ``x`` are replaced by their mean over each group. As for :py:meth:`UT3SharedManifoldGeometry.base_point`, a tied ``x``
+        stays as it is, and if the factors of ``x`` are unrelated the tensor changes altogether."""
         match_types(UT3CorewiseGeometry.base_point, locals())
         return (x, _given_of_t3(x, masks)) if self.sharing is None else _tied_t3(self, x, masks)
 
@@ -556,8 +868,24 @@ class UT3CorewiseGeometry(_Sharing):
         Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',          value='(N[0],...,N[d-1])')
     ]:
-        """The vector that represents the covector ``g``: ``inner(riesz(g), v) = pair(g, v)`` for every ``v``. It has the same arrays. Shared, their mean over each group,
-        which represents ``g`` on the tied vectors."""
+        """The vector that represents the covector ``g``: ``inner(riesz(g), v) = pair(g, v)`` for every ``v``. Of a derivative it is the gradient. It has the
+        same arrays.
+
+        Shared, the Tucker coordinates are replaced by their mean over each group. This represents ``g`` on the tied vectors.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> geom = ut3.shared(ut3.COREWISE, (0, 0, 1))
+        >>> x, masks = geom.base_point(*ut3.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1)))
+        >>> ww = ut3.PackedVectors.pack([np.random.randn(4, N) for N in x.shape])
+        >>> g = ut3.apply_corewise_transpose(x, ww, np.random.randn(4), masks)
+        >>> v = geom.randn(x, masks)
+        >>> print(np.isclose(geom.inner(geom.riesz(g, masks), v, masks), ut3.pair(g, v, masks)))
+        True
+        """
         match_types(UT3CorewiseGeometry.riesz, locals())
         return UT3CorewiseTangentSupercores(self._tied_coordinates(g, masks), g.shape)
 
@@ -584,7 +912,8 @@ class UT3CorewiseGeometry(_Sharing):
             ],
             masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The dot of two vectors, over the entries in use: :py:func:`~t3toolbox.uniform.coordinate_dot`."""
+        """The dot of two vectors over the entries in use: :py:func:`~t3toolbox.uniform.corewise_vectors.coordinate_dot`. It is not the inner product of their
+        tensors."""
         match_types(UT3CorewiseGeometry.inner, locals())
         if self.sharing is not None:
             self._groups(v.shape, _masks_over_the_stack(v, masks)[0])
@@ -600,7 +929,7 @@ class UT3CorewiseGeometry(_Sharing):
             ],
             masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The norm of a vector, over the entries in use: :py:func:`~t3toolbox.uniform.coordinate_norm`."""
+        """The norm of a vector over the entries in use: :py:func:`~t3toolbox.uniform.corewise_vectors.coordinate_norm`. It is not the norm of its tensor."""
         match_types(UT3CorewiseGeometry.norm, locals())
         if self.sharing is not None:
             self._groups(v.shape, _masks_over_the_stack(v, masks)[0])
@@ -632,7 +961,23 @@ class UT3CorewiseGeometry(_Sharing):
             Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')
         ],
     ]:
-        """The point with the supercores ``x + v``, and its masks: those of ``x``, over the stack ``K``."""
+        """The point with the supercores ``x + v``, and its masks. ``masks`` are those of ``x``, and so are the new ones, repeated over the stack ``K`` if
+        ``v`` has one: ``K`` vectors give ``K`` points.
+
+        Shared, ``x`` and ``v`` must be tied, which is checked in safe mode; :py:meth:`base_point` and :py:meth:`randn` or :py:meth:`riesz` give tied ones.
+        The result is tied.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        >>> v = ut3.COREWISE.randn(x, masks, (3,))
+        >>> y, y_masks = ut3.COREWISE.retract(x, v, masks)
+        >>> print(y.stack_shape, y_masks.stack_shape, np.allclose(y.tucker_supercore[:, 1], x.tucker_supercore + v.coordinates[0][:, 1]))
+        (3,) (3,) True
+        """
         match_types(UT3CorewiseGeometry.retract, locals())
         safety.check_numerical_properties(UT3CorewiseGeometry.retract, locals(), sharing=self.sharing)
         K = v.stack_shape[:len(v.stack_shape) - len(x.stack_shape)]
@@ -646,7 +991,10 @@ class UT3CorewiseGeometry(_Sharing):
             masks:  Union[UT3Masks, None],                          # x's; required; None: every slot is in use
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),
     ) -> Annotated[UT3CorewiseTangentSupercores, Spec(properties='tied if sharing')]:
-        """A standard Gaussian vector of the core space at ``x``, or a stack ``K`` of them, from numpy's global state. Shared, of the tied vectors."""
+        """A standard Gaussian vector of the core space at ``x``, or a stack ``K`` of them, from numpy's global random state: independent standard normal
+        entries. Shared, the standard Gaussian of the tied vectors.
+
+        The slots that are not in use hold random numbers too."""
         match_types(UT3CorewiseGeometry.randn, locals())
         noise = tuple(common.randn(*(A.shape[:1] + tuple(stack) + A.shape[1:]), use_jax=x.contains_jax) for A in x.supercores)
         v = UT3CorewiseTangentSupercores(noise, x.shape)
@@ -661,7 +1009,34 @@ def shared(
         geometry:  Union[UT3ManifoldGeometry, UT3CorewiseGeometry],  # ut3.MANIFOLD or ut3.COREWISE
         sharing:   Annotated[Sequence, Spec(len='d')],               # a hashable group label per mode, in order
 ) -> Union[UT3SharedManifoldGeometry, UT3CorewiseGeometry]:
-    """The geometry with the Tucker factors tied within each group of modes."""
+    """The geometry with the Tucker factors equal within each group of modes, of ``ut3.MANIFOLD`` or ``ut3.COREWISE``.
+
+    ``sharing`` has a hashable label for each mode, and modes of one label are a group. They must have one size and one Tucker rank. Only the grouping
+    counts, not the labels: equal groupings give equal geometries.
+
+    With ``sharing=(0, 0, 1)`` the T3s are those of the form::
+
+            r0        r1        r2        r3
+         ------- G0 ------ G1 ------ G2 -------
+                 |         |         |
+                 | n0      | n0      | n2
+                 |         |         |
+                 B0        B0        B2
+                 |         |         |
+                 | N0      | N0      | N2
+                 |         |         |
+
+    They are stored as any other T3, with ``B0`` at both modes. ``ut3.has_shared_tucker_factors(x, masks, sharing)`` says whether a T3 is of this form.
+
+    Examples
+    --------
+    >>> import t3toolbox.uniform as ut3
+    >>> geom = ut3.shared(ut3.MANIFOLD, (0, 0, 1))
+    >>> print(geom)
+    ut3.shared(ut3.MANIFOLD, (0, 0, 1))
+    >>> print(geom == ut3.shared(ut3.MANIFOLD, ('a', 'a', 'b')), geom == ut3.shared(ut3.MANIFOLD, (0, 1, 1)))
+    True False
+    """
     match_types(shared, locals())
     if type(geometry) is UT3ManifoldGeometry:
         return UT3SharedManifoldGeometry(sharing)
