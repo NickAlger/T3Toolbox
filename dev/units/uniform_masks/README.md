@@ -5,8 +5,8 @@ rank slots are in use, and the caller holds the masks and passes them to the fun
 classes, turn some methods into functions. It is mostly mechanical. If it starts to feel like a web of constraints, something has gone wrong: go
 back to this paragraph, and ask the maintainer.
 
-An earlier attempt drowned in plans, step pages and hypothetical edge cases. Those pages are in `dev/archive/uniform_masks_orchestrated_2026-12-27/`; do not
-read them to find out what to do. What counts: the project's `CLAUDE.md`, the seven principles (`STATEMENT.md`), this page, and the maintainer.
+Two earlier attempts drowned in plans, step pages and hypothetical edge cases. Their pages are in `obsolete/` and `obsolete2/`. There is good material in them (derivations,
+measurements, prototypes, the reasons behind a choice), for looking up one question when it comes up. They do not say what to do, and many of their decisions were reversed. What counts: the project's `CLAUDE.md`, the seven principles (`STATEMENT.md`), this page, and the maintainer.
 Where they and the code disagree, look at the code and at the mathematics, and say so.
 
 ## How we work

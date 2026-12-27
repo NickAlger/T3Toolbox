@@ -23,7 +23,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
 - **In progress: U25, masks unbundled from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md`: one page, with the
-  idea, how we work, and what is next. The orchestrated build of 2026-12-25 and 26 and all its plans are archived and are not to be worked from.
+  idea, how we work, and what is next. The plans of the two attempts before are in its `obsolete/` and `obsolete2/`, for looking things up and not to be worked from.
   **In flight on 2026-12-27:** the first half of the frames piece (the functions that read a frame) is written and in the working tree, its wider check running; it is to be committed
   when that passes. Three commits before it are not pushed.
   **CI failed on `b0b331607`; fix these first** (`gh run view 52082964125 --log-failed`):
