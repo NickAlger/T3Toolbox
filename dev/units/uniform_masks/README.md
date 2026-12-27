@@ -33,6 +33,8 @@ utv_project_ut3_onto_tangent_space(frame, x, shape, frame_masks, x_masks)
 
 ## Where it stands (2026-12-27, branch `uniform-masks`)
 
+**First:** the CI failures and the uncommitted piece listed in `dev/HANDOFF.md`, "In progress".
+
 Done: every `ut3_*` function but the few below; the T3 of a tangent and the retraction; every function that *reads* a frame.
 `git log` has one readable commit for each. `dev/HANDOFF.md` says what was in flight when this was written.
 
