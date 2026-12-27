@@ -785,9 +785,9 @@ class TestDispatch(unittest.TestCase):
         numpy_cores = ut3.UniformTuckerTensorTrain.from_t3(self.x_np).supercores
         for name, fn in {'reverse': uo.ut3_reverse, 'segment': lambda x: uo.ut3_segment(x, 1, 3), 'widened': lambda x: uo.ut3_widened(x, n, r),
                          'concatenate': lambda x: uo.ut3_concatenate([x, x]), 'stack': lambda x: uo.ut3_stack((x, x)),
-                         'unstack': lambda x: uo.ut3_unstack(uo.ut3_stack((x, x))),
+                         'unstack': lambda x: uo.ut3_unstack((*uo.ut3_stack((x, x)), x[2])),
                          'to_dense': lambda x: uc.ut3_to_dense(x, 'open'), 'direct_sum': lambda x: ul.ut3_direct_sum(x, x),
-                         'direct_sum_stack': lambda x: ul.ut3_direct_sum_stack(uo.ut3_stack((x, x)), 0),
+                         'direct_sum_stack': lambda x: ul.ut3_direct_sum_stack((*uo.ut3_stack((x, x)), x[2]), 0),
                          'corewise_add': lambda x: uo.ut3_corewise_add(x, uo.ut3_stack((x, x))),
                          'squash_tails': lambda x: uo.ut3_squash_tails(x, right_boundary='open'), 'even_out': ul.ut3_even_out,
                          'scale': lambda x: ul.ut3_scale(x, 2.5), 'inner_product': lambda x: ul.ut3_inner_product(x, x, 'open'),
@@ -2658,9 +2658,9 @@ class TestDispatch(unittest.TestCase):
         g = prob.local_model(sc).gradient
         z = utvo.utv_to_ut3(frame, (g[0], g[1]))
         point = frame[0], frame[2]
-        self.assert_jit_jax(lambda z, x: ut3la.ut3_inner_product_corewise_transpose((*z, shape), (*x, shape))[:2], z[:2], point)
+        self.assert_jit_jax(lambda z, x: ut3la.ut3_inner_product_corewise_transpose((*z, shape), (*x, shape)), z[:2], point)
         self.assert_jit_jax(lambda z, x: ut3la.ut3_precompute_inner_product_sweep((*z, shape), (*x, shape)), z[:2], point)
-        self.assert_jit_jax(lambda z, x, p: ut3la.ut3_inner_product_corewise_hessian((*z, shape), (*x, shape), (*p, shape))[:2], z[:2], point, D)
+        self.assert_jit_jax(lambda z, x, p: ut3la.ut3_inner_product_corewise_hessian((*z, shape), (*x, shape), p), z[:2], point, D)
         geom = prob.geom
         self.assert_jit_jax(lambda s4, c0, c1, g0, g1: geom.curvature_precompute(F(s4), (c0, c1), (g0, g1), None,
                                                                                   1e-6), sc4, *cen, *g)
@@ -3260,7 +3260,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_uniform(  # an open leg is kept, never truncated: static shapes -> jit-able
             lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0], s, returns_ut3=True)
         self.assert_jit_uniform(lambda u, v, va: ut3_linalg.ut3_inner_product_corewise_transpose(
-            u.data[:3], v.data[:3], jnp.outer(va, va), 'open')[:2], s, s, a)
+            u.data[:3], v.data[:3], jnp.outer(va, va), 'open'), s, s, a)
         self.assert_jit_uniform(lambda u: ut3.UniformTuckerTensorTrain.concatenate(
             [u.segment(0, 1), u.segment(1, 3)]), s, returns_ut3=True)
         # a numpy uniform T3 with a jax closing vector: the vector alone selects jax (here traced by grad)

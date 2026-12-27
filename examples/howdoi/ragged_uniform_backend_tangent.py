@@ -28,7 +28,7 @@ uu = ufv_conversions.t3coordinates_to_ut3coordinates(u, N=N, nD=nD, nU=nU, rL=rL
 print([s.shape for s in uframe[:4]])
 print([s.shape for s in uu])
 z = utv_operations.utv_to_ut3(uframe, uu)  # a uniform T3
-print(np.allclose(ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(z[:3], z[3])), U))
+print(np.allclose(ut3_conversions.ut3_to_dense((*ut3_masking.ut3_apply_masks(z[:3], z[3]), z[2])), U))
 
 frame2 = ufv_conversions.ut3frame_to_t3frame(uframe)
 u2 = ufv_conversions.ut3coordinates_to_t3coordinates(uu, uframe[4], ufv_masking.ufv_coordinate_masks(uframe[5]))

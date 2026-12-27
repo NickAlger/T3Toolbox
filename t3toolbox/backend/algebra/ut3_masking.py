@@ -102,12 +102,12 @@ def ut3_apply_masks(
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
 ]:
-    """The chain with its supercores zero at the slots of the Tucker and TT edges that are not real, as a function of the chain, which knows
-    no masks, is to be given it. The Tucker supercore is read through ``shape`` on the way.
+    """The supercores, zero at the slots of the Tucker and TT edges that are not real: what a function of the chain, which knows no masks, is to
+    be given beside ``shape``. The Tucker supercore is read through ``shape`` on the way.
 
-    For a T3's ``.data``, ``ut3_apply_masks(x[:3], x[3])``. A direction or a gradient is masked in the same way, with ``shape`` beside it.
+    For a T3's ``.data``, the chain without its masks is ``(*ut3_apply_masks(x[:3], x[3]), x[2])``. A direction or a gradient ``(dB, dG)`` is
+    masked in the same way, ``ut3_apply_masks((dB, dG, shape), masks)`` with its point's shape and masks.
 
     The mask chokepoint: every mask-using op masks on entry, so the refusal of a traced mask here covers the whole layer.
     ``xnp.einsum`` on the supercore with the numpy mask as a constant operand is fine (jax promotes it).
@@ -120,7 +120,7 @@ def ut3_apply_masks(
         'd...lnr,d...l,d...n,d...r->d...lnr',
         tt_supercore, tt_edge_mask[:-1], tucker_edge_mask, tt_edge_mask[1:],
     )
-    return masked_tucker_supercore, masked_tt_supercore, shape
+    return masked_tucker_supercore, masked_tt_supercore
 
 
 def _require_leg_width(

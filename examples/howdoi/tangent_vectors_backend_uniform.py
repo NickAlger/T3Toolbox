@@ -19,7 +19,7 @@ x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  
 y = ut3_constructors.ut3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 
 def ut3_dense(x):  # the tensor of the raw data x of a T3
-    return ut3_to_dense(ut3_apply_masks(x[:3], x[3]))
+    return ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))
 
 X, Y = ut3_dense(x), ut3_dense(y)
 
@@ -67,6 +67,6 @@ print(np.allclose(np.linalg.norm(dense(ns).reshape(3, -1), axis=1), 1.0))
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 g = t3t.COREWISE.randn(ux)
-x_step = ut3_operations.ut3_corewise_add(ux.data[:3], (*g.coordinates, g.shape))
-x_step = (*x_step, ux.data[3])  # the masks of ux
+x_step = ut3_operations.ut3_corewise_add(ux.data[:3], g.coordinates)
+x_step = (*x_step, *ux.data[2:])  # the shape and the masks of ux
 print(np.allclose(ut3_dense(x_step), t3t.COREWISE.retract(ux, g).to_dense()))

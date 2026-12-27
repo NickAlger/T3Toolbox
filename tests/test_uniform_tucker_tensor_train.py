@@ -675,9 +675,9 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
         self.assertLessEqual(relerr(
             dense_of(bo.ut3_down_orthogonalize_tucker_cores(ux.data)),
             ux.down_orthogonalize_tucker_cores().to_dense()), TOL)
-        summed = bl.ut3_direct_sum(masked_chain(ux.data), masked_chain(uy.data))
+        summed = (*bl.ut3_direct_sum(masked_chain(ux.data), masked_chain(uy.data)), ux.shape)
         self.assertLessEqual(relerr(
-            ut3_to_dense(bops.ut3_squash_tails(summed)),
+            ut3_to_dense((*bops.ut3_squash_tails(summed), ux.shape)),
             ux.direct_sum(uy).to_dense()), TOL)
         orth_data = lambda d: masked_chain(bo.ut3_left_orthogonalize_tt_cores(bo.ut3_down_orthogonalize_tucker_cores(d)))
         self.assertLessEqual(relerr(

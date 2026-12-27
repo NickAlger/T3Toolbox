@@ -2036,7 +2036,7 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
         self.assertTrue(np.allclose(dg, dc, atol=1e-9))
         rc = self.utvo.utv_retract(self.frame_u.data, self.centers_u, pc, shared_data=self.sfd_u)
         rg = self.utvo.utv_retract(self.frame_u.data, self.centers_u, pg, shared_data=self.sfd_u)
-        for a, b in zip(*(ut3_masking.ut3_apply_masks(y[:3], y[3])[:2] for y in (rg, rc))):
+        for a, b in zip(*(ut3_masking.ut3_apply_masks(y[:3], y[3]) for y in (rg, rc))):
             self.assertTrue(np.allclose(a, b, atol=1e-8))
         resg = np.asarray(sharing.ufv_tied_coordinates_residual(
             tuple(sc + 1e3 * (1.0 - i) for sc, i in zip(self._tangent(pc).coordinates, ind)), shape, masks,

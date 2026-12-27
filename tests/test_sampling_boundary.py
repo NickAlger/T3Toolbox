@@ -352,7 +352,7 @@ class TestTransposes(_Case):
         c = self.rng.standard_normal(W + (2, u.r, u.r))                 # the uniform layer: W + C + (r, r)
         each = u.apply_corewise_transpose(PV.pack(ww, N=u.N), c, sum_over_samples=False, **legs)
         whole = u.apply_corewise_transpose(PV.pack(ww, N=u.N), c, **legs)
-        real = lambda pair: ut3_masking.ut3_apply_masks((*pair, u.shape), u.masks.data)[:2]
+        real = lambda pair: ut3_masking.ut3_apply_masks((*pair, u.shape), u.masks.data)
         summed = tuple(a.sum(axis=1) for a in each.data[:2])            # (d,) + W + C + ...: W after the mode axis
         for got, expected in zip(real(summed), real(whole.data[:2])):
             self.assertClose(got, expected)
@@ -561,7 +561,7 @@ class TestAcrossACut(_Case):
         g = u.apply_corewise_transpose(PV.pack(ww, N=8), c, incoming_left=lam, incoming_right=rho)
         ga = a.apply_corewise_transpose(PV.pack(ww[:2], N=8), c, incoming_left=lam, incoming_right=back)
         gb = b.apply_corewise_transpose(PV.pack(ww[2:], N=8), c, incoming_left=message, incoming_right=rho)
-        real = lambda pair: ut3_masking.ut3_apply_masks((*pair, u.shape), u.masks.data)[:2]
+        real = lambda pair: ut3_masking.ut3_apply_masks((*pair, u.shape), u.masks.data)
         for got, expected in zip(real(tuple(np.concatenate(parts) for parts in zip(ga.data[:2], gb.data[:2]))), real(g.data[:2])):
             self.assertClose(got, expected)
         # a tangent at a uniform frame, cut in two

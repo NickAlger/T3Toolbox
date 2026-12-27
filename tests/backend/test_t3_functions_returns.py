@@ -85,7 +85,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
         for function, call in (
                 (ut3ops.ut3_pushforward,         lambda x: ut3ops.ut3_pushforward(x, x[:2])),
                 (ut3ops.ut3_pushforward_on_point_legs, lambda x: ut3ops.ut3_pushforward_on_point_legs(x, x[:2])),
-                (ut3ops.ut3_narrowed,            lambda x: ut3ops.ut3_narrowed(_halves(ut3ops.ut3_widened, ut3m.ut3_widened_masks, x, 9, 6), 8, 5)),
+                (ut3ops.ut3_narrowed,            lambda x: ut3ops.ut3_narrowed((*ut3ops.ut3_widened(x[:3], 9, 6), x[2], ut3m.ut3_widened_masks(x[3], 9, 6)), 8, 5)),
                 (t3w_backend.ut3_absorb_weights,      lambda x: t3w_backend.ut3_absorb_weights(x, weights(x)))):
             with self.subTest(function=function.__name__):
                 self._check(function, call, points())
@@ -97,7 +97,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                 yield from ((*(np.stack(cores) for cores in y), (5, 5, 5)) for y in (x, orth.t3_right_orthogonalize(x), orth.t3_left_orthogonalize(x)))
         for a, b in ((0, 2), (1, None)):
             self._check(ut3ops.ut3_segment, lambda x: ut3ops.ut3_segment(x, a, b), points())
-        self._check(ut3la.ut3_scale, lambda x: ut3la.ut3_scale(x, 2.5), points())
+        self._check(ut3la.ut3_scale, lambda x: (*ut3la.ut3_scale(x, 2.5), x[2]), points())
 
     def test_uniform_masks_alone(self):
         def points():

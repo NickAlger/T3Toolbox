@@ -165,7 +165,7 @@ def _garbage(sc, masked, scale=1e3, seed=0):
 
 
 def _padding_indicator_ut3(sc_pair, shape, masks):
-    ones = ut3mask.ut3_apply_masks((np.ones_like(sc_pair[0]), np.ones_like(sc_pair[1]), shape), masks)[:2]
+    ones = ut3mask.ut3_apply_masks((np.ones_like(sc_pair[0]), np.ones_like(sc_pair[1]), shape), masks)
     return tuple(np.asarray(o) for o in ones)
 
 
@@ -467,8 +467,8 @@ class TestUniformInnerProductTwoHole(unittest.TestCase):
                     again = inner_product_derivative(dZ, dTH, D)
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, again)), 'garbage leaked')
                     if n == 1 and not K and len(structs[0][0]) > 1:      # negative control: the mask matters
-                        bare = ut3la.ut3_inner_product_corewise_hessian(masked_chain(Z), masked_chain(TH), (*D, TH[2]))
-                        masked = ut3mask.ut3_apply_masks(bare, TH[3])
+                        bare = ut3la.ut3_inner_product_corewise_hessian(masked_chain(Z), masked_chain(TH), D)
+                        masked = ut3mask.ut3_apply_masks((*bare, TH[2]), TH[3])
                         self.assertFalse(np.allclose(masked[1], out[1]), 'an unmasked direction went unnoticed')
 
 

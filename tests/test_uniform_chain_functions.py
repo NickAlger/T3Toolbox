@@ -45,6 +45,12 @@ def cut(cores):
     return [Bi[..., :Ni] for Bi, Ni in zip(B, *shape)] if shape else list(B), list(G)
 
 
+def with_shape(pair, x):
+    """The T3 of the two arrays that a function at ``x`` returned, of the ``shape`` of ``x``."""
+    tucker, tt = pair
+    return tucker, tt, x[2]
+
+
 def element(cores, at):
     """The T3 of the arrays at the index ``at``, whose first axis is the sites."""
     return cores[0][at], cores[1][at], cores[2]
@@ -198,10 +204,10 @@ class TestTheSupercores(Case):
         """The tensor with zero slots appended to its two legs."""
         for rng, d, C in self.cases():
             x = cores_of(rng, d, C)
-            y = uo.ut3_widened(x, n=n + 2, r=r + 3)
+            y = with_shape(uo.ut3_widened(x, n=n + 2, r=r + 3), x)
             self.assertEqual((y[0].shape, y[1].shape), ((d,) + C + (n + 2, N), (d,) + C + (r + 3, n + 2, r + 3)))
             self.assert_close(dense(y), np.pad(dense(x), [(0, 0)] * len(C) + [(0, 3)] + [(0, 0)] * d + [(0, 3)]))
-            self.assert_close(dense(uo.ut3_widened(x, n=n + 1)), dense(x))
+            self.assert_close(dense(with_shape(uo.ut3_widened(x, n=n + 1), x)), dense(x))
             with self.assertRaisesRegex(ValueError, 'must be >= the present ones'):
                 uo.ut3_widened(x, r=r - 1)
 
@@ -233,7 +239,7 @@ class TestTheSupercores(Case):
             want = np.zeros(C + (2 * r + 1,) + SHAPE[:d] + (2 * r + 1,))
             lead = (slice(None),) * s
             want[lead + (slice(0, r), ..., slice(0, r))], want[lead + (slice(r, None), ..., slice(r, None))] = X, Y
-            self.assert_close(dense(ul.ut3_direct_sum(x, y)), want)
+            self.assert_close(dense(with_shape(ul.ut3_direct_sum(x, y), x)), want)
             with self.assertRaisesRegex(ValueError, 'disagree on the padded width N'):
                 ul.ut3_direct_sum(x, cores_of(rng, d, C, N=N + 1))
 
@@ -241,7 +247,7 @@ class TestTheSupercores(Case):
         for rng, d, C in self.cases():
             x = cores_of(rng, d, C)
             for axis, axes in summed_axes(C):
-                self.assert_close(dense(ul.ut3_direct_sum_stack(x, axis)), one_after_the_other(dense(x), axes, len(C), (0, d + 1)))
+                self.assert_close(dense(with_shape(ul.ut3_direct_sum_stack(x, axis), x)), one_after_the_other(dense(x), axes, len(C), (0, d + 1)))
             with self.assertRaisesRegex(ValueError, 'ut3_direct_sum_stack: axis .* out of range'):
                 ul.ut3_direct_sum_stack(x, len(C))
 
@@ -250,7 +256,7 @@ class TestTheSupercores(Case):
             x = cores_of(rng, d, C)
             for K in ((), (d,), (3, 2)):
                 p = cores_of(rng, d, K + C)
-                got = uo.ut3_corewise_add(x, p)
+                got = with_shape(uo.ut3_corewise_add(x, p[:2]), x)
                 for k in np.ndindex(K):
                     at = (slice(None),) + k
                     self.assert_close(dense(element(got, at)), dense((x[0] + p[0][at], x[1] + p[1][at], x[2])))
@@ -264,7 +270,7 @@ class TestTheSupercores(Case):
                 want = closed(dense(x), d, *legs)
                 pad = [(0, 0)] * want.ndim
                 pad[len(C)], pad[-1] = (0, r - want.shape[len(C)]), (0, r - want.shape[-1])
-                self.assert_close(dense(uo.ut3_squash_tails(x, *legs)), np.pad(want, pad))
+                self.assert_close(dense(with_shape(uo.ut3_squash_tails(x, *legs), x)), np.pad(want, pad))
             for side in ('left', 'right'):
                 with self.assertRaisesRegex(ValueError, 'the %s boundary vector has shape' % side):
                     uo.ut3_squash_tails(x, **{side + '_boundary': np.ones(r - 1)})
@@ -272,10 +278,10 @@ class TestTheSupercores(Case):
     def test_even_out_and_scale(self):
         for rng, d, C in self.cases():
             B, G, shape = x = cores_of(rng, d, C)
-            self.assert_close(dense(ul.ut3_even_out((1e5 * B, 1e-5 * G, shape))), dense(x))
+            self.assert_close(dense(with_shape(ul.ut3_even_out((1e5 * B, 1e-5 * G, shape)), x)), dense(x))
             scales = rng.standard_normal(C)
-            self.assert_close(dense(ul.ut3_scale(x, 2.5)), 2.5 * dense(x))
-            self.assert_close(dense(ul.ut3_scale(x, scales)), scales.reshape(C + (1,) * (d + 2)) * dense(x))
+            self.assert_close(dense(with_shape(ul.ut3_scale(x, 2.5), x)), 2.5 * dense(x))
+            self.assert_close(dense(with_shape(ul.ut3_scale(x, scales), x)), scales.reshape(C + (1,) * (d + 2)) * dense(x))
 
     def test_norm(self):
         for rng, d, C in self.cases():
@@ -284,7 +290,7 @@ class TestTheSupercores(Case):
             for legs in itertools.product(BOUNDARIES, repeat=2):
                 for stable in (True, False):
                     self.assert_close(ul.ut3_norm(x, *legs, use_orthogonalization=stable), sizes(closed(dense(x), d, *legs), len(C)))
-            self.assert_close(ul.ut3_norm_orthogonalized(ul._ut3_left_orthogonalized(x)), sizes(dense(x), len(C)))
+            self.assert_close(ul.ut3_norm_orthogonalized(with_shape(ul._ut3_left_orthogonalized(x), x)), sizes(dense(x), len(C)))
 
     def test_inner(self):
         """At one width and at two; a leg joined slot by slot, closed with ones, or with a matrix in between."""
@@ -316,22 +322,22 @@ class TestTheSupercores(Case):
                 Z = np.broadcast_to(dense(z), S + dense(z).shape[len(C):])
                 for legs in itertools.product(('ones', 'open', rng.standard_normal((rz, r)), rng.standard_normal(C + (rz, r))), repeat=2):
                     if rz != r and 'open' in [b for b in legs if isinstance(b, str)]:
-                        for name, args in (('transpose', ()), ('hessian', (p,))):
+                        for name, args in (('transpose', ()), ('hessian', (p[:2],))):
                             with self.assertRaisesRegex(ValueError, "is 'open' .* need one width; they are %d and %d slots wide" % (rz, r)):
                                 getattr(ul, 'ut3_inner_product_corewise_' + name)(z, theta, *args, *legs)
                         continue
                     gradient = ul.ut3_inner_product_corewise_transpose(z, theta, *legs)
-                    self.assert_close(pairing(gradient, q, len(S)), paired(Z, derivative(theta, q, S), d, *legs))
-                    Kp = ul.ut3_inner_product_corewise_hessian(z, theta, p, *legs)
+                    self.assert_close(pairing(with_shape(gradient, theta), q, len(S)), paired(Z, derivative(theta, q, S), d, *legs))
+                    Kp = with_shape(ul.ut3_inner_product_corewise_hessian(z, theta, p[:2], *legs), theta)
                     self.assert_close(pairing(Kp, q, len(S)), paired(Z, second_derivative(theta, p, q, S), d, *legs))
                     sweep = ul.ut3_precompute_inner_product_sweep(z, theta, *legs)
-                    self.assert_same(ul.ut3_inner_product_corewise_hessian_from_sweep(z, theta, p, sweep), Kp)
+                    self.assert_same(with_shape(ul.ut3_inner_product_corewise_hessian_from_sweep(z, theta, p[:2], sweep), theta), Kp)
 
     def test_the_norm_of_a_difference(self):
         for rng, d, C in self.cases():
             x, y = cores_of(rng, d, C), cores_of(rng, d, C, n=n + 1)
             self.assert_close(ul._ut3_difference_norm(x, y), sizes(dense(x) - dense(y), len(C)))
-            self.assertLess(np.max(ul._ut3_difference_norm(x, ul.ut3_scale(x, 1.0)) / ul.ut3_norm(x, 'open', 'open')), 1e-13)
+            self.assertLess(np.max(ul._ut3_difference_norm(x, with_shape(ul.ut3_scale(x, 1.0), x)) / ul.ut3_norm(x, 'open', 'open')), 1e-13)
             with self.assertRaisesRegex(ValueError, 'disagree on the padded width r'):
                 ul._ut3_difference_norm(x, cores_of(rng, d, C, r=r + 1))
 
@@ -344,40 +350,50 @@ class TestTheSupercores(Case):
                 leaf = tree
                 for k in c:
                     leaf = leaf[k]
-                self.assert_close(dense(leaf), T[c])
-            self.assert_same(uo.ut3_stack(tree), x)
+                self.assert_close(dense(with_shape(leaf, x)), T[c])
+            whole = lambda node, levels: tuple(whole(k, levels - 1) for k in node) if levels else with_shape(node, x)
+            self.assert_same(with_shape(uo.ut3_stack(whole(tree, len(C))), x), x)
 
 
 class TestTheShape(Case):
     """``shape`` is the tensor's: what each function does to it, operands of two shapes refused in every mode, and what is stored past the mode
     sizes read by nothing."""
 
-    def test_the_shape_that_is_returned(self):
+    def test_what_is_returned(self):
+        """The two arrays and the shape where the function makes a shape, and the two arrays alone where the shape is the one it was given."""
         rng = np.random.default_rng(0)
         x, y, p = cores_of(rng, 3), cores_of(rng, 3, n=n + 1), cores_of(rng, 3, (2,))
         a, b, c = SHAPE
         for name, got, want in (
                 ('reverse', uo.ut3_reverse(x), (c, b, a)), ('segment', uo.ut3_segment(x, 1), (b, c)), ('segment', uo.ut3_segment(x, 0, -1), (a, b)),
-                ('concatenate', uo.ut3_concatenate([x, uo.ut3_segment(x, 1, 2)]), (a, b, c, b)), ('widened', uo.ut3_widened(x, n=n + 1), SHAPE),
-                ('squash_tails', uo.ut3_squash_tails(x), SHAPE), ('corewise_add', uo.ut3_corewise_add(x, p), SHAPE), ('even_out', ul.ut3_even_out(x), SHAPE),
-                ('scale', ul.ut3_scale(x, 2.0), SHAPE), ('direct_sum', ul.ut3_direct_sum(x, y), SHAPE), ('direct_sum_stack', ul.ut3_direct_sum_stack(p), SHAPE),
-                ('transpose', ul.ut3_inner_product_corewise_transpose(y, x), SHAPE), ('hessian', ul.ut3_inner_product_corewise_hessian(y, x, p), SHAPE),
-                ('unstack', uo.ut3_unstack(p)[1], SHAPE), ('stack', uo.ut3_stack((x, x)), SHAPE)):
+                ('concatenate', uo.ut3_concatenate([x, uo.ut3_segment(x, 1, 2)]), (a, b, c, b))):
             with self.subTest(name):
                 self.assertEqual(len(got), 3)
                 self.assertIs(type(got[2]), tuple)
                 self.assertEqual(got[2], want)
+        sweep = ul.ut3_precompute_inner_product_sweep(y, x)
+        for name, got in (
+                ('widened', uo.ut3_widened(x, n=n + 1)), ('widened, to the same width', uo.ut3_widened(x)), ('squash_tails', uo.ut3_squash_tails(x)),
+                ('corewise_add', uo.ut3_corewise_add(x, p[:2])), ('even_out', ul.ut3_even_out(x)), ('scale', ul.ut3_scale(x, 2.0)),
+                ('direct_sum', ul.ut3_direct_sum(x, y)), ('direct_sum_stack', ul.ut3_direct_sum_stack(p)), ('stack', uo.ut3_stack((x, x))),
+                ('unstack', uo.ut3_unstack(p)[1]), ('apply_masks', um.ut3_apply_masks(x, masks_of(rng, 3))),
+                ('left_orthogonalized', ul._ut3_left_orthogonalized(x)), ('transpose', ul.ut3_inner_product_corewise_transpose(y, x)),
+                ('hessian', ul.ut3_inner_product_corewise_hessian(y, x, p[:2])),
+                ('hessian_from_sweep', ul.ut3_inner_product_corewise_hessian_from_sweep(y, x, p[:2], sweep))):
+            with self.subTest(name):
+                self.assertIs(type(got), tuple)
+                self.assertEqual([type(array) for array in got], [np.ndarray, np.ndarray])
         self.assertEqual(ut3_to_dense(x).shape, SHAPE)
 
-    # each function of two operands, at x and y of one shape; y also stands for a direction at x
+    # each function of two operands, at x and y of one shape
     OF_TWO = {
         'ut3_inner_product': ul.ut3_inner_product, 'ut3_inner': ul.ut3_inner, '_ut3_difference_norm': ul._ut3_difference_norm, 'ut3_direct_sum': ul.ut3_direct_sum,
-        'ut3_corewise_add': uo.ut3_corewise_add, 'ut3_stack': lambda x, y: uo.ut3_stack((x, y)),
+        'ut3_stack': lambda x, y: uo.ut3_stack((x, y)),
         'ut3_inner_product_corewise_transpose': ul.ut3_inner_product_corewise_transpose,
         'ut3_precompute_inner_product_sweep': ul.ut3_precompute_inner_product_sweep,
-        'ut3_inner_product_corewise_hessian': lambda x, y: ul.ut3_inner_product_corewise_hessian(x, x, y),
+        'ut3_inner_product_corewise_hessian': lambda x, y: ul.ut3_inner_product_corewise_hessian(x, y, x[:2]),
         'ut3_inner_product_corewise_hessian_from_sweep': lambda x, y: ul.ut3_inner_product_corewise_hessian_from_sweep(
-            x, x, y, ul.ut3_precompute_inner_product_sweep(x, x))}
+            x, y, x[:2], ul.ut3_precompute_inner_product_sweep(x, x))}
 
     def test_two_shapes_are_refused(self):
         x, y = (cores_of(np.random.default_rng(0), 3) for _ in range(2))
@@ -396,6 +412,15 @@ class TestTheShape(Case):
                     for words in (name, str(SHAPE), str(other)):
                         self.assertIn(words, str(refused.exception))
 
+    def test_a_direction_whose_arrays_do_not_fit_is_refused(self):
+        rng = np.random.default_rng(0)
+        x = cores_of(rng, 3)
+        for other in (dict(n=n + 1), dict(r=r + 1), dict(N=N + 1)):
+            p = cores_of(rng, 3, (2,), **other)[:2]
+            for f in (uo.ut3_corewise_add, lambda x, p: ul.ut3_inner_product_corewise_hessian(x, x, p)):
+                with self.subTest(other), self.assertRaisesRegex(ValueError, 'dB|dG'):
+                    f(x, p)
+
     def test_junk_past_the_mode_sizes_changes_nothing(self):
         for rng, d, C in self.cases():
             x, y, p = cores_of(rng, d, C), cores_of(rng, d, C, n=n + 1), cores_of(rng, d, (2,) + C)
@@ -405,14 +430,14 @@ class TestTheShape(Case):
             numbers = {'to_dense': lambda x, y, p: ut3_to_dense(x), 'norm': lambda x, y, p: ul.ut3_norm(x),
                        'norm, the zipper': lambda x, y, p: ul.ut3_norm(x, use_orthogonalization=False), 'inner': lambda x, y, p: ul.ut3_inner(x, y),
                        'inner_product': lambda x, y, p: ul.ut3_inner_product(x, y), 'difference': lambda x, y, p: ul._ut3_difference_norm(x, y)}
-            chains = {'even_out': lambda x, y, p: ul.ut3_even_out(x), 'transpose': lambda x, y, p: ul.ut3_inner_product_corewise_transpose(y, x),
-                      'hessian': lambda x, y, p: ul.ut3_inner_product_corewise_hessian(y, x, p)}
+            pairs = {'even_out': lambda x, y, p: ul.ut3_even_out(x), 'transpose': lambda x, y, p: ul.ut3_inner_product_corewise_transpose(y, x),
+                     'hessian': lambda x, y, p: ul.ut3_inner_product_corewise_hessian(y, x, p[:2])}
             for name, f in numbers.items():
                 with self.subTest(name):
                     np.testing.assert_array_equal(f(*others[1]), f(*others[0]))
-            for name, f in chains.items():
+            for name, f in pairs.items():
                 with self.subTest(name):
-                    self.assert_same(f(*others[1]), f(*others[0]))
+                    self.assert_same(*(with_shape(f(*other), x) for other in reversed(others)))
 
     def test_a_shape_past_the_width_is_refused(self):
         B, G, _ = cores_of(np.random.default_rng(0), 2)
@@ -677,7 +702,7 @@ class TestTheMethodsMask(Case):
             for mask in edges:
                 mask[..., 1] = True
             K, holder = (3,), ut3.UT3Masks(*edges)
-            zero_out = lambda arrays: um.ut3_apply_masks((*arrays, shape), edges)[:2]
+            zero_out = lambda arrays: um.ut3_apply_masks((*arrays, shape), edges)
             x, p = cores_of(rng, d, C)[:2], cores_of(rng, d, K + C)[:2]
             x0, x1 = (ut3.UniformTuckerTensorTrain(*a, shape, holder) for a in (zero_out(x), self.junk(x, zero_out(x))))
             p0, p1 = (cv.UT3CorewiseTangent(a, shape, holder) for a in (zero_out(p), self.junk(p, zero_out(p))))
@@ -833,7 +858,7 @@ class TestTheTwoHalves(Case):
     def test_masking_commutes(self):
         PAIRS = {'reverse': (uo.ut3_reverse, um.ut3_reverse_masks, ()),
                  'segment': (uo.ut3_segment, um.ut3_segment_masks, (0, -1)),
-                 'widened': (uo.ut3_widened, um.ut3_widened_masks, (n + 1, r + 2))}
+                 'widened': (lambda x, *args: with_shape(uo.ut3_widened(x, *args), x), um.ut3_widened_masks, (n + 1, r + 2))}
         for rng, d, C in self.cases(d_min=2):
             x, m = cores_of(rng, d, C), masks_of(rng, d, C)
             for name, (on_cores, on_masks, args) in PAIRS.items():
@@ -851,20 +876,21 @@ class TestTheTwoHalves(Case):
     def test_sums(self):
         for rng, d, C in self.cases():
             x, m, y, m_y = cores_of(rng, d, C), masks_of(rng, d, C), cores_of(rng, d, C, n=n - 1, r=r + 1), masks_of(rng, d, C, n=n - 1, r=r + 1)
-            self.assert_same(masked(ul.ut3_direct_sum(x, y), um.ut3_direct_sum_masks(m, m_y)), ul.ut3_direct_sum(masked(x, m), masked(y, m_y)))
+            on = lambda f, *args: with_shape(f(*args), x)
+            self.assert_same(masked(on(ul.ut3_direct_sum, x, y), um.ut3_direct_sum_masks(m, m_y)), on(ul.ut3_direct_sum, masked(x, m), masked(y, m_y)))
             for axis, _ in summed_axes(C):
-                self.assert_same(masked(ul.ut3_direct_sum_stack(x, axis), um.ut3_direct_sum_stack_masks(m, axis)),
-                                         ul.ut3_direct_sum_stack(masked(x, m), axis))
+                self.assert_same(masked(on(ul.ut3_direct_sum_stack, x, axis), um.ut3_direct_sum_stack_masks(m, axis)),
+                                 on(ul.ut3_direct_sum_stack, masked(x, m), axis))
             K = (3,)
             p, over_K = cores_of(rng, d, K + C), um.ut3_corewise_add_masks(m, K)
-            self.assert_same(masked(uo.ut3_corewise_add(x, p), over_K), uo.ut3_corewise_add(masked(x, m), masked(p, over_K)))
+            self.assert_same(masked(on(uo.ut3_corewise_add, x, p[:2]), over_K), on(uo.ut3_corewise_add, masked(x, m), masked(p, over_K)[:2]))
 
     def test_squash_tails(self):
         """The supercores are masked before the leg is summed: junk in its padding is not removed afterwards."""
         for rng, d, C in self.cases():
             x, m = cores_of(rng, d, C), masks_of(rng, d, C)
             for legs in itertools.product(('ones', 'open', rng.standard_normal(r)), repeat=2):
-                squashed, legs_masks = uo.ut3_squash_tails(masked(x, m), *legs), um.ut3_squash_tails_masks(m, *legs)
+                squashed, legs_masks = with_shape(uo.ut3_squash_tails(masked(x, m), *legs), x), um.ut3_squash_tails_masks(m, *legs)
                 self.assert_same(masked(squashed, legs_masks), squashed)
                 self.assert_close(closed(dense(squashed), d, 'ones', 'ones'),
                                   closed(dense(masked(x, m)), d, *('ones' if isinstance(b, str) else b for b in legs)))
@@ -872,15 +898,15 @@ class TestTheTwoHalves(Case):
     def test_what_keeps_the_masks(self):
         for rng, d, C in self.cases():
             x, m = cores_of(rng, d, C), masks_of(rng, d, C)
-            self.assert_same(masked(ul.ut3_scale(x, 2.5), m), ul.ut3_scale(masked(x, m), 2.5))
-            even = ul.ut3_even_out(masked(x, m))
+            self.assert_same(masked(with_shape(ul.ut3_scale(x, 2.5), x), m), with_shape(ul.ut3_scale(masked(x, m), 2.5), x))
+            even = with_shape(ul.ut3_even_out(masked(x, m)), x)
             self.assert_same(masked(even, m), even)
 
     def test_unstack(self):
         rng = np.random.default_rng(0)
         x, m = cores_of(rng, 3, (2,)), masks_of(rng, 3, (2,))
         for cores, masks, want in zip(uo.ut3_unstack(x), um.ut3_unstack_masks(m), uo.ut3_unstack(masked(x, m))):
-            self.assert_same(masked(cores, masks), want)
+            self.assert_same(masked(with_shape(cores, x), masks), with_shape(want, x))
 
 
 if __name__ == '__main__':

@@ -721,7 +721,8 @@ def ufv_point_cores(
     >>> frame_data, centers = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
     >>> cores = *ufvo.ufv_point_cores(frame_data[:4], centers), frame_data[4]
     >>> masks = ufvm.ufv_point_cores_masks(frame_data[5])
-    >>> bool(np.allclose(ut3c.ut3_to_dense(ut3m.ut3_apply_masks(cores, masks)), x.to_dense()))
+    >>> masked = (*ut3m.ut3_apply_masks(cores, masks), frame_data[4])
+    >>> bool(np.allclose(ut3c.ut3_to_dense(masked), x.to_dense()))
     True
     '''
     match_types(ufv_point_cores, locals())

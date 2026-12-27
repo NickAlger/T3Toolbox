@@ -25,7 +25,7 @@ except where marked. Backend: `x` is the raw data (`.data`), and the operations 
 | From a canonical (CP) decomposition | [`TuckerTensorTrain.from_canonical(factors)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_canonical), ragged only | [`t3_from_canonical(factors)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_canonical) | `t3_to_ut3(t3_from_canonical(factors))` |
 | From a vector of core entries | [`TuckerTensorTrain.from_vector(v, shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_vector), ragged only | [`t3_from_vector(v, shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_vector) | none |
 | Deep copy | [`x.copy()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.copy) | `tuple(tuple(a.copy() for a in f) for f in x)` | `(x[0].copy(), x[1].copy()) + x[2:]` |
-| Dense tensor | [`x.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | [`t3_to_dense(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense) | [`ut3_to_dense(ut3_apply_masks(x[:3], x[3]))`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense) |
+| Dense tensor | [`x.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | [`t3_to_dense(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense) | [`ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense) |
 | Cores | [`x.tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores), [`x.tt_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_cores), [`x.data`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data) | `x[0]`, `x[1]` | `x[0]`, `x[1]` (supercores), `x[3]` (masks) |
 | Shape and ranks | [`x.shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.shape), [`x.d`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.d), [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape), [`x.tucker_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_ranks), [`x.tt_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_ranks), [`x.structure`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.structure) | read off the core shapes | `x[2]`; ranks `x[3][0].sum(-1)`, `x[3][1].sum(-1)` |
 | Sizes | [`x.size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.size), [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size), [`x.core_shapes`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.core_shapes), ragged only | [`t3_core_shapes(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes) | `math.prod(x[2])`, `x[0].size + x[1].size` (padding included) |
@@ -45,7 +45,7 @@ it lacks, you get by building a ragged T3 and converting it
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-coordinates) | [Uniform backend](#uniform-frame-and-coordinates) |
 |---|---|---|---|
 | Make one | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), and [more ways](tangent_vectors.md#make-tangent-vectors) | [more ways](tangent_vectors.md#backend-ragged-frames-and-coordinates) | [more ways](tangent_vectors.md#backend-uniform-frames-and-coordinates) |
-| Dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `z = utv_to_ut3(frame, u)`, then `ut3_to_dense(ut3_apply_masks(z[:3], z[3]))` |
+| Dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `z = utv_to_ut3(frame, u)`, then `ut3_to_dense((*ut3_apply_masks(z[:3], z[3]), z[2]))` |
 | Frame and coordinates | `u.frame`, [`u.coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates) | two separate tuples | two separate tuples |
 | Save | [`u.save('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.save) | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame, `np.savez` the coordinates |
 | Load | [`T3Tangent.load('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.load) (uniform: [`UT3Tangent.load`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.load)) | `load_core_families('u.npz')` | [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) each |
@@ -684,7 +684,7 @@ print(tucker_mask.sum(-1), tt_mask.sum(-1))  # Tucker ranks, TT ranks
 print(math.prod(shape), tucker_supercore.size + tt_supercore.size)  # tensor size, stored numbers
 
 def dense(x):  # the tensor of raw data x
-    return ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(x[:3], x[3]))
+    return ut3_conversions.ut3_to_dense((*ut3_masking.ut3_apply_masks(x[:3], x[3]), x[2]))
 
 print(np.allclose(dense(z), 0.0), np.allclose(dense(o), 1.0))
 ```
@@ -788,7 +788,7 @@ u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_co
 
 def dense(frame, u):
     z = utv_operations.utv_to_ut3(frame, u)
-    return ut3_to_dense(ut3_apply_masks(z[:3], z[3]))
+    return ut3_to_dense((*ut3_apply_masks(z[:3], z[3]), z[2]))
 
 U = dense(frame, u)
 

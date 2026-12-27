@@ -895,7 +895,7 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
                                OF_TWO_T3S, lambda x, X, Y: 2 * x.d * np.sum(X * Y)),
         'its Hessian':        (lambda x, y: paired(y, inner_product_derivative(x.data, y.data, y.supercores, *OPEN)),
                                OF_TWO_T3S, lambda x, X, Y: 2 * x.d * (2 * x.d - 1) * np.sum(X * Y)),
-        'the difference':     (lambda x, y: ut3_linalg._ut3_difference_norm(*ut3_linalg._masked_to_meet(x.data, y.data, *OPEN, 'f')[:2]), OF_TWO_T3S, lambda x, X, Y: np.linalg.norm(X - Y)),
+        'the difference':     (lambda x, y: ut3_linalg._ut3_difference_norm(*((*z, x.shape) for z in ut3_linalg._masked_to_meet(x.data, y.data, *OPEN, 'f')[:2])), OF_TWO_T3S, lambda x, X, Y: np.linalg.norm(X - Y)),
         'allclose':           (lambda x, y: x.allclose(y, *(0.0, 1e9) + OPEN), OF_TWO_T3S, lambda x, X, Y: 1.0),
         'project_ambient':    (lambda x, y, M=M: M.project_ambient(M.base_point(x).frame, y), AT_A_FRAME,
                                lambda x, X, Y, M=M, legs=AS_AXES: M.project_ambient(M.base_point(x).frame, Y, **legs)),

@@ -1506,7 +1506,7 @@ class CorewiseGeometry:
         safety.check_numerical_properties(CorewiseGeometry.retract, locals(), sharing=self.sharing)
         if uniform:
             K = v.stack_shape[:len(v.stack_shape) - len(x.stack_shape)]
-            data = (*ut3_operations.ut3_corewise_add(x.data[:3], (*v.coordinates, v.shape)), ut3_masking.ut3_corewise_add_masks(x.masks.data, K))
+            data = (*ut3_operations.ut3_corewise_add(x.data[:3], v.coordinates), x.shape, ut3_masking.ut3_corewise_add_masks(x.masks.data, K))
             if self.sharing is not None:
                 data = backend_sharing.ut3_tie_tucker_factors(data, self.sharing)
             return ubv._ut3_from_data(data)

@@ -346,7 +346,7 @@ class TestTheSumFlag(Fixture):
                 c = residual_like(kind, self.rng, getattr(self.x, kind)(tuple(s)))
                 su = s if kind == 'entries' else ut3.PackedVectors.pack(s, N=self.xu.N)     # the uniform call's
                 cu = ut3.PackedVectors.pack(c, N=self.xu.N) if kind == 'probe' else c
-                real = lambda g: ut3_masking.ut3_apply_masks((*g, self.xu.shape), self.xu.masks.data)[:2]
+                real = lambda g: ut3_masking.ut3_apply_masks((*g, self.xu.shape), self.xu.masks.data)
                 calls = [          # (the call, the axis of W: 0 on core tuples, 1 on supercores, after d)
                     (lambda f: getattr(self.x, kind + '_corewise_transpose')(tuple(s), c=c,
                                                                             sum_over_samples=f).coordinates, 0),

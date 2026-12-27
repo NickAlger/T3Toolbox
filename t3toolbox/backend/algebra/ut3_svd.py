@@ -126,7 +126,7 @@ def ut3svd(
     if sharing is not None:                          # the slots of tied factors correspond place by place
         sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
     data = ut3_masking._real_slots_first(data)
-    masked_tucker, masked_tt, _ = ut3_masking.ut3_apply_masks(data[:3], data[3])   # guards: masks must be host
+    masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data[:3], data[3])   # guards: masks must be host
     shape = data[2]                                                     # static int tuple
     tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
 
@@ -229,7 +229,7 @@ def ut3_rank_adjustment_sweep(
     if np.any(np.moveaxis(data[3][0].sum(axis=-1), 0, -1) > np.asarray(data[2])):   # n_i > N_i, which the TT steps cannot see
         n, r = data[0].shape[-2], data[1].shape[-1]
         tk, tt, shape, masks = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data)
-        data = (*ut3_operations.ut3_widened((tk, tt, shape), n, r), ut3_masking.ut3_widened_masks(masks, n, r))
+        data = (*ut3_operations.ut3_widened((tk, tt, shape), n, r), shape, ut3_masking.ut3_widened_masks(masks, n, r))
     if direction == 'right_to_left':
         def reverse(tk, tt, shape, masks):
             return (*ut3_operations.ut3_reverse((tk, tt, shape)), ut3_masking.ut3_reverse_masks(masks))
@@ -274,7 +274,7 @@ def _reduce_left_to_right(
 ]:  # at the input's padded widths and the ranks of the left-to-right pass; mq[0] = mr[0], mq[d] = mr[d]
     """Single left-to-right pass with no orthogonalization first and no caps, lossless on any input: the ranks it
     reaches (with ``sharing``, those of the grouped two-phase sweep) are in the masks, the padded widths stay."""
-    masked_tucker, masked_tt, _ = ut3_masking.ut3_apply_masks(data[:3], data[3])   # guards: masks must be host
+    masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data[:3], data[3])   # guards: masks must be host
     shape = data[2]                                                     # static int tuple
     tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
     n, r = masked_tucker.shape[-2], masked_tt.shape[-1]

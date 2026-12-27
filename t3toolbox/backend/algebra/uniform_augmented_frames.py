@@ -441,7 +441,7 @@ def ufv_augmented_centers(
     >>> frame, _split = upf.ufv_augmented_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
     >>> centers = upf.ufv_augmented_centers(old_centers, ufvm.ufv_coordinate_masks(old_frame[5]), frame)
     >>> cores = *ufvo.ufv_point_cores(frame[:4], centers), frame[4]
-    >>> cores = ut3m.ut3_apply_masks(cores, ufvm.ufv_point_cores_masks(frame[5]))
+    >>> cores = *ut3m.ut3_apply_masks(cores, ufvm.ufv_point_cores_masks(frame[5])), frame[4]
     >>> bool(np.allclose(ut3c.ut3_to_dense(cores), x_old.to_dense()))
     True
     """

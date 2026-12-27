@@ -22,7 +22,7 @@ naming the packer. The workflow of a backend user: check the ragged data
 ``x = (tucker_supercore, tt_supercore, shape, masks)``:
 
 - give ``cores``, the two arrays of ``ut3_masking.ut3_apply_masks(x[:3], x[3])``, and mask ``core_directions`` in the same way,
-  ``ut3_apply_masks((dB, dG, shape), masks)[:2]``. What the sample and a boundary vector hold at slots that are not real then meets zeros, and ``'ones'`` closes the real slots of a leg;
+  ``ut3_apply_masks((dB, dG, shape), masks)``. What the sample and a boundary vector hold at slots that are not real then meets zeros, and ``'ones'`` closes the real slots of a leg;
 - mask what is shaped like the cores, the transposes and Hessians: at a slot that is not real they are not zero, since the function depends on the
   cores there;
 - an entries index is read by ``N``: one with negative coordinates is first given to
@@ -485,7 +485,7 @@ def ut3_probe_corewise_hessian(
     >>> theta, direction = (t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> ww, c = ([rng.standard_normal((W, N)) for N in shape] for _ in range(2))
     >>> u, ud = (ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=4).data for x in (theta, direction))
-    >>> masked = lambda B, G: ut3_apply_masks((B, G, shape), u[3])[:2]
+    >>> masked = lambda B, G: ut3_apply_masks((B, G, shape), u[3])
     >>> KB, KG = masked(*ut3s.ut3_probe_corewise_hessian(
     ...     masked(*u[:2]), packing.pack_vectors(ww, N=6), packing.pack_vectors(c, N=6), masked(*ud[:2])))
     >>> K = t3.TuckerTensorTrain(*t3p.t3_probe_corewise_hessian(theta.data, ww, c, direction.data))

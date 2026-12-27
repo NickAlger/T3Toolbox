@@ -462,7 +462,7 @@ class TestNormsWhoseSquareIsNotRepresentable(unittest.TestCase):
         for case, dtype, rtol, c, x, X in self.cases():
             with self.subTest(**case):
                 if isinstance(x, UT3):
-                    tucker, tt, _ = ut3_linalg.ut3_even_out(x.apply_masks().data[:3])
+                    tucker, tt = ut3_linalg.ut3_even_out(x.apply_masks().data[:3])
                     even, cores = UT3(tucker, tt, x.shape, x.masks), tuple(tucker) + tuple(tt)
                 else:
                     even = T3(*t3_linalg.t3_even_out(x.data))

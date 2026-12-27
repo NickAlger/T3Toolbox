@@ -20,7 +20,7 @@ ux = ut3_conversions.t3_to_ut3(x)
 tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask) = ux
 print(tucker_supercore.shape, tt_supercore.shape, shape)
 print(tucker_edge_mask.shape, tt_edge_mask.shape, tucker_edge_mask.dtype)
-cores = ut3_masking.ut3_apply_masks(ux[:3], ux[3])  # the supercores, zero in the padding, and the shape
+cores = (*ut3_masking.ut3_apply_masks(ux[:3], ux[3]), ux[2])  # the supercores, zero in the padding, and the shape
 print(np.allclose(ut3_conversions.ut3_to_dense(cores), X))
 
 tucker_cores, tt_cores = ut3_conversions.ut3_to_t3(ux)

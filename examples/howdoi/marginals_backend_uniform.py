@@ -18,9 +18,9 @@ np.random.seed(0)
 x_object = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 x = x_object.data  # (tucker_supercore, tt_supercore, shape, masks)
-X = ut3_to_dense(ut3_apply_masks(x[:3], x[3]))
+X = ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))
 
-print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(x[:3], x[3])[:2]), X.sum()))
+print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(x[:3], x[3])), X.sum()))
 
 ws = [np.random.rand(N) for N in X.shape]
 d, N = x[0].shape[0], x[0].shape[-1]
@@ -29,11 +29,11 @@ for i, w in enumerate(ws):
     padded[i, :len(w)] = w
 B = x[0] * padded.reshape((d,) + (1,) * (x[0].ndim - 2) + (N,))  # broadcast over any stack and the rank axis n
 xw = (B,) + x[1:]
-print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(xw[:3], xw[3])[:2]), np.einsum('ijk,i,j,k->', X, *ws)))
+print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(xw[:3], xw[3])), np.einsum('ijk,i,j,k->', X, *ws)))
 
 W = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws])).data  # rank-1 weights
-print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(x[:3], x[3]), ut3_apply_masks(W[:3], W[3])), np.einsum('ijk,i,j,k->', X, *ws)))
+print(np.isclose(ut3_linalg.ut3_inner((*ut3_apply_masks(x[:3], x[3]), x[2]), (*ut3_apply_masks(W[:3], W[3]), W[2])), np.einsum('ijk,i,j,k->', X, *ws)))
 
 m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x), axis=1)
 print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
@@ -42,9 +42,9 @@ point = t3t.MANIFOLD.base_point(x_object).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
 u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
 t = utv_operations.utv_to_ut3(frame, u)
-U = ut3_to_dense(ut3_apply_masks(t[:3], t[3]))
+U = ut3_to_dense((*ut3_apply_masks(t[:3], t[3]), t[2]))
 
-print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(t[:3], t[3])[:2]), U.sum()))
+print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(t[:3], t[3])), U.sum()))
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
-print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(t[:3], t[3]), ut3_apply_masks(W[:3], W[3])), integral))
+print(np.isclose(ut3_linalg.ut3_inner((*ut3_apply_masks(t[:3], t[3]), t[2]), (*ut3_apply_masks(W[:3], W[3]), W[2])), integral))

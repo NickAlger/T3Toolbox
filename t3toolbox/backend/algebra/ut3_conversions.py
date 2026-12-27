@@ -115,10 +115,10 @@ def ut3_to_dense(
     >>> np.random.seed(0)
     >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
     >>> tk, tt, shape, masks = x.data
-    >>> print(tk.shape, ut3_to_dense(ut3_apply_masks((tk, tt, shape), masks)).shape)       # stored 6 wide in every mode
+    >>> to_dense = lambda tk, tt: ut3_to_dense((*ut3_apply_masks((tk, tt, shape), masks), shape))
+    >>> print(tk.shape, to_dense(tk, tt).shape)                              # stored 6 wide in every mode
     (3, 3, 6) (4, 5, 6)
-    >>> dense = jax.jit(lambda tk, tt: ut3_to_dense(ut3_apply_masks((tk, tt, shape), masks)))
-    >>> print(np.allclose(dense(tk, tt), x.to_dense(), atol=1e-5))
+    >>> print(np.allclose(jax.jit(to_dense)(tk, tt), x.to_dense(), atol=1e-5))
     True
     """
     s = match_types(ut3_to_dense, locals())

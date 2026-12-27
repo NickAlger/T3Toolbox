@@ -598,11 +598,11 @@ shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
 ux = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
 
 def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:3], x[3]))
+    return ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))
 
 X = dense(ux)
 
-uw = (*ut3_operations.ut3_widened(ux[:3], 8, 6), ut3_masking.ut3_widened_masks(ux[3], 8, 6))
+uw = (*ut3_operations.ut3_widened(ux[:3], 8, 6), ux[2], ut3_masking.ut3_widened_masks(ux[3], 8, 6))
 print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(dense(uw), X))
 print(ut3_operations.ut3_narrowed(uw, 5, 3)[0].shape)
 

@@ -667,7 +667,7 @@ class TestUT3ProbingHardening(unittest.TestCase):
                 c = np.random.randn(*((2,) + C))
                 zt = [np.random.randn(*((2,) + C + (N,))) for N in _STRUCT[0]]
                 pw, pz = ut3.PackedVectors.pack(ww, N=xu.N), ut3.PackedVectors.pack(zt, N=xu.N)
-                real = lambda g: ut3_masking.ut3_apply_masks((*g, xu.shape), xu.masks.data)[:2]
+                real = lambda g: ut3_masking.ut3_apply_masks((*g, xu.shape), xu.masks.data)
                 self.assertTrue(self._equal_supercores(*(real(x_.apply_corewise_transpose(pw, c=c).coordinates) for x_ in (xu, xd))))
                 self.assertTrue(self._equal_supercores(*(real(x_.entries_corewise_transpose(index, c=c).coordinates) for x_ in (xu, xd))))
                 self.assertTrue(self._equal_supercores(*(real(x_.probe_corewise_transpose(pw, c=pz).coordinates) for x_ in (xu, xd))))
@@ -745,7 +745,7 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                 xd = _corrupt(xu)
                 c = np.random.randn(*((_ORDER + 1, 2) + C))
                 zt = [np.random.randn(*((_ORDER + 1, 2) + C + (N,))) for N in _STRUCT[0]]
-                real = lambda g: ut3_masking.ut3_apply_masks((*g, xu.shape), xu.masks.data)[:2]
+                real = lambda g: ut3_masking.ut3_apply_masks((*g, xu.shape), xu.masks.data)
                 self.assertTrue(self._equal_supercores(
                     *(real(dd.corewise_transpose(x_, 'apply', c, ww, pp, _ORDER, sum_over_probes=True)) for x_ in (xu, xd))))
                 self.assertTrue(self._equal_supercores(
@@ -816,7 +816,7 @@ class TestTransposesOnTheRealSlots(unittest.TestCase):
 
     def _assert_needs_the_masks(self, op, out, dirty, ind):
         """The negative control: where the method masks nothing on entry, (c) fails on the garbage."""
-        with unittest.mock.patch.object(ut3_masking, 'ut3_apply_masks', lambda cores, masks: cores), \
+        with unittest.mock.patch.object(ut3_masking, 'ut3_apply_masks', lambda cores, masks: cores[:2]), \
                 unittest.mock.patch.object(ufv_masking, 'ufv_apply_frame_masks', lambda frame: tuple(frame[:4])):
             unmasked = op(dirty)
         with self.assertRaisesRegex(AssertionError, 'garbage leaked'):

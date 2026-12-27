@@ -23,7 +23,7 @@ masks = ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are r
 u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
 v = t3t.MANIFOLD.randn(point).coordinates
 z_u, z_v = utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3(frame, v)  # uniform T3s
-U, V = (ut3_to_dense(ut3_apply_masks(z[:3], z[3])) for z in (z_u, z_v))
+U, V = (ut3_to_dense((*ut3_apply_masks(z[:3], z[3]), z[2])) for z in (z_u, z_v))
 
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
 print(utv_operations.utv_gauge_residual(frame, u) < 1e-12)

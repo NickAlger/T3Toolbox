@@ -60,7 +60,7 @@ class TestOnePerStackElement(unittest.TestCase):
                     times, plus = _per_element(np.multiply, X, s), _per_element(np.add, X, s)
                     np.testing.assert_allclose(t3_to_dense(t3_linalg.t3_scale(x.data, s)), times, rtol=1e-12)
                     np.testing.assert_allclose(t3_to_dense(t3_linalg.t3_plus_scalar(x.data, s)), plus, rtol=1e-12)
-                    np.testing.assert_allclose(dense_of((*ut3_linalg.ut3_scale(ux.data[:3], s), ux.masks.data)), times, rtol=1e-12)
+                    np.testing.assert_allclose(dense_of((*ut3_linalg.ut3_scale(ux.data[:3], s), ux.shape, ux.masks.data)), times, rtol=1e-12)
 
     def test_operators(self):
         np.random.seed(1)
@@ -84,7 +84,7 @@ class TestOnePerStackElement(unittest.TestCase):
         x, ux, X, s = self._case((2, 3), jnp.asarray)
         got = jax.jit(t3_linalg.t3_scale)(x.data, s)
         np.testing.assert_allclose(t3_to_dense(got), _per_element(np.multiply, X, s), rtol=1e-12)
-        got = jax.jit(lambda cores, s: ut3_linalg.ut3_scale((*cores, ux.shape), s)[:2])(ux.supercores, s)
+        got = jax.jit(lambda cores, s: ut3_linalg.ut3_scale((*cores, ux.shape), s))(ux.supercores, s)
         np.testing.assert_allclose(dense_of(got + ux.data[2:]), _per_element(np.multiply, X, s), rtol=1e-12)
 
     def test_unstacked(self):

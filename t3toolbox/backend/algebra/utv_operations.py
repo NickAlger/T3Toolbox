@@ -410,7 +410,7 @@ def utv_to_ut3(
 
     # a new tensor, zero where a block is padding; the end cores keep their whole block form, and the end masks choose the leg's block
     tucker_supercore, tt_supercore = _select_real_slots(
-        lambda cores: ut3_masking.ut3_apply_masks((*cores, shape), (tucker_mask, bond_mask))[:2], (tucker_supercore, tt_supercore))
+        lambda cores: ut3_masking.ut3_apply_masks((*cores, shape), (tucker_mask, bond_mask)), (tucker_supercore, tt_supercore))
     tt_mask = bond_mask.copy()
     tt_mask[0, ..., rL:] = False
     tt_mask[-1, ..., :rL] = False
@@ -543,7 +543,7 @@ def utv_to_ut3_boundaries(
     >>> print(left.tolist(), right.tolist())
     [2.0, 3.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
     >>> chain = utv_operations.utv_to_ut3(frame.data, v.coordinates)
-    >>> closed = ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(chain[:3], chain[3]), left, right)
+    >>> closed = ut3_conversions.ut3_to_dense((*ut3_masking.ut3_apply_masks(chain[:3], chain[3]), chain[2]), left, right)
     >>> bool(np.allclose(closed, v.to_dense(np.array([2.0, 3.0, 0.0]))))
     True
     """
@@ -1082,7 +1082,7 @@ def utv_project_ut3_onto_tangent_space(
     # an axis of size 1 in x's stack: one tensor for that axis of the frames
     over = lambda a, n: tv_operations._over_stack(a, a.shape[:1] + s['K'] + s['C'], n)
     x_data = (over(x_data[0], 2), over(x_data[1], 3), x_data[2], tuple(over(m, 1) for m in x_data[3]))
-    other_tk, other_tt, _ = ut3_masking.ut3_apply_masks(x_data[:3], x_data[3])
+    other_tk, other_tt = ut3_masking.ut3_apply_masks(x_data[:3], x_data[3])
     # x may be padded to another mode width than the frame: its real entries are the first N[i] slots of each mode,
     # as the frame's are, so its mode axis is brought to the frame's width (zeros added, or zero padding dropped)
     N_frame, N_x = down_sc.shape[-1], other_tk.shape[-1]
@@ -1268,7 +1268,7 @@ def utv_corewise_lift(
     xnp, _, _ = get_backend(True, tree_contains_jax((Gdot,)))
     Gdot = xnp.pad(Gdot, [(0, 0)] * (Gdot.ndim - 3) + [(0, r - Gdot.shape[-3]), (0, 0), (0, 0)])
     masks = _point_masks_at(frame_data, tkv.shape[1:-2])
-    return ut3_masking.ut3_apply_masks((Bdot, Gdot, shape), masks)[:2]
+    return ut3_masking.ut3_apply_masks((Bdot, Gdot, shape), masks)
 
 
 def _point_masks_at(
@@ -1337,7 +1337,7 @@ def utv_corewise_lift_transpose(
     groups = _tied_lift_groups(lift_factors, s.pads['frame_data']['nU'], 'utv_corewise_lift_transpose')
     shape = tuple(frame_data[4])
     r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
-    Bd, Gd, _ = ut3_masking.ut3_apply_masks((*core_directions, shape), _point_masks_at(      # mask on entry
+    Bd, Gd = ut3_masking.ut3_apply_masks((*core_directions, shape), _point_masks_at(         # mask on entry
         frame_data, core_directions[0].shape[1:-2]))
     V = contractions.contract('dCux,dKCun->dKCxn', lift_factors.tucker_pinvs, Bd)
     V = _tie_group_slices(V, groups, [                                             # T^T, then the solve's adjoint

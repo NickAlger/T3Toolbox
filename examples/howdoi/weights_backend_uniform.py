@@ -24,7 +24,7 @@ def random_weights(t):  # positive on the real slots, zero in the padding
             (np.random.rand(*tt_mask.shape) + 0.5) * tt_mask, t[3])
 
 def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x[:3], x[3]))
+    return ut3_to_dense((*ut3_apply_masks(x[:3], x[3]), x[2]))
 
 w, wy = random_weights(x), random_weights(y)
 XW = dense(t3w_backend.ut3_absorb_weights(x, w))
@@ -45,7 +45,7 @@ print(np.allclose(dense(t3w_backend.ut3_absorb_weights(t3w_backend.ut3_absorb_we
                   dense(x)))
 
 # the direct sum: every rank adds, the boundary TT ranks too, as in the weights
-xy = (*ut3_linalg.ut3_direct_sum(x[:3], y[:3]), ut3_masking.ut3_direct_sum_masks(x[3], y[3]))
+xy = (*ut3_linalg.ut3_direct_sum(x[:3], y[:3]), x[2], ut3_masking.ut3_direct_sum_masks(x[3], y[3]))
 ws = t3w_backend.ut3_concatenate_weights(w, wy)
 print(np.allclose(dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
 

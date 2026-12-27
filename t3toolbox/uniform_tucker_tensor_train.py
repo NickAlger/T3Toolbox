@@ -588,7 +588,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(properties='orthogonal(tt[0]) if self, orthogonal(tt[d-1]) if self, squashed if self, minimal ranks if self, prefix masks if self')
     ]:
         """Zero the padded ("garbage") regions of the supercores (the masks are unchanged)."""
-        return UniformTuckerTensorTrain(*ut3_masking.ut3_apply_masks(self.data[:3], self.data[3]), self.masks)
+        return UniformTuckerTensorTrain(*self._masked(self.supercores), self.shape, self.masks)
 
     def to_dense(
             self,
@@ -617,7 +617,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(UniformTuckerTensorTrain.to_dense, locals())
-        return ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(self.data[:3], self.data[3]), left_boundary, right_boundary)
+        return ut3_conversions.ut3_to_dense((*self._masked(self.supercores), self.shape), left_boundary, right_boundary)
 
     # ----------------------------------------------------------------- ragged <-> uniform conversions
     @staticmethod
@@ -774,8 +774,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(UniformTuckerTensorTrain.squash_tails, locals())
-        cores = ut3_masking.ut3_apply_masks(self.data[:3], self.data[3])
-        return _from_cores_and_masks(ut3_operations.ut3_squash_tails(cores, left_boundary, right_boundary),
+        masked = (*self._masked(self.supercores), self.shape)
+        return _from_cores_and_masks((*ut3_operations.ut3_squash_tails(masked, left_boundary, right_boundary), self.shape),
                                      ut3_masking.ut3_squash_tails_masks(self.data[3], left_boundary, right_boundary))
 
     def unscale_modes(
@@ -863,7 +863,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 '%s); got %s of shape %s. The elementwise product of two trains or with a dense tensor is not '
                 'implemented on the uniform layer: convert with .to_t3() and use the ragged * (its result generally '
                 'needs re-padding anyway -- ranks multiply).' % (self.stack_shape, type(s).__name__, np.shape(s)))
-        return UniformTuckerTensorTrain(*ut3_linalg.ut3_scale(self.data[:3], s), self.masks)
+        return UniformTuckerTensorTrain(*ut3_linalg.ut3_scale(self.data[:3], s), self.shape, self.masks)
 
     __rmul__ = __mul__
     __array_ufunc__ = None  # an array on the left, s * x, defers to __rmul__ and is not broadcast by numpy
@@ -916,7 +916,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         x, y = (z.squash_tails(left_boundary, right_boundary) for z in (self, other))
         xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
         x_cores, y_cores, *_ = ut3_linalg._masked_to_meet(x.data, y.data, 'open', 'open', 'UniformTuckerTensorTrain.allclose')
-        diff = ut3_linalg._ut3_difference_norm(x_cores, y_cores)
+        diff = ut3_linalg._ut3_difference_norm((*x_cores, x.shape), (*y_cores, y.shape))
         x_norm, y_norm = (z.norm(left_boundary='open', right_boundary='open') for z in (x, y))
         ref = xnp.maximum(x_norm, y_norm)
         return diff <= atol + rtol * ref
@@ -995,7 +995,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.direct_sum, locals())
         N = max(self.N, other.N)
         x, y = ((ut3_operations._widen_modes(z.tucker_supercore, N), z.tt_supercore, z.shape) for z in (self, other))
-        return _from_cores_and_masks(ut3_linalg.ut3_direct_sum(x, y), ut3_masking.ut3_direct_sum_masks(self.masks.data, other.masks.data))
+        return _from_cores_and_masks((*ut3_linalg.ut3_direct_sum(x, y), self.shape),
+                                     ut3_masking.ut3_direct_sum_masks(self.masks.data, other.masks.data))
 
     def __sub__(
             self,
@@ -1048,7 +1049,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> print(total.tt_ranks[:, 0], total.squash_tails().tt_ranks[:, 0])      # the legs too, until they are closed
         [3 6 6 3] [1 6 6 1]
         """
-        return _from_cores_and_masks(ut3_linalg.ut3_direct_sum_stack(self.data[:3], axis),
+        return _from_cores_and_masks((*ut3_linalg.ut3_direct_sum_stack(self.data[:3], axis), self.shape),
                                      ut3_masking.ut3_direct_sum_stack_masks(self.data[3], axis))
 
     def inner(
@@ -1096,7 +1097,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         t3._refuse_other_layer('UniformTuckerTensorTrain.inner', self, other)
         match_types(UniformTuckerTensorTrain.inner, locals())
         x, y, *legs = ut3_linalg._masked_to_meet(self.data, other.data, left_boundary, right_boundary, 'ut3_inner_product')
-        return ut3_linalg.ut3_inner(x, y, *legs, use_orthogonalization=use_orthogonalization)
+        return ut3_linalg.ut3_inner((*x, self.shape), (*y, other.shape), *legs, use_orthogonalization=use_orthogonalization)
 
     def norm(
             self,
@@ -1128,8 +1129,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(UniformTuckerTensorTrain.norm, locals())
-        cores = ut3_masking.ut3_apply_masks(self.data[:3], self.data[3])
-        return ut3_linalg.ut3_norm(cores, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
+        masked = (*self._masked(self.supercores), self.shape)
+        return ut3_linalg.ut3_norm(masked, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
 
     # ----------------------------------------------------------------- sampling / evaluation
     def entries(
@@ -1517,7 +1518,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:
         """``arrays``, zero outside this tensor's real slots."""
-        return ut3_masking.ut3_apply_masks((*arrays, self.shape), self.masks.data)[:2]
+        return ut3_masking.ut3_apply_masks((*arrays, self.shape), self.masks.data)
 
     def _cotangent(
             self,
@@ -2260,7 +2261,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         [2, 3, 2] [1, 2, 2, 1]
         """
         match_types(UniformTuckerTensorTrain.widened, locals())
-        return _from_cores_and_masks(ut3_operations.ut3_widened(self.data[:3], n=n, r=r), ut3_masking.ut3_widened_masks(self.data[3], n=n, r=r))
+        return _from_cores_and_masks((*ut3_operations.ut3_widened(self.data[:3], n=n, r=r), self.shape),
+                                     ut3_masking.ut3_widened_masks(self.data[3], n=n, r=r))
 
     def narrowed(
             self,
@@ -2300,7 +2302,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     # ----------------------------------------------------------------- stacking
     def unstack(self):  # an array-like tree (shaped like C) of unstacked UT3s
         """Unstack into an array-like tree (shaped like ``stack_shape``) of unstacked UT3s."""
-        return _map_leaf_pairs(_from_cores_and_masks, ut3_operations.ut3_unstack(self.data[:3]), ut3_masking.ut3_unstack_masks(self.data[3]), len(self.stack_shape))
+        return _map_leaf_pairs(lambda arrays, masks: _from_cores_and_masks((*arrays, self.shape), masks),
+                               ut3_operations.ut3_unstack(self.data[:3]), ut3_masking.ut3_unstack_masks(self.data[3]), len(self.stack_shape))
 
     @staticmethod
     def stack(
@@ -2324,7 +2327,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 'narrower ones first: x.widened(n=, r=), or from_t3(x, N=) for N.'
                 % sorted(layouts))
         masks_tree = stacking.apply_func_to_leaf_subtrees(uxx, lambda u: u.masks.data, None)
-        return _from_cores_and_masks(ut3_operations.ut3_stack(cores_tree), ut3_masking.ut3_stack_masks(masks_tree))
+        (shape, *_), = layouts
+        return _from_cores_and_masks((*ut3_operations.ut3_stack(cores_tree), shape), ut3_masking.ut3_stack_masks(masks_tree))
 
     # ----------------------------------------------------------------- dtype / copy
     @cached_property
