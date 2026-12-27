@@ -56,8 +56,10 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 - **`safety.check_numerical_properties` finds masks that are another argument**, by the names in the signature. So a function states what it needs of the numbers beside its argument, and checks it in one line.
 - **The geometries are done**: `uniform/manifold.py`, with `MANIFOLD`, `COREWISE` and `shared(...)`. `tests/test_ut3_manifold.py` has a trust-region Newton-CG and gradient descent, each written once and run on all four; a good place to see how it
   all is used. The flagship optimizer is the manifold trust-region Newton-CG, so what serves its inner loop matters most: many products and inner products at one frame, through one set of masks.
-- **Next: fitting and the optimizers**, with the augmented frames, which only they use; then moving the callers and removing the old classes; letting jax trace the masks; the docs. The way that worked so far: take one operation, write how a
-  user would call it, talk about it with the maintainer, go to the next; after a few, the pattern is plain. Draft and run code early.
+- **The new package was compared with the old modules** (`audit_2026-12-27/README.md`): its types, checks and docstrings were put right. Two things are open, and come before the old modules can go: which functions to move and which to
+  drop, each with the maintainer's yes, and the tests, which today protect the new code much less than the old. The old modules stay until then.
+- **After that: fitting and the optimizers**, with the augmented frames, which only they use; then moving the callers and removing the old classes; letting jax trace the masks; the docs pages, which describe the old classes. The way that worked so far: take one
+  operation, write how a user would call it, talk about it with the maintainer, go to the next; after a few, the pattern is plain. Draft and run code early.
 
 ## Practical
 

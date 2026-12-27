@@ -23,8 +23,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
 - **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` and then the package `t3toolbox/uniform/`, which is the
-  design. The backend, the uniform T3, frames, points, tangent vectors, covectors and the geometries are done; fitting and the optimizers are next, beginning with a few examples talked through with the maintainer.
-  CI passed on `fe8e7aed2`, the whole of the uniform T3; the frames and the geometries were pushed after that, with the tests they reach and the docs check passing locally.
+  design. The backend, the uniform T3, frames, points, tangent vectors, covectors and the geometries are done; next, the open points of the audit below, with the maintainer; then fitting and the optimizers.
+  The package `t3toolbox/uniform/` stands beside the old uniform modules, and an audit compared the two: `dev/units/uniform_masks/audit_2026-12-27/README.md` says what was done and what is open (what to move, what to drop, the tests).
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
