@@ -3,6 +3,7 @@
 # https://github.com/NickAlger/T3Toolbox
 """The uniform backend geometries whose points carry their masks, ``UT3ManifoldGeometryOps`` and ``UT3CorewiseGeometryOps``. They fit as the geometries that hold the
 masks of one set of ranks do, step by step; with the masks on jax one set of compiled programs serves every set of ranks; and a rank may drop on the way."""
+import os
 import unittest
 
 import numpy as np
@@ -105,6 +106,7 @@ class TestRanks(unittest.TestCase):
             self.assertTrue(np.all(new.sum(axis=-1) <= old.sum(axis=-1)))
 
     @unittest.skipUnless(common.jax_available, 'jax not available')
+    @unittest.skipIf(os.environ.get('T3TOOLBOX_TYPE_TEST_MODE'), 'that mode computes with every value it checks, and its operations compile')
     def test_ranks_that_grow_compile_nothing_new(self):
         """At widths that hold them. The point at the new ranks is the old one with zeros at the new slots."""
         import jax

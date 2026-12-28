@@ -3,6 +3,7 @@
 # https://github.com/NickAlger/T3Toolbox
 """The rank continuation driver of ``t3toolbox.experimental``: it finds a tensor whose ranks differ from edge to edge, stops for the stated reasons, and while the
 ranks fit the widths compiles nothing after its second level."""
+import os
 import unittest
 
 import numpy as np
@@ -115,6 +116,7 @@ class TestTheDriver(unittest.TestCase):
                 call()
 
     @unittest.skipUnless(common.jax_available, 'jax not available')
+    @unittest.skipIf(os.environ.get('T3TOOLBOX_TYPE_TEST_MODE'), 'that mode computes with every value it checks, and its operations compile')
     def test_levels_of_one_width_compile_nothing(self):
         from jax import monitoring
         programs, counts = [], []

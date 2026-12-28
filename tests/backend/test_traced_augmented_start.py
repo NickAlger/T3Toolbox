@@ -2,6 +2,7 @@
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
 """The aligned augmented start with the masks on jax: the start that host masks give, and one compiled loop for every set of ranks."""
+import os
 import unittest
 
 import numpy as np
@@ -62,6 +63,7 @@ class TestMasksAsData(unittest.TestCase):
                     np.testing.assert_allclose(ut3_conversions.ut3_to_dense(point, SHAPE),
                                                ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(x, SHAPE, masks), SHAPE), atol=2e-4)
 
+    @unittest.skipIf(os.environ.get('T3TOOLBOX_TYPE_TEST_MODE'), 'that mode computes with every value it checks, and its operations compile')
     def test_other_ranks_compile_nothing(self):
         from jax import monitoring
         batch, x = problem(seed=1)
