@@ -79,7 +79,7 @@ frame at the zero tensor, the random completion of a frame, the structure of an 
 
 **To know when changing it.** On jax an operation outside a program is compiled for each new shape, so a stray one whose shape is a rank compiles at every level; the tests that count programs catch it. `jax_log_compiles` names it.
 
-**Open.** The settings of the driver (passes, widths) need large problems on GPUs. The type language states no tuple of objects, so the signatures of `fitting.py` and `optimizers.py` name the arrays' class where the pair is meant.
+**Open.** The settings of the driver (passes, widths) need large problems on GPUs. The fitting functions take a ragged T3 or a pair with masks, and the matcher cannot choose between two tuples (a pair alone it reads in full), so the signatures of `fitting.py` and `optimizers.py`, frontend and backend, name the arrays where the pair is meant. The maintainer is content with that for now.
 
 ## The plan
 
