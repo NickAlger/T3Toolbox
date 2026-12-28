@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Old names without a new counterpart</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Old uniform names without a new counterpart</h1>
+<p class="meta">For Nick. 2026-12-28. Every public name of the old uniform classes that <code>t3toolbox.uniform</code> does not have, what it does, and what speaks for and against carrying it over.</p>
+<p class="ask"><strong>What I need from you:</strong> a yes or no for each of the six groups, or for single rows. Nothing is dropped until you say so.</p>
+
+<h2>Summary</h2>
+<p>37 names and one option are missing. The list was made by script from today's code. Names that only moved are not on it, such as the ranks, which the masks have now. Below, <code>f</code> is a frame, <code>p</code> a base point, <code>v</code> a tangent vector, <code>m</code> the masks that belong to it, and <code>ut3</code> the new package.</p>
+<table>
+<thead><tr><th>#</th><th>Group</th><th>Names</th><th>My recommendation</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Saving and loading</td><td>8</td><td><strong>Keep</strong>, as the one pair <code>ut3.save</code> and <code>ut3.load</code> for every kind of object</td></tr>
+<tr><td>2</td><td>Core-space vectors: stacking, comparing, converting</td><td>6</td><td><strong>Keep</strong></td></tr>
+<tr><td>3</td><td>Three small functions with some thought in them</td><td>3</td><td><strong>Keep one</strong>, drop two; the closest calls on this page</td></tr>
+<tr><td>4</td><td>Sizes and shapes collected in one tuple or number</td><td>11</td><td><strong>Drop</strong></td></tr>
+<tr><td>5</td><td>Second names for parts of an object</td><td>9</td><td><strong>Drop</strong></td></tr>
+<tr><td>6</td><td>The option <code>zero_padding=</code> of <code>randn</code></td><td>1 option</td><td><strong>Drop</strong></td></tr>
+</tbody>
+</table>
+<p>I looked for use in T3Polynomial: it converts a T3 to the old uniform class and fits it, and uses none of the names below on a uniform object. I have not let that decide anything. The weight given is to what a user would miss.</p>
+
+<h2>1. Saving and loading</h2>
+<p>Today <code>ut3.save(file, x, masks)</code> and <code>ut3.load(file)</code> exist for a T3 only. The backend can already write and read all the others.</p>
+<table>
+<thead><tr><th>Old name</th><th>What it does</th><th>For keeping</th><th>For dropping</th></tr></thead>
+<tbody>
+<tr><td><code>UT3Frame.save</code>, <code>load</code></td><td>The four frame arrays, the shape and the masks, to and from a <code>.npz</code> file.</td><td>A tangent vector means nothing without its frame, and a frame made again from the tensor may differ in signs.</td><td>A frame can be made again if only the tensor matters.</td></tr>
+<tr><td><code>UT3BasePoint.save</code>, <code>load</code></td><td>The frame and the centers.</td><td>Stops and resumes a fit at exactly the same frame, an aligned start included.</td><td>The tensor alone can be saved as a T3.</td></tr>
+<tr><td>the same for <code>UT3Tangent</code>, <code>UT3Cotangent</code></td><td>The frame and the coordinates.</td><td>Nothing else saves a gradient or a step. Saved as a T3 it loses its frame.</td><td>Rare outside debugging and long computations.</td></tr>
+<tr><td>the same for the two core-space classes</td><td>The arrays, the shape and the masks.</td><td>Saved as a T3, the file says it is a T3, and can be loaded as the wrong thing.</td><td>As above.</td></tr>
+</tbody>
+</table>
+<p><strong>Keep.</strong> The ragged classes all have it, and it cannot be put together in a line. I would not make eight functions of it: <code>ut3.save(file, v, m)</code> takes any of the objects, and <code>ut3.load(file)</code> gives back what the file says it holds.</p>
+
+<h2>2. Core-space vectors</h2>
+<p>A core-space vector or covector is a pair of arrays in the layout of the cores. Tangent vectors at a frame have all six of these in the new package; core-space vectors do not.</p>
+<table>
+<thead><tr><th>Old name</th><th>What it does</th><th>For keeping</th><th>For dropping</th></tr></thead>
+<tbody>
+<tr><td><code>stack</code>, <code>unstack</code></td><td>Several vectors into one with a stack axis, and back.</td><td>Every other class has them. Without them a user goes through a fake T3 and wraps each piece again.</td><td>None but the size of the package.</td></tr>
+<tr><td><code>allclose</code></td><td>Whether two vectors are equal up to a tolerance, on the real slots.</td><td>By hand it takes three norms and a tolerance rule. For a covector the norm refuses the class, so it is longer still.</td><td>Mostly for tests.</td></tr>
+<tr><td><code>to_t3corewisetangent</code></td><td>The ragged vector, a tree of them for a stack.</td><td>Its reverse, <code>ut3.from_t3corewisetangent</code>, exists, so half of the pair is missing. By hand it goes wrong with a stack of vectors, where the masks must be repeated first.</td><td>None that I see.</td></tr>
+<tr><td><code>to_t3corewisecotangent</code>, <code>from_t3corewisecotangent</code></td><td>The same two conversions for a covector, such as a gradient.</td><td>A uniform gradient cannot be compared with a ragged one, or handed to ragged code, without them.</td><td>By hand one can pass a covector off as a vector, which is what the types are there to prevent.</td></tr>
+</tbody>
+</table>
+<p><strong>Keep all six.</strong> They complete a class that is otherwise there.</p>
+
+<h2>3. Three small functions with some thought in them</h2>
+<table>
+<thead><tr><th>Old name</th><th>What it does</th><th>For keeping</th><th>For dropping</th><th>I would</th></tr></thead>
+<tbody>
+<tr><td><code>UT3Frame.random_orthogonal_like(f)</code></td><td>A new random orthonormal frame with the ranks, legs and stack of <code>f</code>.</td><td>Without it the user has to know that the TT ranks come from the left ranks and, at the last leg, from the right ones:<br><code>ut3.random_orthogonal_frame(f.shape, m.down_ranks, np.concatenate([m.left_ranks[:-1], m.right_ranks[-1:]]), f.stack_shape)</code></td><td>It is one line once that is known.</td><td><strong>keep</strong></td></tr>
+<tr><td><code>UT3Frame.has_numerically_minimal_ranks()</code></td><td>Whether no rank could be lowered, judged from the numbers and not only from the ranks.</td><td>The ragged frame has it, so a user may look for it by that name.</td><td><code>ut3.frame_is_orthogonal(f, m) &amp; ut3.frame_has_minimal_ranks(f, m)</code> says the same. Frames are nearly always orthonormal, and then it is just the second half.</td><td>drop</td></tr>
+<tr><td><code>UT3Cotangent.unit(f, index)</code></td><td>The covector with a single coordinate 1.</td><td><code>ut3.tangent_unit</code> does it for vectors, so this breaks a symmetry.</td><td><code>ut3.UT3CotangentSupercores(f, ut3.tangent_unit(f, index, m).coordinates)</code>. Rarely wanted: a covector usually comes from a transpose.</td><td>drop</td></tr>
+</tbody>
+</table>
+
+<h2>4. Sizes and shapes collected</h2>
+<table>
+<thead><tr><th>Old name</th><th>What it does</th><th>For keeping</th><th>For dropping</th></tr></thead>
+<tbody>
+<tr><td><code>structure</code> of a T3 and of a frame</td><td>Mode sizes, ranks and stack in one tuple.</td><td>Handy to print, and <code>manifold_dim(x.structure)</code> reads well.</td><td>It mixes what the arrays know with what the masks know, and those now stand apart: <code>(x.shape, m.tucker_ranks, m.tt_ranks, x.stack_shape)</code>. Printing the masks shows the ranks.</td></tr>
+<tr><td><code>uniform_structure</code> of a frame</td><td><code>(d, N, nD, nU, rL, rR, stack)</code>, the padded sizes.</td><td>The new T3 class has a property of this name.</td><td>Each number is a property of its own. Printing the frame shows most of them.</td></tr>
+<tr><td><code>coordinate_shapes</code> of a frame</td><td>The array shapes that the coordinates of a vector have there, for making one by hand.</td><td>Saves a mistake when arrays are built by hand.</td><td><code>zeros</code> and <code>randn</code> make them, and the backend has <code>ufv_coordinate_shapes</code>.</td></tr>
+<tr><td><code>size</code> of a frame, a point, a vector</td><td>The number of entries of the dense tensor.</td><td>The new T3 class has it.</td><td><code>math.prod(f.shape)</code>. On a frame the name also misleads: it is not the size of the frame.</td></tr>
+<tr><td><code>data_size</code> of a frame, a point, a vector, a core-space vector</td><td>The number of stored numbers.</td><td>Useful for compression rates.</td><td>It counted the padding here, while for a T3 it counts the real entries: one name, two meanings. <code>sum(a.size for a in f.supercores)</code> for whoever wants it.</td></tr>
+</tbody>
+</table>
+<p><strong>Drop all eleven.</strong> Each is a line of plain Python. A count of the real entries of a frame could be worth having one day, but the old property was not that.</p>
+
+<h2>5. Second names for parts</h2>
+<table>
+<thead><tr><th>Old name</th><th>What it does</th><th>For keeping</th><th>For dropping</th></tr></thead>
+<tbody>
+<tr><td><code>tucker_centers</code>, <code>tt_centers</code> of a point</td><td>The two parts of <code>p.centers</code>.</td><td>Reads better than an index.</td><td><code>Vc, Hc = p.centers</code></td></tr>
+<tr><td><code>tucker_coordinates</code>, <code>tt_coordinates</code> of a vector and of a core-space vector</td><td>The two parts of <code>v.coordinates</code>.</td><td>As above. The ragged classes have them.</td><td><code>V, H = v.coordinates</code></td></tr>
+<tr><td><code>frame_stack_shape</code> of a vector</td><td>The stack of frames.</td><td>Says which of the two stacks is meant.</td><td><code>v.frame.stack_shape</code> says it too.</td></tr>
+<tr><td><code>zeros_like(v)</code></td><td>The zero vector at the frame of <code>v</code>, with its stack.</td><td>A familiar name.</td><td><code>type(v).zeros(v.frame, v.tangent_stack_shape)</code></td></tr>
+<tr><td><code>groups(shape)</code> of a shared geometry</td><td>Which modes share a factor, as a partition, checked against the mode sizes.</td><td>A user can see how the labels were read.</td><td><code>validate_sharing(geom.sharing, shape)</code> of the backend does this. The geometry prints its labels.</td></tr>
+</tbody>
+</table>
+<p><strong>Drop all nine.</strong> The closest is <code>tucker_coordinates</code>: if you use such names a lot in your own code, keeping the two pairs costs a few lines.</p>
+
+<h2>6. The option <code>zero_padding=</code></h2>
+<table>
+<thead><tr><th>Option</th><th>What it does</th><th>For keeping</th><th>For dropping</th></tr></thead>
+<tbody>
+<tr><td><code>randn(..., zero_padding=True)</code> of the geometries</td><td>Whether the padding of a random vector is set to zero. Old default: yes. The new functions leave the raw draw there.</td><td>Reading the raw arrays, for a norm by hand say, gives a right answer by default.</td><td>Padding is arbitrary everywhere in the new package, and an option here would suggest that it means something. <code>ut3.tangent_apply_masks(v, m)</code> or <code>ut3.corewise_apply_masks(v, m)</code> clears it.</td></tr>
+</tbody>
+</table>
+<p><strong>Drop.</strong></p>
+
+<h2>Not in question, but good to know</h2>
+<table>
+<thead><tr><th>What</th><th>What happens to it</th></tr></thead>
+<tbody>
+<tr><td><code>.data</code> and <code>.masks</code> of the old classes (8 names)</td><td>Gone by design: the caller holds the masks. For the backend: <code>x.supercores, x.shape, masks.data</code>.</td></tr>
+<tr><td><code>+</code> and <code>-</code> of tangent vectors</td><td>Refused, with a message that names the function: <code>ut3.tangent_add(u, v, m)</code>. It has to compare the frames at the real slots, so it needs the masks.</td></tr>
+<tr><td>A vector used at a point of other ranks</td><td>The old classes noticed, since each vector held its masks. The new ones cannot. Settled earlier: the caller answers for the masks.</td></tr>
+<tr><td>The orthonormality and consistency errors</td><td>Kept on the old objects after the first use, computed at each call now.</td></tr>
+<tr><td><code>manifold_dim</code></td><td>Belongs to both layers and stays where it is.</td></tr>
+</tbody>
+</table>
+
+<h2>What has to happen before the old files can go</h2>
+<table>
+<thead><tr><th>What</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Move <code>UT3Masks</code>, <code>PackedVectors</code> and <code>UT3FrameMasks</code></td><td>The new package imports them from the old files.</td></tr>
+<tr><td>A new version of the uniform weights, <code>UT3Weights</code> and <code>UT3FrameWeights</code> in <code>experimental/</code></td><td>They are not in the old modules, but they are written for the old classes. A decision of its own; I would take it up after this list.</td></tr>
+<tr><td>Tests, examples and docs pages</td><td>They still use the old classes. The tests come first.</td></tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>
