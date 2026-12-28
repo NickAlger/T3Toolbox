@@ -32,7 +32,7 @@ figcaption { color: #555; font-size: .9rem; }
 <h1>Fits whose masks stand apart from the arrays</h1>
 <p class="meta">For Nick. 2026-12-27. What was built while you were away: fitting, augmented frames and a rank continuation driver for the uniform layer, with one set of compiled programs for all ranks.</p>
 
-<p class="ask"><strong>What I need from you:</strong> nothing is blocked. Five choices you might have made differently are in <a href="#decisions">the last table but one</a>. Nothing was removed.</p>
+<p class="ask"><strong>What I need from you:</strong> nothing is blocked. Five choices you might have made differently are under <a href="#decisions">Choices you might have made differently</a>. The defaults, old and new, are under <a href="#defaults">Default settings</a>. Nothing was removed.</p>
 
 <h2>What was asked, and what was built</h2>
 <p>A uniform T3 is two padded arrays, and masks that say which rank slots are real. During a fit the ranks change and the array sizes need not. If the masks reach a compiled program as data, the way the arrays do, one program serves every set of ranks. The aim was a fit whose ranks grow without compiling again.</p>
@@ -78,7 +78,7 @@ from t3toolbox.optimizers import newton_cg
 <tr><td>Random target 3</td><td>78</td><td>59</td><td>61</td></tr>
 </tbody>
 </table>
-<p>Aligning saves Newton steps, and on these small problems 4 passes did about as well as 10. On this laptop the saving in time was small or none, since a Newton step is cheap here. Earlier measurements on the Darcy problems found no gain where 10 passes gave one, so I left the default at 10.</p>
+<p>Aligning saves Newton steps, and on these small problems 4 passes did about as well as 10. On this laptop the saving in time was small or none, since a Newton step is cheap here. Earlier measurements on the Darcy problems found no gain from 4 passes where 10 gave one. These numbers are only for your information: the existing default, 10, is unchanged.</p>
 <p>With Gauss-Newton, 4 of the 8 levels stopped on the cap of 30 steps and not on the gradient. With the exact Hessian none did, when aligned.</p>
 
 <h2>How to see it working</h2>
@@ -107,6 +107,35 @@ PYTHONPATH=. python -m pytest tests/test_ut3_fitting.py tests/test_rank_continua
 <tr><td>3</td><td>When does a level stop?</td><td><code>|g| &le; 1e-3 |g0|</code>, as in T3Polynomial, with Newton's own defaults otherwise (Gauss-Newton). For the option of an aligned <code>|g0|</code> you choose a smaller tolerance.</td><td>The exact Hessian as the default: 106 steps where Gauss-Newton took 186, in 43 s against 36 s here.</td><td>None, it is a setting.</td></tr>
 <tr><td>4</td><td>Which level does the driver return?</td><td>The one with the least validation error; without validation data, the last.</td><td>Always the last, with all levels kept. A callback already receives every level.</td><td>Small.</td></tr>
 <tr><td>5</td><td>What does <code>ut3.resize</code> change?</td><td>The ranks only, within the widths. Changing the widths stays with <code>widened</code> and <code>narrowed</code>.</td><td>The ragged <code>resize</code> also changes the mode sizes. That is not possible here yet.</td><td>Small, an addition.</td></tr>
+</tbody>
+</table>
+
+<h2 id="defaults">Default settings</h2>
+<p><strong>No existing default changed.</strong> Every function's defaults and every module constant of the library were compared before and after the work (about 2750 functions, methods and class fields). The alignment settings are what they were: at most 10 passes, <code>tol=0.05</code>, oversampling 5, 2 oversampled passes, alternating.</p>
+<p>The driver is new, so its defaults are new. These I chose, and they differ in places from what you are used to:</p>
+<table>
+<thead><tr><th>Setting of <code>fit_with_rank_continuation</code></th><th>Driver</th><th><code>newton_cg</code></th><th>T3Polynomial's adaptive driver</th></tr></thead>
+<tbody>
+<tr><td><code>gtol_rel</code>, when a level stops</td><td>1e-3</td><td>1e-8</td><td>1e-3</td></tr>
+<tr><td>Start of a level</td><td>aligned, at most 10 passes</td><td>plain, unless a start is given</td><td>padded with zeros; aligned is an option</td></tr>
+<tr><td><code>n_chunk</code>, how much a rank grows</td><td>1, as in <code>continuation_ranks</code></td><td>&ndash;</td><td>10</td></tr>
+<tr><td>Newton steps in a level</td><td>at most 30</td><td>30</td><td>40</td></tr>
+<tr><td><code>use_jit</code></td><td>on, so float32</td><td>off</td><td>depends on <code>backend</code></td></tr>
+<tr><td><code>width_step</code>, the padding</td><td>multiples of 8</td><td>&ndash;</td><td>&ndash;</td></tr>
+<tr><td>Data for each parameter, before stopping</td><td>2</td><td>&ndash;</td><td>2</td></tr>
+<tr><td><code>max_levels</code></td><td>30</td><td>&ndash;</td><td>30</td></tr>
+<tr><td>Level returned</td><td>least validation error; the last without validation data</td><td>&ndash;</td><td>least validation error</td></tr>
+</tbody>
+</table>
+<p>The first four matter most when results are compared: the two drivers do not climb the same ladder unless they are set alike. <code>tau=10</code>, <code>kappa_guard=1e12</code>, Gauss-Newton, and <code>|g0|</code> at the zero tensor on a Haar frame are the library's existing defaults.</p>
+
+<h3>Behaviour that changed without a setting changing</h3>
+<table>
+<thead><tr><th>What</th><th>Change</th><th>When it shows</th></tr></thead>
+<tbody>
+<tr><td><code>continuation_ranks</code></td><td>Edges are no longer compared with the boundary legs. You approved this one.</td><td>Only with a boundary leg wider than 1.</td></tr>
+<tr><td>Consistency check of a base point</td><td><code>error &le; atol + rtol&middot;norm</code>, as you suggested, with <code>atol</code> 0 by default.</td><td>Stricter for points of small norm.</td></tr>
+<tr><td>The old uniform <code>augmented_start</code> with <code>use_jit=True</code></td><td>The random start is made on the host and not inside the compiled program. Same seed, same method.</td><td>Rounding.</td></tr>
 </tbody>
 </table>
 
