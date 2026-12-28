@@ -13,7 +13,7 @@ That is the whole project. It is a rearrangement of a working library, and nearl
 ## Start from the code
 
 **`t3toolbox/uniform/` is the uniform T3 done this way, and we like how it came out.** Read the opening example in `__init__.py`; in `tucker_tensor_train.py` the class `UT3Supercores` and a handful of functions (`norm`,
-`squash_tails`, `t3svd`); `pushforward` in `corewise_vectors.py`; then `UT3Masks` in `uniform_tucker_tensor_train.py` and a test or two in `tests/test_ut3.py`. That explains the design better than a description could.
+`squash_tails`, `t3svd`); `pushforward` in `corewise_vectors.py`; then `UT3Masks` in `masks.py` and a test or two in `tests/test_ut3.py`. That explains the design better than a description could.
 There is no list of design decisions here, on purpose: see "How this project fails".
 
 What to notice while reading is that one question does most of the work: **would junk reach the answer?**
@@ -73,6 +73,12 @@ kept is built, `tests/test_ut3_kept_names.py`, `tests/test_saving.py`). `t3toolb
 
 Outside the arc: T3Polynomial builds a `UniformTuckerTensorTrain` for its fits, and will need a small change. A schedule for the padding, big jumps early and small ones later, waits for tests on GPUs. U27, on what it means for two objects to be equal (`dev/units/equality/`).
 
+**Where to start next time (2026-12-28).** The tests. Read `audit_2026-12-27/tests.md` and `adapter/bundled.py`, and look for ways the adapter could hide a fault: checks it makes itself, masks it always gets right for the caller, anything it computes and does not pass on.
+Then bring the maintainer a short proposal: what the old files cover through it, what they cannot (forgotten or wrong masks, masks on jax, one program for several ranks), and which tests to write directly for the new code. He has not agreed to the approach yet. The audit is older than fitting, the
+kept names, saving and the weights, so its counts need redoing.
+
+The last full run, in CI's mode, was on `d8fb76885`: 3287 passed, none failed. After it came a small fix in `to_t3corewisetangent` and the weights (`7b4894c05`), tested by the files they touch and by CI: look at the result with `gh run list --branch uniform-masks`.
+
 **Practical, learnt the hard way.** CI runs the suite in a mode that compares signatures with values, and with jax's disk cache off: run it so before a push that matters, `T3TOOLBOX_TYPE_TEST_MODE=<empty folder> pytest tests -n 4`, then `python tools/signature_comments.py check-findings <folder>`
 (38 minutes; on a copy of the tree). A push cancels the CI run before it, except one that only touches `dev/`.
 
@@ -119,7 +125,7 @@ The way that has worked: take one operation, write how a user would call it, tal
 - Whether the signatures are true: `T3TOOLBOX_TYPE_TEST_MODE=<empty folder> pytest <files>`, then `python tools/signature_comments.py check-findings <folder>`.
 - Before changing a helper, look for its callers in the whole library, private ones too: `safety._require_tied` is called by `fitting.py`, and a change to it broke fits that the tests chosen by hand did not run. For a change in `safety.py`, `type_patterns.py` or `backend/`, run
   `tests/test_fitting.py` and `tests/test_oracle_sweep.py` (8 minutes) as well, or the wider check.
-- The package is imported as `ut3`: `import t3toolbox.uniform as ut3`. Its tests are `tests/test_ut3.py` and `tests/test_ut3_manifold.py`; `UT3Masks`, `UT3FrameMasks` and `PackedVectors` are still defined in the old modules, which use them too.
+- The package is imported as `ut3`: `import t3toolbox.uniform as ut3`. Its tests are `tests/test_ut3.py` and `tests/test_ut3_manifold.py`. `UT3Masks` and `UT3FrameMasks` are in `uniform/masks.py`, `PackedVectors` in `uniform/packed_vectors.py`; the old modules import them from there.
 - `scripts/`: `rep.py` replaces exact strings and counts them, `gen.py` writes signature tables with straight columns, `codemod.py` rewrites calls by parsing the code.
 - `tests/_masking_caller.py` and `tests/_frames_as_data.py` help tests that hold a frame as one tuple.
 - `obsolete/`, `obsolete2/`: good derivations and measurements, for looking up one thing. They do not say what to do.

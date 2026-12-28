@@ -7,7 +7,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 ## The state of the library
 
 - **Released:** 2026.5.0 (tag `v2026.5.0`, 2026-11-15; on PyPI). Nothing since. `main` changes only by pull request.
-- **Branches:** work goes on `graded-messages`; `matcher-arc` was merged into it on 2026-12-23 and deleted. The draft pull request #26 (`graded-messages` into `main`) exists so CI runs on
+- **Branches:** the work in progress is on `uniform-masks` (U25), which CI runs on every push. Before it, work went on `graded-messages`; `matcher-arc` was merged into it on 2026-12-23 and deleted. The draft pull request #26 (`graded-messages` into `main`) exists so CI runs on
   every push; it is not merged. The full suite passed on CI, both environments, at `b628b3c74` (2026-12-25), the last change to the library; after it only notes.
 - **Finished on 2026-12-22 and 23:** the boundary legs (U8), the messages at the ends of a chain (U9), degenerate points on the uniform layer (U14), the ruling that nothing is promised about
   padding (U7), and before them U2, U13, U16, U18 and the mechanical part of U17. What changed for a user: `CHANGELOG.md`, "Unreleased".
@@ -24,7 +24,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   **U24** (`dev/units/performance_followups/`).
 - **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md`, "The state of the work" first; then the package `t3toolbox/uniform/`, which is the design.
   Done: the uniform T3, frames, vectors, sampling and geometries; masks as data in the backend and as arguments of `jax.jit`; fitting, the optimizers and the augmented frames on points that carry their masks; a rank
-  continuation driver in `experimental/`. The names to keep or drop are decided, and what was kept is built. Next, with the maintainer: the uniform edge weights with the masks apart (an example first), the tests, then the old modules go. The old uniform modules still stand beside the package. The report of the last piece: `dev/units/uniform_masks/report_2026-12-27.html`.
+  continuation driver in `experimental/`. The names to keep or drop are decided, and what was kept is built. The uniform edge weights work on the new objects too; taking their own masks apart is a later unit, U28.
+  Next, with the maintainer: the tests, then the old modules go. The old uniform modules still stand beside the package. The report of the last piece: `dev/units/uniform_masks/report_2026-12-27.html`.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
@@ -40,11 +41,11 @@ right"), given by the dependencies; units with him run one at a time, the indepe
 Kinds of session: **with him** (interactive throughout); **plan, then build** (a planning session with him, then
 independent work); **a ruling / a decision, then a list**; **a list** (independent work through small items).
 
-**Open, 12:**
+**Open, 13:**
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; next what to move or drop, then the tests | nothing | in conversation with him | `units/uniform_masks/` |
+| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; next the tests, then the old modules go | nothing | in conversation with him | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
