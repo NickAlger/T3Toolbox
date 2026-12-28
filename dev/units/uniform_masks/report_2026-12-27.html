@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fits with the masks apart</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Fits whose masks stand apart from the arrays</h1>
+<p class="meta">For Nick. 2026-12-27. What was built while you were away: fitting, augmented frames and a rank continuation driver for the uniform layer, with one set of compiled programs for all ranks.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing is blocked. Five choices you might have made differently are in <a href="#decisions">the last table but one</a>. Nothing was removed.</p>
+
+<h2>What was asked, and what was built</h2>
+<p>A uniform T3 is two padded arrays, and masks that say which rank slots are real. During a fit the ranks change and the array sizes need not. If the masks reach a compiled program as data, the way the arrays do, one program serves every set of ranks. The aim was a fit whose ranks grow without compiling again.</p>
+<p>All six steps are done and pushed to <code>uniform-masks</code>. A user now writes:</p>
+<pre><code>import t3toolbox.uniform as ut3
+from t3toolbox.optimizers import newton_cg
+
+(x, masks), stats = newton_cg(ut3.MANIFOLD, batch, (x, masks), use_jit=True)</code></pre>
+<p>It is the <code>newton_cg</code> you have. There are no copies of the optimizers: they learned a new kind of point, the pair of the arrays and their masks.</p>
+
+<table>
+<thead><tr><th>Step</th><th>What a user gets</th><th>What says it is right</th></tr></thead>
+<tbody>
+<tr><td>Backend fits</td><td><code>UT3ManifoldGeometryOps(shape)</code> and <code>UT3CorewiseGeometryOps(shape)</code>. A point is <code>(cores, masks)</code>, and the geometry holds no ranks. No frontend is needed.</td><td>The same losses as the old geometries, step by step: all four geometries on applies, the manifold also on entries and probes. New ranks compile nothing.</td></tr>
+<tr><td>Frontend fits</td><td><code>newton_cg</code>, <code>gradient_descent</code>, <code>mc_sgd</code>, <code>adam</code>, <code>local_model</code>, <code>plan_within</code>, <code>measured_plan</code> and <code>augmented_start</code> take the pair.</td><td>The ragged layer's objective, gradient norm, quadratic model and retraction, with junk in the padding.</td></tr>
+<tr><td>Augmented frames</td><td>The old frame completed by Haar-random directions, then turned towards the gradient in some number of passes. Zero passes is plain Haar. Four functions of <code>ut3</code> as well, ported from the old classes.</td><td>The same tensor before and after; the same share of the gradient captured as on the ragged layer.</td></tr>
+<tr><td><code>ut3.resize</code>, <code>ut3.continuation_ranks</code></td><td>Other ranks in arrays of the same widths, and the proposal of the next ranks.</td><td>Dense tensors, and the ragged proposal. On 400 random tensors the two proposals differed in 9: of the 8 looked at, 3 looked like ties decided by rounding, and 5 had a wide boundary leg of low numerical rank, which the new function keeps.</td></tr>
+<tr><td>Continuation driver</td><td><code>fit_with_rank_continuation</code> in <code>experimental/rank_continuation.py</code>.</td><td>It recovers known tensors from applies, entries and probes, and with shared factors.</td></tr>
+</tbody>
+</table>
+
+<h2>The driver, and what it measured</h2>
+<p>Each level proposes ranks from the condition numbers, widens the padding if needed, makes the start (Haar, then alignment), and runs Newton against <code>|g0|</code> drawn afresh: the gradient at the zero tensor of that level's ranks, on a Haar frame.</p>
+<p>The test is the target of your varied-rank example: order 4, size 16, 3000 noisy applies, 8 levels up to Tucker ranks (8, 3, 6, 4), on this laptop's CPU. All three runs end at the same error, 0.006 with 1% noise.</p>
+<table>
+<thead><tr><th>Run</th><th>Whole ladder</th><th>One later level</th><th>Compiled at a later level</th></tr></thead>
+<tbody>
+<tr><td>Driver, padding in steps of 8</td><td><strong>36 s</strong></td><td>2 to 3 s</td><td>0 programs</td></tr>
+<tr><td>The old way: masks fixed in the program, ragged between levels</td><td>121 s</td><td>14 to 15 s</td><td>12 programs, 10 s</td></tr>
+<tr><td>Driver, padding always exactly the ranks</td><td>147 s</td><td>17 to 22 s</td><td>98 programs, 13 to 15 s</td></tr>
+</tbody>
+</table>
+<p>So here the gain is nearly all compile time. On large problems the padding will cost more and the compiling relatively less; that is for the GPU tests.</p>
+
+<h3>Alignment passes</h3>
+<p>Total Newton steps over 8 levels, with the exact Hessian. The best validation errors agree within 5% in every row.</p>
+<table>
+<thead><tr><th>Target</th><th>0 passes (Haar)</th><th>4 passes</th><th>10 passes</th></tr></thead>
+<tbody>
+<tr><td>Varied-rank example</td><td>162</td><td>99</td><td>106</td></tr>
+<tr><td>Random target 1</td><td>87</td><td>60</td><td>57</td></tr>
+<tr><td>Random target 2</td><td>76</td><td>69</td><td>60</td></tr>
+<tr><td>Random target 3</td><td>78</td><td>59</td><td>61</td></tr>
+</tbody>
+</table>
+<p>Aligning saves Newton steps, and on these small problems 4 passes did about as well as 10. On this laptop the saving in time was small or none, since a Newton step is cheap here. Earlier measurements on the Darcy problems found no gain where 10 passes gave one, so I left the default at 10.</p>
+<p>With Gauss-Newton, 4 of the 8 levels stopped on the cap of 30 steps and not on the gradient. With the exact Hessian none did, when aligned.</p>
+
+<h2>How to see it working</h2>
+<pre><code>PYTHONPATH=. python dev/units/uniform_masks/driver_measurements.py "dict(max_levels=8)"
+PYTHONPATH=. python -m pytest tests/test_ut3_fitting.py tests/test_rank_continuation.py -q</code></pre>
+<p>The first prints a line for each level: ranks, widths, steps, errors, seconds and programs compiled. It takes about 40 seconds.</p>
+
+<h2>What looks different in the code</h2>
+<table>
+<thead><tr><th>Where</th><th>What changed</th></tr></thead>
+<tbody>
+<tr><td><code>backend/optimization/geometry.py</code></td><td>The two old uniform geometries and the two new ones share their members through two private base classes. The bodies were moved, not rewritten. The diff looks large for that reason.</td></tr>
+<tr><td><code>backend/algebra/uniform_augmented_frames.py</code></td><td>An alignment step is split in two: what depends on the ranks is worked out on the host (<code>_step_structure</code>), and the arithmetic gets it as arrays. The old classes use this code too.</td></tr>
+<tr><td><code>fitting.py</code>, <code>optimizers.py</code></td><td>A few helpers take the pair apart. They exist while old and new classes stand side by side.</td></tr>
+<tr><td>New files</td><td><code>uniform/augmented_frames.py</code>, <code>experimental/rank_continuation.py</code>, and six test files.</td></tr>
+<tr><td><code>UT3Masks</code>, <code>UT3FrameMasks</code></td><td>New methods <code>to_jax()</code> and <code>to_numpy()</code>. A compiled fit returns masks on jax. Bring them back together with the arrays, or numpy float64 arrays are silently computed in float32.</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">Choices you might have made differently</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I did</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>How does a signature say "the pair of arrays and masks"? The type language has no tuple of objects.</td><td>It names the arrays' class with a comment, "with its masks: a pair". A small function matches the masks against the arrays. So the Python type is not literally true there.</td><td>Teach the language a tuple of objects. I did not want to extend it without you.</td><td>Small: about 25 signatures.</td></tr>
+<tr><td>2</td><td>How wide is the padding in the driver?</td><td>Multiples of 8 by default, or a function you give. It never shrinks.</td><td>The rule from your lot-sizing idea: smaller steps as the ranks grow. It can be passed in as that function; I did not build it.</td><td>None, it is a setting.</td></tr>
+<tr><td>3</td><td>When does a level stop?</td><td><code>|g| &le; 1e-3 |g0|</code>, as in T3Polynomial, with Newton's own defaults otherwise (Gauss-Newton). For the option of an aligned <code>|g0|</code> you choose a smaller tolerance.</td><td>The exact Hessian as the default: 106 steps where Gauss-Newton took 186, in 43 s against 36 s here.</td><td>None, it is a setting.</td></tr>
+<tr><td>4</td><td>Which level does the driver return?</td><td>The one with the least validation error; without validation data, the last.</td><td>Always the last, with all levels kept. A callback already receives every level.</td><td>Small.</td></tr>
+<tr><td>5</td><td>What does <code>ut3.resize</code> change?</td><td>The ranks only, within the widths. Changing the widths stays with <code>widened</code> and <code>narrowed</code>.</td><td>The ragged <code>resize</code> also changes the mode sizes. That is not possible here yet.</td><td>Small, an addition.</td></tr>
+</tbody>
+</table>
+
+<h2>What was checked, noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Remark</th></tr></thead>
+<tbody>
+<tr><td>Tests</td><td>The full suite, before the review fixes: 3264 passed and 1 failed, a list that lacked two new functions, since fixed. All 579 docstring examples passed. After the review fixes I ran the tests they reach. On numpy 1.22 and jax 0.4.30 the new tests passed before the review fixes. I did not run the driver's tests or one long fit there.</td></tr>
+<tr><td>Review</td><td>One reviewer read the whole change and found no wrong numbers. It found one real fault, now fixed with a test: an alignment starting from the zero tensor still compiled at every level. Five smaller points were fixed too.</td></tr>
+<tr><td>Corewise fits in float32</td><td>They stall early, on the old layer in the same way. Not looked into.</td></tr>
+<tr><td>Stacks</td><td>Fits take one tensor at a time, as before.</td></tr>
+<tr><td>GPUs</td><td>Nothing was run on one.</td></tr>
+<tr><td>Not touched</td><td>Old modules, <code>main</code>, new work on shared factors, and the docs pages that describe the old classes, apart from short additions.</td></tr>
+<tr><td>Next, with you</td><td>What to move and what to drop, then the thorough tests, then removing the old modules.</td></tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>

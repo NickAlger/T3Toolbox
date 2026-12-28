@@ -1287,8 +1287,8 @@ def continuation_ranks(
     Annotated[Tuple[int, ...], Spec(name='new Tucker ranks', value='(m[0],...,m[d-1])')],
     Annotated[Tuple[int, ...], Spec(name='new TT ranks',     value='(q[0],...,q[d])')],
 ]:
-    """The ranks to go on with when a fit at the present ones is done: those of :py:meth:`TuckerTensorTrain.continuation_ranks
-    <t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks>`, which says how they are chosen and what the options do.
+    """The ranks to go on with when a fit at the present ones is done, chosen from the condition numbers of the edges. How, and what the options do, is explained at the
+    ragged function, :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks`, which gives the same ranks.
 
     The edges with room are those whose spectrum is well conditioned beside the worst one, and they grow by ``n_chunk``. If the ranks come back unchanged there is
     nothing to go on with: they are maximal, or every edge is worse conditioned than ``kappa_guard``. The boundary legs keep their sizes.
