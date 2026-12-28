@@ -562,7 +562,7 @@ def from_t3corewisecotangent(
 
 
 def _to_ragged(cls, v, masks, who):
-    masks = _given(UT3Supercores(*v.coordinates, v.shape), masks)
+    masks = _given(UT3Supercores(*v.coordinates, v.shape), None) if masks is None else masks          # those given are the point's, without the stack K
     K = v.stack_shape[:len(v.stack_shape) - len(masks.stack_shape)]
     over = common.host_masks(ut3_masking.ut3_corewise_add_masks(masks.data, K), who)
     return _map_leaves(cls, ut3_conversions.ut3_to_t3(v.coordinates, v.shape, over), len(v.stack_shape))
