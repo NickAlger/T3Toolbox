@@ -13,6 +13,7 @@ the optimizers. **Backend users import submodules explicitly** (e.g.
 ``from t3toolbox.backend.sampling import probing``) -- the backend is namespaced by module and
 deliberately not re-exported here. Naming conventions: ``docs/naming_conventions.md``.
 """
+import t3toolbox.uniform      # first: the older uniform modules, which the ragged ones import, take their masks from it
 from t3toolbox.tucker_tensor_train import (
     TuckerTensorTrain,
 )

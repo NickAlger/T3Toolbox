@@ -52,7 +52,7 @@ import t3toolbox.backend.sampling.utv_sampling as utv_sampling
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors, _NO_OPEN_RIGHT_LEG
+from t3toolbox.uniform.packed_vectors import PackedVectors, _NO_OPEN_RIGHT_LEG
 from t3toolbox.uniform.tangent_vectors import UT3CotangentSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given, _masked
 from t3toolbox.uniform.tucker_tensor_train import _notes
 

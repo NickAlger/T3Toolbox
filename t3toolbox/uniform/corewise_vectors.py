@@ -75,7 +75,8 @@ from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
 from t3toolbox.uniform.tucker_tensor_train import UT3Supercores, _all_of, _given, _map_leaves, _masked, _notes
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _NO_OPEN_RIGHT_LEG
+from t3toolbox.uniform.masks import UT3Masks
+from t3toolbox.uniform.packed_vectors import PackedVectors, _NO_OPEN_RIGHT_LEG
 
 if common.jax_available:
     import jax
@@ -168,7 +169,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
 
     def unstack(self):  # a nested tuple shaped like the stack, of objects of this class without one
         """The elements of the whole stack ``K + C``, in a nested tuple of its shape. An element is read through the masks of its point,
-        :py:meth:`UT3Masks.unstack <t3toolbox.uniform_tucker_tensor_train.UT3Masks.unstack>`. The inverse is :py:meth:`stack`."""
+        :py:meth:`UT3Masks.unstack <t3toolbox.uniform.masks.UT3Masks.unstack>`. The inverse is :py:meth:`stack`."""
         return _map_leaves(self._like, ut3_operations.ut3_unstack(self.coordinates), len(self.stack_shape))
 
     @classmethod

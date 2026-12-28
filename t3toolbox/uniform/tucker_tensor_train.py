@@ -34,7 +34,8 @@ import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _NO_OPEN_RIGHT_LEG, _all_of, _sample_notes
+from t3toolbox.uniform.masks import UT3Masks, _all_of
+from t3toolbox.uniform.packed_vectors import PackedVectors, _NO_OPEN_RIGHT_LEG, _sample_notes
 
 if common.jax_available:
     import jax
@@ -52,7 +53,7 @@ __all__ = [
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class UT3Supercores(common.ExplicitEquality):
     """The arrays of a uniform Tucker tensor train: all Tucker cores padded and stacked into one array, all TT cores into another. Together with a
-    :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks`, which says which rank slots are real, they are a tensor.
+    :py:class:`~t3toolbox.uniform.masks.UT3Masks`, which says which rank slots are real, they are a tensor.
 
     Tensor network diagram, with ``B[i] = tucker_supercore[i]`` and ``G[i] = tt_supercore[i]``. At each edge stands what says which of its slots are real::
 
@@ -262,7 +263,7 @@ class UT3Supercores(common.ExplicitEquality):
         """The direct sum of two chains, which is how uniform T3s are added: their bonds and boundary legs joined end to end, the slots of ``x`` first. With its
         legs closed with ones, the default everywhere, it is the sum of the two tensors. The difference is ``x.direct_sum(-y)``.
 
-        The masks: :py:meth:`UT3Masks.direct_sum <t3toolbox.uniform_tucker_tensor_train.UT3Masks.direct_sum>`. The widths and ranks add up, those of the
+        The masks: :py:meth:`UT3Masks.direct_sum <t3toolbox.uniform.masks.UT3Masks.direct_sum>`. The widths and ranks add up, those of the
         boundary legs too. :py:func:`squash_tails` closes the legs, and after it :py:func:`t3svd` and :py:meth:`narrowed` make the sum smaller.
 
         If the legs are closed with other vectors, join the vectors as the legs are joined. Where ``x`` is closed with ``a_x`` on the left and ``y`` with
@@ -297,7 +298,7 @@ class UT3Supercores(common.ExplicitEquality):
         """The elements of the stack added up, over one or more of its axes: their :py:meth:`direct_sum`, one after the other, the last axis summed varying
         fastest. With its legs closed with ones, the default everywhere, it is the sum of the tensors. The rest of the stack is kept.
 
-        The masks: :py:meth:`UT3Masks.direct_sum_stack <t3toolbox.uniform_tucker_tensor_train.UT3Masks.direct_sum_stack>`. Where one vector ``a`` closes a leg
+        The masks: :py:meth:`UT3Masks.direct_sum_stack <t3toolbox.uniform.masks.UT3Masks.direct_sum_stack>`. Where one vector ``a`` closes a leg
         of all ``k`` elements, ``np.tile(a, k)`` closes that of the sum.
 
         >>> import numpy as np
@@ -317,7 +318,7 @@ class UT3Supercores(common.ExplicitEquality):
         Spec(name='shape',            value='(M[0],...,M[d-1])')
     ]:  # M[i] = N[d-1-i]; left-orthogonal if self is right-orthogonal, and conversely
         """The modes in the opposite order. Left-orthogonal cores become right-orthogonal ones, and conversely. The masks:
-        :py:meth:`UT3Masks.reverse <t3toolbox.uniform_tucker_tensor_train.UT3Masks.reverse>`.
+        :py:meth:`UT3Masks.reverse <t3toolbox.uniform.masks.UT3Masks.reverse>`.
         """
         return UT3Supercores(*ut3_operations.ut3_reverse(self.supercores), self.shape[::-1])
 
@@ -335,7 +336,7 @@ class UT3Supercores(common.ExplicitEquality):
         """The piece of the chain at the modes ``start, ..., stop - 1``, by the rules of a Python slice. A piece without a mode raises ``ValueError``.
 
         Its boundary legs are the bonds that were cut, so on its own it is usually read with both legs ``'open'`` (:doc:`/boundary_legs`). The widths stay. The
-        masks: :py:meth:`UT3Masks.segment <t3toolbox.uniform_tucker_tensor_train.UT3Masks.segment>`. The inverse is :py:meth:`concatenate`.
+        masks: :py:meth:`UT3Masks.segment <t3toolbox.uniform.masks.UT3Masks.segment>`. The inverse is :py:meth:`concatenate`.
 
         >>> import numpy as np
         >>> import t3toolbox.uniform as ut3
@@ -358,7 +359,7 @@ class UT3Supercores(common.ExplicitEquality):
         """The pieces joined end to end, in order: the inverse of :py:meth:`segment`, which has an example. The pieces have one stack; the result has the
         largest widths among them.
 
-        The masks: :py:meth:`UT3Masks.concatenate <t3toolbox.uniform_tucker_tensor_train.UT3Masks.concatenate>`. It raises ``ValueError`` where two legs that
+        The masks: :py:meth:`UT3Masks.concatenate <t3toolbox.uniform.masks.UT3Masks.concatenate>`. It raises ``ValueError`` where two legs that
         meet do not have the same real slots. The arrays alone cannot show that, so join the masks too.
         """
         pieces = _all_of(UT3Supercores, list(pieces), 'UT3Supercores.concatenate')
@@ -378,7 +379,7 @@ class UT3Supercores(common.ExplicitEquality):
         Spec(name='shape',            value='(N[0],...,N[d-1])')
     ]:  # m = n, q = r, the widths asked for; orthogonal towards the core that self is, on the slots of the masks widened with it
         """The same tensor at larger padded widths; ``None`` keeps a width. The ranks stay. The masks:
-        :py:meth:`UT3Masks.widened <t3toolbox.uniform_tucker_tensor_train.UT3Masks.widened>`.
+        :py:meth:`UT3Masks.widened <t3toolbox.uniform.masks.UT3Masks.widened>`.
 
         T3s of different widths can be stacked once all have the largest ones; :py:meth:`stack` has an example. The padded mode size is chosen in
         :py:func:`from_t3`.
@@ -399,7 +400,7 @@ class UT3Supercores(common.ExplicitEquality):
         """The same tensor at smaller padded widths, the last slots of every edge dropped; ``None`` keeps a width.
 
         The functions that lower ranks change the masks and keep the widths, so this is how to get smaller arrays afterwards. The masks:
-        :py:meth:`UT3Masks.narrowed <t3toolbox.uniform_tucker_tensor_train.UT3Masks.narrowed>`. It raises ``ValueError`` if a real slot would be dropped. The
+        :py:meth:`UT3Masks.narrowed <t3toolbox.uniform.masks.UT3Masks.narrowed>`. It raises ``ValueError`` if a real slot would be dropped. The
         arrays alone cannot show that, so narrow the masks too.
 
         >>> import numpy as np
@@ -416,7 +417,7 @@ class UT3Supercores(common.ExplicitEquality):
 
     def unstack(self):  # a nested tuple shaped like C of UT3Supercores without a stack
         """The elements of the stack, in a nested tuple of its shape. The masks:
-        :py:meth:`UT3Masks.unstack <t3toolbox.uniform_tucker_tensor_train.UT3Masks.unstack>`. The inverse is :py:meth:`stack`.
+        :py:meth:`UT3Masks.unstack <t3toolbox.uniform.masks.UT3Masks.unstack>`. The inverse is :py:meth:`stack`.
         """
         return _map_leaves(lambda cores: UT3Supercores(*cores, self.shape), ut3_operations.ut3_unstack(self.supercores), len(self.stack_shape))
 
@@ -425,7 +426,7 @@ class UT3Supercores(common.ExplicitEquality):
             tree,  # a nested tuple of UT3Supercores, of one shape and one N, n, r
     ) -> 'UT3Supercores':
         """The elements of a nested tuple as one stack: the inverse of :py:meth:`unstack`. They need one ``shape`` and one ``N``, ``n`` and ``r``; the ranks may
-        differ. The masks: :py:meth:`UT3Masks.stack <t3toolbox.uniform_tucker_tensor_train.UT3Masks.stack>`.
+        differ. The masks: :py:meth:`UT3Masks.stack <t3toolbox.uniform.masks.UT3Masks.stack>`.
 
         >>> import numpy as np
         >>> import t3toolbox.uniform as ut3
@@ -1458,7 +1459,7 @@ def probe(
     """The tensor contracted with a vector in every mode but one, for each mode in turn, without forming it: for each sample, ``d`` vectors of the mode sizes.
 
     The arguments are those of :py:func:`apply`, which explains ``ww`` and ``order``. The vector of mode ``i`` is not used in result ``i``. The result is a
-    :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`; its ``.unpack()`` gives the ``d`` arrays.
+    :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors`; its ``.unpack()`` gives the ``d`` arrays.
 
     An open left leg is an axis before the mode. The right leg cannot be ``'open'``, a limitation: a ``PackedVectors`` has the mode last. The backend's
     :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_probe` can leave it open.

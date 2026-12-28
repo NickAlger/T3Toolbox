@@ -23,7 +23,7 @@ from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.uniform.tangent_vectors import UT3BasePointSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given
 from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3
-from t3toolbox.uniform_tangent_vectors import _manifold_ranks
+from t3toolbox.uniform.masks import _manifold_ranks
 
 __all__ = ['augmented_base_point', 'base_point_at_augmented_frame', 'tangent_align_augmented', 'aligned_augmented_frame']
 

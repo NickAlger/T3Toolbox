@@ -4,7 +4,7 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Frames, points, tangent vectors and covectors on the uniform layer.
 
-All of them are read through one set of masks, the frame's: a :py:class:`~t3toolbox.uniform_tangent_vectors.UT3FrameMasks`. The arrays are
+All of them are read through one set of masks, the frame's: a :py:class:`~t3toolbox.uniform.masks.UT3FrameMasks`. The arrays are
 
 - :py:class:`UT3FrameSupercores`, a frame;
 - :py:class:`UT3BasePointSupercores`, a point with a frame at it;
@@ -31,7 +31,7 @@ import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
-from t3toolbox.uniform_tangent_vectors import UT3FrameMasks
+from t3toolbox.uniform.masks import UT3FrameMasks
 from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _all_of, _given as _given_of_t3, _map_leaves, randn, t3svd
 
 if common.jax_available:
@@ -55,7 +55,7 @@ __all__ = [
 class UT3FrameSupercores(common.ExplicitEquality):
     """The arrays of a uniform frame: four families of cores ``D, U, L, R``, one core of each for every mode, padded and stacked into four supercores.
 
-    With its masks, a :py:class:`~t3toolbox.uniform_tangent_vectors.UT3FrameMasks`, a frame is a linear map from coordinates to tensors. Each mode has
+    With its masks, a :py:class:`~t3toolbox.uniform.masks.UT3FrameMasks`, a frame is a linear map from coordinates to tensors. Each mode has
     two slots for coordinates, ``H[i]`` among the TT cores and ``V[i]`` among the Tucker cores. One coordinate in its slot, and cores of the frame
     everywhere else, make a tensor. The slots ``H[1]`` and ``V[1]``, for three modes::
 
@@ -244,7 +244,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
         """The pieces joined end to end, padded to their largest widths; the inverse of :py:meth:`segment`, which has an example.
 
         At a seam slot ``k`` of one piece meets slot ``k`` of the next, so the same slots must be real in both. The arrays cannot tell;
-        :py:meth:`UT3FrameMasks.concatenate <t3toolbox.uniform_tangent_vectors.UT3FrameMasks.concatenate>`, which gives the masks of the result,
+        :py:meth:`UT3FrameMasks.concatenate <t3toolbox.uniform.masks.UT3FrameMasks.concatenate>`, which gives the masks of the result,
         raises if they are not."""
         pieces = _all_of(UT3FrameSupercores, list(pieces), 'UT3FrameSupercores.concatenate')
         return UT3FrameSupercores(*ufv_operations.ufv_concatenate([f.supercores for f in pieces]), tuple(N_i for f in pieces for N_i in f.shape))
@@ -337,7 +337,7 @@ class _AtFrame(common.ExplicitEquality):
             pieces: Sequence,  # of this class, in order, with one stack
     ) -> '_AtFrame':  # of this class, at the largest widths of the pieces
         """The pieces joined end to end, padded to their largest widths; the inverse of :py:meth:`segment`. The masks are joined with
-        :py:meth:`UT3FrameMasks.concatenate <t3toolbox.uniform_tangent_vectors.UT3FrameMasks.concatenate>`, which raises if the pieces do not fit.
+        :py:meth:`UT3FrameMasks.concatenate <t3toolbox.uniform.masks.UT3FrameMasks.concatenate>`, which raises if the pieces do not fit.
 
         Vectors that were gauged as pieces are in general not gauged once joined, and pieces of different points in general do not join to a
         consistent one."""
@@ -358,7 +358,7 @@ class _AtFrame(common.ExplicitEquality):
     ) -> '_AtFrame':  # of this class
         """One object with a stack ``C`` of frames, from a nested tuple of objects at different frames; the inverse of :py:meth:`unstack`. The
         elements must have one ``shape``, the same padded widths and the same ``K``, but the ranks may differ. The masks are stacked with
-        :py:meth:`UT3FrameMasks.stack <t3toolbox.uniform_tangent_vectors.UT3FrameMasks.stack>`. For vectors at one frame there is
+        :py:meth:`UT3FrameMasks.stack <t3toolbox.uniform.masks.UT3FrameMasks.stack>`. For vectors at one frame there is
         :py:func:`stack_tangents`."""
         shape = _one_layout(cls, tree, cls.__name__ + '.stack')
         frame, pair = utv_operations.utv_stack_frame_stack(stacking.apply_func_to_leaf_subtrees(tree, lambda v: (v.frame.supercores, v._pair), None))

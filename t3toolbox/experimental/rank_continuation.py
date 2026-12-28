@@ -21,7 +21,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as optimizers
 import t3toolbox.uniform as ut3
 from t3toolbox.manifold import manifold_dim
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors
+from t3toolbox.uniform.packed_vectors import PackedVectors
 
 __all__ = ['fit_with_rank_continuation']
 

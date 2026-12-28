@@ -213,7 +213,7 @@ class _Batch(common.ExplicitEquality):
             N: Optional[int] = None,   # the packed width; None = the largest mode size
     ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # this batch packed: PackedVectors, an index packed
         """This batch packed for the uniform layer: the sample of probe and apply and a probe ``y`` and full weight as
-        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the mode sizes they were given with, the
+        :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors` of the mode sizes they were given with, the
         entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, by default the largest mode
         size; a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is
         needed. The packing is :py:func:`t3toolbox.backend.optimization.uniform_fitting.pack_batch`. An ``N`` below a
@@ -229,8 +229,8 @@ class _Batch(common.ExplicitEquality):
     ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # this batch ragged: tuples of d arrays of the real
                                                               #   widths, an index numpy's multi-index
         """This batch ragged, the inverse of ``pack``: each
-        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` member (the sample of probe and apply, a probe
-        ``y`` and full weight) as its :py:meth:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack`, a tuple of
+        :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors` member (the sample of probe and apply, a probe
+        ``y`` and full weight) as its :py:meth:`~t3toolbox.uniform.packed_vectors.PackedVectors.unpack`, a tuple of
         ``d`` arrays of the real widths (it carries its mode sizes, so no argument is needed); the entries index, one
         array ``(d,) + W``, as :py:func:`t3toolbox.backend.sampling.packing.unpack_index` gives it, a tuple of ``d`` integer
         arrays, numpy's multi-index (``dense[tuple(index)]``). Every other member is the same object (apply's and
@@ -324,7 +324,7 @@ class ProbeBatch(_Batch):
     **Two forms.** Make a batch ragged, from tuples or lists of ``d`` arrays, for a
     :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain`, and pack it once with :py:meth:`pack` for a
     :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain`; :py:meth:`unpack` is the way back.
-    Packed, the per-mode members are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, which carry the
+    Packed, the per-mode members are :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors`, which carry the
     mode sizes they were packed from, all of one width ``N``.
 
     The two weights are keyword-only, so that no positional call puts one in the place of the other. The batch checks

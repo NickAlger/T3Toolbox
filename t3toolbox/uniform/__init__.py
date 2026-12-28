@@ -6,7 +6,7 @@
 step. A tensor is held in two parts, and the caller keeps both:
 
 - ``x``, a :py:class:`~t3toolbox.uniform.tucker_tensor_train.UT3Supercores`: the padded arrays, and the tensor's ``shape``;
-- ``masks``, a :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks`: which slots of the padded rank edges are *real*. Those hold the tensor
+- ``masks``, a :py:class:`~t3toolbox.uniform.masks.UT3Masks`: which slots of the padded rank edges are *real*. Those hold the tensor
   train, the others are padding. The rank of an edge is the number of its real slots.
 
 What a function gives on the real slots is what the ragged :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` gives
@@ -62,7 +62,7 @@ True False
 Fits are made by the functions of :py:mod:`t3toolbox.optimizers` and :py:mod:`t3toolbox.fitting`, with a geometry of this package and the pair ``(x, masks)`` as the point:
 ``(x, masks), stats = newton_cg(ut3.MANIFOLD, batch, (x, masks))``.
 
-Vectors to sample with, one for each mode, are packed into one array too, a :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`.
+Vectors to sample with, one for each mode, are packed into one array too, a :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors`.
 """
 from t3toolbox.uniform.augmented_frames import *
 from t3toolbox.uniform.augmented_frames import __all__ as _augmented_frames

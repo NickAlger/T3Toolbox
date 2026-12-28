@@ -32,6 +32,7 @@ from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
 import t3toolbox.backend.base.common as common
+from t3toolbox.uniform.masks import UT3FrameMasks, _manifold_ranks
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
@@ -46,189 +47,6 @@ __all__ = [
     'ut3svd_orthogonal_representations',
     'ufv_aligned_augmented_frame',
 ]
-
-
-@dataclass(frozen=True, eq=False)  # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand
-class UT3FrameMasks(common.ValueHashedMasks):
-    """The masks of a uniform frame: which slots of its padded edges are *real*, that is, hold the frame. The rest is padding.
-
-    A frame has four kinds of edges: a bond of the train is a ``left`` or a ``right`` edge, and an edge between a TT core and a Tucker core a ``down``
-    or an ``up`` edge, by the family of cores it belongs to. There is a row of booleans for each edge, ``True`` where a slot is real: ``d`` rows of
-    ``down`` and ``up``, and ``d + 1`` of ``left`` and ``right``.
-
-    An entry of a core is real where the slot of each of its legs is::
-
-        D[i]            down[i]  x  mode i
-        U[i]            left[i]  x  up[i]    x  right[i+1]
-        L[i]            left[i]  x  down[i]  x  left[i+1]
-        R[i]            right[i] x  down[i]  x  right[i+1]
-
-        V[i], Vc[i]     up[i]    x  mode i
-        H[i], Hc[i]     left[i]  x  down[i]  x  right[i+1]
-
-    The last two are the coordinates of a tangent vector or a covector and the centers of a point, which have no masks of their own. For example,
-    ``L[i]`` seen along its two bonds, for ``rL = 4``::
-
-                          left[i+1]:   T   T   F   T
-                                     +---------------
-            left[i]:   T             | r   r   .   r          r  real
-                       F             | .   .   .   .          .  not real: any number may be there
-                       T             | r   r   .   r
-                       T             | r   r   .   r
-
-    The real slots need not come first. They may differ from element to element of the stack ``C``, and so may the ranks.
-
-    You rarely make one by hand: masks come with the frame, from :py:func:`~t3toolbox.uniform.tangent_vectors.orthogonal_representations` for one. Under
-    ``jax.jit`` they are data as an argument, and constants from the enclosing scope, as :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks` are.
-    Masks given as numpy arrays are copied, and cannot be written to; masks on jax stay there. Two objects with the same entries are equal and have one hash.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.uniform as ut3
-    >>> np.random.seed(0)
-    >>> p, masks = ut3.orthogonal_representations(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
-    >>> print(masks.down_mask.astype(int).tolist(), masks.down_ranks)
-    [[1, 1, 0], [1, 1, 1], [1, 1, 0]] [2 3 2]
-    >>> print(masks.left_ranks, masks == ut3.UT3FrameMasks(*masks.data))
-    [1 2 2 1] True
-    """
-    down_mask:         Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(nD,)',   value='mnD')]
-    up_mask:           Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(nU,)',   value='mnU')]
-    frame_left_mask:   Annotated[NDArray, Spec(tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')]
-    frame_right_mask:  Annotated[NDArray, Spec(tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')]
-
-    def __post_init__(self):
-        # Masks on jax, traced ones among them, stay as they are. Of others READ-ONLY copies: the value key is cached on this frozen
-        # holder, so an aliased writeable caller array mutated in place would leave a stale jit cache key.
-        for _f in ('down_mask', 'up_mask', 'frame_left_mask', 'frame_right_mask'):
-            _m = getattr(self, _f)
-            if not common.is_jax_ndarray(_m):
-                _m = np.array(_m, copy=True)
-                _m.setflags(write=False)
-                object.__setattr__(self, _f, _m)
-        self.validate()
-
-    def validate(self) -> None:
-        """Check that the arrays are the masks of one frame: boolean, with one ``d`` and one stack, and ``d + 1`` rows of left and right masks. Runs
-        when one is made."""
-        match_types(UT3FrameMasks.validate, locals(), who='UT3FrameMasks')
-
-    def __repr__(self) -> str:
-        return 'UT3FrameMasks(%s, %s, stack_shape=%s)' % (
-            ', '.join('%s_ranks=%s' % (edge, common.ranks_in_words(m.sum(axis=-1))) for edge, m in zip(('down', 'up', 'left', 'right'), self.data)),
-            ', '.join('%s=%d' % (width, m.shape[-1]) for width, m in zip(('nD', 'nU', 'rL', 'rR'), self.data)), self.stack_shape)
-
-    @property
-    def data(self) -> Tuple[
-        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
-        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
-        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-    ]:
-        """The four arrays, ``(down_mask, up_mask, frame_left_mask, frame_right_mask)``, as the backend's functions take them."""
-        return self.down_mask, self.up_mask, self.frame_left_mask, self.frame_right_mask
-
-    def to_jax(self) -> 'UT3FrameMasks':
-        """The masks on jax. Inside a compiled function called with them they are data either way; outside, what they meet is computed on jax."""
-        return UT3FrameMasks(*common.tree_to_jax(self.data))
-
-    def to_numpy(self) -> 'UT3FrameMasks':
-        """The masks on the host. Take them back with the arrays: numpy arrays read through masks on jax give results on jax, in its precision."""
-        return UT3FrameMasks(*(np.asarray(m) for m in self.data))
-
-    @ft.cached_property
-    def down_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]:
-        """The number of real slots on each down edge."""
-        return self.down_mask.sum(axis=-1)
-
-    @ft.cached_property
-    def up_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]:
-        """The number of real slots on each up edge."""
-        return self.up_mask.sum(axis=-1)
-
-    @ft.cached_property
-    def left_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]:
-        """The number of real slots on each left edge, bond by bond."""
-        return self.frame_left_mask.sum(axis=-1)
-
-    @ft.cached_property
-    def right_ranks(self) -> Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]:
-        """The number of real slots on each right edge, bond by bond."""
-        return self.frame_right_mask.sum(axis=-1)
-
-    @property
-    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
-        """The stack ``C``; ``()`` if there is none."""
-        return self.down_mask.shape[1:-1]
-
-    # ---- each of these is the masks of the result of the method of its name on the arrays of a frame, or of what stands at it
-    def reverse(self) -> Annotated[
-        'UT3FrameMasks',
-        Spec(properties='squashed if self, prefix masks if self'),
-        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
-        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
-    ]:  # mmD[i] = mnD[d-1-i], mmU[i] = mnU[d-1-i], msL[i] = mrR[d-i], msR[i] = mrL[d-i]
-        """The masks of ``frame.reverse()``, and of what stands at the frame: the rows in the opposite order, left and right exchanged."""
-        return UT3FrameMasks(*masking.ufv_frame_reverse_masks(self.data))
-
-    def segment(
-            self,
-            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
-            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
-    ) -> Annotated[
-        'UT3FrameMasks',
-        Spec(properties='prefix masks if self'),
-        Spec(name='down_mask',        tags='bool', shape='(e,)+C+(mD,)',   value='mmD'),
-        Spec(name='up_mask',          tags='bool', shape='(e,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame_left_mask',  tags='bool', shape='(e+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame_right_mask', tags='bool', shape='(e+1,)+C+(sR,)', value='msR')
-    ]:  # e = stop - start; mmD[i] = mnD[start+i], and so mmU, msL, msR
-        """The masks of ``frame.segment(start, stop)``, and of that piece of what stands at the frame: ``down`` and ``up`` at its modes, ``left`` and
-        ``right`` at its bonds, one more than the modes."""
-        return UT3FrameMasks(*masking.ufv_segment_masks(self.data, start, stop))
-
-    @staticmethod
-    def concatenate(
-            pieces: Sequence['UT3FrameMasks'],  # in order, with one stack
-    ) -> 'UT3FrameMasks':
-        """The masks of pieces joined end to end, at their largest widths.
-
-        At a seam slot ``k`` of one piece meets slot ``k`` of the next, so the same slots must be real in both; otherwise ``ValueError``. The number
-        of them is not enough: ``[1, 0, 1]`` does not fit ``[1, 1, 0]``.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.uniform as ut3
-        >>> np.random.seed(0)
-        >>> frame, masks = ut3.random_orthogonal_frame((5, 6, 7), (2, 3, 2), (1, 2, 3, 1))
-        >>> a, b, c = (masks.segment(i, i + 1) for i in range(3))
-        >>> print(ut3.UT3FrameMasks.concatenate([a, b, c]) == masks)
-        True
-        >>> ut3.UT3FrameMasks.concatenate([a, c]) # Error! rank 2 meets rank 3  # doctest: +IGNORE_EXCEPTION_DETAIL
-        Traceback (most recent call last):
-            ...
-        ValueError
-        """
-        return UT3FrameMasks(*masking.ufv_concatenate_masks([m.data for m in ut3._all_of(UT3FrameMasks, list(pieces), 'UT3FrameMasks.concatenate')]))
-
-    def unstack(self):  # a nested tuple shaped like C of UT3FrameMasks without a stack
-        """The masks of the elements of ``frame.unstack()``: a nested tuple of the shape of the stack ``C``."""
-        return ut3._map_leaf_pairs(lambda masks, _: UT3FrameMasks(*masks), *(masking.ufv_unstack_masks(self.data),) * 2, len(self.stack_shape))
-
-    @staticmethod
-    def stack(
-            tree,  # a nested tuple of UT3FrameMasks, of one nD, nU, rL, rR
-    ) -> 'UT3FrameMasks':
-        """The masks of a stack of frames, from a nested tuple of the masks of each; the inverse of :py:meth:`unstack`. They must have the same
-        widths, but the real slots, and so the ranks, may differ."""
-        sizes = {tuple(a.shape for a in m.data) for m in ut3._all_of(UT3FrameMasks, tree, 'UT3FrameMasks.stack')}
-        if len(sizes) > 1:
-            raise ValueError('UT3FrameMasks.stack: the elements must have one d, one nD, nU, rL, rR and one stack; got masks of the shapes %s' % sorted(sizes))
-        return UT3FrameMasks(*masking.ufv_stack_masks(stacking.apply_func_to_leaf_subtrees(tree, lambda m: m.data, None)))
 
 
 def _squashed(cls, frame, coordinates, left_boundary, right_boundary):
@@ -839,7 +657,7 @@ class UT3Frame(common.ExplicitEquality):
 
         The uniform twin of :py:meth:`T3Frame.probe_transpose <t3toolbox.tangent_vectors.T3Frame.probe_transpose>`:
         ``(Jᵀ c).pair(v) = Σ <c_i, (J v)_i>`` for every tangent ``v`` at this frame. ``ww`` and ``c`` are
-        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and ``N``, refused
+        :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors` of the frame's mode sizes and ``N``, refused
         otherwise as in :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`.
 
         ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
@@ -2296,7 +2114,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     ]:  # J v
         """Probe the vector's tensor (``J v``): the uniform twin of
         :py:meth:`T3Tangent.probe <t3toolbox.tangent_vectors.T3Tangent.probe>`, with ``ww`` and the result
-        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
+        :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors` of this tangent's mode sizes and its frame's
         ``N``. ``ww`` is refused as in :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`.
         The adjoint is :py:meth:`UT3Frame.probe_transpose`.
 
@@ -2680,11 +2498,6 @@ if common.jax_available:
     # UT3Frame as a jax pytree: the four supercores are the (traced) children; the static aux_data is (shape,
     # UT3FrameMasks), value-hashed, so a rebuilt but identical frame is the same jit cache key
     # (test_mask_rebuild_does_not_recompile). See docs/contributor/uniform_pytree_composition.md.
-    jax.tree_util.register_pytree_node(                # masks by themselves are data; in the aux of a class below, constants
-        UT3FrameMasks,
-        lambda m: (m.data, None),
-        lambda _, arrays: common._rebuilt(UT3FrameMasks, arrays, dict(zip(('down_mask', 'up_mask', 'frame_left_mask', 'frame_right_mask'), arrays))),
-    )
     jax.tree_util.register_pytree_node(
         UT3Frame,
         lambda x: ((x.down_tucker_supercore, x.up_tt_supercore,
@@ -2711,22 +2524,6 @@ if common.jax_available:
 # A ragged old point: the way out, beside its refusal.
 _X_OLD_NOTES = {'x_old': 'A TuckerTensorTrain becomes a UniformTuckerTensorTrain with '
                          'UniformTuckerTensorTrain.from_t3(x_old, N=...).'}
-
-
-def _manifold_ranks(
-        shape:         Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
-        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # per mode, or HOST int (d,)+C
-        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # per bond, or HOST int (d+1,)+C
-        stack_shape:   Annotated[Tuple[int, ...], Spec(value='C')],
-        sharing:       Optional[Annotated[Sequence, Spec(len='d')]],               # a hashable group label per mode
-        who:           str,
-) -> Tuple[Union[Sequence[int], NDArray], Union[Sequence[int], NDArray]]:          # in the forms given, if a manifold has them
-    """:py:func:`~t3toolbox.backend.algebra.ranks.manifold_ranks` of ranks each given per mode or per mode and stack element."""
-    n, r = np.asarray(tucker_ranks), np.asarray(tt_ranks)
-    if n.ndim == 1 and r.ndim == 1:
-        return ranks.manifold_ranks(shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, who)
-    full = lambda a: np.broadcast_to(a.reshape(a.shape + (1,) * (1 + len(stack_shape) - a.ndim)), a.shape[:1] + tuple(stack_shape))
-    return ranks.manifold_ranks(shape, full(n), full(r), sharing, who)
 
 
 def _old_base_point(

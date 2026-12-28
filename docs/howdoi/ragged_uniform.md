@@ -25,7 +25,7 @@ boundary of your jitted code and convert back for what only the ragged layer has
 | [Base point](#frames-and-base-points) | [`UT3BasePoint.from_t3basepoint(p)`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.from_t3basepoint) | [`up.to_t3basepoint()`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.to_t3basepoint) |
 | [Weights](#weights) | [`UT3Weights.from_t3weights(w)`](#t3toolbox.experimental.weights.UT3Weights.from_t3weights) | [`uw.to_t3weights()`](#t3toolbox.experimental.weights.UT3Weights.to_t3weights) |
 | [Frame weights](#weights) | [`UT3FrameWeights.from_t3frameweights(w)`](#t3toolbox.experimental.weights.UT3FrameWeights.from_t3frameweights) | [`uw.to_t3frameweights()`](#t3toolbox.experimental.weights.UT3FrameWeights.to_t3frameweights) |
-| [Sample vectors](#sample-vectors-and-indices) | [`PackedVectors.pack(ww)`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors.pack) | [`pw.unpack()`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack) |
+| [Sample vectors](#sample-vectors-and-indices) | [`PackedVectors.pack(ww)`](#t3toolbox.uniform.packed_vectors.PackedVectors.pack) | [`pw.unpack()`](#t3toolbox.uniform.packed_vectors.PackedVectors.unpack) |
 
 **Backend**: functions on the raw data (`.data`), run in
 [Backend: Tucker tensor trains](#backend-tucker-tensor-trains) and
@@ -409,7 +409,7 @@ Complete program: [ragged_uniform_sample.py](../../examples/howdoi/ragged_unifor
 The sampling methods take and return per-mode objects, one array per mode: the vectors `ww` of `apply` and
 `probe`, and what `probe` returns. On the uniform layer such an object is one array whose first axis is the
 mode, padded to the width `N`, held in a
-[`PackedVectors`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors) with the mode sizes it was packed from:
+[`PackedVectors`](#t3toolbox.uniform.packed_vectors.PackedVectors) with the mode sizes it was packed from:
 
 ```python
 import numpy as np
@@ -676,7 +676,7 @@ Everything used on this page.
 [`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks),
 [`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack),
 [`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum);
-the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
+the masks: [`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks)
 
 [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates),
@@ -729,9 +729,9 @@ Backend. [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`t3frameweights_to_ut3frameweights`](#t3toolbox.experimental.weights_backend.t3frameweights_to_ut3frameweights),
 [`ut3frameweights_to_t3frameweights`](#t3toolbox.experimental.weights_backend.ut3frameweights_to_t3frameweights).
 [`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks).
-Sample vectors. [`PackedVectors`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors):
-[`pack`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors.pack),
-[`unpack`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack).
+Sample vectors. [`PackedVectors`](#t3toolbox.uniform.packed_vectors.PackedVectors):
+[`pack`](#t3toolbox.uniform.packed_vectors.PackedVectors.pack),
+[`unpack`](#t3toolbox.uniform.packed_vectors.PackedVectors.unpack).
 [`packing`](#t3toolbox.backend.sampling.packing):
 [`pack_vectors`](#t3toolbox.backend.sampling.packing.pack_vectors),
 [`unpack_vectors`](#t3toolbox.backend.sampling.packing.unpack_vectors),

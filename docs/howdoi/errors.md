@@ -853,7 +853,7 @@ ValueError: T3Tangent: coordinates.V[0] and frame.up_tt_cores[0] disagree on nU[
 
 The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`, with the masks
 as a plain pair of arrays. Wrap them in
-[`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks) to build the class:
+[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks) to build the class:
 
 ```python
 from t3toolbox.uniform_tucker_tensor_train import UT3Masks
@@ -929,7 +929,7 @@ Everything used on this page.
 [`n`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.n),
 [`r`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.r),
 [`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack);
-the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
+the masks: [`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks)
 
 [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates),

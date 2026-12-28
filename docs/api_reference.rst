@@ -18,7 +18,7 @@ Everything below is importable directly from ``t3toolbox``.
 - :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` -- the keystone class (ragged);
   ``.data = (tucker_cores, tt_cores)``.
 - :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain` -- the uniform
-  (supercores + masks) mirror; its masks holder :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks`
+  (supercores + masks) mirror; its masks holder :py:class:`~t3toolbox.uniform.masks.UT3Masks`
   is module-level (not at the root).
 
 **Frames, coordinates, tangents**

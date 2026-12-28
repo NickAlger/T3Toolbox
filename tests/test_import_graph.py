@@ -250,7 +250,7 @@ class TestImportGraph(unittest.TestCase):
 
 class TestTheUniformFrontend(unittest.TestCase):
     """The files of ``t3toolbox.uniform`` stand in a line, the T3 first: each imports only from those before it, and ``__init__`` only gathers names."""
-    LINE = ('tucker_tensor_train', 'corewise_vectors', 'tangent_vectors', 'tangent_sampling', 'manifold', 'augmented_frames', 'saving')
+    LINE = ('masks', 'packed_vectors', 'tucker_tensor_train', 'corewise_vectors', 'tangent_vectors', 'tangent_sampling', 'manifold', 'augmented_frames', 'saving')
 
     def test_the_files_stand_in_a_line(self):
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 't3toolbox', 'uniform')
