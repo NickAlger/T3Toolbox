@@ -40,6 +40,7 @@ from t3toolbox.fitting import (
     index_to_one_hot,
 )
 from t3toolbox.optimizers import gradient_descent, mc_sgd, adam, newton_cg
+from t3toolbox.saving import save, load
 from t3toolbox import safety
 from t3toolbox.safety import safe, unsafe
 
@@ -95,6 +96,9 @@ __all__ = [
     'mc_sgd',
     'adam',
     'newton_cg',
+    # every object of the library to a file and back
+    'save',
+    'load',
     # safety mode
     'safety',
     'safe',

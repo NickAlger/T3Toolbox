@@ -24,6 +24,7 @@ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 import numpy as np
 
 import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
@@ -48,6 +49,17 @@ def _projected(frame, coordinates, masks, shared_data, who) -> UT3TangentSuperco
     """The coordinates projected orthogonally onto the gauged ones, and onto the tied ones if there is a companion."""
     return UT3TangentSupercores(frame, utv_operations.utv_orthogonal_gauge_projection(
         frame.supercores, coordinates, frame.shape, _given(frame, masks).data, shared_data=shared_data, who=who))
+
+
+def _padded_with(v, masks, padding):
+    """The entries of ``v`` at the real slots, and elsewhere those of the pair ``padding``, or zero."""
+    real = common._supercore_real_slots(lambda arrays: ufv_masking.ufv_apply_coordinates_masks(arrays, v.shape, _over_stack(v, masks)), v.coordinates)
+    return type(v)(v.frame, _filled(v.coordinates, real, padding))
+
+
+def _filled(arrays, real, padding):
+    xnp, _, _ = common.get_backend(True, common.tree_contains_jax((arrays, real)))
+    return tuple(xnp.where(slots, A, xnp.zeros((), dtype=A.dtype) if padding is None else padding[k]) for k, (A, slots) in enumerate(zip(arrays, real)))
 
 
 def _retracted(p, coordinates, masks, shared_data):
@@ -417,13 +429,17 @@ class UT3ManifoldGeometry:
             masks:      Union[UT3FrameMasks, None],                # the frame's; required; None: every slot is real
             stack:      Annotated[Sequence[int], Spec(value='K')] = (),
             entrywise:  bool = False,                              # True: the standard normal coordinates themselves
+
+            zero_padding: bool = True,  # False: random numbers stay in the slots that are not real
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged if not entrywise')]:
         """A standard Gaussian vector of the tangent space, or a stack ``K`` of them, from numpy's global random state.
 
         Its tensor is the orthogonal projection of white noise, so it does not depend on the choice of the frame. The coordinates are gauged.
 
         With ``entrywise=True`` the coordinates are independent standard normal numbers instead, for a test that wants a vector in general coordinates: not
-        gauged, and not the standard Gaussian of the tangent space. The slots that are not real then hold random numbers too.
+        gauged, and not the standard Gaussian of the tangent space.
+
+        The slots that are not real hold zeros. ``zero_padding=False`` leaves the random draw there, for a test that junk does not matter; the entries at the real slots are the same.
 
         Examples
         --------
@@ -440,7 +456,8 @@ class UT3ManifoldGeometry:
         match_types(UT3ManifoldGeometry.randn, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.randn, locals())
         noise = ufv_operations.ufv_coordinates_randn(frame.supercores, tuple(stack))
-        return UT3TangentSupercores(frame, noise) if entrywise else _projected(frame, noise, masks, None, 'UT3ManifoldGeometry.randn')
+        v = UT3TangentSupercores(frame, noise) if entrywise else _projected(frame, noise, masks, None, 'UT3ManifoldGeometry.randn')
+        return _padded_with(v, masks, None if zero_padding else noise)
 
 
 class _Sharing:
@@ -520,6 +537,13 @@ class UT3SharedManifoldGeometry(_Sharing):
 
     def __repr__(self) -> str:
         return 'ut3.shared(ut3.MANIFOLD, %r)' % (self.sharing,)
+
+    def groups(
+            self,
+            shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+    ) -> Tuple[Tuple[int, ...], ...]:
+        """The groups of modes that share a factor, checked against the mode sizes: a partition of ``0, ..., d-1``."""
+        return sharing_module.validate_sharing(self.sharing, shape)
 
     def base_point(
             self,
@@ -738,7 +762,8 @@ class UT3SharedManifoldGeometry(_Sharing):
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),
 
-            shared_data: Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
+            shared_data:   Optional[Annotated[sharing_module.SharedFrameData, Spec(point='X')]] = None,  # the companion of the point (shared_frame_data)
+            zero_padding:  bool = True,                                                                  # as in UT3ManifoldGeometry.randn
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
         """A standard Gaussian vector of the tied tangent space, or a stack ``K`` of them, from numpy's global random state. It is gauged.
 
@@ -747,7 +772,8 @@ class UT3SharedManifoldGeometry(_Sharing):
         self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.randn, locals(), sharing=self.sharing)
         noise = ufv_operations.ufv_coordinates_randn(p.frame.supercores, tuple(stack))
-        return _projected(p.frame, noise, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.randn')
+        v = _projected(p.frame, noise, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.randn')
+        return _padded_with(v, masks, None if zero_padding else noise)
 
     def project_tied(
             self,
@@ -995,15 +1021,17 @@ class UT3CorewiseGeometry(_Sharing):
             x:      UT3Supercores,
             masks:  Union[UT3Masks, None],                          # x's; required; None: every slot is real
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),
+
+            zero_padding: bool = True,  # as in UT3ManifoldGeometry.randn
     ) -> Annotated[UT3CorewiseTangentSupercores, Spec(properties='tied if sharing')]:
         """A standard Gaussian vector of the core space at ``x``, or a stack ``K`` of them, from numpy's global random state: independent standard normal
-        entries. Shared, the standard Gaussian of the tied vectors.
-
-        The slots that are not real hold random numbers too."""
+        entries. Shared, the standard Gaussian of the tied vectors."""
         match_types(UT3CorewiseGeometry.randn, locals())
         noise = tuple(common.randn(*(A.shape[:1] + tuple(stack) + A.shape[1:]), use_jax=x.contains_jax) for A in x.supercores)
         v = UT3CorewiseTangentSupercores(noise, x.shape)
-        return UT3CorewiseTangentSupercores(self._tied_coordinates(v, masks), x.shape)
+        v = UT3CorewiseTangentSupercores(self._tied_coordinates(v, masks), x.shape)
+        real = common._supercore_real_slots(lambda arrays: ut3_masking.ut3_apply_masks(arrays, x.shape, ut3_masking.ut3_corewise_add_masks(_given_of_t3(x, masks).data, tuple(stack))), v.coordinates)
+        return UT3CorewiseTangentSupercores(_filled(v.coordinates, real, None if zero_padding else noise), x.shape)
 
 
 MANIFOLD = UT3ManifoldGeometry()    # the manifold of fixed ranks

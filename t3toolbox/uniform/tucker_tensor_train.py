@@ -40,7 +40,7 @@ if common.jax_available:
     import jax
 
 __all__ = [
-    'UT3Supercores', 'UT3Masks', 'PackedVectors', 'from_t3', 'to_t3', 'zeros', 'ones', 'randn', 'save', 'load',
+    'UT3Supercores', 'UT3Masks', 'PackedVectors', 'from_t3', 'to_t3', 'zeros', 'ones', 'randn',
     'apply_masks', 'to_dense', 'norm', 'inner', 'allclose', 'corewise_equal', 'sum', 'data_size', 'squash_tails',
     'down_orthogonalize_tucker_cores', 'up_orthogonalize_tt_cores', 'left_orthogonalize_tt_cores',
     'right_orthogonalize_tt_cores', 'is_left_orthogonal', 'is_right_orthogonal', 't3svd', 'rank_adjustment_sweep',
@@ -480,7 +480,7 @@ def _masked(x: UT3Supercores, masks: Union[UT3Masks, None]) -> Tuple[NDArray, ND
 
 
 # --------------------------------------------------------------------------------------------------
-# Conversions, constructors, files
+# Conversions, constructors
 # --------------------------------------------------------------------------------------------------
 def from_t3(
         x:  't3.TuckerTensorTrain',
@@ -589,39 +589,6 @@ def randn(
     """
     match_types(randn, locals())
     cores, masks = ut3_constructors.ut3_corewise_randn(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
-    return UT3Supercores(*cores, shape), UT3Masks(*masks)
-
-
-def save(
-        file:   Union[str, os.PathLike, BinaryIO],  # path or open file object to write the .npz to
-        x:      UT3Supercores,
-        masks:  Union[UT3Masks, None],              # required; None: every slot is real
-) -> None:
-    """Save the supercores, the shape and the masks to one ``.npz`` file. :py:func:`load` reads it.
-
-    >>> import os, tempfile
-    >>> import numpy as np
-    >>> import t3toolbox.uniform as ut3
-    >>> np.random.seed(0)
-    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> file = os.path.join(tempfile.mkdtemp(), 'x.npz')
-    >>> ut3.save(file, x, masks)
-    >>> y, y_masks = ut3.load(file)
-    >>> print(y, ut3.corewise_equal(x, y, masks, y_masks))
-    UT3Supercores(shape=(4, 5, 6), N=6, n=3, r=2) True
-    """
-    match_types(save, locals())
-    ut3_constructors.ut3_save(file, x.supercores, x.shape, _given(x, masks).data)
-
-
-def load(
-        file:     Union[str, os.PathLike, BinaryIO],  # path or open file object to read the .npz from
-        use_jax:  bool = False,                       # the supercores' type
-) -> Tuple[UT3Supercores, UT3Masks]:
-    """The supercores and the masks from a file that :py:func:`save` wrote. ``use_jax`` makes the supercores jax arrays; the masks are numpy arrays either
-    way.
-    """
-    cores, shape, masks = ut3_constructors.ut3_load(file, use_jax=use_jax)
     return UT3Supercores(*cores, shape), UT3Masks(*masks)
 
 

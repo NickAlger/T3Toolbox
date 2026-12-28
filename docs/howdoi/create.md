@@ -292,6 +292,10 @@ print(x_loaded.corewise_equal(x), x_loaded.allclose(x))
 True True
 ```
 
+[`t3t.save('x.npz', x)`](#t3toolbox.saving.save) and [`t3t.load('x.npz')`](#t3toolbox.saving.load) do this for an
+object of any class; the file says which it is. An object of `t3toolbox.uniform` goes with its masks,
+`t3t.save('x.npz', x, masks)`, and comes back as the pair.
+
 `save` adds the `.npz` extension when it is missing, and `load` takes the same name. A file remembers
 the class that wrote it, and another class refuses it:
 

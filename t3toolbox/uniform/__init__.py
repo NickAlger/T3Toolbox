@@ -57,6 +57,8 @@ True False
 - :py:mod:`~t3toolbox.uniform.manifold`: the geometries ``MANIFOLD``, ``COREWISE`` and ``shared(...)``: metric, projections, retraction;
 - :py:mod:`~t3toolbox.uniform.augmented_frames`: frames at larger ranks, for a fit that goes on there.
 
+:py:func:`~t3toolbox.uniform.saving.save` and :py:func:`~t3toolbox.uniform.saving.load` write any of these with its masks to a file, and read it.
+
 Fits are made by the functions of :py:mod:`t3toolbox.optimizers` and :py:mod:`t3toolbox.fitting`, with a geometry of this package and the pair ``(x, masks)`` as the point:
 ``(x, masks), stats = newton_cg(ut3.MANIFOLD, batch, (x, masks))``.
 
@@ -68,6 +70,8 @@ from t3toolbox.uniform.corewise_vectors import *
 from t3toolbox.uniform.corewise_vectors import __all__ as _corewise_vectors
 from t3toolbox.uniform.manifold import *
 from t3toolbox.uniform.manifold import __all__ as _manifold
+from t3toolbox.uniform.saving import *
+from t3toolbox.uniform.saving import __all__ as _saving
 from t3toolbox.uniform.tangent_sampling import *
 from t3toolbox.uniform.tangent_sampling import __all__ as _tangent_sampling
 from t3toolbox.uniform.tangent_vectors import *
@@ -75,4 +79,4 @@ from t3toolbox.uniform.tangent_vectors import __all__ as _tangent_vectors
 from t3toolbox.uniform.tucker_tensor_train import *
 from t3toolbox.uniform.tucker_tensor_train import __all__ as _tucker_tensor_train
 
-__all__ = _tucker_tensor_train + _corewise_vectors + _tangent_vectors + _tangent_sampling + _manifold + _augmented_frames
+__all__ = _tucker_tensor_train + _corewise_vectors + _tangent_vectors + _tangent_sampling + _manifold + _augmented_frames + _saving

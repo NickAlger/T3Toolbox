@@ -42,6 +42,12 @@ __all__ = [
     'ufv_concatenate',
     'ufv_save',
     'ufv_load',
+    'ufv_frame_save',
+    'ufv_frame_load',
+    'ufv_base_point_save',
+    'ufv_base_point_load',
+    'ufv_coordinates_save',
+    'ufv_coordinates_load',
     'ufv_frame_orthogonality_residual',
     'ufv_centers_consistency_residual',
     'ufv_point_cores',
@@ -400,6 +406,156 @@ def ufv_load(
     supercores, masks, (shape,) = load_core_families(file, kind=kind)
     supercores = tuple(to_jax(A) for A in supercores) if use_jax else tuple(supercores)
     return supercores, tuple(int(N) for N in shape), tuple(np.asarray(m, dtype=bool) for m in masks)
+
+
+def ufv_frame_save(
+        file: Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+) -> None:
+    """Save a frame, with the mode sizes and the masks, to a ``.npz`` file. :py:func:`ufv_frame_load` reads it."""
+    match_types(ufv_frame_save, locals())
+    ufv_save(file, tuple(frame), shape, frame_masks, kind='UT3Frame')
+
+
+def ufv_frame_load(
+        file:     Union[str, 'os.PathLike', BinaryIO],  # path or open file object to read the .npz from
+        use_jax:  bool = False,                         # the supercores' type; the masks come back on the host
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+    ],
+    Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+    ],
+]:  # frame, shape, frame_masks
+    """What :py:func:`ufv_frame_save` saved. A file of another kind of object raises ``ValueError``."""
+    supercores, shape, frame_masks = ufv_load(file, use_jax=use_jax, kind='UT3Frame')
+    return supercores, shape, frame_masks
+
+
+def ufv_base_point_save(
+        file: Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],
+        centers: Tuple[
+            Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+) -> None:
+    """Save a base point, its frame and its centers, with the mode sizes and the masks, to a ``.npz`` file. :py:func:`ufv_base_point_load` reads it."""
+    match_types(ufv_base_point_save, locals())
+    ufv_save(file, tuple(frame) + tuple(centers), shape, frame_masks, kind='UT3BasePoint')
+
+
+def ufv_base_point_load(
+        file:     Union[str, 'os.PathLike', BinaryIO],  # path or open file object to read the .npz from
+        use_jax:  bool = False,                         # the supercores' type; the masks come back on the host
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+    ],
+    Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+    ],
+]:  # frame, centers, shape, frame_masks
+    """What :py:func:`ufv_base_point_save` saved. A file of another kind of object raises ``ValueError``."""
+    supercores, shape, frame_masks = ufv_load(file, use_jax=use_jax, kind='UT3BasePoint')
+    return supercores[:4], supercores[4:], shape, frame_masks
+
+
+def ufv_coordinates_save(
+        file: Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        covector: bool = False,  # what the coordinates are, recorded in the file
+) -> None:
+    """Save a tangent vector or covector, its frame and its coordinates, with the mode sizes and the masks, to a ``.npz`` file. :py:func:`ufv_coordinates_load` reads it."""
+    match_types(ufv_coordinates_save, locals())
+    ufv_save(file, tuple(frame) + tuple(coordinates), shape, frame_masks, kind='UT3Cotangent' if covector else 'UT3Tangent')
+
+
+def ufv_coordinates_load(
+        file:      Union[str, 'os.PathLike', BinaryIO],  # path or open file object to read the .npz from
+        use_jax:   bool = False,                         # the supercores' type; the masks come back on the host
+        covector:  bool = False,                         # which of the two the file must hold
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+    ],
+    Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+    ],
+]:  # frame, coordinates, shape, frame_masks
+    """What :py:func:`ufv_coordinates_save` saved. A file of another kind of object raises ``ValueError``."""
+    supercores, shape, frame_masks = ufv_load(file, use_jax=use_jax, kind='UT3Cotangent' if covector else 'UT3Tangent')
+    return supercores[:4], supercores[4:], shape, frame_masks
 
 
 def ufv_frame_orthogonality_residual(

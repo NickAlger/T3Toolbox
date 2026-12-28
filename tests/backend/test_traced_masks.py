@@ -36,7 +36,8 @@ NOT_TRACED = {
     'ut3_to_t3': 'ragged cores have the ranks as sizes', 'ut3frame_to_t3frame': 'as ut3_to_t3', 'ut3tangent_to_t3tangent': 'as ut3_to_t3',
     'ut3coordinates_to_t3coordinates': 'as ut3_to_t3', 'ut3_corewise_from_t3': 'from ragged cores, whose ranks it compares',
     't3_to_ut3': 'takes no masks', 't3frame_to_ut3frame': 'takes no masks', 't3tangent_to_ut3tangent': 'takes no masks',
-    'ut3_save': 'a file', 'ufv_save': 'a file', 'ufv_coordinates_unit': 'the index is compared with the masks',
+    'ut3_save': 'a file', 'ufv_save': 'a file', 'ufv_frame_save': 'a file', 'ufv_base_point_save': 'a file', 'ufv_coordinates_save': 'a file',
+    'ut3_corewise_save': 'a file', 'ufv_coordinates_unit': 'the index is compared with the masks',
     'ufv_zero_point_frame': 'draws its frame on the host, by the ranks',
 }
 

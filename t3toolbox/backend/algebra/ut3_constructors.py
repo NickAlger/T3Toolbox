@@ -35,6 +35,8 @@ __all__ = [
     'ut3_corewise_randn',
     'ut3_save',
     'ut3_load',
+    'ut3_corewise_save',
+    'ut3_corewise_load',
 ]
 
 
@@ -254,3 +256,42 @@ def ut3_load(
     masks = tuple(np.asarray(m, dtype=bool) for m in masks)
     shape = tuple(int(x) for x in shape_family[0])  # static int tuple (saved as a 1-element int array)
     return (tucker_supercore, tt_supercore), shape, masks
+
+
+def ut3_corewise_save(
+        file: Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+        ],
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],  # those of the point
+        covector: bool = False,  # what the coordinates are, recorded in the file
+) -> None:
+    """Save a vector or covector of the core space, with the mode sizes and the masks of its point, to a ``.npz`` file. :py:func:`ut3_corewise_load` reads it."""
+    match_types(ut3_corewise_save, locals())
+    common.save_core_families(file, (tuple(coordinates), tuple(masks), (np.asarray(shape, dtype=int),)), kind='UT3CorewiseCotangent' if covector else 'UT3CorewiseTangent')
+
+
+def ut3_corewise_load(
+        file:      Union[str, 'os.PathLike', BinaryIO],  # path or open file object to read the .npz from
+        use_jax:   bool = False,                         # the coordinates' type; the masks come back on the host
+        covector:  bool = False,                         # which of the two the file must hold
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+    ],
+    Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
+    ],
+]:  # coordinates, shape, masks
+    """What :py:func:`ut3_corewise_save` saved. A file of another kind of object raises ``ValueError``."""
+    coordinates, masks, (shape,) = common.load_core_families(file, kind='UT3CorewiseCotangent' if covector else 'UT3CorewiseTangent')
+    coordinates = tuple(common.to_jax(A) for A in coordinates) if use_jax else tuple(coordinates)
+    return coordinates, tuple(int(N) for N in shape), tuple(np.asarray(m, dtype=bool) for m in masks)

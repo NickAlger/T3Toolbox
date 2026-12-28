@@ -598,6 +598,22 @@ def load_core_families(
     return tuple(fam(fi) for fi in range(num_families))
 
 
+def saved_kind(
+        file: Union[str, os.PathLike, BinaryIO],  # path or open file object, as load_core_families; an open one is left where it was
+) -> Optional[str]:  # the name recorded in the file; None if there is none
+    """What a file of :py:func:`save_core_families` says it holds."""
+    if isinstance(file, (str, os.PathLike)):
+        if not os.path.exists(file) and not os.fspath(file).endswith('.npz'):
+            file = os.fspath(file) + '.npz'
+        with np.load(file) as npz:
+            return str(npz['kind']) if 'kind' in npz.files else None
+    at = file.tell()
+    npz = np.load(file)
+    kind = str(npz['kind']) if 'kind' in npz.files else None
+    file.seek(at)
+    return kind
+
+
 def readonly_mask_copies(
         masks: Sequence[NDArray],  # bool
 ) -> Tuple[NDArray, ...]:  # HOST bool, the shapes of masks

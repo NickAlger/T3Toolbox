@@ -41,7 +41,7 @@ __all__ = [
     'UT3FrameSupercores', 'UT3FrameMasks', 'UT3BasePointSupercores', 'UT3TangentSupercores', 'UT3CotangentSupercores',
     'from_t3frame', 'to_t3frame', 'from_t3basepoint', 'to_t3basepoint', 'from_t3tangent', 'to_t3tangent',
     'from_t3cotangent', 'to_t3cotangent', 'orthogonal_representations', 't3svd_orthogonal_representations',
-    'random_orthogonal_frame', 'base_point_to_ut3', 'base_point_consistency_residual', 'base_point_is_consistent',
+    'random_orthogonal_frame', 'random_orthogonal_frame_like', 'base_point_to_ut3', 'base_point_consistency_residual', 'base_point_is_consistent',
     'frame_apply_masks', 'frame_orthogonality_residual', 'frame_is_orthogonal', 'frame_allclose', 'base_point_allclose',
     'frame_minimal_ranks', 'frame_has_minimal_ranks', 'tangent_space_dimension', 'frame_squash_tails',
     'base_point_squash_tails', 'tangent_apply_masks', 'tangent_unit', 'tangent_squash_tails', 'tangent_to_ut3',
@@ -165,6 +165,14 @@ class UT3FrameSupercores(common.ExplicitEquality):
     def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
         """The stack ``C``; ``()`` if there is none."""
         return self.down_tucker_supercore.shape[1:-2]
+
+    @property
+    def coordinate_shapes(self) -> Tuple[
+        Annotated[Tuple[int, ...], Spec(name='tucker_coordinates', value='(d, nU, N)')],
+        Annotated[Tuple[int, ...], Spec(name='tt_coordinates',     value='(d, rL, nD, rR)')],
+    ]:
+        """The shapes of the coordinates ``(V, H)`` of a vector at this frame, without the stack, whose axes go after the first."""
+        return (self.d, self.nU, self.N), (self.d, self.rL, self.nD, self.rR)
 
     @cached_property
     def contains_jax(self) -> bool:
@@ -376,6 +384,16 @@ class _Coordinates(_AtFrame):
         """The stack ``K`` of vectors or covectors at each frame; ``()`` if there is none."""
         return self.stack_shape[:len(self.stack_shape) - len(self.frame.stack_shape)]
 
+    @property
+    def tucker_coordinates(self) -> Annotated[NDArray, Spec(shape='(d,)+K+C+(nU, N)', real='(mnU[i], N[i])')]:
+        """``V``, the first of the two ``coordinates``."""
+        return self.coordinates[0]
+
+    @property
+    def tt_coordinates(self) -> Annotated[NDArray, Spec(shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')]:
+        """``H``, the second of the two ``coordinates``."""
+        return self.coordinates[1]
+
     @classmethod
     def zeros(
             cls,
@@ -387,6 +405,14 @@ class _Coordinates(_AtFrame):
         xnp, _, _ = common.get_backend(True, frame.contains_jax)
         full = (frame.d,) + tuple(stack) + frame.stack_shape
         return cls(frame, tuple(xnp.zeros(full + slot, dtype=frame.up_tt_supercore.dtype) for slot in ((frame.nU, frame.N), (frame.rL, frame.nD, frame.rR))))
+
+    @classmethod
+    def zeros_like(
+            cls,
+            other: '_Coordinates',  # a vector or a covector
+    ) -> '_Coordinates':  # of this class
+        """Zero at the frame of ``other``, with its stack ``K``."""
+        return cls.zeros(other.frame, other.tangent_stack_shape)
 
     # ---- the frame and the masks stay the same
     def __mul__(
@@ -538,6 +564,16 @@ class UT3BasePointSupercores(_AtFrame):
 
     _pair_name = 'centers'
     _compare_with = 'ut3.base_point_allclose(p, q, masks) compares the frames and the centers numerically'
+
+    @property
+    def tucker_centers(self) -> Annotated[NDArray, Spec(shape='(d,)+C+(nU, N)', real='(mnU[i], N[i])')]:
+        """``Vc``, the first of the two ``centers``."""
+        return self.centers[0]
+
+    @property
+    def tt_centers(self) -> Annotated[NDArray, Spec(shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')]:
+        """``Hc``, the second of the two ``centers``."""
+        return self.centers[1]
 
     def validate(self) -> None:
         """Check that the centers fit the slots of the frame, with the frame's stack ``C``. Runs when one is made."""
@@ -1000,6 +1036,47 @@ def random_orthogonal_frame(
     return p.frame, masks
 
 
+def random_orthogonal_frame_like(
+        frame:  UT3FrameSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
+) -> Tuple[
+    Annotated[
+        UT3FrameSupercores,
+        Spec(properties='orthonormal frame'),
+        Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, N)',      real='(mmD[i], N[i])'),
+        Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='shape',                 value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3FrameMasks,
+        Spec(properties='prefix masks'),
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
+    ],
+]:  # the ranks of an orthogonal representation: those of frame if it is one, else smaller
+    """A random orthonormal frame with the mode sizes, the ranks, the boundary legs and the stack of ``frame``: that of a random T3 of the ranks of the tensors at
+    ``frame``, from numpy's global state. The padded widths are the largest ranks.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 1)))
+    >>> frame, new_masks = ut3.random_orthogonal_frame_like(p.frame, masks)
+    >>> print(new_masks == masks, ut3.frame_is_orthogonal(frame, new_masks))
+    True True
+    """
+    match_types(random_orthogonal_frame_like, locals())
+    masks = _given(frame, masks)
+    return random_orthogonal_frame(frame.shape, *common.host_masks((masks.down_ranks, _tensor_tt_ranks(masks)), 'random_orthogonal_frame_like'), frame.stack_shape,
+                                   use_jax=frame.contains_jax)
+
+
 def base_point_to_ut3(
         p:      Annotated[UT3BasePointSupercores, Spec(point='X')],
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
@@ -1413,7 +1490,7 @@ def tangent_apply_masks(
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
-    >>> v = ut3.MANIFOLD.randn(p.frame, masks, entrywise=True)      # it fills all the slots
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks, entrywise=True, zero_padding=False)      # it fills all the slots
     >>> w = ut3.tangent_apply_masks(v, masks)
     >>> raw_norm = lambda u: np.sqrt(sum(np.sum(A ** 2) for A in u.coordinates))
     >>> print([bool(np.isclose(raw_norm(u), ut3.tangent_coordinate_norm(v, masks))) for u in (v, w)])

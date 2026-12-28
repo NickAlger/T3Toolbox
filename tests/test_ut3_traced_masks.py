@@ -18,7 +18,9 @@ SHARING = (0, 0, 1)
 
 NOT_TRACED = {
     'to_t3': 'ragged', 'to_t3frame': 'ragged', 'to_t3basepoint': 'ragged', 'to_t3tangent': 'ragged', 'to_t3cotangent': 'ragged', 'save': 'a file',
-    'from_t3corewisetangent': 'from ragged cores, whose ranks it compares', 'tangent_unit': 'the index is compared with the masks',
+    'from_t3corewisetangent': 'from ragged cores, whose ranks it compares', 'from_t3corewisecotangent': 'as from_t3corewisetangent',
+    'to_t3corewisetangent': 'ragged', 'to_t3corewisecotangent': 'ragged', 'random_orthogonal_frame_like': 'makes arrays whose widths are the ranks',
+    'tangent_unit': 'the index is compared with the masks',
     'continuation_ranks': 'Python ints, a decision between fits', 'augmented_base_point': 'the completion is drawn on the host, by the ranks',
     'tangent_align_augmented': 'checks the ranks on the host; aligned_augmented_frame compiles its loop itself',
     'corewise_equal': 'a Python bool', 'data_size': 'a Python int', 'tangent_space_dimension': 'a Python int',
@@ -83,6 +85,7 @@ CALLS = {
     'corewise_apply_masks': lambda q: ut3.corewise_apply_masks(q['d'], q['m']),
     'coordinate_dot': lambda q: ut3.coordinate_dot(q['d'], q['d'], q['m']),
     'coordinate_norm': lambda q: ut3.coordinate_norm(q['d'], q['m']),
+    'corewise_allclose': lambda q: ut3.corewise_allclose(q['d'], 2.0 * q['d'], q['m']),
     'pair': lambda q: ut3.pair(CO(q), q['d'], q['m']),
     'pushforward': lambda q: ut3.pushforward(q['x'], q['d'], q['m']),
     'entries_corewise_tangent': lambda q: ut3.entries_corewise_tangent(q['x'], q['index'], q['d'], q['m']),

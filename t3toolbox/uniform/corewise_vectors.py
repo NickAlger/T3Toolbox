@@ -55,10 +55,11 @@ True
 """
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Annotated, Literal, Sequence, Tuple, Union
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
+import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
@@ -69,10 +70,11 @@ import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
 import t3toolbox.corewise_vectors as cv
+import t3toolbox.safety as safety
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform.tucker_tensor_train import UT3Supercores, _given, _masked, _notes
+from t3toolbox.uniform.tucker_tensor_train import UT3Supercores, _all_of, _given, _map_leaves, _masked, _notes
 from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _NO_OPEN_RIGHT_LEG
 
 if common.jax_available:
@@ -80,7 +82,8 @@ if common.jax_available:
 
 __all__ = [
     'UT3CorewiseTangentSupercores', 'UT3CorewiseCotangentSupercores', 'corewise_apply_masks', 'coordinate_dot',
-    'coordinate_norm', 'pair', 'from_t3corewisetangent', 'pushforward', 'pushforward_boundaries', 'entries_corewise_tangent',
+    'coordinate_norm', 'pair', 'corewise_allclose', 'from_t3corewisetangent', 'to_t3corewisetangent',
+    'from_t3corewisecotangent', 'to_t3corewisecotangent', 'pushforward', 'pushforward_boundaries', 'entries_corewise_tangent',
     'apply_corewise_tangent', 'probe_corewise_tangent', 'entries_corewise_transpose', 'apply_corewise_transpose',
     'probe_corewise_transpose', 'entries_corewise_hessian', 'apply_corewise_hessian', 'probe_corewise_hessian',
 ]
@@ -152,6 +155,34 @@ class _CorewiseCoordinates(common.ExplicitEquality):
         match_types(_CorewiseCoordinates.zeros, locals(), who='%s.zeros' % cls.__name__)
         xnp, _, _ = common.get_backend(True, x.contains_jax)
         return cls(tuple(xnp.zeros(A.shape[:1] + tuple(stack) + A.shape[1:], dtype=A.dtype) for A in x.supercores), x.shape)
+
+    @property
+    def tucker_coordinates(self) -> Annotated[NDArray, Spec(shape='(d,)+S+(n, N)', real='(mn[i], N[i])')]:
+        """``dB``, the first of the two ``coordinates``."""
+        return self.coordinates[0]
+
+    @property
+    def tt_coordinates(self) -> Annotated[NDArray, Spec(shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')]:
+        """``dG``, the second of the two ``coordinates``."""
+        return self.coordinates[1]
+
+    def unstack(self):  # a nested tuple shaped like the stack, of objects of this class without one
+        """The elements of the whole stack ``K + C``, in a nested tuple of its shape. An element is read through the masks of its point,
+        :py:meth:`UT3Masks.unstack <t3toolbox.uniform_tucker_tensor_train.UT3Masks.unstack>`. The inverse is :py:meth:`stack`."""
+        return _map_leaves(self._like, ut3_operations.ut3_unstack(self.coordinates), len(self.stack_shape))
+
+    @classmethod
+    def stack(
+            cls,
+            tree,  # a nested tuple of objects of this class, of one layout
+    ) -> '_CorewiseCoordinates':  # of this class
+        """The elements of a nested tuple as one stack: the inverse of :py:meth:`unstack`. The new axes come first, so elements at one point give a stack ``K`` there, and its masks
+        stay those of the point; for elements at different points stack the masks too."""
+        who = '%s.stack' % cls.__name__
+        layouts = {(v.shape,) + tuple(A.shape for A in v.coordinates) for v in _all_of(cls, tree, who)}
+        if len(layouts) > 1:
+            raise ValueError('%s: the elements must have one shape, one N, n, r and one stack; got (shape, shapes of the arrays) = %s' % (who, sorted(layouts)))
+        return cls(ut3_operations.ut3_stack(stacking.apply_func_to_leaf_subtrees(tree, lambda v: v.coordinates, None)), *(layout[0] for layout in layouts))
 
     def _combined(self, other, combine, op):
         if type(other) is not type(self):
@@ -414,6 +445,75 @@ def pair(
     return _dot(g, v, masks)
 
 
+def corewise_allclose(
+        u: Union[
+            Annotated[
+                UT3CorewiseTangentSupercores,
+                Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',          value='(N[0],...,N[d-1])')
+            ],
+            Annotated[
+                UT3CorewiseCotangentSupercores,
+                Spec(name='coordinates.dB', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',          value='(N[0],...,N[d-1])')
+            ],
+        ],
+        v: Union[
+            Annotated[
+                UT3CorewiseTangentSupercores,
+                Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',          value='(N[0],...,N[d-1])')
+            ],
+            Annotated[
+                UT3CorewiseCotangentSupercores,
+                Spec(name='coordinates.dB', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',          value='(N[0],...,N[d-1])')
+            ],
+        ],  # of the class of u
+        masks: Union[UT3Masks, None],  # those of the point; required; None: every slot is real
+
+        rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
+        atol:  float = 0.0,
+) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
+    """Whether two are the same vector, or the same covector, of the core space, for each element of the stack: ``||u - v|| <= atol + rtol * max(||u||, ||v||)``, in the norm
+    of the real entries.
+
+    Two vectors that are not close can have the same tensor, :py:func:`pushforward`: some motions of the cores leave the tensor where it is, to first order. They are different
+    vectors, and steps along them lead to different points. To compare the tensors, compare those: ``ut3.allclose`` of the two pushforwards.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> u = ut3.COREWISE.randn(x, masks)
+    >>> print(ut3.corewise_allclose(u, (1 + 1e-12) * u, masks), ut3.corewise_allclose(u, 1.1 * u, masks))
+    True False
+
+    The cores of a bond scaled up on one side and down on the other: a vector whose tensor is zero.
+
+    >>> G = np.zeros_like(x.tt_supercore)
+    >>> G[0], G[1] = x.tt_supercore[0], -x.tt_supercore[1]
+    >>> v = u + ut3.UT3CorewiseTangentSupercores((np.zeros_like(x.tucker_supercore), G), x.shape)
+    >>> tensors = [ut3.to_dense(*ut3.pushforward(x, w, masks)) for w in (u, v)]
+    >>> points = [ut3.to_dense(*ut3.COREWISE.retract(x, w, masks)) for w in (u, v)]
+    >>> print(ut3.corewise_allclose(u, v, masks), np.allclose(*tensors), np.allclose(*points))
+    False True False
+    """
+    match_types(corewise_allclose, locals())
+    if type(u) is not type(v):
+        raise TypeError('corewise_allclose compares two of one class; got a %s and a %s' % (type(u).__name__, type(v).__name__))
+    xnp, _, _ = common.get_backend(True, u.contains_jax or v.contains_jax)
+    norm = lambda w: xnp.sqrt(_dot(w, w, masks))
+    rtol = safety.comparison_rtol(u.coordinates + v.coordinates) if rtol is None else rtol
+    return norm(u - v) <= atol + rtol * xnp.maximum(norm(u), norm(v))
+
+
 def from_t3corewisetangent(
         v:      'cv.T3CorewiseTangent',  # of the ranks of x, the same for every element of its stack
         x:      UT3Supercores,           # the point, for the layout
@@ -443,6 +543,60 @@ def from_t3corewisetangent(
     """
     match_types(from_t3corewisetangent, locals())
     return UT3CorewiseTangentSupercores(ut3_conversions.ut3_corewise_from_t3(x.supercores, v.coordinates, x.shape, _given(x, masks).data), x.shape)
+
+
+def from_t3corewisecotangent(
+        g:      'cv.T3CorewiseCotangent',  # of the ranks of x, the same for every element of its stack
+        x:      UT3Supercores,             # the point, for the layout
+        masks:  Union[UT3Masks, None],     # required; None: every slot is real
+) -> Annotated[
+    UT3CorewiseCotangentSupercores,
+    Spec(name='coordinates.dB', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+    Spec(name='coordinates.dG', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+    Spec(name='shape',          value='(N[0],...,N[d-1])')
+]:
+    """A ragged covector of the core space as a uniform one at ``x``, as :py:func:`from_t3corewisetangent` does it for a vector."""
+    match_types(from_t3corewisecotangent, locals())
+    return UT3CorewiseCotangentSupercores(ut3_conversions.ut3_corewise_from_t3(x.supercores, g.coordinates, x.shape, _given(x, masks).data), x.shape)
+
+
+def _to_ragged(cls, v, masks, who):
+    masks = _given(UT3Supercores(*v.coordinates, v.shape), masks)
+    K = v.stack_shape[:len(v.stack_shape) - len(masks.stack_shape)]
+    over = common.host_masks(ut3_masking.ut3_corewise_add_masks(masks.data, K), who)
+    return _map_leaves(cls, ut3_conversions.ut3_to_t3(v.coordinates, v.shape, over), len(v.stack_shape))
+
+
+def to_t3corewisetangent(
+        v:      UT3CorewiseTangentSupercores,
+        masks:  Union[UT3Masks, None],  # those of the point; required; None: every slot is real
+):  # a cv.T3CorewiseTangent, or with a stack a nested tuple of its shape K + C
+    """The ragged vector of the core space: the real entries of ``v``. With a stack, whose elements may have different ranks, a nested tuple of them. The inverse is
+    :py:func:`from_t3corewisetangent`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> a = t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> x, masks = ut3.from_t3(a)
+    >>> v = t3t.COREWISE.randn(a)
+    >>> print(ut3.to_t3corewisetangent(ut3.from_t3corewisetangent(v, x, masks), masks).allclose(v))
+    True
+    """
+    match_types(to_t3corewisetangent, locals())
+    return _to_ragged(cv.T3CorewiseTangent, v, masks, 'to_t3corewisetangent')
+
+
+def to_t3corewisecotangent(
+        g:      UT3CorewiseCotangentSupercores,
+        masks:  Union[UT3Masks, None],  # those of the point; required; None: every slot is real
+):  # a cv.T3CorewiseCotangent, or with a stack a nested tuple of its shape K + C
+    """The ragged covector of the core space, as :py:func:`to_t3corewisetangent` does it for a vector. The inverse is :py:func:`from_t3corewisecotangent`."""
+    match_types(to_t3corewisecotangent, locals())
+    return _to_ragged(cv.T3CorewiseCotangent, g, masks, 'to_t3corewisecotangent')
 
 
 # --------------------------------------------------------------------------------------------------

@@ -725,6 +725,13 @@ All notable changes to T3Toolbox are documented here. The format follows
   `tangent_align_augmented`, `aligned_augmented_frame`. In the backend `ut3_resized` and `ut3_continuation_ranks`; `ufv_aligned_augmented_frame` with masks on jax compiles one loop for every
   set of ranks.
 - **`t3toolbox.experimental.rank_continuation.fit_with_rank_continuation`**: rank continuation on the uniform layer, from the proposal of ranks to the choice of the level.
+- **`t3toolbox.save(file, x)` and `t3toolbox.load(file)`** for every object of the library: a T3, a frame, a base point, a tangent or cotangent vector, a vector or covector of the core space. The file says
+  which it is. A uniform object of `t3toolbox.uniform` goes with its masks, `save(file, x, masks)`, and comes back as the pair. `ut3.save` and `ut3.load` do the same for uniform objects, where
+  they knew a T3 only. The methods `save` and `load` of the classes write and read the same files. In the backend `ufv_frame_save`, `ufv_base_point_save`, `ufv_coordinates_save` and
+  `ut3_corewise_save`, each with its `_load`.
+- **`t3toolbox.uniform`, from the classes that hold their masks:** `corewise_allclose`, `to_t3corewisetangent`, `to_t3corewisecotangent`, `from_t3corewisecotangent`, `stack` and `unstack` of core-space vectors,
+  `random_orthogonal_frame_like`, `zeros_like`, `coordinate_shapes`, `groups` of a shared geometry, and the parts by name: `tucker_coordinates`, `tt_coordinates`, `tucker_centers`, `tt_centers`. `randn` of the geometries
+  has `zero_padding=` again, `True` by default: its padding is zero, where it held the raw draw.
 - **`UniformTuckerTensorTrain.widened(n=, r=)` and `narrowed(n=, r=)`**, and `ut3_narrowed` beside `ut3_widened` in the backend: the same uniform T3 at larger or
   smaller padded widths. `narrowed` drops trailing padding, and raises if a real slot would be lost.
 - **`sampling_variables` can split its samples over several devices**: with `mesh=mesh`, a `jax.sharding.Mesh`, the first axis of the
