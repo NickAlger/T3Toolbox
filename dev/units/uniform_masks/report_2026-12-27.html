@@ -114,7 +114,7 @@ PYTHONPATH=. python -m pytest tests/test_ut3_fitting.py tests/test_rank_continua
 <table>
 <thead><tr><th>What</th><th>Remark</th></tr></thead>
 <tbody>
-<tr><td>Tests</td><td>The full suite, before the review fixes: 3264 passed and 1 failed, a list that lacked two new functions, since fixed. All 579 docstring examples passed. After the review fixes I ran the tests they reach. On numpy 1.22 and jax 0.4.30 the new tests passed before the review fixes. I did not run the driver's tests or one long fit there.</td></tr>
+<tr><td>Tests</td><td>The full suite on the finished code, review fixes included: 3273 passed, none failed. All 579 docstring examples passed before the review fixes, and those in the files the fixes touched mostly again after them. On numpy 1.22 and jax 0.4.30 the new tests passed before the review fixes. I did not run the driver's tests or one long fit there.</td></tr>
 <tr><td>Review</td><td>One reviewer read the whole change and found no wrong numbers. It found one real fault, now fixed with a test: an alignment starting from the zero tensor still compiled at every level. Five smaller points were fixed too.</td></tr>
 <tr><td>Corewise fits in float32</td><td>They stall early, on the old layer in the same way. Not looked into.</td></tr>
 <tr><td>Stacks</td><td>Fits take one tensor at a time, as before.</td></tr>
