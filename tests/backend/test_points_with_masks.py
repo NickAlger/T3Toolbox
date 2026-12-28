@@ -115,7 +115,7 @@ class TestRanks(unittest.TestCase):
         cores = tuple(np.zeros(s, dtype=np.float32) for s in ((3, 4, zero[0][0].shape[-1]), (3, 4, 4, 4)))
         masks = ut3_masking.ut3_make_masks((1, 1, 1), (1, 1, 1, 1), *widths)
         programs = []
-        monitoring.register_event_duration_secs_listener(lambda event, seconds, **kwargs: programs.append(event) if 'backend_compile' in event else None)
+        monitoring.register_event_duration_secs_listener(lambda event, seconds, **kwargs: programs.append(kwargs.get('fun_name', event)) if 'backend_compile' in event else None)
         errors = []
         for rank in (1, 2, 3):
             if rank > 1:
@@ -125,7 +125,7 @@ class TestRanks(unittest.TestCase):
             (cores, masks), stats = bopt.newton_cg(geom, batch, (cores, masks), use_jit=True, max_newton=15, gtol_rel=1e-5)
             errors.append(np.linalg.norm(dense(cores, masks) - target) / np.linalg.norm(target))
             if rank > 1:
-                self.assertEqual(len(programs), 0, rank)
+                self.assertEqual(programs, [], rank)
         self.assertLess(errors[-1], 1e-3)
         self.assertGreater(errors[0], 1e-1)
         jax.clear_caches()

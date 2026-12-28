@@ -118,16 +118,16 @@ class TestTheDriver(unittest.TestCase):
     def test_levels_of_one_width_compile_nothing(self):
         from jax import monitoring
         programs, counts = [], []
-        monitoring.register_event_duration_secs_listener(lambda event, seconds, **kwargs: programs.append(event) if 'backend_compile' in event else None)
+        monitoring.register_event_duration_secs_listener(lambda event, seconds, **kwargs: programs.append(kwargs.get('fun_name', event)) if 'backend_compile' in event else None)
 
         def callback(record, x, masks):
-            counts.append(len(programs))
+            counts.append(list(programs))
             del programs[:]
         a = tensor()
         (x, masks), records, _ = fit_with_rank_continuation(ut3.MANIFOLD, data(a, 900), zero(), data(a, 200), width_step=4, max_levels=4, callback=callback,
                                                             newton={'max_newton': 8})
         self.assertEqual({r['widths'] for r in records}, {(4, 4)})
-        self.assertEqual(counts[2:], [0, 0])
+        self.assertEqual(counts[2:], [[], []])
         self.assertLess(records[-1]['val'], 0.5 * records[0]['val'])
 
 
