@@ -200,6 +200,20 @@ Three differences from ragged are worth knowing, and none of them are ports-in-p
   the masks *the same way* is exactly right, because both concatenation and the Kronecker product commute
   with elementwise multiply.
 
+**With `t3toolbox.uniform`**, where a T3 is held as arrays and masks apart, the weights keep their masks and the function is given those
+of the T3, or of the frame for a tangent. They are compared here too:
+
+```python
+>>> import t3toolbox.uniform as ut3_apart
+>>> y, masks, ss_tucker, ss_tt = ut3_apart.t3svd(*ut3_apart.from_t3(x))
+>>> gk = t3w.UT3Weights(ss_tucker, ss_tt, masks).reciprocal()
+>>> print(bool(np.allclose(t3w.ut3_weighted_norm(y, gk, masks), n)))
+True
+
+```
+
+The masks are numpy arrays and constants of a compiled program, so other ranks compile again.
+
 `UT3FrameWeights` mirrors `T3FrameWeights` the same way (the arithmetic; not `reverse`/`stack`/`unstack`),
 and the frame-like batching is where it earns its keep: the metric carries the frame stack `C`, so the singular-value metric of a `C`-stacked point pairs
 directly with a `K`-stack of tangents there, broadcasting over `K` for free.

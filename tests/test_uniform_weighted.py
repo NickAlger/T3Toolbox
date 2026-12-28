@@ -24,6 +24,7 @@ import numpy as np
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.uniform as ut3_apart
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
@@ -576,6 +577,131 @@ class TestUniformNormGradients(unittest.TestCase):
                 self.assertTrue(bool(jnp.all(jnp.isfinite(g[0])) and jnp.all(jnp.isfinite(g[1]))), name)
         # the value is the precise one (== the ragged norm), unchanged by the custom rule
         self.assertLess(abs(float(ux.norm()) - float(ux.to_t3().norm())) / float(ux.norm()), 1e-12)
+
+
+def with_junk(x, masks, value=1e6):
+    """The supercores of a UT3Supercores with large finite numbers in every slot that is not real."""
+    n, r = masks.data
+    B, G = x.supercores
+    return ut3_apart.UT3Supercores(np.where(n[..., None], B, value),
+                                   np.where(r[:-1][..., None, None] & n[..., None, :, None] & r[1:][..., None, None, :], G, value), x.shape)
+
+
+class TestMasksBesideTheObject(unittest.TestCase):
+    """The functions on a T3 or a tangent of ``t3toolbox.uniform``, which takes its masks beside it. The ragged functions are the reference."""
+
+    def setUp(self):
+        self.rng = np.random.default_rng(0)
+        np.random.seed(0)
+
+    def pair(self, structure, pad=(5, 4)):
+        x = t3.TuckerTensorTrain.randn(*structure)
+        W = rand_ragged_weights(x, self.rng)
+        return x, W, ut3_apart.from_t3(x, n=pad[0], r=pad[1]), t3w.UT3Weights.from_t3weights(W, n=pad[0], r=pad[1])
+
+    def test_absorb_norm_inner_equal_ragged_with_junk_in_the_padding(self):
+        for structure in STRUCTURES:
+            with self.subTest(structure=structure):
+                x, W, (ux, masks), uW = self.pair(structure)
+                shape, tucker_ranks, tt_ranks = structure
+                y, Wy, (uy, y_masks), uWy = self.pair((shape, tuple(reversed(tucker_ranks)), tuple(reversed(tt_ranks))), pad=(6, 5))
+                ux, uy, uW, uWy = with_junk(ux, masks), with_junk(uy, y_masks), corrupt(uW), corrupt(uWy)
+
+                xw = t3w.ut3_absorb_weights(ux, uW, masks)
+                self.assertIs(type(xw), ut3_apart.UT3Supercores)
+                for got, ref in zip(ut3_apart.to_t3(xw, masks).data, t3w.t3_absorb_weights(x, W).data):
+                    for g, f in zip(got, ref):
+                        np.testing.assert_allclose(g, f, rtol=1e-13)
+                for orth in (True, False):
+                    np.testing.assert_allclose(t3w.ut3_weighted_norm(ux, uW, masks, use_orthogonalization=orth), t3w.t3_weighted_norm(x, W), rtol=1e-10)
+                    np.testing.assert_allclose(t3w.ut3_weighted_inner(ux, uW, uy, uWy, masks, y_masks, use_orthogonalization=orth),
+                                               t3w.t3_weighted_inner(x, W, y, Wy), rtol=1e-8)
+
+    def test_ranks_that_differ_over_the_stack(self):
+        parts = [self.pair(((6, 7, 8), n, r)) for n, r in (((2, 3, 2), (1, 2, 2, 1)), ((1, 2, 3), (1, 1, 3, 1)))]
+        x = ut3_apart.UT3Supercores.stack(tuple(p[2][0] for p in parts))
+        masks = ut3_apart.UT3Masks.stack(tuple(p[2][1] for p in parts))
+        W = t3w.UT3Weights.stack([p[3] for p in parts])
+        np.testing.assert_allclose(t3w.ut3_weighted_norm(x, W, masks), [t3w.t3_weighted_norm(p[0], p[1]) for p in parts], rtol=1e-10)
+
+    def test_from_ut3svd_equals_ragged(self):
+        x, _, (ux, masks), _ = self.pair(((6, 7, 8), (4, 3, 4), (1, 2, 2, 1)), pad=(6, 5))       # not minimal: rank 4 becomes 2 at both ends
+        W = t3w.T3Weights.from_t3svd(x)
+        uW = t3w.UT3Weights.from_ut3svd(ux, masks, n=7, r=6)
+        self.assertEqual((uW.n, uW.r, uW.tucker_ranks.tolist()), (7, 6, [2, 3, 2]))
+        self.assertTrue(uW.to_t3weights().allclose(W))
+        with self.assertRaisesRegex(ValueError, 'mask'):                                         # weights of the T3-SVD, with the masks of x
+            t3w.ut3_weighted_norm(ux, t3w.UT3Weights.from_ut3svd(ux, masks), masks)
+
+    def test_tangents_equal_ragged(self):
+        C, K = (2,), (3,)
+        x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
+        gk = t3w.T3FrameWeights.from_t3weights(t3w.T3Weights.from_t3svd(x)).reciprocal()
+        ugk = t3w.UT3FrameWeights.from_ut3weights(t3w.UT3Weights.from_ut3svd(*ut3_apart.from_t3(x, n=4, r=3))).reciprocal()
+        p, masks, _, _ = ut3_apart.t3svd_orthogonal_representations(*ut3_apart.from_t3(x, n=4, r=3))
+        v, w = (ut3_apart.MANIFOLD.randn(p.frame, masks, K) for _ in range(2))
+        norm, inner = t3w.weighted_norm(v, ugk, masks), t3w.weighted_inner(v, w, ugk, masks)
+        vw = t3w.absorb_weights(v, ugk, masks)
+        self.assertIs(type(vw), ut3_apart.UT3TangentSupercores)
+        np.testing.assert_allclose(ut3_apart.tangent_coordinate_norm(vw, masks), norm, rtol=1e-12)
+        self.assertEqual(norm.shape, K + C)
+        Ws = gk.unstack()
+        ragged = [[ut3_apart.to_t3tangent(u, m) for u, m in zip(z.unstack(), masks.unstack())] for z in (v, w)]
+        for c in range(C[0]):
+            for k in range(K[0]):
+                vk, wk = (r[c][k] if isinstance(r[c], tuple) else r[c].unstack_tangents()[k] for r in ragged)
+                np.testing.assert_allclose(norm[k, c], t3w.weighted_norm(vk, Ws[c]), rtol=1e-10)
+                np.testing.assert_allclose(inner[k, c], t3w.weighted_inner(vk, wk, Ws[c]), rtol=1e-8)
+        y = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
+        q = ut3_apart.orthogonal_representations(*ut3_apart.from_t3(y, n=4, r=3))[0].frame             # another frame with these masks
+        with self.assertRaisesRegex(ValueError, 'different frames'):
+            t3w.weighted_inner(v, ut3_apart.UT3TangentSupercores(q, w.coordinates), ugk, masks)
+
+    def test_masks_that_do_not_fit_are_refused(self):
+        x, _, (ux, masks), W = self.pair(STRUCTURES[0])
+        p, f_masks = ut3_apart.orthogonal_representations(ux, masks)
+        v = ut3_apart.MANIFOLD.randn(p.frame, f_masks)
+        M = t3w.UT3FrameWeights.from_ut3weights(W)
+        t3w.weighted_norm(v, M, f_masks)
+        other = self.pair(((6, 7, 8), (2, 2, 2), (1, 2, 2, 1)))[2]
+        f_other = ut3_apart.orthogonal_representations(*other)[1]
+        for name, call in (('absorb', lambda m: t3w.ut3_absorb_weights(ux, W, m)),
+                           ('norm', lambda m: t3w.ut3_weighted_norm(ux, W, m)),
+                           ('inner', lambda m: t3w.ut3_weighted_inner(ux, W, ux, W, masks, m))):
+            for what, m in (('other ranks', other[1]), ('forgotten: every slot real', None)):
+                with self.subTest(name=name, masks=what), self.assertRaises(ValueError):
+                    call(m)
+            with self.subTest(name=name, masks='on jax'), self.assertRaisesRegex(TypeError, 'numpy'):
+                call(masks.to_jax())
+        for name, call in (('absorb', lambda m: t3w.absorb_weights(v, M, m)), ('norm', lambda m: t3w.weighted_norm(v, M, m)),
+                           ('inner', lambda m: t3w.weighted_inner(v, v, M, m))):
+            for what, m in (('other ranks', f_other), ('forgotten: every slot real', None)):
+                with self.subTest(tangent=name, masks=what), self.assertRaises(ValueError):
+                    call(m)
+            with self.subTest(tangent=name, masks='on jax'), self.assertRaisesRegex(TypeError, 'numpy'):
+                call(f_masks.to_jax())
+
+    def test_an_object_that_holds_its_masks_takes_none_beside_it(self):
+        x, W, (_, masks), uW = self.pair(STRUCTURES[0])
+        old = ut3.UniformTuckerTensorTrain.from_t3(x, n=5, r=4)
+        with self.assertRaisesRegex(TypeError, 'does not hold its masks'):
+            t3w.ut3_weighted_norm(old, uW, masks)
+        with self.assertRaisesRegex(TypeError, 'does not hold its masks'):
+            t3w.UT3Weights.from_ut3svd(old, masks)
+
+    @unittest.skipUnless(common.jax_available, 'needs jax')
+    def test_jit_with_the_masks_from_the_enclosing_scope(self):
+        import jax
+        x, W, (ux, masks), uW = self.pair(STRUCTURES[0])
+        jW = t3w.UT3Weights(*(common.to_jax(w) for w in uW.supercores), uW.masks)
+        got = jax.jit(lambda x, w: t3w.ut3_weighted_norm(x, w, masks))(ux.to_jax(), jW)
+        np.testing.assert_allclose(got, t3w.t3_weighted_norm(x, W), rtol=1e-4)
+        p, f_masks = ut3_apart.orthogonal_representations(ux, masks)
+        v = ut3_apart.MANIFOLD.randn(p.frame, f_masks)
+        ref = t3w.weighted_norm(v, t3w.UT3FrameWeights.from_ut3weights(uW), f_masks)
+        got = jax.jit(lambda v, w: t3w.weighted_norm(v, t3w.UT3FrameWeights.from_ut3weights(w), f_masks))(v.to_jax(), jW)
+        np.testing.assert_allclose(got, ref, rtol=1e-4)
+
 
 if __name__ == '__main__':
     unittest.main()

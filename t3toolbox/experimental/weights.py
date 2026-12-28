@@ -9,6 +9,9 @@ the interface may change in any release.
 are their uniform twins. The functions absorb weights into an object, or take its weighted norm and inner product. :doc:`/weighting`
 explains them; :py:mod:`t3toolbox.experimental.weights_backend` has the same on raw data.
 
+A uniform weight holds its masks. A T3 or a tangent of :py:mod:`t3toolbox.uniform` does not, so a function takes them in ``masks=``, and refuses weights
+whose masks are others. Here masks are constants of a program that ``jax.jit`` compiles: use them from the enclosing scope, not as an argument.
+
 Not to be confused with the weights of a fit, which weigh the data (:py:class:`~t3toolbox.fitting.ProbeBatch`).
 """
 import functools as ft
@@ -29,11 +32,16 @@ import t3toolbox.experimental.weights_backend as weights_backend
 import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.uniform.tangent_vectors as ubvf_apart  # these hold no masks: the caller gives them beside
+import t3toolbox.uniform.tucker_tensor_train as ut3_apart
 import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types
 from t3toolbox.tangent_vectors import T3Tangent
 from t3toolbox.tucker_tensor_train import TuckerTensorTrain
+from t3toolbox.uniform.masks import UT3FrameMasks
+from t3toolbox.uniform.tangent_vectors import UT3TangentSupercores
+from t3toolbox.uniform.tucker_tensor_train import UT3Supercores
 from t3toolbox.uniform_tangent_vectors import UT3Tangent
 from t3toolbox.uniform_tucker_tensor_train import UT3Masks, UniformTuckerTensorTrain, _from_data
 
@@ -538,11 +546,12 @@ class UT3Weights(common.ExplicitEquality):
     @classmethod
     def from_ut3svd(
             cls,
-            x: 'UniformTuckerTensorTrain',
+            x:      Union['UniformTuckerTensorTrain', 'UT3Supercores'],
+            masks:  Union['UT3Masks', None] = None,  # those of a UT3Supercores (None: every slot is real); the other holds its own
 
             n:  Optional[int] = None,  # padded Tucker width of the result, at least x.n (None: x.n)
             r:  Optional[int] = None,  # padded TT width of the result,     at least x.r (None: x.r)
-            **kwargs,                  # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, the boundary arguments)
+            **kwargs,                  # passed to the t3svd of x (max_*_ranks, sharing, the boundary arguments)
     ) -> Annotated[
         'UT3Weights',
         Spec(properties='prefix masks'),
@@ -564,29 +573,46 @@ class UT3Weights(common.ExplicitEquality):
         metric (:py:meth:`UT3FrameWeights.from_ut3weights`) they pair with ``x``'s frame when ``x.n`` is at most ``N``
         and ``x.r**2``, which bound the widths of a frame; otherwise, narrow ``x`` first
         (:py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed`).
+
+        Examples
+        --------
+        A T3 of :py:mod:`t3toolbox.uniform`, with its masks beside it. Its T3-SVD has the singular values already:
+
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> import t3toolbox.experimental.weights as t3w
+        >>> np.random.seed(0)
+        >>> x, masks, ss_tucker, ss_tt = ut3.t3svd(*ut3.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1)))
+        >>> W = t3w.UT3Weights(ss_tucker, ss_tt, masks)
+        >>> print(W.allclose(t3w.UT3Weights.from_ut3svd(x, masks)))
+        True
         """
         match_types(UT3Weights.from_ut3svd, locals())
-        new_x, tucker_svals, tt_svals = x.t3svd(**kwargs)
-        masks = new_x.masks
+        _, x_masks = _apart(x, masks, 'UT3Weights.from_ut3svd')
+        if isinstance(x, UT3Supercores):
+            _, masks, tucker_svals, tt_svals = ut3_apart.t3svd(x, x_masks, **kwargs)
+        else:
+            new_x, tucker_svals, tt_svals = x.t3svd(**kwargs)
+            masks = new_x.masks
         if n is not None or r is not None:
-            n2 = new_x.n if n is None else int(n)
-            r2 = new_x.r if r is None else int(r)
-            if n2 < new_x.n or r2 < new_x.r:
+            n2 = masks.n if n is None else int(n)
+            r2 = masks.r if r is None else int(r)
+            if n2 < masks.n or r2 < masks.r:
                 raise ValueError(
                     'from_ut3svd: n/r must be >= the padded widths (%d, %d) of x; got (%d, %d). '
                     'These kwargs only GROW the padding; narrow x first (x.narrowed) for smaller weights.'
-                    % (new_x.n, new_x.r, n2, r2))
+                    % (masks.n, masks.r, n2, r2))
             xnp, _, _ = common.get_backend(False, common.tree_contains_jax((tucker_svals, tt_svals)))
-            if n2 > new_x.n:
+            if n2 > masks.n:
                 tucker_svals = xnp.concatenate(
-                    [tucker_svals, xnp.zeros(tucker_svals.shape[:-1] + (n2 - new_x.n,))], axis=-1)
-            if r2 > new_x.r:
+                    [tucker_svals, xnp.zeros(tucker_svals.shape[:-1] + (n2 - masks.n,))], axis=-1)
+            if r2 > masks.r:
                 tt_svals = xnp.concatenate(
-                    [tt_svals, xnp.zeros(tt_svals.shape[:-1] + (r2 - new_x.r,))], axis=-1)
+                    [tt_svals, xnp.zeros(tt_svals.shape[:-1] + (r2 - masks.r,))], axis=-1)
             tkm, ttm = masks.data                    # HOST bool; padded with False (real slots unchanged)
             masks = UT3Masks(
-                np.concatenate([tkm, np.zeros(tkm.shape[:-1] + (n2 - new_x.n,), dtype=bool)], axis=-1),
-                np.concatenate([ttm, np.zeros(ttm.shape[:-1] + (r2 - new_x.r,), dtype=bool)], axis=-1))
+                np.concatenate([tkm, np.zeros(tkm.shape[:-1] + (n2 - masks.n,), dtype=bool)], axis=-1),
+                np.concatenate([ttm, np.zeros(ttm.shape[:-1] + (r2 - masks.r,), dtype=bool)], axis=-1))
         return cls(tucker_svals, tt_svals, masks)
 
     # ----------------------------------------------------------------- mode order and stacking
@@ -1251,6 +1277,43 @@ def _frame_weights_from_data(
     return UT3FrameWeights(*data[:4], UT3FrameWeightsMasks(*data[4]))
 
 
+def _apart(
+        x:      Union['UniformTuckerTensorTrain', 'UT3Supercores'],
+        masks:  Union['UT3Masks', None],  # those given beside x
+        who:    str,                      # the caller, for the message
+):  # (x's data as the backend takes it, x's masks)
+    """A uniform T3 that holds its masks, or one with its masks beside it, in one form. Refuses masks beside the first, and masks on jax."""
+    if isinstance(x, UT3Supercores):
+        masks = _on_host(ut3_apart._given(x, masks), who)
+        return (*x.supercores, x.shape, masks.data), masks
+    _require_no_masks(x, masks, who)
+    return x.data, x.masks
+
+
+def _coordinate_masks(
+        v:      Union[T3Tangent, UT3Tangent, UT3TangentSupercores],
+        masks:  Union[UT3FrameMasks, None],  # those given beside v
+        who:    str,                         # the caller, for the message
+):  # the four masks its coordinates are read through, over K + C; None for a ragged one
+    """The same for a tangent."""
+    if isinstance(v, UT3TangentSupercores):
+        return ubvf_apart._over_stack(v, _on_host(ubvf_apart._given(v.frame, masks), who))
+    _require_no_masks(v, masks, who)
+    return v._coordinate_masks if isinstance(v, UT3Tangent) else None
+
+
+def _on_host(masks, who):
+    if any(common.is_jax_ndarray(m) for m in masks.data):
+        raise TypeError('%s: with weights, the masks must be numpy arrays, and these are on jax. Outside a compiled function, masks.to_numpy() gives them; '
+                        'inside one, use the masks from the enclosing scope and not as an argument.' % who)
+    return masks
+
+
+def _require_no_masks(x, masks, who):
+    if masks is not None:
+        raise TypeError('%s: masks= is for an object of t3toolbox.uniform, which does not hold its masks; a %s needs none.' % (who, type(x).__name__))
+
+
 def t3_absorb_weights(
         x: 'TuckerTensorTrain',
         weights: Annotated[
@@ -1318,7 +1381,7 @@ def t3_weighted_inner(
 
 
 def ut3_absorb_weights(
-        x: 'UniformTuckerTensorTrain',
+        x: Union['UniformTuckerTensorTrain', 'UT3Supercores'],
         weights: Annotated[
             'UT3Weights',
             Spec(name='tucker_weight_supercore', shape='(d,)+~C+(n,)',   real='(mn[i],)'),
@@ -1326,17 +1389,36 @@ def ut3_absorb_weights(
             Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+~C+(n,)',   value='mn'),
             Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+~C+(r,)', value='mr')
         ],  # with x's masks; an axis of size 1: one set of weights for that axis of the stack
-) -> Annotated['UniformTuckerTensorTrain', Spec(properties='squashed if x, minimal ranks if x, prefix masks if x')]:  # x's masks
+        masks: Union['UT3Masks', None] = None,  # those of a UT3Supercores (None: every slot is real); the other holds its own
+) -> Union[
+    Annotated['UniformTuckerTensorTrain', Spec(properties='squashed if x, minimal ranks if x, prefix masks if x')],
+    'UT3Supercores',
+]:  # of x's class, with x's masks
     """Contract diagonal edge weights into ``x``'s supercores (shape-preserving): the returned
-    ``UniformTuckerTensorTrain`` represents the fully-weighted network, with ``x``'s masks unchanged.
+    T3, of the class of ``x``, represents the fully-weighted network, with ``x``'s masks unchanged.
     Uniform twin of :py:func:`t3toolbox.experimental.weights.t3_absorb_weights`; see
-    :py:func:`~t3toolbox.experimental.weights_backend.ut3_absorb_weights` for the side-conventions."""
+    :py:func:`~t3toolbox.experimental.weights_backend.ut3_absorb_weights` for the side-conventions.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> import t3toolbox.experimental.weights as t3w
+    >>> np.random.seed(0)
+    >>> x, masks, ss_tucker, ss_tt = ut3.t3svd(*ut3.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1)))
+    >>> W = t3w.UT3Weights(ss_tucker, ss_tt, masks).reciprocal()
+    >>> xw = t3w.ut3_absorb_weights(x, W, masks)                             # read through masks, as x is
+    >>> print(bool(np.isclose(ut3.norm(xw, masks), t3w.ut3_weighted_norm(x, W, masks))))
+    True
+    """
     match_types(ut3_absorb_weights, locals())
-    return _from_data(weights_backend.ut3_absorb_weights(x.data, weights.data))
+    x_data, _ = _apart(x, masks, 'ut3_absorb_weights')
+    weighted = weights_backend.ut3_absorb_weights(x_data, weights.data)
+    return UT3Supercores(*weighted[:3]) if isinstance(x, UT3Supercores) else _from_data(weighted)
 
 
 def ut3_weighted_norm(
-        x: 'UniformTuckerTensorTrain',
+        x: Union['UniformTuckerTensorTrain', 'UT3Supercores'],
         weights: Annotated[
             'UT3Weights',
             Spec(name='tucker_weight_supercore', shape='(d,)+~C+(n,)',   real='(mn[i],)'),
@@ -1344,6 +1426,7 @@ def ut3_weighted_norm(
             Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+~C+(n,)',   value='mn'),
             Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+~C+(r,)', value='mr')
         ],  # with x's masks; an axis of size 1: one set of weights for that axis of the stack
+        masks: Union['UT3Masks', None] = None,  # those of a UT3Supercores (None: every slot is real); the other holds its own
 
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
@@ -1351,17 +1434,25 @@ def ut3_weighted_norm(
     when unstacked). The plain norm squares the inserted diagonal, so ``diag(1/sigma)`` penalises by
     ``1/sigma^2``. Uniform twin of :py:func:`t3toolbox.experimental.weights.t3_weighted_norm`."""
     match_types(ut3_weighted_norm, locals())
-    return weights_backend.ut3_weighted_norm(x.data, weights.data, use_orthogonalization=use_orthogonalization)
+    return weights_backend.ut3_weighted_norm(_apart(x, masks, 'ut3_weighted_norm')[0], weights.data, use_orthogonalization=use_orthogonalization)
 
 
 def ut3_weighted_inner(
-        x_A: Annotated[
-            'UniformTuckerTensorTrain',
-            Spec(name='tucker_supercore',       shape='(d,)+C+(nA, N)',      real='(mnA[i], N[i])'),
-            Spec(name='tt_supercore',           shape='(d,)+C+(rA, nA, rA)', real='(mrA[i], mnA[i], mrA[i+1])'),
-            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nA,)',   value='mnA'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rA,)', value='mrA')
+        x_A: Union[
+            Annotated[
+                'UniformTuckerTensorTrain',
+                Spec(name='tucker_supercore',       shape='(d,)+C+(nA, N)',      real='(mnA[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(rA, nA, rA)', real='(mrA[i], mnA[i], mrA[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nA,)',   value='mnA'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rA,)', value='mrA')
+            ],
+            Annotated[
+                'UT3Supercores',
+                Spec(name='tucker_supercore', shape='(d,)+C+(nA, N)',      real='(mnA[i], N[i])'),
+                Spec(name='tt_supercore',     shape='(d,)+C+(rA, nA, rA)', real='(mrA[i], mnA[i], mrA[i+1])'),
+                Spec(name='shape',            value='(N[0],...,N[d-1])')
+            ],
         ],
         weights_A: Annotated[
             'UT3Weights',
@@ -1370,13 +1461,21 @@ def ut3_weighted_inner(
             Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+~C+(nA,)',   value='mnA'),
             Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+~C+(rA,)', value='mrA')
         ],  # with x_A's masks
-        x_B: Annotated[
-            'UniformTuckerTensorTrain',
-            Spec(name='tucker_supercore',       shape='(d,)+C+(nB, NB)',     real='(mnB[i], N[i])'),
-            Spec(name='tt_supercore',           shape='(d,)+C+(rB, nB, rB)', real='(mrB[i], mnB[i], mrB[i+1])'),
-            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nB,)',   value='mnB'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rB,)', value='mrB')
+        x_B: Union[
+            Annotated[
+                'UniformTuckerTensorTrain',
+                Spec(name='tucker_supercore',       shape='(d,)+C+(nB, NB)',     real='(mnB[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(rB, nB, rB)', real='(mrB[i], mnB[i], mrB[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nB,)',   value='mnB'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rB,)', value='mrB')
+            ],
+            Annotated[
+                'UT3Supercores',
+                Spec(name='tucker_supercore', shape='(d,)+C+(nB, NB)',     real='(mnB[i], N[i])'),
+                Spec(name='tt_supercore',     shape='(d,)+C+(rB, nB, rB)', real='(mrB[i], mnB[i], mrB[i+1])'),
+                Spec(name='shape',            value='(N[0],...,N[d-1])')
+            ],
         ],
         weights_B: Annotated[
             'UT3Weights',
@@ -1385,6 +1484,22 @@ def ut3_weighted_inner(
             Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+~C+(nB,)',   value='mnB'),
             Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+~C+(rB,)', value='mrB')
         ],  # with x_B's masks
+        masks_A: Union[
+            Annotated[
+                'UT3Masks',
+                Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(nA,)',   value='mnA'),
+                Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(rA,)', value='mrA')
+            ],
+            None
+        ] = None,  # those of x_A if it is a UT3Supercores (None: every slot is real)
+        masks_B: Union[
+            Annotated[
+                'UT3Masks',
+                Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(nB,)',   value='mnB'),
+                Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(rB,)', value='mrB')
+            ],
+            None
+        ] = None,  # those of x_B if it is a UT3Supercores (None: every slot is real)
 
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:  # the weighted Hilbert-Schmidt inner product
@@ -1393,14 +1508,17 @@ def ut3_weighted_inner(
     ranks/masks/weights may differ. Uniform twin of
     :py:func:`t3toolbox.experimental.weights.t3_weighted_inner`."""
     match_types(ut3_weighted_inner, locals())
-    return weights_backend.ut3_weighted_inner(x_A.data, weights_A.data, x_B.data, weights_B.data,
-                                         use_orthogonalization=use_orthogonalization)
+    A_data, _ = _apart(x_A, masks_A, 'ut3_weighted_inner, x_A')
+    B_data, _ = _apart(x_B, masks_B, 'ut3_weighted_inner, x_B')
+    return weights_backend.ut3_weighted_inner(A_data, weights_A.data, B_data, weights_B.data,
+                                              use_orthogonalization=use_orthogonalization)
 
 
 def absorb_weights(
-        v:        Annotated[Union[T3Tangent, UT3Tangent], Spec(frame='F')],
+        v:        Annotated[Union[T3Tangent, UT3Tangent, UT3TangentSupercores], Spec(frame='F')],
         weights:  Union[T3FrameWeights, UT3FrameWeights],  # of v's layer, at its frame: its stack C exactly, its ranks the slots'
-) -> Annotated[Union[T3Tangent, UT3Tangent], Spec(frame='F')]:
+        masks:    Union[UT3FrameMasks, None] = None,  # the frame's, for a UT3TangentSupercores (None: every slot is real); the others need none
+) -> Annotated[Union[T3Tangent, UT3Tangent, UT3TangentSupercores], Spec(frame='F')]:
     """The tangent with the metric ``weights`` absorbed into its coordinates (``up`` into ``V``; ``down``, ``left``, ``right``
     into ``H``), at the same frame. Its :py:meth:`coordinate_norm` is :py:func:`weighted_norm`. The result is not gauged in
     general.
@@ -1418,37 +1536,56 @@ def absorb_weights(
     >>> vw = t3w.absorb_weights(v, W)
     >>> print(bool(np.isclose(vw.coordinate_norm(), t3w.weighted_norm(v, W))), bool(vw.is_gauged()))
     True False
+
+    A tangent of :py:mod:`t3toolbox.uniform`, with the masks of its frame:
+
+    >>> import t3toolbox.uniform as ut3
+    >>> p, masks, ss_tucker, ss_tt = ut3.t3svd_orthogonal_representations(*ut3.from_t3(x))
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks)
+    >>> W = t3w.UT3FrameWeights.from_ut3weights(t3w.UT3Weights.from_ut3svd(*ut3.from_t3(x)))
+    >>> vw = t3w.absorb_weights(v, W, masks)
+    >>> print(bool(np.isclose(ut3.tangent_coordinate_norm(vw, masks), t3w.weighted_norm(v, W, masks))))
+    True
     """
     match_types(absorb_weights, locals())
-    if isinstance(v, UT3Tangent):
-        return UT3Tangent(v.frame, weights_backend.ufv_absorb_weights(v.coordinates, v._coordinate_masks, weights.data))
+    legs = _coordinate_masks(v, masks, 'absorb_weights')
+    if legs is not None:
+        return type(v)(v.frame, weights_backend.ufv_absorb_weights(v.coordinates, legs, weights.data))
     return T3Tangent(v.frame, weights_backend.fv_absorb_weights(v.coordinates, weights.data))
 
 
 def weighted_norm(
-        v:        Union[T3Tangent, UT3Tangent],
+        v:        Union[T3Tangent, UT3Tangent, UT3TangentSupercores],
         weights:  Union[T3FrameWeights, UT3FrameWeights],  # of v's layer, at its frame: its stack C exactly, its ranks the slots'
+        masks:    Union[UT3FrameMasks, None] = None,  # the frame's, for a UT3TangentSupercores (None: every slot is real); the others need none
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
     """The coordinate norm of a tangent with the metric ``weights`` absorbed (Grasedyck-Kramer). ``v`` is not gauged first, so
-    the value depends on the coordinates that represent the vector, unlike ``MANIFOLD.norm``: pass ``v.gauged()`` for one
-    value for each vector."""
+    the value depends on the coordinates that represent the vector, unlike ``MANIFOLD.norm``: pass ``v.gauged()``, or
+    ``ut3.gauged(v, masks)``, for one value for each vector."""
     match_types(weighted_norm, locals())
-    if isinstance(v, UT3Tangent):
-        return weights_backend.ufv_weighted_norm(v.coordinates, v.frame.shape, v._coordinate_masks, weights.data, len(v.stack_shape))
+    legs = _coordinate_masks(v, masks, 'weighted_norm')
+    if legs is not None:
+        return weights_backend.ufv_weighted_norm(v.coordinates, v.frame.shape, legs, weights.data, len(v.stack_shape))
     return weights_backend.fv_weighted_norm(v.coordinates, weights.data, len(v.stack_shape))
 
 
 def weighted_inner(
-        v:        Annotated[Union[T3Tangent, UT3Tangent], Spec(frame='F')],
-        w:        Annotated[Union[T3Tangent, UT3Tangent], Spec(frame='F')],
+        v:        Annotated[Union[T3Tangent, UT3Tangent, UT3TangentSupercores], Spec(frame='F')],
+        w:        Annotated[Union[T3Tangent, UT3Tangent, UT3TangentSupercores], Spec(frame='F')],
         weights:  Union[T3FrameWeights, UT3FrameWeights],  # of their layer, at their frame: its stack C exactly, its ranks the slots'
+        masks:    Union[UT3FrameMasks, None] = None,  # the frame's, for a UT3TangentSupercores (None: every slot is real); the others need none
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
     """The coordinate dot of two tangents at one frame with the metric ``weights`` absorbed into both. Neither is gauged
     first, as in :py:func:`weighted_norm`."""
     match_types(weighted_inner, locals())
-    safety.check_numerical_properties(weighted_inner, locals())
-    if isinstance(v, UT3Tangent):
-        return weights_backend.ufv_weighted_inner(v.coordinates, w.coordinates, v.frame.shape, v._coordinate_masks, weights.data,
+    legs = _coordinate_masks(v, masks, 'weighted_inner')
+    if isinstance(v, UT3TangentSupercores):    # read off the signature, the masks of the frame would be those in the weights, which have other rows
+        frame_masks = ubvf_apart._given(v.frame, masks).data
+        ubvf_apart._require_equal_frames(v.frame, frame_masks, w.frame, frame_masks, 'weighted_inner')
+    else:
+        safety.check_numerical_properties(weighted_inner, locals())
+    if legs is not None:
+        return weights_backend.ufv_weighted_inner(v.coordinates, w.coordinates, v.frame.shape, legs, weights.data,
                                                   len(v.stack_shape))
     return weights_backend.fv_weighted_inner(v.coordinates, w.coordinates, weights.data, len(v.stack_shape))
 

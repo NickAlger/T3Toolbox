@@ -17,6 +17,9 @@ What it would give: masks as data, so one compiled program for every rank patter
 - The options `n=`, `r=` of `UT3Weights.from_ut3svd` could become a method `widened`, as on the masks.
 - The metric made from the weights of a T3 has the widths of the T3, and those of the frame can be smaller (`n=5`, `r=2` gives `nU=4`), so the two do not fit then. Today: narrow the T3 first.
 
+- **Two arguments that name one mask.** `safety.check_numerical_properties` finds the masks of a tangent through the first argument whose signature names them. In `weighted_inner` that would be the weights, whose `left` and `right` have `d` rows and not
+  `d + 1`, so that function compares the frames itself. With no masks in the weights the detour goes.
+
 ## A trial
 
 It agreed with the ragged weights to rounding, and `jit` of SVD, reciprocal and weighted norm compiled once for three rank patterns. Not library code: no checks, no signatures.
