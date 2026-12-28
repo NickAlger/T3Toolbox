@@ -51,6 +51,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | Beside the others | U24 After the performance arc: follow-ups | opened 2026-12-25: small faults of the kind the arc fixed, things to measure on a GPU, engine efficiencies listed and not built, stale text | nothing (a GPU machine for its part B) | a list; two questions for him | `units/performance_followups/` |
 | When he chooses | U11 Per-site data: the packed layout | not planned; its first item is the answer on open legs, which came from U10 | nothing | with him, then build | `units/packed_layout/` |
 | When he chooses | U27 What it means for two objects to be equal: the kinds, and one name for each | noted 2026-12-28; small | nothing; good before U19 | with him | `units/equality/` |
+| When he chooses | U28 The uniform edge weights with their masks apart | an idea with a trial, noted 2026-12-28 | U25 | the design, with him | `units/uniform_weights/` |
 | When he chooses | U26 The arrows checked outside the sampling engine | a candidate, noted 2026-12-26; not sized | nothing | plan, then build | `units/leg_typing/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
