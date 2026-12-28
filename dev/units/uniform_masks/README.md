@@ -59,19 +59,22 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 - **The new package was compared with the old modules** (`audit_2026-12-27/README.md`), and its types, checks and docstrings were put right. It had been written beside the old modules and not made from them, so what nobody thought to carry over was lost
   without anyone deciding it. That is the thing to avoid from here on: **start from the old function**, its signature, checks, docstring and tests, and let each departure from it have a reason.
 
-## The state of the work (2026-12-27, night)
+## The state of the work (2026-12-28)
 
-The steps of the fitting arc are built. The report for the maintainer is `report_2026-12-27.html`, in this folder.
+The new package does what the old uniform classes do, but for the names that the maintainer agreed to drop. Fitting is built on it (`report_2026-12-27.html`), and the names are decided (`names_to_decide_2026-12-28.html`; what was
+kept is built, `tests/test_ut3_kept_names.py`, `tests/test_saving.py`). `t3toolbox/uniform/` imports nothing from the old uniform modules any more. What is left, in the order agreed with the maintainer:
 
-| Step | Where |
-|---|---|
-| 1. The backend takes masks as data | `0c9a6a108`; `tests/backend/test_traced_masks.py` |
-| 2. `UT3Masks`, `UT3FrameMasks` are arguments of `jax.jit` | `804200141`; `tests/test_ut3_traced_masks.py` |
-| 3a. Backend geometries whose points are `(cores, masks)`: `UT3ManifoldGeometryOps`, `UT3CorewiseGeometryOps` | `tests/backend/test_points_with_masks.py` |
-| 3b. The existing optimizers, `local_model`, `plan_within`, `measured_plan` take `(x, masks)` with a geometry of `ut3` | `fitting.py`, `optimizers.py`; `tests/test_ut3_fitting.py` |
-| 4. Augmented frames on masks as data; `augmented_start`; the four functions of `uniform/augmented_frames.py` | `tests/backend/test_traced_augmented_start.py`, `tests/test_ut3_augmented_frames.py` |
-| 5. `ut3.resize`, `ut3.continuation_ranks` | `tests/test_ut3_rank_continuation.py` |
-| 6. The driver, `experimental/rank_continuation.py` | `tests/test_rank_continuation.py` |
+| # | What | Needs the maintainer |
+|---|---|---|
+| **next** | **The uniform edge weights**, `UT3Weights`, `UT3FrameWeights` and the three `ut3_*` functions of `experimental/weights.py`, written for the old classes and holding their own masks. Begin by showing a short example of how a user would write them with the masks apart; build after talking about it | yes, the design |
+| then | **Tests** (item 4 of the plan below): keep the old files and run them on the new code through the adapter, which the audit proposes and which is to be looked at critically; then plant faults again, as the audit did (24 planted, the new tests saw one) | the approach |
+| then | **Remove the old code**: `uniform_tucker_tensor_train.py`, `uniform_tangent_vectors.py`, the uniform halves of `manifold.py` and `corewise_vectors.py`, the branches for the old classes in `fitting.py` and `optimizers.py`, `UniformManifoldGeometryOps` and `UniformCorewiseGeometryOps`. `t3toolbox/__init__.py` loads `t3toolbox.uniform` first only because of them | a yes, when the tests are good |
+| last | **Examples and docs** (56 and 49 files name an old class; the main text on the uniform layer needs rewriting), and **what `import t3toolbox` offers directly** for the uniform layer | the main pages, the names |
+
+Outside the arc: T3Polynomial builds a `UniformTuckerTensorTrain` for its fits, and will need a small change. A schedule for the padding, big jumps early and small ones later, waits for tests on GPUs. U27, on what it means for two objects to be equal (`dev/units/equality/`).
+
+**Practical, learnt the hard way.** CI runs the suite in a mode that compares signatures with values, and with jax's disk cache off: run it so before a push that matters, `T3TOOLBOX_TYPE_TEST_MODE=<empty folder> pytest tests -n 4`, then `python tools/signature_comments.py check-findings <folder>`
+(38 minutes; on a copy of the tree). A push cancels the CI run before it, except one that only touches `dev/`.
 
 **How it works.** The loops are generic over the geometry, so there are no copies for the new package. A host mask is a constant of a compiled program and a jax mask is data: `partition_static` in `backend/base/common.py` decides by that alone, and
 `use_jit=True` moves a start with its masks to jax. The old geometries hold the masks in the key of the program, the new ones do not. What depends on the ranks and cannot be traced is worked out on the host first and handed in as arrays whose shapes are the widths: the

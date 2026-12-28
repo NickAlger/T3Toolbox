@@ -24,7 +24,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   **U24** (`dev/units/performance_followups/`).
 - **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md`, "The state of the work" first; then the package `t3toolbox/uniform/`, which is the design.
   Done: the uniform T3, frames, vectors, sampling and geometries; masks as data in the backend and as arguments of `jax.jit`; fitting, the optimizers and the augmented frames on points that carry their masks; a rank
-  continuation driver in `experimental/`. Next, with the maintainer: what to move and what to drop, the tests, then the old modules go. The old uniform modules still stand beside the package. The report of the last piece: `dev/units/uniform_masks/report_2026-12-27.html`.
+  continuation driver in `experimental/`. The names to keep or drop are decided, and what was kept is built. Next, with the maintainer: the uniform edge weights with the masks apart (an example first), the tests, then the old modules go. The old uniform modules still stand beside the package. The report of the last piece: `dev/units/uniform_masks/report_2026-12-27.html`.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
