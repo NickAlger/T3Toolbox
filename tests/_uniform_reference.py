@@ -351,10 +351,10 @@ def dense_tangent(v, masks, left='ones', right='ones'):
 def random_frame(rng, shape=(4, 5, 6), stack=(), nD=4, nU=3, rL=5, rR=6, N=None, legs=(None, None), junk=1e3, dtype=np.float64, orthonormal=False,
                  masks=None):
     """A frame ``(frame, masks)`` made to be hard: real slots with gaps, ranks that vary over the stack and differ between the left and the right
-    chain, boundary legs wider than one, four different padded widths, and junk wherever a slot is not real.
+    chain, boundary legs of any rank, four different padded widths, and junk wherever a slot is not real.
 
     ``legs``: the frame's left and right boundary leg, as in :py:func:`random_t3`: a rank, or the mask of another object's leg, so that the two fit
-    slot for slot; ``None`` draws one at random.
+    slot for slot; ``None`` draws one at random, which may be 1: give ranks where a test needs legs wider than one.
 
     ``masks``: the frame's masks, a ``UT3FrameMasks``, in place of random ones: for what the other arguments cannot say, such as an edge of rank 0
     inside the frame, or pieces whose ends fit each other. :py:func:`random_masks` draws the four arrays, with the ranks given. The stack, the
