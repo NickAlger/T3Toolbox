@@ -14,7 +14,8 @@ What is here::
                                      a T3                           a frame and a tangent vector
     the cores without their padding  real_blocks                    frame_blocks, coordinate_blocks
     the dense tensor                 dense_element, dense           dense_tangent_element, dense_tangent
-    inputs that can fail             random_t3                      random_frame, random_tangent
+    inputs that can fail             random_t3, random_vectors,     random_frame, random_tangent
+                                     random_corewise_vector
     inputs with a property           orthogonal_t3, tied,           orthonormal_frame
                                      with_legs_of
 
@@ -192,6 +193,24 @@ def _drawn(rng, real, junk, dtype):
     return (np.where(real, 1.0, junk) * rng.standard_normal(real.shape)).astype(dtype)
 
 
+def _over_K(real, K):
+    """``real``, of shape ``(d,) + rest``, repeated over a stack ``K`` that stands after the mode axis: ``(d,) + K + rest``."""
+    return np.broadcast_to(real.reshape(real.shape[:1] + (1,) * len(K) + real.shape[1:]), real.shape[:1] + K + real.shape[1:])
+
+
+def random_vectors(rng, shape, N, lead=(), junk=1e3):
+    """Packed vectors to sample with, one for each mode: an array ``(d,) + lead + (N,)``. Vector ``i`` is standard normal in its first ``shape[i]``
+    entries and holds junk past them. ``lead`` are the axes each vector is stacked in: jet axes first, then sample axes."""
+    real = np.broadcast_to(_in_mode(shape, N, len(lead)), (len(shape),) + lead + (N,))
+    return ut3.PackedVectors(_drawn(rng, real, junk, np.float64), tuple(shape))
+
+
+def random_corewise_vector(rng, x, masks, K=(), cls=ut3.UT3CorewiseTangentSupercores, junk=1e3):
+    """A vector of the core space at ``x``, or a stack ``K`` of them: standard normal at the real slots of ``x``, and junk elsewhere. ``cls`` is the
+    class it comes in: ``ut3.UT3CorewiseCotangentSupercores`` gives a covector."""
+    return cls(tuple(_drawn(rng, _over_K(real, K), junk, np.float64) for real in real_slots(x.shape, x.N, masks)), x.shape)
+
+
 def _orthonormal(block, axis):
     """A core of the shape of ``block`` that is orthonormal over its other axes: as a matrix with ``axis`` as its columns, the columns are
     orthonormal. ``ValueError`` if the other axes are too small for that."""
@@ -364,9 +383,8 @@ def random_tangent(rng, frame, masks, K=(), junk=1e3):
     mD, mU, mL, mR = masks.data
     real_V = mU[..., :, None] & _in_mode(frame.shape, frame.N, len(frame.stack_shape))[..., None, :]
     real_H = mL[:-1][..., :, None, None] & mD[..., None, :, None] & mR[1:][..., None, None, :]
-    over_K = lambda real: np.broadcast_to(real.reshape(real.shape[:1] + (1,) * len(K) + real.shape[1:]), real.shape[:1] + K + real.shape[1:])
     dtype = frame.supercores[0].dtype
-    return ut3.UT3TangentSupercores(frame, (_drawn(rng, over_K(real_V), junk, dtype), _drawn(rng, over_K(real_H), junk, dtype)))
+    return ut3.UT3TangentSupercores(frame, (_drawn(rng, _over_K(real_V, K), junk, dtype), _drawn(rng, _over_K(real_H, K), junk, dtype)))
 
 
 # --------------------------------------------------------------------------------------------------

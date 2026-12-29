@@ -8,7 +8,8 @@ import numpy as np
 
 import t3toolbox.uniform as ut3
 from _uniform_reference import (assert_close, assert_orthogonal, edge_ranks, edge_singular_values, dense, dense_element, dense_tangent, dense_tangent_element, frame_blocks, frame_real_slots, matricization, orthonormal_frame,
-                                orthogonal_t3, random_frame, random_t3, random_tangent, real_blocks, real_slots, tied, unfolding, with_legs_of)
+                                orthogonal_t3, random_corewise_vector, random_frame, random_t3, random_tangent, random_vectors, real_blocks, real_slots, tied, unfolding,
+                                with_legs_of)
 
 
 class TestDense(unittest.TestCase):
@@ -62,6 +63,32 @@ class TestRandomT3(unittest.TestCase):
         self.assertEqual({random_t3(rng)[0].N for _ in range(40)}, {6, 7})                               # with and without padding on the largest mode
         self.assertEqual(random_t3(rng, N=9)[0].N, 9)
         self.assertEqual(random_t3(rng, dtype=np.float32)[0].tt_supercore.dtype, np.float32)
+
+
+class TestRandomVectors(unittest.TestCase):
+
+    def setUp(self):
+        self.rng = np.random.default_rng(5)
+
+    def test_random_vectors(self):
+        """One vector for each mode, stacked over the axes given: ordinary numbers within the mode's size, and junk past it."""
+        ww = random_vectors(self.rng, (4, 5, 6), 7, (2, 3))
+        self.assertEqual((ww.array.shape, ww.mode_sizes), ((3, 2, 3, 7), (4, 5, 6)))
+        for i, size in enumerate((4, 5, 6)):
+            self.assertLess(np.abs(ww.array[i, ..., :size]).max(), 10.0)
+            self.assertGreater(np.abs(ww.array[i, ..., size:]).max(), 100.0)
+
+    def test_random_corewise_vector(self):
+        """Arrays of the shapes of the supercores, with the stack K before that of x: ordinary numbers at the real slots of x, and junk elsewhere."""
+        x, masks = random_t3(self.rng, stack=(2,))
+        for cls in (ut3.UT3CorewiseTangentSupercores, ut3.UT3CorewiseCotangentSupercores):
+            v = random_corewise_vector(self.rng, x, masks, (3, 4), cls)
+            self.assertIsInstance(v, cls)
+            for A, S, real in zip(v.coordinates, x.supercores, real_slots(x.shape, x.N, masks)):
+                self.assertEqual(A.shape, S.shape[:1] + (3, 4) + S.shape[1:])
+                A = np.moveaxis(A, (1, 2), (0, 1))                                   # the stack K first, then the shape of ``real``
+                self.assertLess(np.abs(A[:, :, real]).max(), 10.0)
+                self.assertGreater(np.abs(A[:, :, ~real]).max(), 100.0)
 
 
 class TestAssertClose(unittest.TestCase):
