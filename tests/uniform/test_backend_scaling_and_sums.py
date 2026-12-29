@@ -228,6 +228,14 @@ class TestUt3DirectSumStack(unittest.TestCase):
             with self.subTest(axis=axis), self.assertRaisesRegex(ValueError, 'ut3_direct_sum_stack'):
                 ut3_direct_sum_stack(cores, axis)
 
+    @unittest.expectedFailure   # 1.5 is read as 1, 0.7 as 0, and an axis given twice is summed once
+    def test_refuses_a_fraction_and_an_axis_given_twice(self):
+        """An axis is an integer, and is given once."""
+        cores = random_cores(self.rng, stack=(2, 3))
+        for axis in (1.5, 0.7, (0, 0)):
+            with self.assertRaises((TypeError, ValueError)):
+                ut3_direct_sum_stack(cores, axis)
+
 
 class TestUt3DirectSumMasks(unittest.TestCase):
     def setUp(self):
@@ -278,6 +286,14 @@ class TestUt3DirectSumStackMasks(unittest.TestCase):
         masks = random_edge_masks(self.rng, stack=(2, 3))
         for axis in (2, -3, (0, 2)):
             with self.subTest(axis=axis), self.assertRaisesRegex(ValueError, 'ut3_direct_sum_stack_masks'):
+                ut3_direct_sum_stack_masks(masks, axis)
+
+    @unittest.expectedFailure   # 1.5 is read as 1, 0.7 as 0, and an axis given twice is summed once
+    def test_refuses_a_fraction_and_an_axis_given_twice(self):
+        """An axis is an integer, and is given once."""
+        masks = random_edge_masks(self.rng, stack=(2, 3))
+        for axis in (1.5, 0.7, (0, 0)):
+            with self.assertRaises((TypeError, ValueError)):
                 ut3_direct_sum_stack_masks(masks, axis)
 
 

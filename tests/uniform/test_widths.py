@@ -270,6 +270,16 @@ class TestResize(unittest.TestCase):
                 with safety.unsafe(), self.assertRaises(ValueError):
                     ut3.resize(x, *args, **options)
 
+    @unittest.expectedFailure   # a rank of 2.5 is rounded up: three slots are kept
+    def test_refuses_a_rank_that_is_not_an_integer(self):
+        """A rank is an integer."""
+        x, masks = random_t3(self.rng, n=4, r=5)
+        ut3.resize(x, masks, (3, 2, 2), (2, 3, 2, 2))
+        with self.assertRaises((TypeError, ValueError)):
+            ut3.resize(x, masks, (2.5, 2, 2), (2, 3, 2, 2))
+        with self.assertRaises((TypeError, ValueError)):
+            ut3.resize(x, masks, (3, 2, 2), (2, 2.5, 2, 2))
+
 
 if __name__ == '__main__':
     unittest.main()

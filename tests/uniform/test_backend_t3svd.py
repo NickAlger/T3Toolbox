@@ -146,6 +146,15 @@ class TestUt3svd(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ValueError):
                 ut3_svd.ut3svd(x.supercores, x.shape, masks.data, **options)
 
+    @unittest.expectedFailure   # a negative cap is taken as 0, and the zero tensor comes back
+    def test_refuses_a_negative_cap(self):
+        """A rank is at least 0, so a cap below that is refused."""
+        x, masks = random_t3(self.rng, (5, 6, 5))
+        with self.assertRaises(ValueError):
+            ut3_svd.ut3svd(x.supercores, x.shape, masks.data, max_tt_ranks=-1)
+        with self.assertRaises(ValueError):
+            ut3_svd.ut3svd(x.supercores, x.shape, masks.data, max_tucker_ranks=(2, -1, 2))
+
 
 def keep_first(tucker_ranks, tt_ranks, masks):
     """The truncation masks: at each edge the first slots, as many as these ranks."""
@@ -175,6 +184,23 @@ class TestUt3svdSupercores(unittest.TestCase):
                         for i, s in enumerate(expected):
                             k = ranks[i, c]
                             assert_close(reported[i, c][:k], s[:k])
+
+    def test_the_row_at_the_left_leg_cuts_nothing(self):
+        """The boundary legs are kept as they are. So with every other rank kept, the tensor is the same whatever the masks say at the left leg."""
+        cores, masks = stacked_t3(self.rng, junk=0.0)                               # the left leg of element 0 has two real slots
+        keep = keep_first(RANKS[0], [[1, 1], *RANKS[1][1:]], masks)
+        for content in (None, (SHAPE,) + masks):
+            with self.subTest(content=content is not None):
+                y, _, _ = ut3_svd.ut3svd_supercores(cores, keep, content=content)
+                assert_close(open_dense(y, to_read(keep, masks), (0,)), open_dense(cores, masks, (0,)))
+
+    @unittest.expectedFailure   # the row at the right leg cuts the tensor as if the leg were an inner bond; the row at the left leg does not
+    def test_the_row_at_the_right_leg_cuts_nothing(self):
+        """The same at the right leg."""
+        cores, masks = stacked_t3(self.rng, junk=0.0)                               # the right leg of element 0 has three real slots
+        keep = keep_first(RANKS[0], [*RANKS[1][:-1], [1, 1]], masks)
+        y, _, _ = ut3_svd.ut3svd_supercores(cores, keep)
+        assert_close(open_dense(y, to_read(keep, masks), (0,)), open_dense(cores, masks, (0,)))
 
     def test_skip_orthogonalization(self):
         """On right-orthogonal cores the result is as exact without the first sweep. The Tucker edges and the legs have gaps, the inner bonds none."""

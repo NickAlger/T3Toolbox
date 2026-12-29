@@ -346,6 +346,15 @@ class TestT3svd(unittest.TestCase):
                 with safety.unsafe(), self.assertRaises(ValueError):
                     ut3.t3svd(*args, **options)
 
+    @unittest.expectedFailure   # a negative cap is taken as 0, and the zero tensor comes back
+    def test_refuses_a_negative_cap(self):
+        """A rank is at least 0, so a cap below that is refused."""
+        x, masks = random_t3(self.rng)
+        with self.assertRaises(ValueError):
+            ut3.t3svd(x, masks, max_tt_ranks=-1)
+        with self.assertRaises(ValueError):
+            ut3.t3svd(x, masks, max_tucker_ranks=(2, -1, 2))
+
 
 if __name__ == '__main__':
     unittest.main()

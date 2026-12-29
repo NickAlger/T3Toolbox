@@ -119,6 +119,15 @@ class TestTruediv(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(error, '__truediv__'):
                 x / s
 
+    @unittest.expectedFailure   # x / s is computed as x * (1 / s), and 1 / s overflows where the quotient is an ordinary number
+    def test_a_tiny_divisor(self):
+        """The quotient of two tiny numbers is an ordinary one: (1e-305 x) / 1e-310 is 1e5 x."""
+        x, masks = ref.random_t3(self.rng)
+        with np.errstate(over='ignore', invalid='ignore'):
+            y = (x * 1e-305) / 1e-310
+            Y = ref.dense(y, masks)
+        assert_close(Y, 1e5 * ref.dense(x, masks))
+
 
 class TestNeg(unittest.TestCase):
     def setUp(self):
@@ -282,6 +291,14 @@ class TestDirectSumStack(unittest.TestCase):
             with self.subTest(axis=axis), self.assertRaisesRegex(ValueError, 'axis'):
                 x.direct_sum_stack(axis)
 
+    @unittest.expectedFailure   # 1.5 is read as 1, 0.7 as 0, and an axis given twice is summed once
+    def test_refuses_a_fraction_and_an_axis_given_twice(self):
+        """An axis is an integer, and is given once."""
+        x, _ = ref.random_t3(self.rng, stack=(2, 3))
+        for axis in (1.5, 0.7, (0, 0)):
+            with self.assertRaises((TypeError, ValueError)):
+                x.direct_sum_stack(axis)
+
 
 class TestMasksDirectSum(unittest.TestCase):
     def setUp(self):
@@ -333,6 +350,14 @@ class TestMasksDirectSumStack(unittest.TestCase):
         _, masks = ref.random_t3(self.rng, stack=(2, 3))
         for axis in (2, -3, (0, 2)):
             with self.subTest(axis=axis), self.assertRaisesRegex(ValueError, 'axis'):
+                masks.direct_sum_stack(axis)
+
+    @unittest.expectedFailure   # 1.5 is read as 1, 0.7 as 0, and an axis given twice is summed once
+    def test_refuses_a_fraction_and_an_axis_given_twice(self):
+        """An axis is an integer, and is given once."""
+        _, masks = ref.random_t3(self.rng, stack=(2, 3))
+        for axis in (1.5, 0.7, (0, 0)):
+            with self.assertRaises((TypeError, ValueError)):
                 masks.direct_sum_stack(axis)
 
 
