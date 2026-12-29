@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 3</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 3</h1>
+<p class="meta">For Nick. 2026-12-29. The first round run independently: <code>continuation_ranks</code>, sampling a T3 in two families, and the constructors. With it group A is done but for stacks and <code>PackedVectors</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. Three questions about <code>continuation_ranks</code> are yours when you have time; they are in the last table. For the state of everything, open <code>status.html</code> beside this page.</p>
+
+<h2>Summary</h2>
+<p>Fifteen of 46 families are done. All the new tests together are 458 tests and 16 expected failures in 16.5 seconds, with no finding in CI's signature mode. The round cost 1.73M tokens for its four families, 0.43M each, and 0.16M for one repair of the reference module.</p>
+<p>This round's first drafts saw 106 of 132 faults planted blind, the least so far: sampling has more forms of its arguments than anything before it. After one revision my own runs count 128. The four left are one test that an older file already holds for every function, and three that wait on your answers below.</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td><code>continuation_ranks</code> (A13)</td><td>13 + 19</td><td>446 to 504</td><td>29 of 37</td><td>34</td><td>205k, 209k, 48k</td></tr>
+<tr><td><code>entries</code>, <code>sum</code> (A14)</td><td>13 + 11</td><td>298 to 345</td><td>25 of 31</td><td>31</td><td>158k, 209k, 37k</td></tr>
+<tr><td><code>apply</code>, <code>probe</code> (A15)</td><td>17 + 12</td><td>478 to 528</td><td>25 of 34</td><td>33</td><td>200k, 264k, 49k</td></tr>
+<tr><td>Constructors (A2)</td><td>15 + 15</td><td>369 to 455</td><td>27 of 30</td><td>30</td><td>155k, 158k, 35k</td></tr>
+</tbody>
+</table>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>The reference module now draws the stored mode width: <code>max(shape)</code>, as <code>from_t3</code> makes it, or one more. Before, every mode had padding behind it</td><td>Five existing tests had assumed the old width and a sixth passed by its seed; one agent repaired them. No function was wrong on the new input. Committed as <code>9add8818e</code></td></tr>
+<tr><td>The sampling tests take their expected values from the library's dense reference definitions (<code>backend/reference/sampling_definitions.py</code>), read on the real blocks of each stack element</td><td>The checker read that path and found that it shares only argument checks with the engine</td></tr>
+<tr><td>Precision</td><td>No checker planted a fault about it and no writer tested or reported any</td></tr>
+<tr><td>CI on the commits pushed before the round (<code>b5442cb74</code>)</td><td>Passed, tests and docs</td></tr>
+</tbody>
+</table>
+
+<h2>For you, when you have time</h2>
+<table>
+<thead><tr><th>Row</th><th>Question</th><th>What shows it</th></tr></thead>
+<tbody>
+<tr><td class="id">45</td><td>In <code>continuation_ranks</code>, should a singular value of exactly zero and one at rounding level lead to the same ranks?</td><td>An infinite condition number is left out of <code>kappa_max</code>, and one of 1e34 sets it. One tensor, in another basis at one mode, gets <code>((3,5,4),(1,3,4,1))</code> or <code>((4,5,4),(1,4,4,1))</code>. The input is a point just padded with zeros by <code>resize</code>, and the ragged method does the same</td></tr>
+<tr><td class="id">52</td><td>With a tolerance, which cut is meant: edge by edge inside the sweep, as the ragged method does, or every edge by the full spectrum, as the uniform function does?</td><td>The docstring says the two give the same ranks; they differed in 49 of 160 tries</td></tr>
+<tr><td class="id">53</td><td>After a real truncation, what are the condition numbers of?</td><td>Edges before a cut report the singular values of the full tensor and edges after it those of the truncated one, so the ranks proposed depend on the direction of the sweep. <code>t3svd</code> reports its singular values the same way</td></tr>
+</tbody>
+</table>
+<p>Smaller things are in <code>findings.md</code>, rows 45 to 53: an empty stack that fails in the constructors (held by six expected failures), the table of <code>docs/boundary_legs.md</code> that disagrees with the code in two places, and errors in sampling that do not name their function.</p>
+
+</main>
+</body>
+</html>

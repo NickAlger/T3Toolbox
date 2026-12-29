@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: where things stand</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+.done td { background: #eef6ea !important; }
+.now td { background: #fff7dc !important; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: where things stand</h1>
+<p class="meta">For Nick. Written by a script after each round; last on 2026-12-29. The one page to open first: which families are done and which remain, and every issue found on the way.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. The first table under "Issues" has the questions that wait for your word.</p>
+
+<nav><a href="#families">Families</a><a href="#issues">Issues</a><a href="#where">Where things are</a></nav>
+
+<h2 id="families">Families: 15 of 46 done</h2>
+<p>A family is a few functions tested against one definition. "Blind faults" are faults that a checker planted in the library before reading the tests; the count after the revision is from my own run against the checker's faulty copies.</p>
+<h3>A. The T3</h3>
+<table>
+<thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
+<tbody>
+<tr class="done"><td class="id">A1</td><td>The T3 and its masks as objects</td><td>done, round 2</td><td><code>test_t3_objects.py</code></td><td>63 of 69, then 69</td></tr>
+<tr class="done"><td class="id">A2</td><td>Constructors: <code>zeros</code>, <code>ones</code>, <code>randn</code></td><td>done, round 3</td><td><code>test_constructors.py</code></td><td>27 of 30, then 30</td></tr>
+<tr class="done"><td class="id">A3</td><td>To and from the ragged layer: T3s and core-space vectors</td><td>done, round 2</td><td><code>test_ragged_conversions.py</code></td><td>28 of 29, then 29</td></tr>
+<tr class="done"><td class="id">A4</td><td><code>to_dense</code>, <code>norm</code>, <code>inner</code></td><td>done, round trial; checked in round 1</td><td><code>test_to_dense_norm_inner.py</code></td><td>26 of 32, then 32</td></tr>
+<tr class="done"><td class="id">A5</td><td>Two kinds of equal: <code>allclose</code>, <code>corewise_equal</code></td><td>done, round 2</td><td><code>test_allclose.py</code></td><td>38 of 40, then 39</td></tr>
+<tr class="done"><td class="id">A6</td><td>Scaling and sums: <code>*</code>, <code>/</code>, <code>-x</code>, <code>direct_sum</code>, <code>direct_sum_stack</code>, <code>unscale_modes</code></td><td>done, round 1</td><td><code>test_scaling_and_sums.py</code></td><td>28 of 31, then 30</td></tr>
+<tr class="done"><td class="id">A7</td><td>Cut, join, reverse: <code>segment</code>, <code>concatenate</code>, <code>reverse</code></td><td>done, round 1</td><td><code>test_cut_join_reverse.py</code></td><td>36 of 40, then 39</td></tr>
+<tr class="done"><td class="id">A8</td><td>Widths and ranks as storage: <code>widened</code>, <code>narrowed</code>, <code>resize</code></td><td>done, round 2</td><td><code>test_widths.py</code></td><td>31 of 36, then 35</td></tr>
+<tr><td class="id">A9</td><td>Stacks: <code>stack</code>, <code>unstack</code> (and <code>map_over_stack</code>, which has its tests)</td><td>to go, round 4</td><td></td><td></td></tr>
+<tr class="done"><td class="id">A10</td><td>Orthogonalization: the four sweeps, <code>is_left_orthogonal</code>, <code>is_right_orthogonal</code></td><td>done, round 1</td><td><code>test_orthogonalization.py</code></td><td>41 of 43, then 43</td></tr>
+<tr class="done"><td class="id">A11</td><td><code>t3svd</code></td><td>done, round trial</td><td><code>test_t3svd.py</code></td><td>32 of 50, then 49</td></tr>
+<tr class="done"><td class="id">A12</td><td>Ranks the structure can use: <code>minimal_ranks</code>, <code>has_minimal_ranks</code>, <code>rank_adjustment_sweep</code>, <code>oversampled_ranks</code></td><td>done, round 1</td><td><code>test_minimal_ranks.py</code></td><td>30 of 36, then 36</td></tr>
+<tr class="done"><td class="id">A13</td><td><code>continuation_ranks</code></td><td>done, round 3</td><td><code>test_continuation_ranks.py</code></td><td>29 of 37, then 34</td></tr>
+<tr class="done"><td class="id">A14</td><td>Sampling a T3, one: <code>entries</code>, <code>sum</code></td><td>done, round 3</td><td><code>test_entries_sum.py</code></td><td>25 of 31, then 31</td></tr>
+<tr class="done"><td class="id">A15</td><td>Sampling a T3, two: <code>apply</code>, <code>probe</code></td><td>done, round 3</td><td><code>test_apply_probe.py</code></td><td>25 of 34, then 33</td></tr>
+<tr><td class="id">A16</td><td><code>PackedVectors</code></td><td>to go, round 4</td><td></td><td></td></tr>
+</tbody>
+</table>
+<h3>B. Vectors of the core space</h3>
+<table>
+<thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
+<tbody>
+<tr><td class="id">B1</td><td>Vectors and covectors of the core space: the classes, their arithmetic, <code>coordinate_dot</code>, <code>coordinate_norm</code>, <code>pair</code>, <code>corewise_allclose</code></td><td>to go, round 4</td><td></td><td></td></tr>
+<tr><td class="id">B2</td><td><code>pushforward</code>, <code>pushforward_boundaries</code></td><td>to go, round 4</td><td></td><td></td></tr>
+<tr><td class="id">B3</td><td>The derivative of sampling in the cores: <code>entries_</code>, <code>apply_</code>, <code>probe_corewise_tangent</code></td><td>to go, round 5</td><td></td><td></td></tr>
+<tr><td class="id">B4</td><td>Its transpose: <code>entries_</code>, <code>apply_</code>, <code>probe_corewise_transpose</code></td><td>to go, round 5</td><td></td><td></td></tr>
+<tr><td class="id">B5</td><td>Its Hessian: <code>entries_</code>, <code>apply_</code>, <code>probe_corewise_hessian</code></td><td>to go, round 5</td><td></td><td></td></tr>
+</tbody>
+</table>
+<h3>C. Frames, points, tangent vectors and covectors</h3>
+<table>
+<thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
+<tbody>
+<tr><td class="id">C1</td><td>Frames, points, vectors and covectors as objects</td><td>to go, round 5</td><td></td><td></td></tr>
+<tr><td class="id">C2</td><td>Cut, join, reverse of frames and of what stands at them</td><td>to go, round 6</td><td></td><td></td></tr>
+<tr><td class="id">C3</td><td>The stacks <code>C</code> and <code>K</code>: <code>stack</code>, <code>unstack</code>, <code>stack_tangents</code>, <code>unstack_tangents</code>, <code>sum_tangents</code></td><td>to go, round 6</td><td></td><td></td></tr>
+<tr><td class="id">C4</td><td>Linear algebra at a frame: zeros, multiples, <code>tangent_add</code>, <code>cotangent_add</code>, <code>tangent_unit</code>, <code>as_tangent</code>, the three coordinate dots</td><td>to go, round 6</td><td></td><td></td></tr>
+<tr><td class="id">C5</td><td>To and from the ragged layer: frames, points, vectors, covectors</td><td>to go, round 6</td><td></td><td></td></tr>
+<tr><td class="id">C6</td><td>The point of a T3: <code>orthogonal_representations</code>, <code>t3svd_orthogonal_representations</code>, <code>MANIFOLD.base_point</code>, <code>base_point_to_ut3</code></td><td>to go, round 7</td><td></td><td></td></tr>
+<tr><td class="id">C7</td><td>Checks of frames and points: the orthogonality and consistency residuals, <code>frame_is_orthogonal</code>, <code>base_point_is_consistent</code>, <code>frame_allclose</code>, <code>base_point_allclose</code></td><td>to go, round 7</td><td></td><td></td></tr>
+<tr><td class="id">C8</td><td>Ranks of a frame and the dimension: <code>frame_minimal_ranks</code>, <code>frame_has_minimal_ranks</code>, <code>tangent_space_dimension</code></td><td>to go, round 7</td><td></td><td></td></tr>
+<tr><td class="id">C9</td><td>Closing the legs: <code>squash_tails</code> of a T3, a frame, a point, a tangent</td><td>to go, round 7</td><td></td><td></td></tr>
+<tr><td class="id">C10</td><td>The tensor of a tangent: <code>tangent_to_dense</code>, <code>tangent_to_ut3</code>, <code>tangent_to_ut3_boundaries</code></td><td>to go, round 8</td><td></td><td></td></tr>
+<tr><td class="id">C11</td><td>The gauge: <code>gauged</code>, <code>gauge_residual</code>, <code>is_gauged</code></td><td>to go, round 8</td><td></td><td></td></tr>
+</tbody>
+</table>
+<h3>D. Sampling a tangent</h3>
+<table>
+<thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
+<tbody>
+<tr><td class="id">D1</td><td>Sampling a tangent: <code>tangent_entries</code>, <code>tangent_apply</code>, <code>tangent_probe</code></td><td>to go, round 8</td><td></td><td></td></tr>
+<tr><td class="id">D2</td><td>Its transpose: <code>tangent_entries_</code>, <code>tangent_apply_</code>, <code>tangent_probe_transpose</code></td><td>to go, round 8</td><td></td><td></td></tr>
+</tbody>
+</table>
+<h3>E. The geometries</h3>
+<table>
+<thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
+<tbody>
+<tr><td class="id">E1</td><td>The metric and the pairing: <code>MANIFOLD.inner</code>, <code>.norm</code>, <code>.riesz</code>, <code>tangent_pair</code>, <code>normalized</code>, <code>tangent_allclose</code>, <code>cotangent_allclose</code></td><td>to go, round 9</td><td></td><td></td></tr>
+<tr><td class="id">E2</td><td><code>MANIFOLD.retract</code></td><td>to go, round 9</td><td></td><td></td></tr>
+<tr class="done"><td class="id">E3</td><td><code>MANIFOLD.project_ambient</code>, <code>MANIFOLD.transport</code></td><td>done, round trial</td><td><code>test_project_ambient_transport.py</code></td><td>24 of 28, then 27</td></tr>
+<tr><td class="id">E4</td><td>Random draws: <code>random_orthogonal_frame</code>, <code>random_orthogonal_frame_like</code>, the three <code>randn</code></td><td>to go, round 9</td><td></td><td></td></tr>
+<tr><td class="id">E5</td><td>Shared factors, one: <code>has_shared_tucker_factors</code>, <code>shared(...)</code>, <code>groups</code>, <code>base_point</code>, <code>shared_frame_data</code>, <code>project_tied</code>, <code>riesz</code>, <code>inner</code>, <code>norm</code></td><td>to go, round 9</td><td></td><td></td></tr>
+<tr><td class="id">E6</td><td>Shared factors, two: <code>retract</code>, <code>project_ambient</code>, <code>transport</code></td><td>to go, round 10</td><td></td><td></td></tr>
+<tr><td class="id">E7</td><td><code>COREWISE</code>, plain and shared</td><td>to go, round 10</td><td></td><td></td></tr>
+</tbody>
+</table>
+<h3>F. Frames at larger ranks</h3>
+<table>
+<thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
+<tbody>
+<tr><td class="id">F1</td><td>A point at larger ranks: <code>augmented_base_point</code>, <code>base_point_at_augmented_frame</code></td><td>to go, round 10</td><td></td><td></td></tr>
+<tr><td class="id">F2</td><td>Alignment: <code>tangent_align_augmented</code>, <code>aligned_augmented_frame</code></td><td>to go, round 10</td><td></td><td></td></tr>
+</tbody>
+</table>
+<h3>G. Saving</h3>
+<table>
+<thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
+<tbody>
+<tr><td class="id">G1</td><td><code>save</code>, <code>load</code></td><td>to go, round 11</td><td></td><td></td></tr>
+</tbody>
+</table>
+<h3>H. Backend functions that the package does not call</h3>
+<table>
+<thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
+<tbody>
+<tr><td class="id">H1</td><td>The derivatives of the inner product in the cores: <code>ut3_inner_product_corewise_transpose</code>, <code>_hessian</code>, and the sweep they share</td><td>to go, round 11</td><td></td><td></td></tr>
+<tr><td class="id">H2</td><td>Between tangent coordinates and core variations: <code>utv_corewise_lift</code>, its transpose, the lift factors, <code>ut3_corewise_frame</code></td><td>to go, round 11</td><td></td><td></td></tr>
+</tbody>
+</table>
+
+<h2 id="issues">Issues found on the way: 53 rows</h2>
+<p>All of them, with what shows each, are in <code>findings.md</code> beside this page; the number is the row there. Nothing in the library was changed for any of them.</p>
+<h3>Waiting for your word: what is meant (9)</h3>
+<p class="small">Each is a question about what the library should do. None blocks the tests. A question gets its test once it is answered: a guessed test would say nothing when the library goes the other way.</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>Held by a failing test?</th><th>State</th></tr></thead>
+<tbody>
+<tr><td class="id">45</td><td><code>continuation_ranks</code>, <code>ranks.compute_continuation_ranks</code></td><td>A zero singular value and one at rounding level give different ranks: an infinite condition number is left out of <code>kappa_max</code>, and one of 1e34 sets it. One tensor with the same masks, in another basis at one mode, gets <code>((3,5,4),(1,3,4,1))</code> or <code>((4,5,4),(1,4,4,1))</code>. The ragged method does the same. The input is an ordinary one: ...</td><td class="small"><strong>no</strong></td><td class="small">open: which rule is meant is the maintainer&#x27;s, a question of the mathematics</td></tr>
+<tr><td class="id">52</td><td><code>continuation_ranks</code> with a tolerance, against the ragged method</td><td>The frontend docstring says the ragged method &quot;gives the same ranks&quot;. With <code>rtol</code> or <code>atol</code> it often does not: 49 of 160 tries differed. The ragged method cuts edge by edge inside the sweep, and the uniform function cuts every edge by the full spectrum. The new test of numerical ranks asserts the uniform answer, which the ...</td><td class="small"><strong>no</strong></td><td class="small">open: which cut is meant, or the docstring is corrected. A question of the mathematics</td></tr>
+<tr><td class="id">53</td><td>condition numbers after a real truncation, in <code>continuation_ranks</code> and in what <code>t3svd</code> reports</td><td>After a cut the singular values belong to no single tensor: edges before the cut report those of the full tensor, and edges after it those of the truncated one. So the condition numbers, and the ranks proposed from them, depend on the direction of the sweep. The ragged <code>t3svd</code> reports its singular values the same way</td><td class="small"><strong>no</strong></td><td class="small">open: a question of the mathematics, with rows 45 and 52</td></tr>
+<tr><td class="id">39</td><td><code>ut3.allclose</code></td><td>Two forms of the zero tensor, a bond of rank 0 in one and a Tucker edge of rank 0 in the other, are called different: the norms are exactly 0, the norm of the difference comes out near 1e-15, and the default <code>atol</code> is 0</td><td class="small">yes: <code>test_allclose.py</code></td><td class="small">open: a bug, or a limitation to state</td></tr>
+<tr><td class="id">42</td><td>width 0, and no modes</td><td><code>ut3_narrowed(n=0)</code> returns arrays of width 0 when every rank is 0, and the frontend&#x27;s <code>narrowed</code> refuses. <code>from_t3</code> and <code>t3_to_ut3</code> accept a width of 0 when every rank is 0, and <code>norm</code> and <code>t3svd</code> then fail with obscure numpy errors. A T3 with no modes is accepted, and nothing says whether it is meant to be</td><td class="small"><strong>no</strong></td><td class="small">open: what the smallest object is</td></tr>
+<tr><td class="id">48</td><td>an empty stack, <code>stack_shape=(0,)</code></td><td><code>zeros</code>, <code>ones</code>, <code>randn</code>, their three backend functions and <code>from_t3</code> fail with numpy&#x27;s &quot;zero-size array to reduction operation maximum&quot;. The ragged constructors, <code>UT3Supercores</code> and <code>ut3.to_dense</code> accept such a stack</td><td class="small">yes: <code>test_constructors.py and its backend file</code>, six tests</code></td><td class="small">open: whether an empty stack is meant to work. If not, the six tests go</td></tr>
+<tr><td class="id">46</td><td><code>docs/boundary_legs.md</code>, the table &quot;What meets the leg&quot;</td><td>It says an open leg in sampling is zero at the slots that are not real, which is a promise about padding (the maintainer left sampling as it is for now). It gives a part of a message the shape <code>(r,)</code>, which <code>entries</code> refuses: it wants <code>W+C+(r,)</code>. It reads as if a closing vector could be <code>C+(r,)</code> when there are sample axes, ...</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">17</td><td><code>t3svd</code> (frontend) and <code>ut3svd</code> (backend)</td><td>They take the two caps in opposite positional order: <code>max_tt_ranks, max_tucker_ranks</code> and <code>max_tucker_ranks, max_tt_ranks</code>. A negative cap silently acts as 0</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">9</td><td>the signature of frontend <code>ut3.inner</code></td><td>It does not state that <code>&#x27;open&#x27;</code> needs the same real slots in both legs; the docstring does, and the backend&#x27;s signature has a comment for its part</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+</tbody>
+</table>
+<h3>Wrong results, to repair after the tests (8)</h3>
+<p class="small">Each is reproduced, and held by an expected failure where one can be written.</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>Held by a failing test?</th><th>State</th></tr></thead>
+<tbody>
+<tr><td class="id">6</td><td><code>ut3.norm</code>, <code>ut3.inner</code> and the backend&#x27;s <code>ut3_norm</code>, <code>ut3_inner</code>, default path (<code>use_orthogonalization=True</code>)</td><td>Wrong where the product of the first cores leaves the floating-point range although the norm can be represented. Rank-1 cores of sizes 1e-20, 1e-30, 1e30 in single precision: 0.0, no error, where the norm is 2.83e-20; with 1e20, 1e20, 1e-30: nan where it is 2.83e10. <code>use_orthogonalization=False</code> is right in single precision. In ...</td><td class="small">yes: <code>test_backend_to_dense_norm_inner.py</code>, three tests</code></td><td class="small">open: a bug, or a limitation to state. The writer suggests evening out the scales on the default path too (<code>ut3_even_out</code>), not tried</td></tr>
+<tr><td class="id">20</td><td><code>ut3_even_out</code> / <code>t3_linalg._evening_factors</code>, and the default path of <code>ut3_norm</code></td><td>Tried in a scratch copy on 2026-12-28 (the maintainer&#x27;s idea): with <code>ut3_even_out</code> as the first step of the default path, the single-precision cases of finding 6 and the double case (1e-200, 1e-200, 1e300) are right. Two double cases still fail, (1e200, 1e200, 1e-300) and (1e-200, 1e-300, 1e300), inside the rebalancing: a core ...</td><td class="small">yes: <code>with row 6</code></td><td class="small">open: with finding 6, after the tests</td></tr>
+<tr><td class="id">32</td><td><code>ut3.norm</code> at extreme scales: finding 6 again</td><td>With the checker&#x27;s input and core factors <code>(1e200, 1e200, 1e-300)</code> the default path raises <code>LinAlgError</code>; with cores of rank one I get nan there and inf from the plain path. <code>(1e-200, 1e-200, 1e300)</code>: 0 by default, right by the plain path. The first family&#x27;s tests claimed &quot;whatever the sizes of the single cores&quot; and the ...</td><td class="small">yes: <code>with row 6</code></td><td class="small">with findings 6 and 20</td></tr>
+<tr><td class="id">14</td><td>backend <code>ut3svd_supercores</code> with <code>content=</code> and <code>skip_orthogonalization=True</code></td><td>It returns another tensor when an interior bond&#x27;s real slots have gaps: the identity matrix as a right-orthogonal two-mode T3 with its bond on slots 1 and 2 of 3 comes back as <code>[[0.96, -0.19], [-0.19, 0.04]]</code>; without <code>content=</code> it is right. Neither the signature nor the docstring rules the input out. <code>ut3svd</code> and the frontend ...</td><td class="small">yes: <code>test_backend_t3svd.py</code></td><td class="small">open: a bug, or <code>content</code> asks for prefix masks and says so</td></tr>
+<tr><td class="id">15</td><td>backend <code>ut3svd_supercores</code>, the two end rows of <code>rank_truncation_masks</code></td><td>The mask of the right boundary leg truncates the tensor; that of the left leg only zeroes reported singular values. The docstring says the legs are kept. <code>ut3svd</code> always passes the legs&#x27; ranks</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">21</td><td><code>ut3.MANIFOLD.transport</code>, backend <code>utv_transport</code></td><td>Raises if the new frame has more stack axes than the old one: two vectors at one frame (<code>K_G = (2,)</code>, <code>C_G = ()</code>) sent to a stack of two frames (<code>C = (2,)</code>) give <code>ValueError: ... mask_y has shape (2, 5): the wrong number of axes</code>. The signature allows it (<code>K+C = K_G+C_G</code>). The cause is the comparison of the legs in ...</td><td class="small">yes: <code>test_project_ambient_transport.py and its backend file</code></td><td class="small">open: fix, or the signature says what stacks fit</td></tr>
+<tr><td class="id">24</td><td>backend <code>down_orthogonalize_tucker_supercores</code>, <code>up_orthogonalize_tt_supercores</code></td><td>Each of <code>row_mask</code>, <code>col_mask</code>, <code>out_mask</code> is <code>Optional</code>. A <code>row_mask</code> without a <code>col_mask</code> returns another tensor, with no error: the missing mask is read as &quot;no slot is real&quot;. A <code>col_mask</code> or an <code>out_mask</code> without a <code>row_mask</code> is ignored. The library always passes both</td><td class="small">yes: <code>test_backend_orthogonalization.py</code>, two tests</code></td><td class="small">a bug (the maintainer, 2026-12-29): a mask left out means every slot is real, as <code>None</code> does elsewhere. To be repaired after the tests; two expected failures hold it, <code>test_row_mask_alone</code> in ...</td></tr>
+<tr><td class="id">37</td><td><code>ut3_require_same_slots</code>; <code>ut3.inner(..., left_boundary=&#x27;open&#x27;)</code></td><td>Fails with a numpy error on two legs of width 0, which fit, and which both classes accept</td><td class="small">yes: <code>test_backend_t3_objects.py</code></td><td class="small">open: a small bug</td></tr>
+</tbody>
+</table>
+<h3>Smaller faults in behaviour (7)</h3>
+<p class="small">An argument accepted that should not be, an error of the wrong kind, a failure at an extreme. Those that are clear bugs get a failing test in the next round: rows 25, 27, 38, 41, and 15 and 17 above and below.</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>Held by a failing test?</th><th>State</th></tr></thead>
+<tbody>
+<tr><td class="id">25</td><td><code>x * s</code> and <code>x / s</code> of <code>UT3Supercores</code></td><td>An array of the wrong shape raises <code>TypeError</code> in <code>*</code> and <code>ValueError</code> in <code>/</code>. <code>x / s</code> is computed as <code>x * (1 / s)</code>, so it overflows for <code>s</code> below about 6e-309 (3e-39 in single precision) where the quotient is an ordinary number: <code>(x * 1e-305) / 1e-310</code> is not finite</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">27</td><td><code>direct_sum_stack(axis)</code></td><td>Accepts <code>1.5</code> (read as 1), <code>0.7</code> (read as 0) and <code>(0, 0)</code> (summed once). The cause is the shared <code>stacking._stack_axes</code></td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">28</td><td><code>UT3Supercores.concatenate</code>, <code>UT3Masks.concatenate</code>, <code>segment</code></td><td><code>concatenate</code> accepts a nested tuple of pieces, which it flattens, and a generator; the signature says a flat sequence. <code>default=0</code> in both is never used, and its comment is wrong. Their errors can name the backend function. The error of <code>segment</code> for an empty piece names no function</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">38</td><td><code>ut3_make_masks</code>, <code>ut3_boundary_vector</code></td><td><code>ut3_make_masks</code> reads a negative rank as rank 0, where <code>ut3.randn</code> refuses one. Two of its errors, and one of <code>ut3_boundary_vector</code>, name no function. <code>ut3_boundary_vector</code> does not check <code>side</code>, and for <code>&#x27;ones&#x27;</code> returns a numpy array when <code>like</code> is on jax</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">40</td><td><code>ut3.allclose</code> with a boundary vector</td><td>Always refused when the padded TT widths of <code>x</code> and <code>y</code> differ; neither the signature nor the docstring says so</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">41</td><td><code>resize</code>, <code>widened</code>, <code>narrowed</code></td><td><code>resize</code> accepts a rank that is not an integer, given for each edge, and rounds it up: 2.5 keeps three slots. <code>widened(n=3.5)</code> raises, and <code>narrowed(n=2.7)</code> is read as 2</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+<tr><td class="id">50</td><td>backend <code>ut3_inner</code></td><td>Needs both operands stored at one mode width <code>N</code> (the frontend widens them). Some of its refusals name <code>ut3_inner_product</code>, or no function</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
+</tbody>
+</table>
+<h3>Docstrings, messages and docs that are wrong or stale (14)</h3>
+<p class="small">Many go with the removal of the old modules and the rewrite of the docs.</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>State</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td><code>ut3.to_dense</code>, docstring; <code>tests/test_ut3.py:285</code>, <code>:327</code></td><td>The docstring promises zeros at the slots of an open leg that are not real, and two tests assert them. That is a promise about padding. The maintainer: probably drift left from when the padding was controlled</td><td class="small">open: remove the sentence and the two assertions</td></tr>
+<tr><td class="id">5</td><td><code>CLAUDE.md</code> (&quot;Ragged and uniform&quot;), <code>docs/contributor/testing_strategy.md</code> (&quot;The goal&quot;), the docstring of <code>t3toolbox/uniform/__init__.py</code></td><td>They state that a uniform operation equals the ragged one on the real entries, as a contract. The maintainer, 2026-12-28: no longer required; the layers are defined independently</td><td class="small">open: wording to be proposed to the maintainer</td></tr>
+<tr><td class="id">8</td><td>docstrings of the backend&#x27;s <code>ut3_to_dense</code>, <code>ut3_inner</code>; module docstring of <code>ut3_conversions.py</code></td><td>They use or name the old bundled classes, and the module docstring defines the uniform layer by the ragged one</td><td class="small">open: goes with the removal of the old modules</td></tr>
+<tr><td class="id">10</td><td>refusals of <code>to_dense</code>, <code>norm</code>, <code>inner</code></td><td>Some name a private helper, another function, or no function</td><td class="small">open</td></tr>
+<tr><td class="id">11</td><td>the docstring of <code>ut3.norm</code></td><td>It says <code>use_orthogonalization=False</code> is right wherever the square of the norm can be represented. It also loses digits on a small difference of large terms</td><td class="small">open</td></tr>
+<tr><td class="id">16</td><td>the return signature of backend <code>ut3svd_supercores</code></td><td>It is typed with <code>mm</code> and <code>mq</code>, which nothing defines, and no masks are returned</td><td class="small">open</td></tr>
+<tr><td class="id">18</td><td>docstrings of <code>t3svd</code>, <code>ut3svd</code>; <code>docs/contributor/t3svd_verification.md</code></td><td>The docstrings do not say what the singular values are under truncation (those of the partly truncated tensor on the way). <code>ut3svd</code> is still defined as matching the ragged one. The docs page gives a weaker upper bound than holds for caps, and has no bound for a truncation with shared factors (a writer derived one, in the ...</td><td class="small">open</td></tr>
+<tr><td class="id">22</td><td>errors of <code>transport</code> for stacks that do not fit; a hint in <code>utv_project_ut3_onto_tangent_space</code></td><td>The errors name internal variables (<code>mask_x</code>, <code>mask_y</code>, a <code>left_boundary</code> that <code>transport</code> does not have). A hint in the leg error advises <code>v.to_ut3_boundaries(...)</code> and <code>x.pushforward_boundaries(...)</code>, methods of the old classes</td><td class="small">open</td></tr>
+<tr><td class="id">29</td><td>signatures of <code>reverse</code> and <code>segment</code></td><td>That <code>reverse</code> exchanges left- and right-orthogonal cores, and that <code>segment</code> keeps left-orthogonality, stand only in signature comments, which CI does not check. Both hold, and are tested now</td><td class="small">open</td></tr>
+<tr><td class="id">30</td><td>docstrings</td><td><code>ut3_orthogonalization.py</code> (module): says the masks stay a prefix, but the boundary legs and the edges a function does not touch keep their gaps. <code>ut3_rank_adjustment_sweep</code>: promises an orthogonal result without the condition that the Tucker cores are orthonormal. <code>rank_adjustment_sweep</code> with sharing: warns that surplus ranks ...</td><td class="small">open</td></tr>
+<tr><td class="id">31</td><td><code>ut3_orthogonality_residual</code></td><td>Returns double precision for cores in single precision, in numpy. The <code>is_*</code> functions are not affected</td><td class="small">open</td></tr>
+<tr><td class="id">43</td><td>docstrings and messages</td><td><code>ut3_masking.py</code>: the module docstring says masks are always host numpy arrays, and <code>ut3_make_masks</code> describes the old bundled class. <code>ut3_conversions.py</code>: the module docstring defines the uniform layer by the ragged one, and an example uses the old class. <code>UT3Supercores.narrowed</code> can be read as raising when a real slot is ...</td><td class="small">open; several go with the removal of the old modules</td></tr>
+<tr><td class="id">47</td><td>sampling: errors and texts</td><td>Errors begin <code>sampling_variables:</code> and do not name <code>entries</code>. Input jets with no slots are refused with a message that blames <code>order</code> (&quot;got (-1,)&quot;); <code>packing._require_jet_slots</code> has the right message and is not called. Signatures write <code>F_in[i]</code> for a packed array, whose jet sizes cannot differ by mode. <code>ut3_apply</code>&#x27;s docstring ...</td><td class="small">open</td></tr>
+<tr><td class="id">49</td><td>constructors: errors and texts</td><td>Some refusals name neither the function nor the argument (&quot;ranks are at least 0; got -1&quot;; &quot;max() arg is an empty sequence&quot; for a shape with no modes). A rank that is not an integer raises <code>ValueError</code> as one number and <code>TypeError</code> in a sequence. <code>randn</code>&#x27;s docstring says the widths are the largest ranks, but the width is 1 when ...</td><td class="small">open</td></tr>
+</tbody>
+</table>
+<h3>For the ledger and the shared tables (4)</h3>
+<p class="small">What an older test holds that no new file does, and laws to put in one table at the end.</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>State</th></tr></thead>
+<tbody>
+<tr><td class="id">12</td><td><code>tests/backend/test_edge_cases.py::test_jax</code>, <code>tests/test_uniform_weighted.py::TestUniformNormGradients</code></td><td>The checks of <code>jax.grad</code> through <code>norm</code> and <code>inner</code> (hand-written derivative rules) build their inputs with the old bundled class: they need a new home before it goes</td><td class="small">open: belongs with the jax table</td></tr>
+<tr><td class="id">34</td><td>older tests, for the ledger</td><td>The refusal of <code>x + y</code>, <code>x - y</code> and <code>sum([x, y])</code> is checked only in the old <code>tests/test_uniform_direct_sum.py::TestDirectSum</code>. <code>tests/test_uniform_legs.py::TestCutting</code> also checks other operations done on the pieces of a cut chain: orthogonalization, T3-SVD, scaling, widening, frames</td><td class="small">for the ledger, when the families are done</td></tr>
+<tr><td class="id">44</td><td>older tests, for the ledger and the jax table</td><td>The printed form of <code>UT3Masks</code> and <code>UT3Supercores</code> is in no new file (old <code>TestRefusals.test_printed_masks</code>). That <code>corewise_equal</code> of a ragged T3 raises <code>TypeError</code> belongs in a shared table of refusals. <code>tests/test_ut3_rank_continuation.py::TestResize::test_traced_ranks</code>, that <code>resize</code> with new ranks does not compile again, ...</td><td class="small">for the ledger</td></tr>
+<tr><td class="id">51</td><td>older tests and docs, for the ledger</td><td><code>tests/test_ut3.py::TestRefusals::test_masks_left_out</code>, that <code>masks</code> is required by every function of the package, needs a home in a shared table before that file goes. <code>docs/howdoi/shared_factors.md</code> says a uniform T3 has no <code>resize</code> or <code>continuation_ranks</code>, which is true only of the old class</td><td class="small">for the ledger; the docs rewrite</td></tr>
+</tbody>
+</table>
+<h3>Tools and the reference module (2)</h3>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>State</th></tr></thead>
+<tbody>
+<tr><td class="id">19</td><td>the working tree&#x27;s docs check</td><td><code>tools/run_gate.sh docs-check</code> in the working tree reports 5 warnings about generated pages (<code>uniform/tucker_tensor_train/load.rst</code>, <code>save.rst</code>, the old module&#x27;s <code>PackedVectors.rst</code>, <code>UT3Masks.rst</code>). A fresh copy of the same commit passes with none, with and without the <code>to_dense</code> change: leftovers in the working tree, perhaps ...</td><td class="small">open: clean the leftovers</td></tr>
+<tr><td class="id">33</td><td><code>tests/_uniform_reference.py</code></td><td><code>random_t3(r=2)</code> fails with an obscure numpy error, since its default legs are 2 and 3. A helper for the ranks that a dense tensor needs is written in both files of the ranks family, and in several families the same lines of helpers stand in the frontend and the backend file</td><td class="small">open: what to add is shown to the maintainer first</td></tr>
+</tbody>
+</table>
+<h3>Settled, or not findings (9)</h3>
+<p class="small">Kept so that they are not found again.</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>State</th></tr></thead>
+<tbody>
+<tr><td class="id">2</td><td><code>tests/test_ut3.py::TestAgainstDense::test_truncation_as_the_ragged_one</code></td><td>It truncates nothing: at its seed the tensor has minimal ranks <code>[2, 1, 1]</code>, <code>[2, 1, 1, 1]</code>, within the caps of 2, and the caps change the tensor by 3e-16. So no test in the file notices if <code>t3svd</code> ignores <code>max_tt_ranks</code> or <code>max_tucker_ranks</code></td><td class="small">open: goes with the new tests</td></tr>
+<tr><td class="id">3</td><td><code>tests/test_ut3.py:722</code>, <code>TestFramesAndPoints::test_the_point_of_a_truncation</code></td><td>Compares numbers with <code>assert_array_equal</code>. It fails when what <code>t3svd</code> returns is changed by 4 units of rounding</td><td class="small">open: goes with the new tests</td></tr>
+<tr><td class="id">4</td><td><code>ut3.rank_adjustment_sweep(sharing=)</code></td><td>No test in <code>tests/test_ut3.py</code> gives <code>sharing</code> a value</td><td class="small">open: goes with the new tests</td></tr>
+<tr><td class="id">7</td><td><code>ut3.to_dense</code>, <code>ut3.norm</code>, <code>ut3.inner</code></td><td>A T3 in single precision with a boundary argument in double: <code>to_dense</code> and <code>norm</code> return double, <code>inner</code> returns single. No signature says which is meant</td><td class="small">not a finding (the maintainer, 2026-12-29): a mix of precisions in one call is outside normal use and is don&#x27;t-care. Giving every array in the precision wanted is the caller&#x27;s part; the result may come in any of the ...</td></tr>
+<tr><td class="id">13</td><td>the new tests of <code>to_dense</code> by both writers</td><td>They compare an open leg over all <code>r</code> slots, so they assert zeros at the slots that are not real (finding 1). Junk put there by hand turns both red</td><td class="small">open: a line for the guidance page</td></tr>
+<tr><td class="id">23</td><td><code>ut3.MANIFOLD.project_ambient</code> with a boundary matrix</td><td>A matrix in double precision makes the result double for a frame and a tensor in single precision. Nothing says whether the cores alone set the precision. The same question as finding 7</td><td class="small">not a finding (the maintainer, 2026-12-29): a mix of precisions in one call is outside normal use and is don&#x27;t-care. Giving every array in the precision wanted is the caller&#x27;s part; the result may come in any of the ...</td></tr>
+<tr><td class="id">26</td><td><code>x * s</code> with <code>x</code> in single precision</td><td>Times an integer array or an <code>np.float64</code>, the result has its Tucker supercore in single precision and its TT supercore in double: one object in two precisions. <code>unscale_modes</code> with double scales stays single</td><td class="small">not a finding, as 7 and 23: a mix of precisions is don&#x27;t-care (the maintainer, 2026-12-29)</td></tr>
+<tr><td class="id">35</td><td><code>docs/contributor/test_guidelines.md</code></td><td>For a backend function that takes no masks the page says that every slot is real. Such a function must also keep slot <code>k</code> at slot <code>k</code>, or the caller&#x27;s masks no longer fit; the writer read its results through masks for that reason and suggests a sentence</td><td class="small">to show the maintainer</td></tr>
+<tr><td class="id">36</td><td>&quot;bit by bit&quot;, &quot;bitwise&quot; in the library and its docs</td><td>The maintainer, 2026-12-29: numerical arrays are equal only up to a tolerance, and code or a docstring that says they are equal bit by bit is drift. Two kinds were found by <code>grep</code>. First, the <code>corewise_equal</code> family, whose stated purpose is bitwise equality of what is stored: nine definitions (<code>ut3.corewise_equal</code>, ...</td><td class="small">open: belongs with U27 (<code>dev/units/equality/</code>). In the new tests nothing asserts it: <code>corewise_equal</code> is tested on numbers that clearly differ, and a nan and <code>0.0</code> against <code>-0.0</code> are not tested</td></tr>
+</tbody>
+</table>
+
+<h2 id="where">Where things are</h2>
+<table>
+<thead><tr><th>What</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>The tests</td><td><code>tests/uniform/</code>; the reference module they draw from, <code>tests/_uniform_reference.py</code></td></tr>
+<tr><td>What a test aims for</td><td><code>docs/contributor/test_guidelines.md</code></td></tr>
+<tr><td>Every issue, in full</td><td><code>dev/units/uniform_masks/tests/findings.md</code></td></tr>
+<tr><td>The families as first proposed, with the functions and older tests of each</td><td><code>dev/units/uniform_masks/tests/families_2026-12-28.html</code></td></tr>
+<tr><td>What each round showed</td><td><code>round1_2026-12-29.html</code>, <code>round2_2026-12-29.html</code>, and later ones, beside this page</td></tr>
+<tr><td>The writers' and checkers' reports</td><td><code>dev/units/uniform_masks/tests/reports/</code></td></tr>
+<tr><td>Units opened on the way</td><td><code>dev/units/precision/</code> (U29), and notes added to <code>dev/units/equality/</code> (U27)</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
