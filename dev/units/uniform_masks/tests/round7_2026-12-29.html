@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 7</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 7</h1>
+<p class="meta">For Nick. 2026-12-29. The point of a T3; the checks of frames and points; the ranks of a frame and the dimension of the tangent space; closing the legs.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. One question is yours when you have time: what <code>tangent_space_dimension</code> means at a frame whose ranks are those of no T3 (the section "The question"). One fault of the round is of a new kind, a call that does not return (the section "A call that does not return"). For the state of everything, open <code>status.html</code> beside this page.</p>
+
+<h2>Summary</h2>
+<p>Thirty-one of 46 families are done. All the new tests together are 1063 tests, 33 expected failures and one skipped test, in under a minute, with no new finding in CI's signature mode. The round cost 1.72M tokens for its four families, 0.43M each.</p>
+<p>The first drafts saw 163 of 177 faults planted blind. After one revision my own runs count 176; the one left was declined (item G). The checkers planted sixteen more after reading the tests; fifteen are seen, and one was declined (item G).</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Seconds</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>The point of a T3 (C6)</td><td>14 + 11</td><td>504 to 500</td><td>37 of 39</td><td>39</td><td>3</td><td>187k, 234k, 39k</td></tr>
+<tr><td>Checks of frames and points (C7)</td><td>25 + 17, one of them skipped</td><td>611 to 718</td><td>70 of 79</td><td>78</td><td>4</td><td>219k, 228k, 47k</td></tr>
+<tr><td>Ranks of a frame and the dimension (C8)</td><td>15, in one file: the family has no backend functions of its own</td><td>278 to 303</td><td>26 of 27</td><td>27</td><td>5</td><td>177k, 174k, 35k</td></tr>
+<tr><td>Closing the legs (C9)</td><td>23 + 15</td><td>560 to 616</td><td>30 of 32</td><td>32</td><td>3</td><td>167k, 187k, 30k</td></tr>
+</tbody>
+</table>
+
+<h2>The question</h2>
+<p><strong>What should <code>tangent_space_dimension</code> return at a frame whose ranks are those of no T3?</strong> (Row 78.)</p>
+<p>A frame object is four families of cores that fit together. Nothing asks that its ranks are those of the frame of a T3: the left and right ranks may differ in a way that no T3 gives, and the up ranks may be smaller than a T3's. The function reads the down ranks, the left ranks at bonds <code>0..d-1</code> and the right rank at bond <code>d</code>, and returns the dimension of the manifold of T3s with those ranks. At such a frame that is not the dimension of the space the tangent vectors span. I ran these three, at orthonormal frames:</p>
+<table>
+<thead><tr><th>Shape</th><th>down</th><th>up</th><th>left</th><th>right</th><th>The function</th><th>The span of 30 or 60 random vectors, dense</th></tr></thead>
+<tbody>
+<tr><td>(3, 4)</td><td>2 2</td><td>1 2</td><td>1 2 1</td><td>1 1 1</td><td>10</td><td>9</td></tr>
+<tr><td>(4, 3), the mirror image</td><td>2 2</td><td>2 1</td><td>1 1 1</td><td>1 2 1</td><td>6</td><td>9</td></tr>
+<tr><td>(4, 5, 6)</td><td>2 3 2</td><td>2 1 2</td><td>1 2 2 1</td><td>1 2 2 1</td><td>30</td><td>26</td></tr>
+</tbody>
+</table>
+<p>At frames with the ranks of a T3's frame, minimal or not, the writer found the function right in 150 of 150 random cases. The docstring says both "the dimension of the tangent space at the frame" and "that of the manifold of Tucker tensor trains of the frame's shape and ranks", which part ways here; <code>docs/numerical_contracts.md</code> says the formula matches "for any ranks". <code>frame_minimal_ranks</code> has the same doubt: at the first two frames it returns ranks that are not mirror images.</p>
+<table>
+<thead><tr><th></th><th>Way out</th><th>For</th><th>Against</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>State that the ranks are read as those of the frame of a T3: a caveat in the docstring and on the docs page</td><td>No change of behaviour. The function is about the manifold, and every frame the library makes at a point has such ranks</td><td>The name and the first sentence promise more than it gives; a frame built by hand gets a number that means nothing, silently</td></tr>
+<tr><td class="id">2</td><td>Count the gauged coordinates from all four ranks, which is the span's dimension at every orthonormal frame</td><td>Right for every frame object, which is what "an object has few properties" asks of a function</td><td>A new formula. The writer derived one for the case without sharing and it agreed with the span at 60 of 60 random frames (its run, not mine); with sharing it is not worked out</td></tr>
+</tbody>
+</table>
+<p>I would take 1 now and note 2 as a possible later change: it needs the mathematics with sharing, which is yours. Meanwhile the tests hold the dimension only at frames with the ranks of a T3's frame, so they stand under either answer. The writer's first draft had a test that took the first reading; I had it taken out, since a guessed test says nothing when the library goes the other way.</p>
+
+<h2>A call that does not return</h2>
+<p>Row 79. The consistency residual of a point (<code>base_point_consistency_residual</code>, <code>base_point_is_consistent</code>, and the backend function under them) does not return on some finite inputs whose products overflow.</p>
+<pre><code>frame, centers of size 1e200          # finite; their products are not
+ut3.base_point_consistency_residual(p, masks)
+
+seed 0:        nan                     # as the ragged function's docstring promises
+seeds 5, 11:   no answer after 40 s    # stopped by my time limit; frontend and backend alike</code></pre>
+<table>
+<thead><tr><th></th><th></th></tr></thead>
+<tbody>
+<tr><td class="id">Cause</td><td>The guard for numbers that are not finite looks at the cores given. An <code>inf</code> that arises inside the sweep reaches numpy's SVD, which loops on some matrices (the writer isolated one of size 20 by 5)</td></tr>
+<tr><td class="id">How bad</td><td>The input is extreme. What is bad is the kind of failure: a process that hangs, where the other functions give <code>nan</code> or <code>inf</code></td></tr>
+<tr><td class="id">Held by</td><td>A test in <code>test_backend_frame_checks.py</code> that is <strong>skipped</strong>, with the reason beside it. An expected failure would hang every run. So unlike the others it does not turn red by itself when the library is repaired: it has to be turned on by hand (item F)</td></tr>
+</tbody>
+</table>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>The checker of the frame checks found that a frame which is plainly not orthonormal could pass unseen</td><td>Two planted faults: only the diagonal of <code>Q&#7488;Q &minus; I</code> looked at, and the sign of the deviation kept. Random cores cannot show either, since their largest deviation is almost always on the diagonal and positive. The tests now have columns that are too short and unit columns that are not orthogonal, in each of the four families of cores, with the expected residuals 0.75 and 0.6 written down</td></tr>
+<tr><td class="id">B</td><td>A test of the point of a T3 compared the frame's cores with those of <code>x</code>, entry by entry, under <code>already_left_orthogonal=True</code></td><td>Taken out, on my advice to the writer. The option says what the caller knows about <code>x</code>; a function that ignored it would return another orthonormal frame at the same point, which is as right. So no new test holds that option (row 82)</td></tr>
+<tr><td class="id">C</td><td>One earlier test of mine corrected: <code>test_pushforward.py</code></td><td>It closed the legs of the chain with random vectors over both blocks and passed only because today's masks drop one block of each leg. It now closes with <code>(a, 0)</code> and <code>(0, b)</code> explicitly, so it holds once row 64 is built. Found by the writer of the next round's first family</td></tr>
+<tr><td class="id">D</td><td>CI on round 6's push (<code>28715d018</code>)</td><td>The docs check passed. The tests were still running when this page was written, so round 7 was pushed after that run</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td class="id">E</td><td>The guessed test of the dimension was taken out, and the question brought to you</td><td>Keep it as an expected failure on the first reading of the docstring</td><td>The test is in the writer's first draft, outside the repository: ten lines</td></tr>
+<tr><td class="id">F</td><td>The call that does not return is held by a skipped test</td><td>Run the call in a child process with a time limit, as an expected failure: it would turn red by itself on repair, at the cost of some seconds in every run</td><td>About fifteen lines</td></tr>
+<tr><td class="id">G</td><td>Two planted faults are left unseen on purpose. One: a stack element that overflows makes every element <code>nan</code>; seeing it needs the overflow that may hang. The other: a <code>nan</code> in a core that no center's tensor contains makes the point inconsistent; either answer is defensible</td><td>Tests of both</td><td>The first goes with the skipped test once the hang is repaired, with a stack of two</td></tr>
+<tr><td class="id">H</td><td>The small helpers that feed the dense sampling definitions stay in their test files. On the round 5 page I said I would move them into the reference module before round 8. Looking again, they are two or three lines each, in two variants, in fourteen files; one shared copy would save little and touch every file</td><td>One helper in the reference module</td><td>An hour, at any time</td></tr>
+</tbody>
+</table>
+
+<h2>What else was found in the library</h2>
+<p>Rows 78 to 82 of <code>findings.md</code>. Beside the question and the hang, each of these was run by me:</p>
+<table>
+<thead><tr><th>Row</th><th>What</th></tr></thead>
+<tbody>
+<tr><td class="id">80</td><td>Closing the legs. A leg stored with no slots at all cannot be closed: <code>squash_tails</code> and <code>norm</code> raise a bare <code>IndexError</code>, where <code>to_dense</code> gives zeros. The two mask functions accept a closing vector of the wrong width. The refusal of a wrong width names no function. An unknown word raises <code>TypeError</code> where a docstring says <code>ValueError</code></td></tr>
+<tr><td class="id">81</td><td>Signatures and docstrings. With <code>already_left_orthogonal=True</code> the frame comes back at width <code>nD = n</code> where three signatures state <code>min(n, N)</code>; the numbers are right. The docstring of the T3-SVD version does not say which masks read its singular values. <code>base_point_allclose</code> does not say that frames and centers are each compared with their own size, which the code does</td></tr>
+<tr><td class="id">82</td><td>For the ledger: an older check that only the checkers call a checker, which searches the source and needs a home; four results that stand only in the new tests, each argued in its family's report, one of them with a step that is argued and not proved (random cores reach the ranks of the recurrence)</td></tr>
+</tbody>
+</table>
+
+<h2>Next</h2>
+<p>Round 8 is under way: the tensor of a tangent, the gauge, sampling a tangent, and its transpose. Its first finding touches row 64: in the two-block chain of a tangent a message of order &epsilon; comes out multiplied by a scaling factor, which today's end masks hide. It will be on the round 8 page.</p>
+
+</main>
+</body>
+</html>
