@@ -194,7 +194,8 @@ class TestUt3Inner(unittest.TestCase):
                                              ('right open', (4, 5, 6), 5, 'ones', 'open'),
                                              ('both open', (4, 5, 6), 5, 'open', 'open'),
                                              ('open and a matrix', (4, 5, 6), 5, 'open', matrix(5, 5))]:
-            x, y = random_t3(self.rng, shape=shape, stack=(2, 3), r=5), random_t3(self.rng, shape=shape, stack=(2, 3), n=3, r=ry)
+            x = random_t3(self.rng, shape=shape, stack=(2, 3), r=5)
+            y = random_t3(self.rng, shape=shape, stack=(2, 3), n=3, r=ry, N=x.N)
             words = {'ones': np.ones((5, ry)), 'open': np.eye(5, ry)}
             L, R = (np.broadcast_to(words[b] if isinstance(b, str) else b, (2, 3, 5, ry)) for b in (left, right))
             expected = np.zeros((2, 3))
@@ -212,7 +213,8 @@ class TestUt3Inner(unittest.TestCase):
 
     def test_cores_of_extreme_scale(self):
         """<x, y> does not change, by either algorithm, when one core of each is multiplied by 1e200 and the next by 1e-200."""
-        x, y = random_t3(self.rng), random_t3(self.rng)
+        x = random_t3(self.rng)
+        y = random_t3(self.rng, N=x.N)
         expected = np.sum(ref.dense(x, None) * ref.dense(y, None))
         for orthogonalize in (True, False):
             with self.subTest(use_orthogonalization=orthogonalize):
@@ -228,7 +230,8 @@ class TestUt3Inner(unittest.TestCase):
 
     def test_refuses_a_boundary_that_does_not_fit_the_widths(self):
         """A matrix has the shape (rx, ry), and legs joined as 'open' have one width."""
-        x, y = random_t3(self.rng), random_t3(self.rng, r=6)
+        x = random_t3(self.rng)
+        y = random_t3(self.rng, r=6, N=x.N)
         for name, boundary in [('open', 'open'), ('matrix', np.ones((y.r, x.r)))]:
             with self.subTest(name):
                 with self.assertRaisesRegex(ValueError, 'left'):

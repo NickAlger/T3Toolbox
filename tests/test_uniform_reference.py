@@ -52,13 +52,15 @@ class TestRandomT3(unittest.TestCase):
     def test_what_it_promises(self):
         rng = np.random.default_rng(1)
         x, masks = random_t3(rng, stack=(2, 3), legs=(2, 3))
-        self.assertEqual((x.shape, x.stack_shape, x.N, x.n, x.r), ((4, 5, 6), (2, 3), 7, 4, 5))
+        self.assertEqual((x.shape, x.stack_shape, x.n, x.r), ((4, 5, 6), (2, 3), 4, 5))
         self.assertTrue(np.all(masks.tt_ranks[0] == 2) and np.all(masks.tt_ranks[-1] == 3))
         self.assertTrue(np.all(masks.tucker_ranks >= 1) and np.all(masks.tucker_ranks < x.n))            # padding on every edge
         self.assertGreater(len({tuple(row) for row in masks.tucker_ranks.reshape(3, -1).T}), 1)          # the ranks vary over the stack
         real_B, real_G = real_slots(x.shape, x.N, masks)
         self.assertGreater(np.abs(x.tucker_supercore[~real_B]).mean(), 100.0)                            # junk
         self.assertLess(np.abs(x.tucker_supercore[real_B]).max(), 10.0)
+        self.assertEqual({random_t3(rng)[0].N for _ in range(40)}, {6, 7})                               # with and without padding on the largest mode
+        self.assertEqual(random_t3(rng, N=9)[0].N, 9)
         self.assertEqual(random_t3(rng, dtype=np.float32)[0].tt_supercore.dtype, np.float32)
 
 

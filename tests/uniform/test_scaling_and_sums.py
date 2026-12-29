@@ -195,12 +195,12 @@ class TestUnscaleModes(unittest.TestCase):
 
     def test_refuses_scales_of_another_layout(self):
         """The scales are packed vectors, one for each mode, of the mode sizes and the width of x."""
-        x, _ = ref.random_t3(self.rng)                                          # shape (4, 5, 6), N = 7
-        for name, scales, error in [('mode sizes', ut3.PackedVectors(np.ones((3, 7)), (4, 5, 5)), ValueError),
-                                    ('width', ut3.PackedVectors(np.ones((3, 6)), (4, 5, 6)), ValueError),
-                                    ('number of modes', ut3.PackedVectors(np.ones((2, 7)), (4, 5)), ValueError),
-                                    ('a stack of scales', ut3.PackedVectors(np.ones((3, 2, 7)), (4, 5, 6)), ValueError),
-                                    ('a plain array', np.ones((3, 7)), TypeError)]:
+        x, _ = ref.random_t3(self.rng)                                          # shape (4, 5, 6)
+        for name, scales, error in [('mode sizes', ut3.PackedVectors(np.ones((3, x.N)), (4, 5, 5)), ValueError),
+                                    ('width', ut3.PackedVectors(np.ones((3, x.N + 1)), (4, 5, 6)), ValueError),
+                                    ('number of modes', ut3.PackedVectors(np.ones((2, x.N)), (4, 5)), ValueError),
+                                    ('a stack of scales', ut3.PackedVectors(np.ones((3, 2, x.N)), (4, 5, 6)), ValueError),
+                                    ('a plain array', np.ones((3, x.N)), TypeError)]:
             with self.subTest(name), self.assertRaisesRegex(error, 'scales'):
                 x.unscale_modes(scales)
 

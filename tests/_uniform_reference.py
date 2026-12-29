@@ -166,9 +166,10 @@ def _leg_rank(leg, drawn):
 
 def random_t3(rng, shape=(4, 5, 6), stack=(), n=4, r=5, N=None, legs=(2, 3), tucker_ranks=None, tt_ranks=None, junk=1e3, dtype=np.float64):
     """A uniform T3 ``(x, masks)`` made to be hard: mode sizes that differ, real slots with gaps, ranks that vary over the stack, boundary legs wider
-    than one and different from each other, a mode axis one longer than any mode needs, and junk of size ``junk`` wherever a slot is not real.
+    than one and different from each other, and junk of size ``junk`` wherever a slot is not real.
 
-    - ``n``, ``r``, ``N``: the padded widths; ``N`` is ``max(shape) + 1`` by default.
+    - ``n``, ``r``, ``N``: the padded widths. By default ``N`` is drawn: ``max(shape)``, where the largest mode fills the stored width, as
+      ``from_t3`` makes it, or one more.
     - ``legs``: the left and the right boundary leg. Each is a rank, one number or one for each stack element, or a boolean mask of its real slots,
       as another object has them (``masks.tt_edge_mask[0]``, ``frame_masks.frame_left_mask[0]``): then an open leg of the two fits slot for slot.
     - ``tucker_ranks``, ``tt_ranks``: the ranks, as :py:func:`random_masks` takes them, in place of random ones; ``tt_ranks`` then includes the legs.
@@ -177,7 +178,7 @@ def random_t3(rng, shape=(4, 5, 6), stack=(), n=4, r=5, N=None, legs=(2, 3), tuc
 
     The cores are standard normal and have no other property: they are not orthogonal, and the ranks are not minimal."""
     d = len(shape)
-    N = max(shape) + 1 if N is None else N
+    N = max(shape) + int(rng.integers(2)) if N is None else N
     if tt_ranks is None:
         tt_ranks = rng.integers(1, r, (d + 1,) + stack)
         tt_ranks[0], tt_ranks[-1] = _leg_rank(legs[0], 1), _leg_rank(legs[1], 1)
@@ -329,7 +330,7 @@ def random_frame(rng, shape=(4, 5, 6), stack=(), nD=4, nU=3, rL=5, rR=6, N=None,
     The cores are standard normal: the frame is **not** orthonormal, which is the ordinary input of a function that does not ask for one.
     ``orthonormal=True`` gives an orthonormal frame, for a function whose signature asks for it; the masks are then drawn until the ranks allow it."""
     d = len(shape)
-    N = max(shape) + 1 if N is None else N
+    N = max(shape) + int(rng.integers(2)) if N is None else N
     while True:
         left_ranks, right_ranks = rng.integers(1, rL, (d + 1,) + stack), rng.integers(1, rR, (d + 1,) + stack)
         left_ranks[0], right_ranks[-1] = _leg_rank(legs[0], left_ranks[0]), _leg_rank(legs[1], right_ranks[-1])

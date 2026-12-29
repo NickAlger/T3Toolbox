@@ -209,9 +209,9 @@ class TestProjectAmbient(unittest.TestCase):
         mr[0, 1, 6] = True                                              # one more, at a slot that the frame does not store
         beyond = ut3.UT3Masks(z_masks.tucker_edge_mask, mr)
         three, three_masks = ref.random_t3(self.rng, SHAPE, (3,), r=7)
-        longer = ut3.UT3Supercores(*z.supercores, (4, 5, 7))
+        longer, longer_masks = t3_with_legs(self.rng, legs, (2,), (4, 5, 7), r=7)
         project = ut3.MANIFOLD.project_ambient
-        for name, call in [('mode sizes', lambda: project(frame, longer, masks, z_masks)),
+        for name, call in [('mode sizes', lambda: project(frame, longer, masks, longer_masks)),
                            ('left leg', lambda: project(frame, z, masks, moved[0])),
                            ('right leg', lambda: project(frame, z, masks, moved[1])),
                            ('left leg, beyond the width', lambda: project(frame, z, masks, beyond)),
