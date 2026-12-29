@@ -74,13 +74,6 @@ def assert_same(arrays, expected, shape):
         assert_close(A, B)
 
 
-def coordinate_real_slots(shape, N, masks):
-    """Which entries of ``V`` and ``H`` are real, for one vector at each frame: ``up[i] x mode i``, and ``left[i] x down[i] x right[i+1]``."""
-    mD, mU, mL, mR = masks.data
-    in_mode = np.reshape(np.arange(N) < np.reshape(shape, (-1, 1)), (len(shape),) + (1,) * (mU.ndim - 1) + (N,))
-    return mU[..., :, None] & in_mode, mL[:-1][..., :, None, None] & mD[..., None, :, None] & mR[1:][..., None, None, :]
-
-
 class TestUT3FrameSupercores(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(0)
@@ -484,7 +477,7 @@ class TestTangentApplyMasks(unittest.TestCase):
                 v = ref.random_tangent(self.rng, frame, masks, K)
                 arrays = [A.copy() for A in frame.supercores + v.coordinates]
                 over_K = tuple(range(1, 1 + len(K)))
-                real = ref.frame_real_slots(v.shape, frame.N, masks) + tuple(np.expand_dims(m, over_K) for m in coordinate_real_slots(v.shape, frame.N, masks))
+                real = ref.frame_real_slots(v.shape, frame.N, masks) + tuple(np.expand_dims(m, over_K) for m in ref.coordinate_real_slots(v.shape, frame.N, masks))
                 w = ut3.tangent_apply_masks(v, masks)
                 for A, given, before, m in zip(w.frame.supercores + w.coordinates, frame.supercores + v.coordinates, arrays, real):
                     assert_close(A, np.where(m, before, 0.0))

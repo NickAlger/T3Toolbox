@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.uniform as ut3
-from _uniform_reference import (assert_close, assert_orthogonal, edge_ranks, edge_singular_values, dense, dense_element, dense_tangent, dense_tangent_element, frame_blocks, frame_real_slots, matricization, orthonormal_frame,
+from _uniform_reference import (assert_close, assert_orthogonal, coordinate_real_slots, edge_ranks, edge_singular_values, dense, dense_element, dense_tangent, dense_tangent_element, frame_blocks, frame_real_slots, matricization, orthonormal_frame,
                                 orthogonal_t3, random_corewise_vector, random_frame, random_t3, random_tangent, random_vectors, real_blocks, real_slots, tied, unfolding,
                                 with_legs_of)
 
@@ -210,6 +210,25 @@ class TestFrames(unittest.TestCase):
                     assert_close(dense_tangent_element(v, masks, s, 'open', 'open'), full[mL[0]][..., mR[-1]])
                     assert_close(dense_tangent_element(v, masks, s, a[c], 'open'), np.einsum('a,axyzd->xyzd', a[c], full)[..., mR[-1]])
                     assert_close(dense_tangent(v, masks, a, b)[s], np.einsum('a,axyzd,d->xyz', a[c], full, b[c]))
+
+    def test_what_stands_at_a_frame(self):
+        """A stack K of vectors or of covectors, or a point: ordinary numbers at the real slots of the frame's coordinates, and junk elsewhere."""
+        frame, masks = random_frame(self.rng, stack=(2,))
+        for cls, K in ((ut3.UT3TangentSupercores, (3, 4)), (ut3.UT3CotangentSupercores, (3,)), (ut3.UT3BasePointSupercores, ())):
+            v = random_tangent(self.rng, frame, masks, K, cls=cls)
+            self.assertIsInstance(v, cls)
+            self.assertIs(v.frame, frame)
+            pair = v.centers if cls is ut3.UT3BasePointSupercores else v.coordinates
+            for A, shape, real in zip(pair, frame.coordinate_shapes, coordinate_real_slots(frame.shape, frame.N, masks, K)):
+                self.assertEqual((A.shape, real.shape), (shape[:1] + K + (2,) + shape[1:],) * 2)             # (d,) + K + C + the core
+                self.assertLess(np.abs(A[real]).max(), 10.0)
+                self.assertGreater(np.abs(A[~real]).max(), 100.0)
+        mD, mU, mL, mR = masks.data
+        real_V, real_H = coordinate_real_slots(frame.shape, frame.N, masks)
+        for i, N_i in enumerate(frame.shape):
+            for c in ((0,), (1,)):
+                self.assertTrue(np.array_equal(real_V[(i,) + c], np.outer(mU[(i,) + c], np.arange(frame.N) < N_i)))
+                self.assertTrue(np.array_equal(real_H[(i,) + c], np.einsum('a,n,b->anb', mL[(i,) + c], mD[(i,) + c], mR[(i + 1,) + c])))
 
     def test_legs_given_as_ranks_or_as_masks(self):
         frame, masks = random_frame(self.rng, stack=(2,), legs=(2, [1, 3]), orthonormal=True)

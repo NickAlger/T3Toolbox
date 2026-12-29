@@ -294,6 +294,15 @@ def frame_real_slots(shape, N, masks):
             mR[:-1][..., :, None, None] & mD[..., None, :, None] & mR[1:][..., None, None, :])
 
 
+def coordinate_real_slots(shape, N, masks, K=()):
+    """Which entries of the two arrays that stand at a frame are real, ``V, H``: the coordinates of a vector or a covector, or the centers of a point.
+    Boolean arrays of shapes ``(d,) + K + C + (nU, N)`` and ``(d,) + K + C + (rL, nD, rR)``: ``up[i] x mode i``, and ``left[i] x down[i] x right[i+1]``."""
+    mD, mU, mL, mR = masks.data
+    real_V = mU[..., :, None] & _in_mode(shape, N, mU.ndim - 2)[..., None, :]
+    real_H = mL[:-1][..., :, None, None] & mD[..., None, :, None] & mR[1:][..., None, None, :]
+    return _over_K(real_V, K), _over_K(real_H, K)
+
+
 def frame_blocks(frame, masks, c=()):
     """The cores of the frame of stack element ``c`` without their padding: four lists, ``D_i`` of shape ``(nD_i, N_i)``, ``U_i`` of shape
     ``(rL_i, nU_i, rR_{i+1})``, ``L_i`` of shape ``(rL_i, nD_i, rL_{i+1})`` and ``R_i`` of shape ``(rR_i, nD_i, rR_{i+1})``."""
@@ -377,14 +386,14 @@ def orthonormal_frame(frame, masks):
     return ut3.UT3FrameSupercores(*cores, frame.shape)
 
 
-def random_tangent(rng, frame, masks, K=(), junk=1e3):
+def random_tangent(rng, frame, masks, K=(), junk=1e3, cls=ut3.UT3TangentSupercores):
     """A tangent vector at ``frame``, or a stack ``K`` of them, with standard normal coordinates and junk wherever a slot is not real. The coordinates
-    have no other property: they are not gauged."""
-    mD, mU, mL, mR = masks.data
-    real_V = mU[..., :, None] & _in_mode(frame.shape, frame.N, len(frame.stack_shape))[..., None, :]
-    real_H = mL[:-1][..., :, None, None] & mD[..., None, :, None] & mR[1:][..., None, None, :]
+    have no other property: they are not gauged.
+
+    ``cls``: ``ut3.UT3CotangentSupercores`` gives covectors. ``ut3.UT3BasePointSupercores``, with ``K = ()``, gives a point whose centers are any
+    numbers: they do not describe one tensor, which is the ordinary input of a function that does not ask for a consistent point."""
     dtype = frame.supercores[0].dtype
-    return ut3.UT3TangentSupercores(frame, (_drawn(rng, _over_K(real_V, K), junk, dtype), _drawn(rng, _over_K(real_H, K), junk, dtype)))
+    return cls(frame, tuple(_drawn(rng, real, junk, dtype) for real in coordinate_real_slots(frame.shape, frame.N, masks, K)))
 
 
 # --------------------------------------------------------------------------------------------------
