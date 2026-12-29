@@ -364,15 +364,18 @@ def random_frame(rng, shape=(4, 5, 6), stack=(), nD=4, nU=3, rL=5, rR=6, N=None,
     ``orthonormal=True`` gives an orthonormal frame, for a function whose signature asks for it; the masks are then drawn until the ranks allow it."""
     d = len(shape)
     N = max(shape) + int(rng.integers(2)) if N is None else N
+    drawn, again = None, True                                           # the masks so far, and the stack elements that are drawn again
     while masks is None:
         left_ranks, right_ranks = rng.integers(1, rL, (d + 1,) + stack), rng.integers(1, rR, (d + 1,) + stack)
         left_ranks[0], right_ranks[-1] = _leg_rank(legs[0], left_ranks[0]), _leg_rank(legs[1], right_ranks[-1])
-        drawn = ut3.UT3FrameMasks(random_masks(rng, d, stack, nD), random_masks(rng, d, stack, nU),
-                                  _with_legs(random_masks(rng, d + 1, stack, rL, left_ranks), (legs[0], None)),
-                                  _with_legs(random_masks(rng, d + 1, stack, rR, right_ranks), (None, legs[1])))
-        D, U, L, R = (m.sum(axis=-1) for m in drawn.data)
-        if not orthonormal or (np.all(U <= L[:-1] * R[1:]) and np.all(L[1:] <= L[:-1] * D) and np.all(R[:-1] <= D * R[1:])):
-            masks = drawn
+        fresh = (random_masks(rng, d, stack, nD), random_masks(rng, d, stack, nU),
+                 _with_legs(random_masks(rng, d + 1, stack, rL, left_ranks), (legs[0], None)),
+                 _with_legs(random_masks(rng, d + 1, stack, rR, right_ranks), (None, legs[1])))
+        drawn = fresh if drawn is None else tuple(np.where(np.asarray(again)[..., None], new, old) for new, old in zip(fresh, drawn))
+        D, U, L, R = (m.sum(axis=-1) for m in drawn)
+        again = ~(np.all(U <= L[:-1] * R[1:], axis=0) & np.all(L[1:] <= L[:-1] * D, axis=0) & np.all(R[:-1] <= D * R[1:], axis=0))
+        if not orthonormal or not again.any():                          # for an orthonormal frame, every element has ranks that allow one
+            masks = ut3.UT3FrameMasks(*drawn)
     frame = ut3.UT3FrameSupercores(*(_drawn(rng, real, junk, dtype) for real in frame_real_slots(shape, N, masks)), tuple(shape))
     return (orthonormal_frame(frame, masks) if orthonormal else frame), masks
 
