@@ -6,7 +6,9 @@
   "t3toolbox.backend.optimization.uniform_fitting:pack_batch | pack_batch: batch.sample is ragged and returned.sample is uniform: the arguments that say \"ragged or uniform\" take one form in one call #",
   "t3toolbox.fitting:LocalModel.frame | LocalModel.frame: returned must be a tuple #; got a tuple of #",
   "t3toolbox.fitting:LocalModel.retract | LocalModel.retract: returned must be a tuple #; got a tuple of #",
-  "t3toolbox.fitting:_frontend_frame | _frontend_frame: returned must be a tuple #; got a tuple of #"
+  "t3toolbox.fitting:_frontend_frame | _frontend_frame: returned must be a tuple #; got a tuple of #",
+  "t3toolbox.uniform.augmented_frames:aligned_augmented_frame | aligned_augmented_frame: return[#] does not have what its type states: orthonormal frame",
+  "t3toolbox.uniform.augmented_frames:tangent_align_augmented | tangent_align_augmented: return[#] does not have what its type states: orthonormal frame"
  ],
  "refused, returned": [
   "t3toolbox.backend.optimization.fitting:_local_model_phases | _local_model_phases: batch.sample is uniform and x_cores.tucker_cores is ragged: the arguments that say \"ragged or uniform\" take one form in one call #",
