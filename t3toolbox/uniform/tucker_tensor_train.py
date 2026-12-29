@@ -613,26 +613,69 @@ def to_dense(
 
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
-) -> Annotated[NDArray, Spec(shape='C+[(r,) if left_open]+(N[0],...,N[d-1])+[(r,) if right_open]')]:
+) -> Annotated[NDArray, Spec(shape='C+[(kl,) if left_open]+(N[0],...,N[d-1])+[(kr,) if right_open]')]:  # kl, kr: the ranks of the legs; an open leg: C = ()
     """The dense tensor, the network contracted.
 
     Each boundary leg is closed with ones, or with the vector given, whose entry ``k`` stands at slot ``k`` of the leg; entries at slots that are
-    not real are ignored. ``'open'`` leaves a leg as an axis of length ``r``, the left one before the modes and the right one after them, zero at
-    the slots that are not real (:doc:`/boundary_legs`).
+    not real are ignored. ``'open'`` leaves a leg as an axis over its real slots, in the order of the slots: the left leg before the modes and the
+    right one after them (:doc:`/boundary_legs`).
 
+    The elements of a stack can have legs of different ranks, so a stack with an open leg has no dense array, and raises ``ValueError``: convert
+    its elements one at a time, as in the last example. With an open leg the shape of the result is read from the masks, so they must not be traced.
+
+    Examples
+    --------
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
-    >>> X = ut3.to_dense(x, masks, 'open')                       # the left leg, as wide as the bonds; the right one closed with ones
-    >>> print(ut3.to_dense(x, masks).shape, X.shape)
-    (4, 5, 6) (3, 4, 5, 6)
-    >>> a = np.random.randn(x.r)
-    >>> print(np.allclose(ut3.to_dense(x, masks, a), np.einsum('a,aijk->ijk', a, X)))
+    >>> X = ut3.to_dense(x, masks, 'open')                       # the left leg, of rank 2, is the first axis; the right one is closed with ones
+    >>> print(ut3.to_dense(x, masks).shape, X.shape, x.r)
+    (4, 5, 6) (2, 4, 5, 6) 3
+    >>> a = np.random.randn(x.r)                                 # a closing vector has an entry for each slot of the leg, real or not
+    >>> print(np.allclose(ut3.to_dense(x, masks, a), np.einsum('a,aijk->ijk', a[masks.tt_edge_mask[0]], X)))
     True
+
+    A stack with an open leg, one element at a time. ``unstack`` gives nested tuples shaped like the stack, and the result is such a tree of arrays:
+
+    >>> import t3toolbox.backend.algebra.stacking as stacking
+    >>> xs, ms = ut3.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1), stack_shape=(2, 3))
+    >>> pairs = stacking.tree_zip(xs.unstack(), ms.unstack())    # shaped like the stack; each leaf is a pair (x_c, masks_c)
+    >>> dense = stacking.apply_func_to_leaf_subtrees(pairs, lambda pair: ut3.to_dense(*pair, 'open'), (None, None))
+    >>> print(len(dense), len(dense[0]), dense[1][2].shape)
+    2 3 (2, 4, 5, 6)
     """
     match_types(to_dense, locals())
-    return ut3_conversions.ut3_to_dense(_masked(x, masks), x.shape, left_boundary, right_boundary)
+    if x.stack_shape and (_is_open(left_boundary) or _is_open(right_boundary)):
+        raise ValueError("ut3.to_dense: an open leg is an axis over the leg's real slots, and their number can differ over a stack, so a stack "
+                         'with an open leg has no dense array (stack_shape=%s). Convert its elements one at a time: x.unstack() and masks.unstack() '
+                         'are nested tuples shaped like the stack, and the docstring of ut3.to_dense has the loop over them.' % (x.stack_shape,))
+    T = ut3_conversions.ut3_to_dense(_masked(x, masks), x.shape, left_boundary, right_boundary)
+    legs = _given(x, masks).tt_edge_mask
+    return _open_legs_at_real_slots(T, _is_open(left_boundary), _is_open(right_boundary), legs[0], legs[-1], 0, 'ut3.to_dense')
+
+
+def _is_open(boundary) -> bool:  # whether a boundary argument is the word 'open'
+    return isinstance(boundary, str) and boundary == 'open'
+
+
+def _open_legs_at_real_slots(
+        T:           NDArray,   # some stack axes; then the left leg if it is open, the modes, and the right leg if it is open, each leg at its padded width
+        left_open:   bool,      # whether the left leg is an axis of T
+        right_open:  bool,      # and the right one
+        left_mask:   Annotated[NDArray, Spec(tags='bool', shape='(rl,)')],  # the real slots of the left leg
+        right_mask:  Annotated[NDArray, Spec(tags='bool', shape='(rr,)')],  # and of the right one
+        lead:        int,       # the number of stack axes of T
+        who:         str,       # the caller named in an error
+) -> NDArray:  # each open leg an axis over its real slots only, in the order of the slots
+    """A dense tensor whose open legs are axes of the padded widths, with each such axis cut to the real slots of its leg."""
+    for is_open, mask, axis in ((left_open, left_mask, lead), (right_open, right_mask, -1)):
+        if is_open:
+            if common.is_traced(mask):
+                raise ValueError('%s: with an open leg the shape of the result is read from the masks, so they must not be traced. Under jax.jit, '
+                                 'close over the masks' % who)
+            T = T.take(np.flatnonzero(np.asarray(mask)), axis=axis)
+    return T
 
 
 def norm(

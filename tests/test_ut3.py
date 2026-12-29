@@ -416,11 +416,18 @@ class TestTangents(unittest.TestCase):
         rL, rR = W_FRAME['L'], W_FRAME['R']
         for v, m in self.cases():
             a, b, n = self.rng.standard_normal(rL), self.rng.standard_normal(rR), len(v.stack_shape)
-            for left, A in (('ones', np.ones((1, rL))), (a, a[None]), ('open', np.eye(rL))):
-                for right, B in (('ones', np.ones((rR, 1))), (b, b[:, None]), ('open', np.eye(rR))):
+            one_frame = not v.frame.stack_shape
+            real_L, real_R = (m.frame_left_mask[0], m.frame_right_mask[-1]) if one_frame else (slice(None), slice(None))
+            for left, A in (('ones', np.ones((1, rL))), (a, a[None]), ('open', np.eye(rL)[real_L])):                   # open: an axis over the real slots
+                for right, B in (('ones', np.ones((rR, 1))), (b, b[:, None]), ('open', np.eye(rR)[:, real_R])):
+                    is_open = [isinstance(side, str) and side == 'open' for side in (left, right)]
+                    if any(is_open) and not one_frame:                                  # the legs of the frames of a stack can differ in rank: refused
+                        with self.assertRaisesRegex(ValueError, 'tangent_to_dense'):
+                            ut3.tangent_to_dense(v, m, left, right)
+                        continue
                     T = dense_tangent(v, m, A, B)
-                    T = T if isinstance(right, str) and right == 'open' else T[..., 0]
-                    T = T if isinstance(left, str) and left == 'open' else T.squeeze(n)
+                    T = T if is_open[1] else T[..., 0]
+                    T = T if is_open[0] else T.squeeze(n)
                     self.assert_close(ut3.tangent_to_dense(v, m, left, right), T)
 
     def test_a_closing_vector_per_frame(self):

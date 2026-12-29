@@ -32,7 +32,8 @@ import t3toolbox.tangent_vectors as bvf
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.uniform.masks import UT3FrameMasks
-from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _all_of, _given as _given_of_t3, _map_leaves, randn, t3svd
+from t3toolbox.uniform.tucker_tensor_train import (UT3Masks, UT3Supercores, _all_of, _given as _given_of_t3, _is_open, _map_leaves,
+                                                   _open_legs_at_real_slots, randn, t3svd)
 
 if common.jax_available:
     import jax
@@ -1659,11 +1660,15 @@ def tangent_to_dense(
 
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
-) -> Annotated[NDArray, Spec(shape='K+C+[(rL,) if left_open]+(N[0],...,N[d-1])+[(rR,) if right_open]')]:
+) -> Annotated[NDArray, Spec(shape='K+C+[(kl,) if left_open]+(N[0],...,N[d-1])+[(kr,) if right_open]')]:  # kl, kr: the ranks of the legs; an open leg: C = ()
     """The dense tensor of a tangent vector, the sum of the ``2d`` networks that :py:class:`UT3TangentSupercores` draws.
 
     The boundary legs are the frame's, ``left[0]`` and ``right[d]``. ``'ones'`` closes a leg with ones, and a vector closes slot ``k`` with its entry
-    ``k``, one vector for all or one per frame. ``'open'`` makes the leg an axis, zero at the slots that are not real (:doc:`/boundary_legs`).
+    ``k``, one vector for all or one per frame. ``'open'`` makes the leg an axis over its real slots, in the order of the slots (:doc:`/boundary_legs`).
+
+    The frames of a stack can have legs of different ranks, so with an open leg a stack of frames has no dense array, and raises ``ValueError``:
+    convert the vectors at one frame at a time. A stack ``K`` of vectors at one frame is fine. With an open leg the shape of the result is read from
+    the masks, so they must not be traced.
 
     Examples
     --------
@@ -1679,8 +1684,16 @@ def tangent_to_dense(
     True
     """
     match_types(tangent_to_dense, locals())
+    if v.frame.stack_shape and (_is_open(left_boundary) or _is_open(right_boundary)):
+        raise ValueError("ut3.tangent_to_dense: an open leg is an axis over the leg's real slots, and their number can differ over a stack of frames, "
+                         'so with an open leg a stack of frames has no dense array (the frame has stack_shape=%s). Convert the vectors at one frame '
+                         'at a time: v.frame.unstack() and masks.unstack() are nested tuples shaped like that stack, and the coordinates of the '
+                         'vectors at one frame are v.coordinates indexed there.' % (v.frame.stack_shape,))
     frame, coordinates = _masked(v, masks)
-    return utv_operations.utv_to_dense(frame, coordinates, v.shape, left_boundary, right_boundary)
+    T = utv_operations.utv_to_dense(frame, coordinates, v.shape, left_boundary, right_boundary)
+    masks = _given(v.frame, masks)
+    return _open_legs_at_real_slots(T, _is_open(left_boundary), _is_open(right_boundary), masks.frame_left_mask[0], masks.frame_right_mask[-1],
+                                    len(v.stack_shape), 'ut3.tangent_to_dense')
 
 
 

@@ -28,6 +28,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   - **What meets a leg is `r` wide**: a closing vector (`left_boundary=`, `right_boundary=`, `incoming_left=`, `incoming_right=`), each part of a `BoundaryMessage`, coming in or going
     out, and an `'open'` leg, of a result or of a transpose's seed. Entries at slots that are not real are ignored, and zero in an open leg. `'ones'` is as before. A stack
     whose elements have legs of different sizes takes all of these, where a vector or an open leg was refused.
+    The two conversions to a dense tensor of `t3toolbox.uniform` are the exception: in `ut3.to_dense` and `ut3.tangent_to_dense` an `'open'` leg is an axis over its real slots only, as
+    on the ragged layer, and a stack with an open leg raises `ValueError` (convert its elements one at a time; the docstring of `ut3.to_dense` has the loop).
   - **Where two legs meet, slot `k` meets slot `k`, and the same slots must be real in both** (`ValueError` otherwise, with the legs and the slots): `inner` and `allclose` with an open leg,
     `project_ambient`, `transport`, `at_augmented_frame`, the seams of `concatenate`, and the `base_point=` of `local_model` with its point. The widths may differ. The backend's inner
     products and their derivatives take no masks and compare nothing: their caller does, with `ut3_masking.ut3_require_same_slots`. The inner

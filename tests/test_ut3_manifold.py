@@ -88,7 +88,9 @@ class TestManifold(unittest.TestCase):
             ends[row] = np.pad(mask, ((0, 0), (0, 7 - mask.shape[-1])))
         z, z_m = with_junk(self.rng, ut3.UT3Supercores(*(self.rng.standard_normal(A.shape) for A in z.supercores), SHAPE), ut3.UT3Masks(z_m.tucker_edge_mask, ends)), \
             ut3.UT3Masks(z_m.tucker_edge_mask, ends)
-        return z, z_m, ut3.to_dense(z, z_m, 'open', 'open')[:, :, :W_FRAME['L'], ..., :W_FRAME['R']].reshape(3, 2, -1)
+        slots_L, slots_R = np.eye(7)[:W_FRAME['L']], np.eye(7)[:W_FRAME['R']]            # slot k of an open leg: the leg closed with e_k
+        Z = np.stack([np.stack([dense(z, z_m, a, b) for b in slots_R], axis=-1) for a in slots_L], axis=2)
+        return z, z_m, Z.reshape(3, 2, -1)
 
     def test_project_ambient(self):
         z, z_m, Z = self.a_tensor()
