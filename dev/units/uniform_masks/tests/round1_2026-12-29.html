@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 1</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 1</h1>
+<p class="meta">For Nick. 2026-12-29. Four families written, checked and revised, and the check that the first family was owed: what came back, what it cost, and what the agents said about the page and the tools.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the four decisions in the last table. The first is the go-ahead for round 2.</p>
+
+<nav><a href="#results">Results</a><a href="#missed">What the drafts missed</a><a href="#library">The library</a><a href="#said">What the agents said</a><a href="#process">The process</a><a href="#decisions">Decisions</a></nav>
+
+<h2>Summary</h2>
+<p>Five families are in <code>tests/uniform/</code>, not committed: the orthogonalizations, the ranks a T3 can use, scaling and sums, cut/join/reverse, and the revised tests of <code>to_dense</code>, <code>norm</code>, <code>inner</code>. With the three from before, all the new tests together are 230 tests and 6 expected failures in 10 seconds, and CI's signature mode has no finding on any of the new files.</p>
+<p>The first drafts saw 135 of 150 faults that the checkers planted without seeing the tests; after one revision, 148. The two left are mixes of single and double precision, which the briefs set aside. No family found a wrong tensor from an ordinary frontend call; one found a backend function that returns another tensor when one of its masks is left out.</p>
+<p>The four families cost 1.77M tokens, 0.44M each, against 0.45M estimated. The owed check and its revision cost 0.37M more.</p>
+
+<h2 id="results">Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>Orthogonalizations (A10)</td><td>16 + 13</td><td>509 to 549</td><td>41 of 43</td><td>43</td><td>200k, 205k, 43k</td></tr>
+<tr><td>Ranks a T3 can use (A12)</td><td>21 + 5</td><td>441 to 471</td><td>30 of 36, one of them by accident</td><td>36</td><td>227k, 248k, 42k</td></tr>
+<tr><td>Scaling and sums (A6)</td><td>21 + 18</td><td>615 to 625</td><td>28 of 31</td><td>30</td><td>181k, 175k, 50k</td></tr>
+<tr><td>Cut, join, reverse (A7)</td><td>15 + 15</td><td>489 to 487</td><td>36 of 40</td><td>39</td><td>184k, 174k, 42k</td></tr>
+<tr><td><code>to_dense</code>, <code>norm</code>, <code>inner</code> (A4): check and revision only</td><td>19 + 18</td><td>493 to 476</td><td>26 of 32</td><td>32</td><td>checker 215k; a fresh writer for the revision, 159k</td></tr>
+</tbody>
+</table>
+<p class="small">"After the revision" is from my own runs of the revised files against the checkers' faulty copies, not from the writers' reports. Each checker wrote down and planted its faults before opening the tests. Every file passes in the repository, at other seeds in the writers' copies, and under CI's signature mode.</p>
+<p>The row for A4 is the measure the trial lacked: a writer alone, on a family without a hard algorithm, with the page as it was before the lines on arguments and refusals. It saw 81% of blind faults. The four first drafts of this round, with the page as it is now, saw 83 to 95%. The families differ, so that is not the page's doing alone.</p>
+
+<h2 id="missed">What the first drafts missed</h2>
+<table>
+<thead><tr><th>Kind</th><th>Examples</th><th>On the page already?</th></tr></thead>
+<tbody>
+<tr><td>A small or degenerate size</td><td>masks of a chain of one mode left unreversed; a seam of rank zero refused; <code>-x</code> wrong for an even number of modes; the sweep returning a one-mode chain as it came</td><td>yes: "one mode, rank zero". The drafts had them for some functions and not for others</td></tr>
+<tr><td>One stack element</td><td>gaps noticed in the first element only; open legs compared in the first element only; a closing vector for each element misordered on a stack with two axes</td><td>yes, in "Stacks" and in the refusal line</td></tr>
+<tr><td>An input that passes by its draw</td><td>the largest <code>N</code> always in the last piece; a group ceiling caught at half of other seeds; two boundary arrays that are multiples of each other, so that left and right exchanged goes unseen</td><td>yes: "assert what it is there for". The last example is a new shape of it</td></tr>
+<tr><td>A refusal wrong in two respects</td><td>two tests of "modes of different sizes" stayed green with the check removed</td><td>yes, and a writer still did it</td></tr>
+<tr><td>Size of the numbers</td><td>small singular values set to zero, unseen because no input was a small tensor and the comparison allowed an absolute error</td><td>partly: "homogeneity" is not named as a property to try</td></tr>
+<tr><td>Precision with a plain number</td><td><code>x / 2.0</code> turning single precision into double</td><td>yes: "dtype kept"; tried only with arrays</td></tr>
+</tbody>
+</table>
+<p>None of these asks for a new line. They are what a second reader is for: the writers knew each idea and did not apply it everywhere. The writers also declined items with reasons, as in the trial: shape, widths and dtype kept in one test as parts of one result; a claim kept because the library states it; a case not repeated in the backend file because the frontend runs the same code.</p>
+
+<h2 id="library">Found in the library</h2>
+<p><code>dev/units/uniform_masks/tests/findings.md</code> has twelve new rows, 24 to 35. Those that are wrong behaviour, each reproduced by me on the repository:</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>Held by a test?</th></tr></thead>
+<tbody>
+<tr><td class="id">24</td><td>backend <code>down_orthogonalize_tucker_supercores</code>, <code>up_orthogonalize_tt_supercores</code></td><td>A <code>row_mask</code> without a <code>col_mask</code> returns another tensor, silently; a <code>col_mask</code> or <code>out_mask</code> alone is ignored. The library always passes both</td><td>no: the writer withdrew two expected failures, since they guessed what a lone mask should mean. Decision 2</td></tr>
+<tr><td class="id">25</td><td><code>x / s</code></td><td>Computed as <code>x * (1 / s)</code>: not finite for <code>s</code> near 1e-310 where the quotient is an ordinary number. A wrongly shaped array raises <code>TypeError</code> in <code>*</code> and <code>ValueError</code> in <code>/</code></td><td>the error types: either accepted</td></tr>
+<tr><td class="id">26</td><td><code>x * s</code>, <code>x</code> in single precision</td><td>With an integer array or an <code>np.float64</code>, the Tucker supercore comes back single and the TT supercore double</td><td>no, and not a finding: a mix of precisions is don't-care (your word of 2026-12-29, after this page was written)</td></tr>
+<tr><td class="id">27</td><td><code>direct_sum_stack(axis)</code></td><td>Accepts <code>1.5</code>, <code>0.7</code> and <code>(0, 0)</code></td><td>no</td></tr>
+<tr><td class="id">28</td><td><code>concatenate</code>, <code>segment</code></td><td><code>concatenate</code> accepts a nested tuple and a generator where the signature says a flat sequence; the error for an empty segment names no function</td><td>no</td></tr>
+<tr><td class="id">32</td><td><code>ut3.norm</code> at extreme scales</td><td>The known fault (rows 6 and 20) with more symptoms: <code>LinAlgError</code>, nan, or 0, by the input</td><td>yes: expected failures in the backend file</td></tr>
+</tbody>
+</table>
+
+<h2 id="said">What the agents said about the page, the reference module and the script</h2>
+<table>
+<thead><tr><th></th><th>Point</th><th>From</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td class="id">a</td><td><strong>The page, backend functions without masks.</strong> "Every slot is real" misses half of what <code>ut3_reverse</code>, <code>ut3_segment</code> and <code>ut3_concatenate</code> owe: slot <code>k</code> must stay slot <code>k</code>, or the caller's masks no longer fit. With every slot real, a function that permuted the Tucker slots would pass</td><td>the writer of cut/join/reverse</td><td>One sentence in "Frontend and backend". Decision 3 has the wording</td></tr>
+<tr><td class="id">b</td><td><strong>Laws for a shared table.</strong> Masks that do not fit and unknown boundary words are refused for every function by <code>match_types</code>; no function writes to its arguments</td><td>the writer who revised A4</td><td>Two tables at the end of the arc, beside the one for jit. No change now</td></tr>
+<tr><td class="id">c</td><td><strong>Reference module, <code>random_t3</code>.</strong> <code>r=2</code> fails with numpy's "cannot take a larger sample than population", since the default legs are 2 and 3. All elements of a stack get the same leg ranks unless <code>tt_ranks</code> is given in full</td><td>three writers</td><td>A message that names <code>legs</code>, and <code>legs</code> taking one rank for each element. Decision 4</td></tr>
+<tr><td class="id">d</td><td><strong>Reference module, helpers written twice.</strong> The matrix ranks of a dense tensor at each edge (ranks, and T3-SVD before); an assertion that cores are orthonormal toward a core (cut/join/reverse, orthogonalization, T3-SVD); the dense tensor of a whole stack with an open leg</td><td>three writers, three checkers</td><td>The first two are properties of an object, not operations, and three families have each written them. Decision 4</td></tr>
+<tr><td class="id">e</td><td><strong>The fault script.</strong> <code>forget</code> looks for parameters named <code>masks</code> or <code>*_masks</code>, so it plants nothing for <code>masks_x</code>, <code>masks_y</code> or the <code>other</code> of <code>masks.direct_sum</code>. <code>junk</code> fills padding only where supercores are returned beside their masks</td><td>two writers</td><td>The first is a two-line change to the script, which I would make. The second cannot be done without masks, and stays</td></tr>
+</tbody>
+</table>
+
+<h2 id="process">The process</h2>
+<table>
+<thead><tr><th>What happened</th><th>What I did</th></tr></thead>
+<tbody>
+<tr><td>The writers shared this session's temporary folder, and three of them wrote the same file of fault-script output</td><td>Each noticed and reran in a folder of its own. The writer's brief in the skill now names a scratch folder</td></tr>
+<tr><td>One writer's five hand-planted faults had shown nothing: its replacement functions failed the type check whatever the fault. It found this itself in the revision and reran them</td><td>Nothing. The blind faults are the measure, as the trial said</td></tr>
+<tr><td>A4's writer was from an earlier session and could not be continued</td><td>A fresh writer took the tests over with the checker's report. It cost 159k, against 42 to 50k for a writer who is continued</td></tr>
+<tr><td>Three agents ran one <code>git status</code> or <code>git diff</code> against the brief; one ran two processes at once for a few minutes</td><td>Harmless: the copies are not repositories. Each said so itself</td></tr>
+<tr><td>The file names of the ranks family</td><td><code>test_minimal_ranks.py</code>, since <code>tests/backend/test_ranks.py</code> exists and pytest refuses two test files of one name</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>May I launch round 2: writers for the ragged conversions (A3), the two kinds of equal (A5), widths (A8) and the objects (A1), each with its checker and revision; about 1.8M tokens on Opus, at most four agents at once?</td><td>Yes. A1 is one of the eight thin families; its check tells us what a writer alone misses there, before the other seven</td><td>Commit round 1 first and look at a family or two yourself</td><td>Tokens spent</td></tr>
+<tr><td>2</td><td>Row 24: in the backend's two one-core orthogonalizations, what should a mask left out mean when another is given?</td><td>Every slot real, as <code>None</code> means everywhere else in the package; then the present result is a bug, to fix after the tests with the other wrong numbers</td><td>Refuse one mask without the other: simpler to state, and it is what the library's own calls already satisfy</td><td>None: no test holds either now</td></tr>
+<tr><td>3</td><td>The sentence for the page, in "Frontend and backend", after "takes masks only where its own computation needs them": <em>"Where one function works on the arrays and another on the masks, the pair is what is tested: the tensor read through the new masks. Each alone can be right about its own part and wrong about which slot is which."</em></td><td>Add it</td><td>Leave the page: the writer worked it out unprompted</td><td>Free</td></tr>
+<tr><td>4</td><td>May I add to <code>tests/_uniform_reference.py</code>: a clear error in <code>random_t3</code> where a width is below a leg; <code>legs</code> with one rank for each stack element; <code>edge_ranks(T)</code>, the matrix ranks of a dense tensor at each edge; <code>assert_orthogonal(x, masks, toward)</code>?</td><td>Yes, about forty lines, shown to you as a diff before round 2 uses them. Both new functions state a property of an object and compute no library operation</td><td>Leave them in the test files: each family keeps its own copy</td><td>Free until families use them</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

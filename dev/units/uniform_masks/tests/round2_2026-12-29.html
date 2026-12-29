@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 2</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 2</h1>
+<p class="meta">For Nick. 2026-12-29. Four more families written, checked and revised: the objects, the ragged conversions, the two kinds of equal, and the widths.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the three decisions in the last table.</p>
+
+<h2>Summary</h2>
+<p>Eight families from the two rounds are now in <code>tests/uniform/</code>, beside the three from before: eleven of forty-six. All the new tests together are 349 tests and 10 expected failures in 12.5 seconds, with no finding in CI's signature mode. Nothing is committed.</p>
+<p>This round's first drafts saw 160 of 174 faults planted blind; after one revision, 172. The round cost 1.64M tokens, 0.41M a family.</p>
+<p>The objects family was the test of whether a thin family can do without a checker. It cannot: the writer alone missed 6 of 69, one of them a fault that gives a norm of 316 for 3.87.</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>The objects (A1)</td><td>20 + 16</td><td>511 to 518</td><td>63 of 69, one of them by accident</td><td>69</td><td>189k, 208k, 28k</td></tr>
+<tr><td>Ragged conversions (A3)</td><td>25 + 9</td><td>426 to 438</td><td>28 of 29</td><td>29</td><td>196k, 211k, 25k</td></tr>
+<tr><td><code>allclose</code>, <code>corewise_equal</code> (A5)</td><td>20, one file</td><td>249 to 268</td><td>38 of 40</td><td>39</td><td>174k, 188k, 29k</td></tr>
+<tr><td>Widths (A8)</td><td>16 + 12</td><td>496 to 513</td><td>31 of 36</td><td>35</td><td>166k, 186k, 38k</td></tr>
+</tbody>
+</table>
+<p class="small">"After the revision" is from my own runs against the checkers' faulty copies. The two left: a nan against a nan in <code>corewise_equal</code>, which by your word of today is not something to test, and a width that is not an integer, which is outside the signature. No checker planted a fault about precision this round, and no writer tested or reported any.</p>
+
+<h2>What the first drafts missed</h2>
+<table>
+<thead><tr><th>Family</th><th>The miss that matters</th><th>Why it passed</th></tr></thead>
+<tbody>
+<tr><td>The objects</td><td>The mode sizes read wrongly where the largest mode fills the stored width: a norm of 316 for 3.87</td><td>No input had <code>N = max(shape)</code>, which is what <code>from_t3</code> makes by default. The reference module always stores one more</td></tr>
+<tr><td>Widths</td><td><code>ut3_narrowed</code> dropping a real slot without an error on a stack with two axes</td><td>Both tests of that refusal had a stack with one axis</td></tr>
+<tr><td><code>allclose</code></td><td>Open legs not compared when one T3's masks are <code>None</code>; <code>corewise_equal</code> reading the first column of a two-axis stack</td><td><code>None</code> and an open leg were never combined; every stack was <code>(2,)</code></td></tr>
+<tr><td>Ragged conversions</td><td>The TT ranks of a vector not compared with those of its point</td><td>The test's input was refused by another check first</td></tr>
+</tbody>
+</table>
+<p>The first row points at the reference module, not at the writer: its generator never makes the commonest layout. I would let <code>random_t3</code> draw <code>N</code> as <code>max(shape)</code> or one more, so that both occur without a writer having to think of it.</p>
+
+<h2>Found in the library</h2>
+<p>Rows 36 to 44 of <code>findings.md</code>. None is a wrong tensor from an ordinary call. Those that are behaviour and not wording:</p>
+<table>
+<thead><tr><th>#</th><th>Where</th><th>What</th><th>Held by a test?</th></tr></thead>
+<tbody>
+<tr><td class="id">37</td><td><code>ut3.inner(..., left_boundary='open')</code></td><td>Fails with a numpy error on two legs of width 0, which fit</td><td>an expected failure</td></tr>
+<tr><td class="id">39</td><td><code>ut3.allclose</code></td><td>Two forms of the zero tensor are called different, since the norm of the difference comes out near 1e-15 and the default <code>atol</code> is 0. It depends on the input: with mine it did not show</td><td>an expected failure</td></tr>
+<tr><td class="id">41</td><td><code>resize</code></td><td>Accepts a rank of 2.5 given for an edge, and keeps three slots</td><td>no</td></tr>
+<tr><td class="id">38</td><td><code>ut3_make_masks</code></td><td>Reads a rank of -1 as 0, where <code>ut3.randn</code> refuses one</td><td>no</td></tr>
+<tr><td class="id">42</td><td>Width 0 and no modes</td><td>The layers disagree on a width of 0, and <code>norm</code> fails obscurely on a T3 stored at width 0. A T3 with no modes is accepted</td><td>no: nothing says what the smallest object is</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>The other seven thin families (constructors, stacks, <code>PackedVectors</code>, the core-space vectors, the frame objects, the frame stacks, saving): a writer alone, as agreed, or with a checker?</td><td>With a checker. The objects family saw 91% alone, the same as the families with algorithms, and its worst miss was not a small one. That is 1.75M tokens more over the arc</td><td>A writer alone for them, as on the families page</td><td>Free: a checker can run on finished tests later</td></tr>
+<tr><td>2</td><td>May I launch round 3: <code>continuation_ranks</code> (A13), sampling a T3 in two families (A14, A15), and the constructors (A2), each with its checker and revision; about 1.7M tokens on Opus, at most four agents at once?</td><td>Yes. With the reference module's new helpers in the copies, and <code>random_t3</code> drawing <code>N</code> as above if you agree</td><td>A smaller round</td><td>Tokens spent</td></tr>
+<tr><td>3</td><td>May I commit and push what there is, so that CI runs the whole suite on it? Three commits: the guidance and docs (the page, <code>CLAUDE.md</code>, the archived page and its links, the banner, the package docstring); the tests of the eight new families and the revised first one, with the reference module; the working notes (findings, the two units, the three pages).</td><td>Yes. A day of changes is uncommitted, and only CI runs everything</td><td>Wait until the T3 group is done</td><td>None</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

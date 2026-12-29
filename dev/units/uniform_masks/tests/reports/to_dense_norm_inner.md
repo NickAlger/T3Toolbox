@@ -89,3 +89,69 @@ the plain contraction has no correct digit.
 - The backend's inputs, with every slot real, are `random_t3(junk=1.0)` with the masks dropped. A line in the module could say so.
 - The script plants only the default in place of an argument. For an option whose default is the better algorithm, the opposite fault is the
   informative one.
+
+## After the check
+
+The tests were revised by another writer after `dev/units/uniform_masks/test_reports/to_dense_norm_inner_check.md`; its fault names and mark numbers are used here. What the
+sections above say of the tests describes them before that.
+
+| | Tests | Lines |
+|---|---|---|
+| frontend | 20 before, 19 after | 263 before, 235 after |
+| backend | 16 before, 18 after; expected failures 2 before, 3 after | 230 before, 241 after |
+
+Both files together take about 2 seconds, and pass at ten other seeds.
+
+### What changed
+
+| Fault or mark | Change |
+|---|---|
+| `none_masks_from_other`, G1 | frontend `inner` is given `None` for `x`, for `y` and for both |
+| `same_slots_first_element`, G2 | the refusal of open legs has a stack whose second element alone does not fit |
+| `matrix_square_transposed`, G3 | backend: a square matrix for each element, at both ends |
+| `matrices_one_mode`, G4 | backend: one mode between two matrices |
+| `modes_first_only`, G5 | both files: an input whose first mode fills the stored width |
+| `vector_stack_order`, G6 | both files: the tests of boundary legs have the stack `(2, 3)` |
+| A2 | the exchange of `x` and `y` is a test of its own, `test_symmetric` |
+| A3 | the frontend's and `ut3_to_dense`'s refusals are split, one claim each. `ut3_inner`'s is one claim, a boundary that does not fit the widths, and got that name |
+| B2 | the docstring claims only what the input shows. The overflow of the first two cores is a new expected failure of `ut3_norm` (findings, row 6) |
+| C1 | the vectors, and the matrices, at the two ends are independent draws |
+| C2 | both operands have the cores `1e200, 1e-200`, so the plain contraction overflows unless the scales are evened out |
+| C3 | the real slots of the open legs are written out, with gaps |
+| E1 | `dense` and `is_open` are gone. The expected value is computed for each element from `ref.dense_element`; a two-line helper, `at`, picks the element's own vector |
+| E2 | the nearly cancelling tensor has one entry, `(1 + 1e-10) * 1 - 1 * 1` |
+| E3 | `ref.with_legs_of` in place of masks built by hand |
+| F1 | the frontend keeps one test of accuracy for each function, which shows that its default is the accurate algorithm: any scale for `norm`, cancellation for `inner`. The others are in the backend file only |
+
+### What was not taken
+
+| Mark | Why |
+|---|---|
+| A1, the dtype beside the value | one line, and it is what sees `ones_double` |
+| B1, a plain contraction is a correct `inner` | the signatures give `use_orthogonalization=True` "for numerical stability", and these tests are what shows a default that lost it. The docstring of `inner` could state the accuracy; that is a change to the library |
+| D1, the error bound under cancellation is only stated | it is the backward stability of an orthogonal sweep. The test needs far less: the tolerance is about 100 times `eps |A| / |x|`, and the plain path misses by far more |
+| C3, the other random inputs assert nothing of what they are there for | their options fix it (ranks, widths, stack, legs), not the draw |
+| G3 and G4 in the frontend file | both faults are in the backend's algorithm, and the backend file sees them |
+| G7, an open leg of rank 0, and `None` with an open leg | the library is right on both, and no likely mistake was found that only they would show |
+| G8, masks that do not fit `x`, an unknown word | `match_types` refuses these from the signature, for every function alike: a row of a shared table |
+| the overflow, as an expected failure of `ut3_inner` and in the frontend | the same cause as in `ut3_norm`, which has it |
+| `squash_in_place` is seen only by accident | that no function writes to its arguments is a law of all of them: a shared table too |
+
+### The faults
+
+The reader's faulty copies were run against the revised files: each of the 32 is seen by at least one file, and so are the three planted for C1 and C2 (`x_vectors_swapped`,
+`x_matrices_swapped`, `x_inner_not_evened`). The frontend file does not see `matrix_square_transposed`, `matrices_one_mode`, and, since F1, `zipper_not_evened`; the backend file does.
+
+`tools/planted_faults.py`, the frontend functions against the frontend file and the backend ones against the backend file:
+
+| Change | `to_dense` | `norm` | `inner` | `ut3_to_dense` | `ut3_norm` | `ut3_inner` |
+|---|---|---|---|---|---|---|
+| `forget` each masks argument | seen | seen | seen, both | none | none | none |
+| `ignore:left_boundary` | seen | seen | seen | seen | seen | seen |
+| `ignore:right_boundary` | seen | seen | seen | seen | seen | seen |
+| `ignore:use_orthogonalization` | none | **not seen** | **not seen** | none | **not seen** | **not seen** |
+| `force:use_orthogonalization=False` | none | seen | seen | none | seen | seen |
+| `nudge` | ok | ok | ok | ok | ok | ok |
+| `junk` | nothing to change | nothing to change | nothing to change | nothing to change | nothing to change | nothing to change |
+
+`ignore:use_orthogonalization` runs the more accurate default where the faster algorithm was asked for. That is no fault of the value; `force` is the one that tells.

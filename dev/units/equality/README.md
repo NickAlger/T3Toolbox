@@ -35,6 +35,10 @@ In `t3toolbox.uniform` these are functions, named by class: `allclose`, `frame_a
   mathematics.
 - Closely related and settled: tolerances and what they are relative to, in `dev/archive/numerical_checks_2026-12-22/`; the user's page is `docs/numerical_contracts.md`, and the glossary has "equality is explicit".
 
+- **Bitwise equality is drift** (the maintainer, 2026-12-29): "numerical arrays are only equal up to numerical tolerances. Any code or docstrings that say numerical arrays are equal bit by bit is drift." That puts `corewise_equal`, in every class that has it, and the row "the stored numbers, exactly" above in question; where the words stand is row 36 of `dev/units/uniform_masks/tests/findings.md`.
+  His caution the same day: `corewise_equal` may not be safe to change if it is also used to compare boolean arrays, such as masks, where exact equality is the right notion. Then either two functions are needed, or one that looks at whether its inputs are numbers or structure. So before changing it, find what it is called on. It is called on masks today: `ut3.corewise_equal` and the uniform weights pass their masks to the backend's `corewise.corewise_equal`, beside the cores.
+  His suggestion, a suggestion and not a decision: two functions, `corewise_equal` and `corewise_allclose(..., rtol=, atol=)`. To weigh when it is taken up: the name `corewise_allclose` exists already, in `t3toolbox/uniform/corewise_vectors.py`, for vectors and covectors of the core space, where it compares the real entries in norm with a tolerance. That is nearly the meaning suggested, so the two could become one idea; the backend's `corewise.py` has no `corewise_allclose` yet. What `corewise_equal` then does with an array of numbers, in his words: it "can allow it, but we don't use it in the library. Maybe it is useful for users." So it stays exact and takes numbers, and the library's own comparisons of numbers go through the tolerant one.
+
 ## What would come out of it
 
 A table of the kinds, in the docs; one name for each; a list of what to rename; and for each class, which kinds it offers.

@@ -26,8 +26,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   Done: the uniform T3, frames, vectors, sampling and geometries; masks as data in the backend and as arguments of `jax.jit`; fitting, the optimizers and the augmented frames on points that carry their masks; a rank
   continuation driver in `experimental/`. The names to keep or drop are decided, and what was kept is built. The uniform edge weights work on the new objects too; taking their own masks apart is a later unit, U28.
   The old uniform modules still stand beside the package. The report of the last piece of building: `dev/units/uniform_masks/report_2026-12-27.html`.
-  **Now: its tests, written anew** (from 2026-12-28), family by family, by agents, and not ported from the old ones. What a test aims for: `docs/contributor/test_guidelines.md`. Three families are in
-  `tests/uniform/`. The record of the trial that settled the process: `dev/units/uniform_masks/tests_trial_2026-12-28.html`; notes and findings: `dev/units/uniform_masks/tests/`. Next: the list of
+  **Now: its tests, written anew** (from 2026-12-28), family by family, by agents, and not ported from the old ones. What a test aims for: `docs/contributor/test_guidelines.md`. Eleven of 46 families are in
+  `tests/uniform/` (2026-12-29; the list and a page for each round are in `dev/units/uniform_masks/tests/`). The record of the trial that settled the process: `dev/units/uniform_masks/tests_trial_2026-12-28.html`; notes and findings: `dev/units/uniform_masks/tests/`. Next: the list of
   families, then batches of them, the T3 module first. Then the old modules go.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
@@ -44,11 +44,11 @@ right"), given by the dependencies; units with him run one at a time, the indepe
 Kinds of session: **with him** (interactive throughout); **plan, then build** (a planning session with him, then
 independent work); **a ruling / a decision, then a list**; **a list** (independent work through small items).
 
-**Open, 13:**
+**Open, 14:**
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; its tests are being written anew, three families of about fifty done; then the old modules go | nothing | in conversation with him | `units/uniform_masks/` |
+| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; its tests are being written anew, eleven of 46 families done (2026-12-29); then the old modules go | nothing | in conversation with him | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
@@ -56,6 +56,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When he chooses | U11 Per-site data: the packed layout | not planned; its first item is the answer on open legs, which came from U10 | nothing | with him, then build | `units/packed_layout/` |
 | When he chooses | U27 What it means for two objects to be equal: the kinds, and one name for each | noted 2026-12-28; small | nothing; good before U19 | with him | `units/equality/` |
 | When he chooses | U28 The uniform edge weights with their masks apart | an idea with a trial, noted 2026-12-28 | U25 | the design, with him | `units/uniform_weights/` |
+| When he chooses | U29 Precision: single, double, and what the library promises | noted 2026-12-29, set aside from U25; tests are in double precision until then | nothing; good before the jax tests are looked at again | with him, from first principles | `units/precision/` |
 | When he chooses | U26 The arrows checked outside the sampling engine | a candidate, noted 2026-12-26; not sized | nothing | plan, then build | `units/leg_typing/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
