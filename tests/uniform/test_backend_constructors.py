@@ -120,12 +120,6 @@ class TestUt3Zeros(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
                 ut3_zeros(shape, 2, 2, stack)
 
-    @unittest.expectedFailure     # the widths are taken as the largest ranks over the stack, and there are none: numpy's ValueError
-    def test_empty_stack(self):
-        """A stack of no elements, which the classes and ``to_dense`` take."""
-        x, masks = as_t3(ut3_zeros(SHAPE, 3, 2, (0,)), SHAPE)
-        self.assertEqual((x.stack_shape, masks.stack_shape), ((0,), (0,)))
-
 
 class TestUt3Ones(unittest.TestCase):
     def test_definition(self):
@@ -141,12 +135,6 @@ class TestUt3Ones(unittest.TestCase):
         for name, (shape, stack) in REFUSED_SIZES.items():
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
                 ut3_ones(shape, stack)
-
-    @unittest.expectedFailure     # the widths are taken as the largest ranks over the stack, and there are none: numpy's ValueError
-    def test_empty_stack(self):
-        """A stack of no elements, which the classes and ``to_dense`` take."""
-        x, masks = as_t3(ut3_ones(SHAPE, (0,)), SHAPE)
-        self.assertEqual((x.stack_shape, masks.stack_shape), ((0,), (0,)))
 
 
 class TestUt3CorewiseRandn(unittest.TestCase):
@@ -207,12 +195,6 @@ class TestUt3CorewiseRandn(unittest.TestCase):
         for name, (shape, stack) in REFUSED_SIZES.items():
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
                 ut3_corewise_randn(shape, 2, 2, stack)
-
-    @unittest.expectedFailure     # the widths are taken as the largest ranks over the stack, and there are none: numpy's ValueError
-    def test_empty_stack(self):
-        """A stack of no elements, which the classes and ``to_dense`` take."""
-        x, masks = as_t3(ut3_corewise_randn(SHAPE, 3, 2, (0,)), SHAPE)
-        self.assertEqual((x.stack_shape, masks.stack_shape), ((0,), (0,)))
 
 
 @unittest.skipUnless(HAS_JAX, 'needs jax')

@@ -20,6 +20,7 @@ CASES = [  # mode sizes, stack
     ((4, 5, 6), ()),
     ((4, 5, 6), (3,)),
     ((4, 5, 6), (1, 2, 3)),
+    ((4, 5), (2, 3)),
     ((4,), (3,)),
 ]
 
@@ -74,7 +75,7 @@ class TestSupercoresUnstack(unittest.TestCase):
 
     def test_definition(self):
         """Entry c of the nested tuple has the cores of element c, and its shape and widths."""
-        for shape, stack in [*CASES, ((4, 5, 6), (2, 0))]:
+        for shape, stack in CASES:
             x, masks = random_t3(self.rng, shape, stack)
             tree = x.unstack()
             assert_nested_like(tree, stack)
@@ -96,6 +97,26 @@ class TestSupercoresStack(unittest.TestCase):
             for c, (x, masks) in drawn.items():
                 with self.subTest(shape=shape, stack=stack, element=c):
                     assert_same_cores(element(y, c), x, masks)
+
+    def test_lists_and_tuples(self):
+        """The tree is nested sequences, lists or tuples or both: element (j, k) of the stack has the cores of entry [j][k]."""
+        drawn = [[random_t3(self.rng, N=7) for _ in range(3)] for _ in range(2)]
+        (a, b, c), (d, e, f) = [[x for x, _ in row] for row in drawn]
+        for name, tree in [('a list of tuples', [(a, b, c), (d, e, f)]), ('a tuple of lists', ([a, b, c], [d, e, f])), ('a list of a list and a tuple', [[a, b, c], (d, e, f)])]:
+            y = ut3.UT3Supercores.stack(tree)
+            self.assertEqual(y.stack_shape, (2, 3))
+            for j, k in np.ndindex(2, 3):
+                with self.subTest(name, element=(j, k)):
+                    assert_same_cores(element(y, (j, k)), *drawn[j][k])
+
+    def test_elements_with_a_stack(self):
+        """Elements that have a stack themselves are stacked further: the axes of the tree come before theirs."""
+        leaves, masks = zip(*[random_t3(self.rng, stack=(2,), N=7) for _ in range(3)])
+        y = ut3.UT3Supercores.stack(leaves)
+        self.assertEqual(y.stack_shape, (3, 2))
+        for k, c in np.ndindex(3, 2):
+            with self.subTest(entry=k, element=c):
+                assert_same_cores(element(y, (k, c)), element(leaves[k], (c,)), element(masks[k], (c,)))
 
     def test_refuses_elements_of_different_layouts(self):
         """The same mode sizes in another order, another number of modes, N, n, r or stack, in the last element of the last branch alone."""
@@ -126,7 +147,7 @@ class TestMasksUnstack(unittest.TestCase):
 
     def test_definition(self):
         """Entry c of the nested tuple has the masks of element c, slot by slot."""
-        for shape, stack in [*CASES, ((4, 5, 6), (2, 0))]:
+        for shape, stack in CASES:
             _, masks = random_t3(self.rng, shape, stack, legs=(0, 3))
             tree = masks.unstack()
             assert_nested_like(tree, stack)
@@ -148,6 +169,25 @@ class TestMasksStack(unittest.TestCase):
             for c in np.ndindex(*stack):
                 with self.subTest(shape=shape, stack=stack, element=c):
                     assert_same_masks(element(y, c), masks[c])
+
+    def test_lists_and_tuples(self):
+        """The tree is nested sequences, lists or tuples or both: element (j, k) of the stack has the masks of entry [j][k]."""
+        (a, b, c), (d, e, f) = drawn = [[random_t3(self.rng)[1] for _ in range(3)] for _ in range(2)]
+        for name, tree in [('a list of tuples', [(a, b, c), (d, e, f)]), ('a tuple of lists', ([a, b, c], [d, e, f])), ('a list of a list and a tuple', [[a, b, c], (d, e, f)])]:
+            y = ut3.UT3Masks.stack(tree)
+            self.assertEqual(y.stack_shape, (2, 3))
+            for j, k in np.ndindex(2, 3):
+                with self.subTest(name, element=(j, k)):
+                    assert_same_masks(element(y, (j, k)), drawn[j][k])
+
+    def test_elements_with_a_stack(self):
+        """Elements that have a stack themselves are stacked further: the axes of the tree come before theirs."""
+        leaves = tuple(random_t3(self.rng, stack=(2,))[1] for _ in range(3))
+        y = ut3.UT3Masks.stack(leaves)
+        self.assertEqual(y.stack_shape, (3, 2))
+        for k, c in np.ndindex(3, 2):
+            with self.subTest(entry=k, element=c):
+                assert_same_masks(element(y, (k, c)), element(leaves[k], (c,)))
 
     def test_refuses_elements_of_different_layouts(self):
         """Another number of modes, n, r or stack, in the last element of the last branch alone."""

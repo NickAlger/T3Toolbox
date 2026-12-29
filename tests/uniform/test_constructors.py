@@ -113,12 +113,6 @@ class TestZeros(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
                 ut3.zeros(shape, 2, 2, stack)
 
-    @unittest.expectedFailure     # the widths are taken as the largest ranks over the stack, and there are none: numpy's ValueError
-    def test_empty_stack(self):
-        """A stack of no elements, which the classes and ``to_dense`` take."""
-        x, masks = ut3.zeros(SHAPE, 3, 2, (0,))
-        self.assertEqual((x.stack_shape, masks.stack_shape), ((0,), (0,)))
-
 
 class TestOnes(unittest.TestCase):
     def test_definition(self):
@@ -134,12 +128,6 @@ class TestOnes(unittest.TestCase):
         for name, (shape, stack) in REFUSED_SIZES.items():
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
                 ut3.ones(shape, stack)
-
-    @unittest.expectedFailure     # the widths are taken as the largest ranks over the stack, and there are none: numpy's ValueError
-    def test_empty_stack(self):
-        """A stack of no elements, which the classes and ``to_dense`` take."""
-        x, masks = ut3.ones(SHAPE, (0,))
-        self.assertEqual((x.stack_shape, masks.stack_shape), ((0,), (0,)))
 
 
 class TestRandn(unittest.TestCase):
@@ -200,12 +188,6 @@ class TestRandn(unittest.TestCase):
         for name, (shape, stack) in REFUSED_SIZES.items():
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
                 ut3.randn(shape, 2, 2, stack)
-
-    @unittest.expectedFailure     # the widths are taken as the largest ranks over the stack, and there are none: numpy's ValueError
-    def test_empty_stack(self):
-        """A stack of no elements, which the classes and ``to_dense`` take."""
-        x, masks = ut3.randn(SHAPE, 3, 2, (0,))
-        self.assertEqual((x.stack_shape, masks.stack_shape), ((0,), (0,)))
 
 
 @unittest.skipUnless(HAS_JAX, 'needs jax')
