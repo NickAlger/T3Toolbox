@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: report</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: report</h1>
+<p class="meta">For Nick. 2026-12-29. Rounds 6 to 11 were run after your go-ahead to carry the test groups through; this page covers the new tests as a whole, all 46 families. It assumes nothing you were not present for.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing blocks. The tests are written. Eight questions from this run are yours, in the table "Questions"; for one of them, the dimension at a frame, you have already said what the quantity is. The order of what comes next is yours to say, in the last section; none of it is started.</p>
+
+<h2>What was asked, and what was built</h2>
+<p>The uniform layer was redesigned: arrays and masks are two objects, and a function means what the mathematics of those objects says. Its tests were to be written anew, each holding its function to what it computes (a definition on dense tensors, an identity, a bound, exact structure) and to nothing more, so that the old uniform modules can go. With them was to come a list of what is wrong or undecided in the new layer.</p>
+<table>
+<thead><tr><th></th><th></th></tr></thead>
+<tbody>
+<tr><td class="id">Families</td><td>46 of 46. A family is a few functions tested against one definition, with the backend functions under them</td></tr>
+<tr><td class="id">Tests</td><td>1547 pass, 53 are expected failures, 1 is skipped; 86 files in <code>tests/uniform/</code>, 27,652 lines; 92 seconds on this laptop with nothing else running. The slowest single test takes 1.4 seconds</td></tr>
+<tr><td class="id">What an expected failure is</td><td>A test of something the library gets wrong, marked so that the suite stays green. On the day the library is repaired, pytest reports it as an unexpected success, which is the reminder to remove the mark</td></tr>
+<tr><td class="id">CI's signature mode</td><td>Over all new tests: 14 findings, all on the list of known ones. The run added three keys to that list (decision A)</td></tr>
+<tr><td class="id">Findings</td><td>100 rows in <code>findings.md</code>, sorted by kind on <code>status.html</code>: 17 wrong results, 17 smaller faults, 13 questions for you, 1 design decision to build, 26 rows of docstrings and docs, 11 for the ledger, 3 on tools, 12 settled</td></tr>
+<tr><td class="id">The library</td><td>Unchanged. No file of <code>t3toolbox/</code>, <code>docs/</code> or <code>tools/</code> was touched in this run</td></tr>
+</tbody>
+</table>
+
+<h3>How far the tests can be trusted</h3>
+<p>For every family a second agent planted faults in the functions before it opened the tests, one small wrong edit at a time, and then ran the tests on each faulty copy. The writer revised once. I ran the revised tests on the faulty copies myself; these are my counts.</p>
+<table>
+<thead><tr><th>Rounds</th><th>Families</th><th>Faults planted blind</th><th>Seen by the first drafts</th><th>Seen after one revision</th></tr></thead>
+<tbody>
+<tr><td>The trial and rounds 1 to 5 (before this run)</td><td>23</td><td>869</td><td>763</td><td>857</td></tr>
+<tr><td>Rounds 6 to 11 (this run)</td><td>23</td><td>836</td><td>751</td><td>831</td></tr>
+<tr><td><strong>All</strong></td><td>46</td><td>1705</td><td>1514</td><td>1688</td></tr>
+</tbody>
+</table>
+<p>Of the five left unseen in this run, two are in checks that two families share and are seen by the other family's files; two wait on question 3; one needs an input on which the library hangs (row 79). In this run the checkers also planted 66 more after reading the tests, where reading showed a gap; all but three are seen, and each of the three is named on its round's page.</p>
+
+<h2>How to see it working</h2>
+<pre><code># all the new tests, 92 seconds
+PYTHONPATH=$PWD &lt;env-python&gt; -m pytest tests/uniform tests/test_uniform_reference.py -q
+
+# one family, a few seconds
+PYTHONPATH=$PWD &lt;env-python&gt; -m pytest tests/uniform/test_gauge.py tests/uniform/test_backend_gauge.py -q
+
+# as CI checks signatures against what the tests pass
+T3TOOLBOX_TYPE_TEST_MODE=&lt;empty folder&gt; PYTHONPATH=$PWD &lt;env-python&gt; -m pytest tests/uniform -q
+PYTHONPATH=$PWD &lt;env-python&gt; tools/signature_comments.py check-findings &lt;that folder&gt;</code></pre>
+<table>
+<thead><tr><th>To read</th><th>Where, under <code>dev/units/uniform_masks/tests/</code></th></tr></thead>
+<tbody>
+<tr><td>Every family and every finding, sorted by kind, with which failing test holds it</td><td><code>status.html</code></td></tr>
+<tr><td>Each round: results, questions, decisions</td><td><code>round1_2026-12-29.html</code> to <code>round11_2026-12-29.html</code></td></tr>
+<tr><td>Every finding in full</td><td><code>findings.md</code></td></tr>
+<tr><td>For one family: what its writer found and left out, and what its checker planted and read</td><td><code>reports/NAME.md</code> and <code>reports/NAME_check.md</code></td></tr>
+<tr><td>Your experiment on the dimension at a frame</td><td><code>dimension_experiment/</code></td></tr>
+</tbody>
+</table>
+
+<h2>What will look different in the code</h2>
+<table>
+<thead><tr><th>Where</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>tests/uniform/</code></td><td>86 files. A family has <code>test_NAME.py</code> for the frontend and <code>test_backend_NAME.py</code> for the backend functions under it; six families have one file</td></tr>
+<tr><td><code>tests/_uniform_reference.py</code>, 434 lines, with its own tests</td><td>What the tests share: inputs made to be hard (gaps in the masks, junk in the padding, wide legs, stacks), what a T3, a frame and a tangent mean as dense tensors, and one comparison. In this run it gained: covectors and points from <code>random_tangent(cls=)</code>; <code>coordinate_real_slots</code>; <code>random_frame(masks=)</code>, a frame for given masks; the centers of a point in <code>coordinate_blocks</code>; and an orthonormal frame with a stack is now drawn in hundredths of a second where it took 5 to 31 seconds</td></tr>
+<tr><td><code>tests/test_tangent_vectors.py</code></td><td>One expected failure for the ragged layer (row 72)</td></tr>
+<tr><td><code>tests/comment_test_mode_findings.json</code></td><td>Three keys added (decision A)</td></tr>
+<tr><td>Three earlier files of the new tests</td><td>Corrected in this run, each found by a later family's agents: <code>test_t3svd.py</code> asserted a bound that is not a theorem (row 89); <code>test_pushforward.py</code> passed only because of today's end masks (row 64); the two entries files had no index with mixed signs</td></tr>
+</tbody>
+</table>
+
+<h2>What is wrong in the library</h2>
+<p>The 17 rows of wrong results. Each of the first eight was found in this run and run by me; each is held by a failing test unless the table says otherwise.</p>
+<table>
+<thead><tr><th>Row</th><th>What</th><th>Held by</th></tr></thead>
+<tbody>
+<tr><td class="id">72</td><td><strong>Both layers.</strong> Stacking points, vectors or covectors that already have a stack of frames puts the coordinates at the wrong frames; silent when the number of elements equals the length of that stack. One line: the stack of frames is counted as part of the stack of vectors</td><td>two tests in the frame stacks files, one in <code>tests/test_tangent_vectors.py</code></td></tr>
+<tr><td class="id">73</td><td><strong>Both layers.</strong> The check that two objects are at one frame compares each entry relative to itself, so 0 and 1e-16 are two numbers. Frames of <code>x</code> and <code>(x * 3) / 3</code> were refused at 20 of 50 seeds</td><td><code>test_frame_linear_algebra.py</code></td></tr>
+<tr><td class="id">79</td><td>The consistency residual of a point does not return on finite cores whose products overflow: numpy's SVD loops on an <code>inf</code> that arises in the sweep</td><td>a <strong>skipped</strong> test in <code>test_backend_frame_checks.py</code> (decision B)</td></tr>
+<tr><td class="id">64, 83</td><td>The chain of a tangent: the two boundary legs have one block real where both should be (your design point), and a message of order &epsilon; comes out times the factor that scales the coordinates. One repair</td><td>five tests in the pushforward and tangent tensor files</td></tr>
+<tr><td class="id">90</td><td>Shared factors: a <code>nan</code> counts as shared, and so do unrelated factors of size 1e-200</td><td>six tests in the shared factors files</td></tr>
+<tr><td class="id">94</td><td>The two alignment functions accept an old frame that is not orthonormal, or shared modes that are not tied, and return what their signature says they do not</td><td>four tests in <code>test_alignment.py</code>, which pass under a refusal or a right result (question 6)</td></tr>
+<tr><td class="id">96</td><td><code>load</code> of a name without <code>.npz</code> looks for the bare name first: it returns an older object from a file of that name, or fails on a folder of that name. By the code, every <code>load</code> of the library</td><td><code>test_save_load.py</code></td></tr>
+<tr><td class="id">6, 20, 32, 54</td><td>From before this run: <code>norm</code>, <code>inner</code>, <code>allclose</code> and <code>coordinate_norm</code> square their numbers or multiply the first cores, and fail at extreme sizes where the answer is an ordinary number</td><td>six tests</td></tr>
+<tr><td class="id">14, 15, 24</td><td>From before this run, backend only: <code>ut3svd_supercores</code> with <code>content=</code> at a bond with gaps; its mask of the right leg truncates; a row mask without a column mask in the orthogonalizations</td><td>four tests</td></tr>
+<tr><td class="id">21, 37</td><td>From before this run: <code>transport</code> to a frame with more stack axes raises; two legs of width 0 fail with a numpy error</td><td>three tests</td></tr>
+</tbody>
+</table>
+<p>The other 21 expected failures hold smaller faults: an overflow in <code>v / s</code> for a tiny divisor in four classes, a negative rank read as 0, a fractional width taken, old ranks that are not minimal refused by the augmented frames (row 95), the gauge residual at an edge of width 0.</p>
+
+<h2>Questions</h2>
+<p>Those raised in this run. Eight earlier ones are on <code>status.html</code> (rows 45, 52, 53 on <code>continuation_ranks</code>; 39, 42, 46, 17, 9).</p>
+<table>
+<thead><tr><th>#</th><th>Row</th><th>Question</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>78</td><td>The dimension at a frame. You said the useful quantity is the dimension of the span. Open with you: the proof of the count, which you expect to be an induction along the chain; and what the span means where it is no tangent space</td><td>The count that matched all 283 frames of the experiment is <code>(number of coordinates) &minus; &Sigma; nU<sub>i</sub> nD<sub>i</sub> &minus; &Sigma;<sub>inner bonds</sub> rL<sub>k</sub> rR<sub>k</sub></code>, after the ranks are reduced to what the cores can fill. Both layers use one computation, so the change is in one place. With shared factors the count is not worked out</td></tr>
+<tr><td class="id">2</td><td>75</td><td>What may an index of <code>tangent_unit</code> be? Past the width it raises numpy's error, a list inside sets several entries, a negative one counts from the end</td><td>Refuse all three, with the function's name</td></tr>
+<tr><td class="id">3</td><td>88</td><td>What does <code>random_orthogonal_frame_like</code> keep of the frame it is given: the stored mode width, the ranks, the real slots of the legs?</td><td>Keep the stored width and the legs' slots; state the ranks as those of the frame of a T3 with the down and TT ranks read from the given frame</td></tr>
+<tr><td class="id">4</td><td>89</td><td>Should the T3-SVD with shared factors have the error bound of the unshared one? It truncates the bonds first, and then the root of the squared tails can fail (once in a constructed case, never in 315 random ones)</td><td>Leave the order unless the bound matters to you. Truncating the group first would give it</td></tr>
+<tr><td class="id">5</td><td>67</td><td>What should <code>repr</code> of masks give while jax traces them? It raises today</td><td>Print the shapes and say that the ranks are traced</td></tr>
+<tr><td class="id">6</td><td>94</td><td>The alignment functions and input they are not made for: refuse it, or do the work?</td><td>State an orthonormal old frame and tied factors as preconditions, and check them in safe mode</td></tr>
+<tr><td class="id">7</td><td>99</td><td>With <code>alternate=False</code>, may the pass that lowers the ranks stop the alignment loop? The docs say never; the code lets it</td><td>I do not know which is meant</td></tr>
+<tr><td class="id">8</td><td>96</td><td>Should <code>load</code> go on reading files from before the kind of object was recorded?</td><td>Not mine to drop; if such files need not load after the next release, a test and a branch of <code>load</code> can go</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>Three keys were added to the list of known findings of CI's signature mode, as the test guidelines describe for a finding left for later work. One is a fault of the checking tool (row 97); two are returns that do not have their stated type, from the calls of question 6</td><td>Leave out the three calls that produce them</td><td>Three lines and three tests</td></tr>
+<tr><td class="id">B</td><td>The call that does not return (row 79) is held by a skipped test, since an expected failure would hang every run. It does not turn red by itself when the library is repaired</td><td>Run the call in a child process with a time limit, at some seconds in every run</td><td>About fifteen lines</td></tr>
+<tr><td class="id">C</td><td>About twenty of the expected failures are at sizes like 1e200 and 1e-200, or at a divisor below 1e-308: the answer is an ordinary number and the library returns <code>inf</code>, <code>nan</code>, 0 or a wrong yes</td><td>Call such sizes outside what the library promises, state that once, and drop those tests</td><td>Delete the tests; one sentence in the guide</td></tr>
+<tr><td class="id">D</td><td>Where what is meant was not clear, no test guesses. Four tests that agents wrote on a guess were taken out, and the question brought to you (questions 1, 2, 3, 5). Until you answer, those points are not tested</td><td>Keep each as an expected failure on one reading</td><td>Each is in its writer's first draft, outside the repository</td></tr>
+<tr><td class="id">E</td><td>Small helpers are repeated in the test files: what closes a leg of one stack element, reading a nested tuple, a consistent point built without the library. Each is a few lines; the reference module got only what several families needed as input</td><td>One copy of each in the reference module</td><td>A day for one agent, at any time</td></tr>
+<tr><td class="id">F</td><td>A checker for every family. Rounds 6 to 11 cost 10.8M tokens, 0.47M a family, about half of it the checkers</td><td>Writers alone, at about half the cost. The first drafts saw 751 of 836 planted faults; the checkers' reading also found the bound that is no theorem, the frame that is not orthonormal and passes, and inputs that could not show their mistake in most families</td><td>None: it is spent</td></tr>
+</tbody>
+</table>
+
+<h2>What was noticed and left alone</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Where it is recorded</th></tr></thead>
+<tbody>
+<tr><td class="id">G</td><td>Nothing in the library is repaired, and no docstring or docs page is corrected. 26 rows list docstrings that define a uniform function as the twin of a ragged one, promise equal bits, name the old modules in examples, or state a default or a limitation wrongly</td><td><code>status.html</code>, "Docstrings, messages and docs"</td></tr>
+<tr><td class="id">H</td><td>Results that stand only in the new tests: a bound or an identity that a writer proved for itself and a checker read. Among them: the count of the span at a frame; the second order of the shared retraction; a covector's value as an inner product of tensors; the dense form of an alignment step; that one random direction is enough for a transpose</td><td>Each family's report, section "Results that stand only in the tests"; rows 71, 77, 82, 87, 93, 100</td></tr>
+<tr><td class="id">I</td><td>What the older tests check that no new file does, on purpose: bits, agreement with the ragged layer, the wording of errors, memory shared between objects, and everything under jax (compiling, pytrees, traced masks, <code>use_jit</code>, <code>use_jax</code> of two functions)</td><td>Each family's report, section on the older tests; the ledger rows</td></tr>
+<tr><td class="id">J</td><td>The older test files and the old uniform modules are all still there</td><td></td></tr>
+<tr><td class="id">K</td><td>The agents: several ran one read-only <code>git status</code> against their brief (their copies are not repositories); a few ran two test processes at once; one checker deleted its faulty copies, which its script made again</td><td>The notes of each round on the external drive</td></tr>
+</tbody>
+</table>
+
+<h2>What comes next</h2>
+<p>None of this is started, and the order is yours.</p>
+<table>
+<thead><tr><th></th><th>What</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>Your answers to the questions, as far as you want to give them now. Each answer becomes a test</td><td>minutes each</td></tr>
+<tr><td class="id">2</td><td>The repairs of the wrong results. Each has its failing test; rows 72, 73 and 96 are in the ragged layer too. Rows 64 and 83 are one piece of design, and row 65 (no empty stack of objects) is decided and reaches every class of both layers</td><td>from one line (row 72) to a slice of its own (rows 64, 83; row 65)</td></tr>
+<tr><td class="id">3</td><td>The ledger: for each older test file of the uniform layer, what it holds that no new file does, and where that goes (a table of functions under jax, shared tables of refusals, or nowhere)</td><td>a day</td></tr>
+<tr><td class="id">4</td><td>The removal of the older tests and of the old uniform modules. Only with your yes</td><td>after 3</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

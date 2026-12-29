@@ -26,9 +26,10 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   Done: the uniform T3, frames, vectors, sampling and geometries; masks as data in the backend and as arguments of `jax.jit`; fitting, the optimizers and the augmented frames on points that carry their masks; a rank
   continuation driver in `experimental/`. The names to keep or drop are decided, and what was kept is built. The uniform edge weights work on the new objects too; taking their own masks apart is a later unit, U28.
   The old uniform modules still stand beside the package. The report of the last piece of building: `dev/units/uniform_masks/report_2026-12-27.html`.
-  **Now: its tests, written anew** (from 2026-12-28), family by family, by agents, and not ported from the old ones. What a test aims for: `docs/contributor/test_guidelines.md`. Thirty-nine of 46 families are in
-  `tests/uniform/` (2026-12-29, after round 9). Open `dev/units/uniform_masks/tests/status.html` first: the families done and to go, and every issue found, with whether a failing test holds it. The record of the trial that settled the process: `dev/units/uniform_masks/tests_trial_2026-12-28.html`; notes and findings: `dev/units/uniform_masks/tests/`. Next: the list of
-  families, then batches of them, the T3 module first. Then the old modules go.
+  **Now: its tests, written anew** (from 2026-12-28), family by family, by agents, and not ported from the old ones. What a test aims for: `docs/contributor/test_guidelines.md`. All 46 families are in
+  `tests/uniform/` (2026-12-29, after round 11): 1547 tests, 53 expected failures, 92 seconds. The report of the run: `dev/units/uniform_masks/tests/report_2026-12-29.html`. Open `dev/units/uniform_masks/tests/status.html` first: the families done and to go, and every issue found, with whether a failing test holds it. The record of the trial that settled the process: `dev/units/uniform_masks/tests_trial_2026-12-28.html`; notes and findings: `dev/units/uniform_masks/tests/`. Next, in the order the maintainer
+  chooses (none of it started): his answers to the open questions; the repairs that the expected failures hold; the ledger of what the older tests
+  hold that no new file does; then the older tests and the old modules go, with his yes.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
@@ -48,7 +49,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; its tests are being written anew, thirty-nine of 46 families done (2026-12-29); then the old modules go | nothing | in conversation with him | `units/uniform_masks/` |
+| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; its tests are written anew, all 46 families (2026-12-29); 17 wrong results are held by failing tests; then the repairs, the ledger, and the old modules go | his answers to the questions of `units/uniform_masks/tests/report_2026-12-29.html`, and the order of what comes next | in conversation with him | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |

@@ -196,4 +196,4 @@ Counted from `def` to the last line, without `setUp`. `masks_at`, `with_room`, `
 ### Other seeds
 
 Both files pass at 40 other seeds. Six of the `ut3_resized` and `resize` faults were run at 15 seeds, and each was seen at every one. The copies, `plant.py`, `demo.py`, `unseen.py` and `probe.py` are in
-`/media/nick/Expansion/t3toolbox_work/scratch/k83_check`.
+the scratch folder `k83_check`.

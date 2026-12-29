@@ -147,4 +147,4 @@ Lines, without blank ones:
 In order of use for its cost: one stack `(3, 1, 2)` beside `(2, 3)` in the table of ranks and in the test of `ones` (the 3 unseen faults); one negative rank in a stack element other than the first; one
 refused shape, with a refusal for `ones`; the correlation of two elements; the normal test core by core.
 
-Scratch: `/media/nick/Expansion/t3toolbox_work/scratch/p56_check`, with the faults as edits (`plant.py`, and `plant_late.py` for the five) and the test output for the 30 faults and 4 allowed changes (`results.txt`).
+Scratch: the scratch folder `p56_check`, with the faults as edits (`plant.py`, and `plant_late.py` for the five) and the test output for the 30 faults and 4 allowed changes (`results.txt`).

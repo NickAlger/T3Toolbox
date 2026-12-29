@@ -152,4 +152,4 @@ Not counting blank lines, imports and module docstrings.
 
 `at`, `trees` and `assert_same_masks` do the same in both files; `at` and `trees` are identical.
 
-The faulty copies, and the scripts that plant, probe and run them, are in `/media/nick/Expansion/t3toolbox_work/scratch/b24_check` (`_tools/plant.py`, `probe.py`, `show.py`, `runall.sh`).
+The faulty copies, and the scripts that plant, probe and run them, are in the scratch folder `b24_check` (`_tools/plant.py`, `probe.py`, `show.py`, `runall.sh`).

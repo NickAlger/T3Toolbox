@@ -155,4 +155,4 @@ That `concatenate` inverts `segment` is stated in the docstrings and not tested 
 | `test_cut_join_reverse.py` | 32 | 16 | 137 | 0.23 |
 | `test_backend_cut_join_reverse.py` | 29 | 16 | 129 | 0.22 |
 
-The copies, the battery of inputs that each fault was checked on, and the scripts are in `/media/nick/Expansion/t3toolbox_work/scratch/v15_check` (`plant.py`, `battery.py`, `seeds.py`, `demo.py`).
+The copies, the battery of inputs that each fault was checked on, and the scripts are in the scratch folder `v15_check` (`plant.py`, `battery.py`, `seeds.py`, `demo.py`).

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 10</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 10</h1>
+<p class="meta">For Nick. 2026-12-29. The flat geometry of the cores; the second family on shared factors; a point at larger ranks; alignment of an augmented frame.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. Two questions are yours when you have time, in the table "Questions". For the state of everything, open <code>status.html</code> beside this page, and <code>report_2026-12-29.html</code> for the run as a whole.</p>
+
+<h2>Summary</h2>
+<p>Forty-three of 46 families were done with this round; round 11 finished the rest. The round cost 2.12M tokens for its four families, 0.53M each.</p>
+<p>The first drafts saw 131 of 150 faults planted blind. After one revision my own runs count all 150: 148 by each family's own files, and two faults in checks that the two shared-factors families have in common by the files of the first.</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Seconds</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>The flat geometry of the cores, <code>COREWISE</code>, plain and shared (E7)</td><td>23 + 6</td><td>508 to 506</td><td>42 of 47</td><td>47</td><td>3</td><td>209k, 229k, 25k</td></tr>
+<tr><td>Shared factors, two: <code>retract</code>, <code>project_ambient</code>, <code>transport</code> (E6)</td><td>23, in one file: the family has no backend functions of its own</td><td>477 to 515</td><td>24 of 29</td><td>27, and the other 2 by the files of the first shared-factors family</td><td>10</td><td>194k, 277k, 45k</td></tr>
+<tr><td>A point at larger ranks (F1)</td><td>17 + 17, one of them an expected failure</td><td>575 to 595</td><td>31 of 35</td><td>35</td><td>5</td><td>211k, 221k, 26k</td></tr>
+<tr><td>Alignment of an augmented frame (F2)</td><td>25 + 20, six of them expected failures</td><td>916 to 1005</td><td>34 of 39</td><td>39</td><td>6</td><td>328k, 306k, 44k</td></tr>
+</tbody>
+</table>
+
+<h2>Questions</h2>
+<table>
+<thead><tr><th>#</th><th>Row</th><th>Question</th><th>What shows it</th><th>What I did meanwhile</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>94</td><td>The two alignment functions accept an old frame that is not orthonormal, and with <code>sharing=</code> modes whose factors are not tied. Should they refuse such input, or do the work?</td><td>Run by me: with one family of cores scaled by 1.5 the returned frame has a Gram entry 2.25 where the signature states an orthonormal frame; with untied modes the new frame does not hold the old vectors, because the down core of one mode is silently replaced by that of the first mode of its group. Neither signature states a precondition, and nothing is checked</td><td>Four expected failures that pass under either remedy: the call raises <code>ValueError</code>, or the result is an orthonormal frame that holds the old one. I would state both as preconditions and check them in safe mode, as the geometries do for their frames and tied points</td></tr>
+<tr><td class="id">2</td><td>99</td><td>With <code>alternate=False</code>, may the pass that lowers the ranks stop the alignment loop?</td><td>The docs page and the ragged docstring say that pass never stops the loop. In the code it can, in both layers</td><td>The test of the stopping rule holds either way. I do not know which is meant</td></tr>
+</tbody>
+</table>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>Old ranks that are not minimal are refused by <code>augmented_base_point</code> and by both alignment functions (row 95)</td><td>Run by me: for <code>x</code> with TT ranks <code>(1, 3, 5, 1)</code>, target ranks <code>(4, 4, 4), (1, 4, 6, 1)</code> raise, and <code>(4, 4, 5), (1, 4, 5, 1)</code> work. The frontend lowers the target to minimal ranks, which fall below those of the old frame. The docs say such ranks are allowed, and the backend handles them. Held by three expected failures</td></tr>
+<tr><td class="id">B</td><td>Three keys were added to the list of known findings of CI's signature mode</td><td>One is a fault of the checking tool: it cannot check the return of <code>COREWISE.retract</code> called without masks and with a stack of vectors (row 97). Two come from the calls of question 1, whose returns do not have their stated type. The test guidelines say a finding left for later work is added by its key</td></tr>
+<tr><td class="id">C</td><td>A test of the point at larger ranks relied on two library functions choosing the same basis</td><td>Removed. A consistent sign flip of one Tucker direction, which is as correct, failed only that test</td></tr>
+<tr><td class="id">D</td><td>The case of the shared retraction that was meant to have redundant ranks had none</td><td>Making the base point removes them. The input now keeps one, and the test asserts that it does</td></tr>
+<tr><td class="id">E</td><td>An argument for the second order of the shared retraction</td><td><code>docs/retraction_order.md</code> says its argument does not cover the shared case, which is only measured. The writer gives one in its report; its checker went through it and agrees. It is on your proof list, in the report of the run</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td class="id">F</td><td>The three keys of item B are on the list, and the tests that produce them stay</td><td>Leave out the calls that produce them: <code>retract</code> without masks on a stack of vectors, and the two expected failures with a frame that is not orthonormal</td><td>Three lines of the list and three tests</td></tr>
+<tr><td class="id">G</td><td>That the unsafe shared <code>retract</code> of <code>COREWISE</code> returns the group means of <code>x + v</code> for operands that are not tied is not tested; only that the result is tied, which the signature states</td><td>Hold it to the means, which an older test called intended</td><td>One line, once a docstring says so</td></tr>
+</tbody>
+</table>
+
+<h2>What else was found in the library</h2>
+<p>Rows 94 to 100 of <code>findings.md</code>, shared with round 11. Beside the questions and item A: row 98 has the smaller faults (a negative damping accepted in an array; a leg of rank 0 that passes a check; two limitations of <code>augmented_base_point</code> that no signature states), as the agents reported them; row 99 the docstrings and messages.</p>
+
+</main>
+</body>
+</html>

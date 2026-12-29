@@ -3,7 +3,7 @@
 30 faults were planted, before the tests were opened. The tests saw 27. The three no test saw are small gaps, listed below. On the unchanged tree both files pass,
 also at two other sets of seeds, and with the tolerance tightened from 1e-9 to 1e-12. No wrong value of the library was found, also in the places no test looks.
 
-The planter, the demonstrations and the logs are in `/media/nick/Expansion/t3toolbox_work/scratch/h93_check/_tools` (`plant.py`, `demo.py`, `unseen.py`, `gaps.py`).
+The planter, the demonstrations and the logs are in the scratch folder `h93_check` (`plant.py`, `demo.py`, `unseen.py`, `gaps.py`).
 
 ## 1. The faults
 

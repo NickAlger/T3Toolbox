@@ -40,7 +40,7 @@ td.id { white-space: nowrap; font-weight: 600; }
 
 <nav><a href="#families">Families</a><a href="#issues">Issues</a><a href="#where">Where things are</a></nav>
 
-<h2 id="families">Families: 39 of 46 done, 4 in progress</h2>
+<h2 id="families">Families: 46 of 46 done</h2>
 <p>A family is a few functions tested against one definition. "Blind faults" are faults that a checker planted in the library before reading the tests; the count after the revision is from my own run against the checker's faulty copies.</p>
 <h3>A. The T3</h3>
 <table>
@@ -109,35 +109,35 @@ td.id { white-space: nowrap; font-weight: 600; }
 <tr class="done"><td class="id">E3</td><td><code>MANIFOLD.project_ambient</code>, <code>MANIFOLD.transport</code></td><td>done, round trial</td><td><code>test_project_ambient_transport.py</code></td><td>24 of 28, then 27</td></tr>
 <tr class="done"><td class="id">E4</td><td>Random draws: <code>random_orthogonal_frame</code>, <code>random_orthogonal_frame_like</code>, the three <code>randn</code></td><td>done, round 9</td><td><code>test_random_draws.py</code></td><td>38 of 45, then 43</td></tr>
 <tr class="done"><td class="id">E5</td><td>Shared factors, one: <code>has_shared_tucker_factors</code>, <code>shared(...)</code>, <code>groups</code>, <code>base_point</code>, <code>shared_frame_data</code>, <code>project_tied</code>, <code>riesz</code>, <code>inner</code>, <code>norm</code></td><td>done, round 9</td><td><code>test_shared_tied.py</code></td><td>39 of 44, then 44</td></tr>
-<tr class="now"><td class="id">E6</td><td>Shared factors, two: <code>retract</code>, <code>project_ambient</code>, <code>transport</code></td><td>in progress: round 10, with its checker</td><td></td><td></td></tr>
-<tr class="now"><td class="id">E7</td><td><code>COREWISE</code>, plain and shared</td><td>in progress: round 10, revised and in the repository, scoring</td><td></td><td></td></tr>
+<tr class="done"><td class="id">E6</td><td>Shared factors, two: <code>retract</code>, <code>project_ambient</code>, <code>transport</code></td><td>done, round 10</td><td><code>test_shared_retract_project_transport.py</code></td><td>24 of 29, then 27</td></tr>
+<tr class="done"><td class="id">E7</td><td><code>COREWISE</code>, plain and shared</td><td>done, round 10</td><td><code>test_corewise_geometry.py</code></td><td>42 of 47, then 47</td></tr>
 </tbody>
 </table>
 <h3>F. Frames at larger ranks</h3>
 <table>
 <thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
 <tbody>
-<tr class="now"><td class="id">F1</td><td>A point at larger ranks: <code>augmented_base_point</code>, <code>base_point_at_augmented_frame</code></td><td>in progress: round 10, with its checker</td><td></td><td></td></tr>
-<tr class="now"><td class="id">F2</td><td>Alignment: <code>tangent_align_augmented</code>, <code>aligned_augmented_frame</code></td><td>in progress: round 10, first draft</td><td></td><td></td></tr>
+<tr class="done"><td class="id">F1</td><td>A point at larger ranks: <code>augmented_base_point</code>, <code>base_point_at_augmented_frame</code></td><td>done, round 10</td><td><code>test_augmented_point.py</code></td><td>31 of 35, then 35</td></tr>
+<tr class="done"><td class="id">F2</td><td>Alignment: <code>tangent_align_augmented</code>, <code>aligned_augmented_frame</code></td><td>done, round 10</td><td><code>test_alignment.py</code></td><td>34 of 39, then 39</td></tr>
 </tbody>
 </table>
 <h3>G. Saving</h3>
 <table>
 <thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
 <tbody>
-<tr><td class="id">G1</td><td><code>save</code>, <code>load</code></td><td>to go, round 11</td><td></td><td></td></tr>
+<tr class="done"><td class="id">G1</td><td><code>save</code>, <code>load</code></td><td>done, round 11</td><td><code>test_save_load.py</code></td><td>27 of 30, then 30</td></tr>
 </tbody>
 </table>
 <h3>H. Backend functions that the package does not call</h3>
 <table>
 <thead><tr><th>#</th><th>Family</th><th>State</th><th>File in <code>tests/uniform/</code></th><th>Blind faults seen: first draft, then revised</th></tr></thead>
 <tbody>
-<tr><td class="id">H1</td><td>The derivatives of the inner product in the cores: <code>ut3_inner_product_corewise_transpose</code>, <code>_hessian</code>, and the sweep they share</td><td>to go, round 11</td><td></td><td></td></tr>
-<tr><td class="id">H2</td><td>Between tangent coordinates and core variations: <code>utv_corewise_lift</code>, its transpose, the lift factors, <code>ut3_corewise_frame</code></td><td>to go, round 11</td><td></td><td></td></tr>
+<tr class="done"><td class="id">H1</td><td>The derivatives of the inner product in the cores: <code>ut3_inner_product_corewise_transpose</code>, <code>_hessian</code>, and the sweep they share</td><td>done, round 11</td><td><code>test_inner_product_derivatives.py</code></td><td>19 of 27, then 27</td></tr>
+<tr class="done"><td class="id">H2</td><td>Between tangent coordinates and core variations: <code>utv_corewise_lift</code>, its transpose, the lift factors, <code>ut3_corewise_frame</code></td><td>done, round 11</td><td><code>test_corewise_lift.py</code></td><td>23 of 26, then 26</td></tr>
 </tbody>
 </table>
 
-<h2 id="issues">Issues found on the way: 93 rows</h2>
+<h2 id="issues">Issues found on the way: 100 rows</h2>
 <p>All of them, with what shows each, are in <code>findings.md</code> beside this page; the number is the row there. Nothing in the library was changed for any of them.</p>
 <h3>Waiting for your word: what is meant (13)</h3>
 <p class="small">Each is a question about what the library should do. None blocks the tests. A question gets its test once it is answered: a guessed test would say nothing when the library goes the other way.</p>
@@ -159,7 +159,7 @@ td.id { white-space: nowrap; font-weight: 600; }
 <tr><td class="id">9</td><td>the signature of frontend <code>ut3.inner</code></td><td>It does not state that <code>&#x27;open&#x27;</code> needs the same real slots in both legs; the docstring does, and the backend&#x27;s signature has a comment for its part</td><td class="small"><strong>no</strong></td><td class="small">open</td></tr>
 </tbody>
 </table>
-<h3>Wrong results, to repair after the tests (15)</h3>
+<h3>Wrong results, to repair after the tests (17)</h3>
 <p class="small">Each is reproduced, and held by an expected failure where one can be written.</p>
 <table>
 <thead><tr><th>#</th><th>Where</th><th>What</th><th>Held by a failing test?</th><th>State</th></tr></thead>
@@ -170,6 +170,8 @@ td.id { white-space: nowrap; font-weight: 600; }
 <tr><td class="id">64</td><td>the chain of a tangent at its two ends: <code>pushforward</code>, <code>ut3_pushforward_masks</code>, and the T3 of a tangent at a frame</td><td>The masks mark only the leg&#x27;s own block at each end (<code>mq[0] = mr[0]⊕False</code>, <code>mq[d] = False⊕mr[d]</code>), and <code>docs/boundary_legs.md</code> says so, for the reason that closing with ones then needs nothing special. The maintainer, 2026-12-29: the real slots have Kronecker structure, both blocks, at an end as at a cut; that matters when the ...</td><td class="small">yes: <code>test_pushforward.py</code>, test_tangent_tensor.py and their backend files</code></td><td class="small">confirmed by the maintainer, 2026-12-29: a vector whose real slots are one block does not fit a leg whose real slots are both. A design to repair after the tests. Held by an expected failure in <code>test_pushforward.py</code> and ...</td></tr>
 <tr><td class="id">83</td><td><code>tangent_to_ut3</code>, <code>utv_to_ut3</code>: a message of order ε in the chain of a tangent (with row 64)</td><td>The chain should be the coefficient of ε in <code>(a + ε a&#x27;)(X + ε dX)(b + ε b&#x27;)</code>: <code>a dX b + a&#x27; X b + a X b&#x27;</code>. <code>utv_to_ut3</code> divides the coordinates <code>V</code> and <code>H</code> by <code>s</code>, a power of 2 near their largest entry, and multiplies the last TT core by <code>s</code>. That is exact for <code>a dX b</code>, which has one coordinate in every term. The two other terms ...</td><td class="small">yes: <code>test_backend_tangent_tensor.py</code></td><td class="small">open: a wrong result once row 64 is built, to repair with it; held by an expected failure in <code>test_backend_tangent_tensor.py</code>, beside the two for row 64 in that family</td></tr>
 <tr><td class="id">90</td><td>shared factors: the two residuals (<code>ut3_sharing_residual</code>, <code>ufv_tied_coordinates_residual</code>; so <code>has_shared_tucker_factors</code> and the checks of the shared geometry)</td><td>A <code>nan</code> counts as shared or tied: with a <code>nan</code> in a real entry of the first factor of a group, <code>has_shared_tucker_factors</code> answers <code>True</code>; the residual of coordinates with a <code>nan</code> is 0. The residuals square their numbers: unrelated factors of size 1e-200 count as shared (<code>True</code>), and by the writer&#x27;s run the shared <code>retract</code> ...</td><td class="small">yes: <code>test_shared_tied.py and its backend file</code>, six tests</code></td><td class="small">open: wrong answers of a check, to repair after the tests; held by six expected failures in <code>test_shared_tied.py</code> and its backend file</td></tr>
+<tr><td class="id">94</td><td><code>tangent_align_augmented</code>, <code>aligned_augmented_frame</code>: inputs that are accepted and give a wrong result</td><td>Both functions accept an old frame that is not orthonormal, and with <code>sharing=</code> modes whose factors are not tied. Neither signature states these as preconditions and nothing checks them. Run, each expected failure called directly: with one family of cores scaled by 1.5 the returned frame has a Gram entry 2.25 where 1 is stated ...</td><td class="small">yes: <code>test_alignment.py</code>, four tests</code></td><td class="small">open: a wrong result on input that is accepted; whether to refuse such input or to do the work is a judgement for the maintainer. Held by four expected failures in <code>test_alignment.py</code>, which pass under either remedy</td></tr>
+<tr><td class="id">96</td><td><code>save</code>, <code>load</code>: a name given without <code>.npz</code> (<code>load_core_families</code>, <code>saved_kind</code> in <code>backend/base/common.py</code>; by the code every <code>load</code> of the library)</td><td><code>save(&#x27;run&#x27;, ...)</code> writes <code>run.npz</code>, and <code>load(&#x27;run&#x27;)</code> looks for <code>run</code> as it stands first. Run: with a folder named <code>run</code> beside it, <code>load(&#x27;run&#x27;)</code> raises <code>IsADirectoryError</code>; with an older saved file named <code>s</code>, <code>save(&#x27;s&#x27;, ...)</code> writes <code>s.npz</code> and <code>load(&#x27;s&#x27;)</code> returns the older object, and nothing is said. Smaller, as reported: a ...</td><td class="small">yes: <code>test_save_load.py</code></td><td class="small">open: a wrong result, to repair after the tests; held by an expected failure in <code>test_save_load.py</code></td></tr>
 <tr><td class="id">6</td><td><code>ut3.norm</code>, <code>ut3.inner</code> and the backend&#x27;s <code>ut3_norm</code>, <code>ut3_inner</code>, default path (<code>use_orthogonalization=True</code>)</td><td>Wrong where the product of the first cores leaves the floating-point range although the norm can be represented. Rank-1 cores of sizes 1e-20, 1e-30, 1e30 in single precision: 0.0, no error, where the norm is 2.83e-20; with 1e20, 1e20, 1e-30: nan where it is 2.83e10. <code>use_orthogonalization=False</code> is right in single precision. In ...</td><td class="small">yes: <code>test_backend_to_dense_norm_inner.py</code>, three tests</code></td><td class="small">open: a bug, or a limitation to state. The writer suggests evening out the scales on the default path too (<code>ut3_even_out</code>), not tried</td></tr>
 <tr><td class="id">20</td><td><code>ut3_even_out</code> / <code>t3_linalg._evening_factors</code>, and the default path of <code>ut3_norm</code></td><td>Tried in a scratch copy on 2026-12-28 (the maintainer&#x27;s idea): with <code>ut3_even_out</code> as the first step of the default path, the single-precision cases of finding 6 and the double case (1e-200, 1e-200, 1e300) are right. Two double cases still fail, (1e200, 1e200, 1e-300) and (1e-200, 1e-300, 1e300), inside the rebalancing: a core ...</td><td class="small">yes: <code>with row 6</code></td><td class="small">open: with finding 6, after the tests</td></tr>
 <tr><td class="id">32</td><td><code>ut3.norm</code> at extreme scales: finding 6 again</td><td>With the checker&#x27;s input and core factors <code>(1e200, 1e200, 1e-300)</code> the default path raises <code>LinAlgError</code>; with cores of rank one I get nan there and inf from the plain path. <code>(1e-200, 1e-200, 1e300)</code>: 0 by default, right by the plain path. The first family&#x27;s tests claimed &quot;whatever the sizes of the single cores&quot; and the ...</td><td class="small">yes: <code>with row 6</code></td><td class="small">with findings 6 and 20</td></tr>
@@ -189,7 +191,7 @@ td.id { white-space: nowrap; font-weight: 600; }
 <tr><td class="id">65</td><td>every class that holds a stack of objects, in both layers, frontend and backend</td><td>Decided by the maintainer, 2026-12-29: a stack is an array-shaped tree of objects stored in leading axes, so there is no empty stack: a tree without leaves has no shape and no kind of element. <code>stack</code> and <code>unstack</code> are then exact inverses, with the object itself as the tree of a stack <code>()</code>. To build: the classes and the ...</td><td class="small">decided; to build after the tests are written, with tests of the refusals. No test passes an empty stack of objects any more</td></tr>
 </tbody>
 </table>
-<h3>Smaller faults in behaviour (15)</h3>
+<h3>Smaller faults in behaviour (17)</h3>
 <p class="small">An argument accepted that should not be, an error of the wrong kind, a failure at an extreme. Each clear bug has a failing test; the rest are not clear enough to write one.</p>
 <table>
 <thead><tr><th>#</th><th>Where</th><th>What</th><th>Held by a failing test?</th><th>State</th></tr></thead>
@@ -209,9 +211,11 @@ td.id { white-space: nowrap; font-weight: 600; }
 <tr><td class="id">80</td><td>closing the legs: smaller faults</td><td>A leg stored with no slots (<code>r = 0</code>, supercores built by hand; the constructors store at least one) cannot be closed: <code>squash_tails</code> and <code>norm</code> raise a bare <code>IndexError</code>, while <code>to_dense</code> gives zeros (with row 42: what is meant by a width of 0). <code>ut3_squash_tails_masks</code> and <code>ufv_squash_tails_masks</code> accept a closing vector of ...</td><td class="small"><strong>no</strong></td><td class="small">open; no test (the tests take either error for the unknown word)</td></tr>
 <tr><td class="id">84</td><td><code>gauge_residual</code>, <code>is_gauged</code>, <code>utv_gauge_residual</code> (and the ragged <code>tv_gauge_residual</code>)</td><td>At a frame with an edge of width 0 the residual takes a maximum over an array with no entries and raises numpy&#x27;s <code>zero-size array to reduction operation maximum</code>. <code>gauged</code> answers there. The ragged function raises already at a rank of 0 (the writer&#x27;s run). With <code>initial=0.0</code> in the two maxima both expected failures pass (the ...</td><td class="small">yes: <code>test_gauge.py and its backend file</code></td><td class="small">open; held by an expected failure in <code>test_gauge.py</code> and in its backend file</td></tr>
 <tr><td class="id">91</td><td>the geometries: smaller faults</td><td><code>normalized</code> of a very small vector (norm below about 6e-309) is not finite: it is computed as <code>v * (1 / |v|)</code>, as rows 25, 63 and 74. <code>base_point</code> of a shared geometry fails with a bare numpy error on a T3 whose Tucker edges are stored at width 0 (with row 42; as reported). <code>inner</code> and <code>norm</code> of a shared geometry name ...</td><td class="small">yes: <code>test_manifold_metric.py (the tiny vector)</code></td><td class="small">open; the first is held by an expected failure in <code>test_manifold_metric.py</code></td></tr>
+<tr><td class="id">95</td><td><code>augmented_base_point</code>, <code>tangent_align_augmented</code>, <code>aligned_augmented_frame</code>: old ranks that are not minimal are refused</td><td>The frontend lowers the target ranks to minimal ones, which can fall below the ranks of the old frame, and then refuses them. Run: for <code>x</code> with TT ranks <code>(1, 3, 5, 1)</code> and Tucker ranks 3, <code>augmented_base_point(x, m, (4, 4, 4), (1, 4, 6, 1))</code> raises <code>ValueError</code> (<code>the target left stores are below the old frame&#x27;s</code>), and with `(4, ...</td><td class="small">yes: <code>test_augmented_point.py; test_alignment.py</code>, two tests</code></td><td class="small">open; held by an expected failure in <code>test_augmented_point.py</code> and two in <code>test_alignment.py</code></td></tr>
+<tr><td class="id">98</td><td>rounds 10 and 11: smaller faults</td><td><code>ufv_lift_factors</code> refuses a negative <code>curvature_damping</code> given as a Python number and accepts one in an array, returning a negative <code>eps</code>; a point without a stack accepts a damping of shape <code>(1,)</code>; <code>utv_corewise_lift_transpose</code> does not check the width of the left masks itself, so a misfit is refused under another function&#x27;s ...</td><td class="small"><strong>no</strong></td><td class="small">open; no tests but those that state the two limitations</td></tr>
 </tbody>
 </table>
-<h3>Docstrings, messages and docs that are wrong or stale (25)</h3>
+<h3>Docstrings, messages and docs that are wrong or stale (26)</h3>
 <p class="small">Many go with the removal of the old modules and the rewrite of the docs.</p>
 <table>
 <thead><tr><th>#</th><th>Where</th><th>What</th><th>State</th></tr></thead>
@@ -241,9 +245,10 @@ td.id { white-space: nowrap; font-weight: 600; }
 <tr><td class="id">85</td><td>messages at the legs of a tangent&#x27;s sampling: what a caller is told</td><td>The <code>dot</code> part of a message has <code>rR</code> slots on the left leg and <code>rL</code> on the right, the opposite of its <code>plain</code> part; the signatures and docstrings of the tangent sampling functions do not say so, and where <code>rL = rR</code> a <code>dot</code> part in the wrong basis cannot be refused. A closing vector of shape <code>(r,)</code> is accepted, and ...</td><td class="small">open: with row 46 and the docs</td></tr>
 <tr><td class="id">86</td><td>tangent tensor, gauge, tangent sampling: docstrings and messages</td><td>The docstring of <code>utv_gauge_residual</code> says the result is in <code>[0, 1]</code>; that holds at an orthonormal frame only, which its signature does not ask for (run: up to 1.25 at 20 random frames, in unsafe mode). <code>utv_gauge_residual</code>, <code>utv_oblique_gauge_projection</code> and <code>utv_to_dense</code> are described as mirrors or twins of the ragged ...</td><td class="small">open: with the docs</td></tr>
 <tr><td class="id">92</td><td>the geometries: docstrings and comments</td><td>The class docstring of <code>UT3TangentSupercores</code> says <code>gauged</code> picks the coordinates orthogonal to the gauge directions; that holds at an orthonormal frame only (the writer saw a normalized dot of -0.58 at a random one); the docstring of <code>gauged</code> itself is right. <code>utv_orthogonal_gauge_projection</code>, <code>utv_retract</code> and ...</td><td class="small">open: with the docs</td></tr>
+<tr><td class="id">99</td><td>rounds 10 and 11: docs, docstrings and messages</td><td><code>docs/aligned_augmented_frame.md</code> and the docstring of <code>fv_aligned_augmented_frame</code> say the pass that lowers the ranks never stops the loop; with <code>alternate=False</code> it can, in both layers (the test holds either way). <code>docs/retraction_order.md</code> says its argument does not cover the shared retraction, whose second order is only ...</td><td class="small">open: with the docs</td></tr>
 </tbody>
 </table>
-<h3>For the ledger and the shared tables (10)</h3>
+<h3>For the ledger and the shared tables (11)</h3>
 <p class="small">What an older test holds that no new file does, and laws to put in one table at the end.</p>
 <table>
 <thead><tr><th>#</th><th>Where</th><th>What</th><th>State</th></tr></thead>
@@ -258,14 +263,16 @@ td.id { white-space: nowrap; font-weight: 600; }
 <tr><td class="id">82</td><td>for the ledger, the shared tables and the tools</td><td>The older check that no backend function but the checkers calls a checker (<code>tests/backend/test_frame_consistency.py</code>) is a search of the source and names both layers: it needs a home when that file goes. The option <code>already_left_orthogonal</code> is not held by any new test: a function that ignored it would return another right ...</td><td class="small">for the ledger</td></tr>
 <tr><td class="id">87</td><td>for the ledger, the shared tables and the tools</td><td>Left out on purpose: the older test of every core of a tangent&#x27;s chain entry by entry, with the place of <code>s</code> (<code>TestTheChainOfATangent.test_every_site_is_one_block_core</code>): the cores are one of many representations, and it would forbid a repair of row 83. Results that stand only in the new tests, each with its argument in the ...</td><td class="small">for the ledger</td></tr>
 <tr><td class="id">93</td><td>for the ledger, the shared tables and the tools</td><td>What the power-of-2 scale of a tangent&#x27;s chain is for (row 83): the writer of the retraction tests found that without it results are wrong when point and vector are both near 1e-17 or both near 1e17, and stay near rounding for a point of size one with vectors from 1e-8 to 1e14 (its runs); ...</td><td class="small">for the ledger</td></tr>
+<tr><td class="id">100</td><td>for the ledger, the shared tables and the tools</td><td>Before the old tests go: the ragged half of <code>tests/test_saving.py</code> has no successor here; <code>TestUniformNormGradients</code> is about <code>jax.grad</code> through the norm and the inner product and tests none of the functions it was listed under. For the table of functions under jax: saving an object held on jax; the refusal of traced masks by ...</td><td class="small">for the ledger</td></tr>
 </tbody>
 </table>
-<h3>Tools and the reference module (2)</h3>
+<h3>Tools and the reference module (3)</h3>
 <table>
 <thead><tr><th>#</th><th>Where</th><th>What</th><th>State</th></tr></thead>
 <tbody>
 <tr><td class="id">19</td><td>the working tree&#x27;s docs check</td><td><code>tools/run_gate.sh docs-check</code> in the working tree reports 5 warnings about generated pages (<code>uniform/tucker_tensor_train/load.rst</code>, <code>save.rst</code>, the old module&#x27;s <code>PackedVectors.rst</code>, <code>UT3Masks.rst</code>). A fresh copy of the same commit passes with none, with and without the <code>to_dense</code> change: leftovers in the working tree, perhaps ...</td><td class="small">open: clean the leftovers</td></tr>
 <tr><td class="id">33</td><td><code>tests/_uniform_reference.py</code></td><td><code>random_t3(r=2)</code> fails with an obscure numpy error, since its default legs are 2 and 3. A helper for the ranks that a dense tensor needs is written in both files of the ranks family, and in several families the same lines of helpers stand in the frontend and the backend file</td><td class="small">open: what to add is shown to the maintainer first</td></tr>
+<tr><td class="id">97</td><td>the tool of CI&#x27;s signature mode (<code>tests/_properties.py</code>, <code>taken_apart</code>)</td><td>For <code>COREWISE.retract</code> called with <code>masks=None</code> and a vector that has a stack <code>K</code>, the tool cannot check the return: it puts the returned masks, which are over <code>K + C</code>, on the point, whose stack is <code>C</code> (<code>the tool cannot ask a stated property: ValueError: input operand has more dimensions than allowed by the axis remapping</code>). ...</td><td class="small">open: a fault of the tool; its key is on the list of known findings, under &quot;returns not checkable&quot;</td></tr>
 </tbody>
 </table>
 <h3>Settled, or not findings (12)</h3>
@@ -296,7 +303,7 @@ td.id { white-space: nowrap; font-weight: 600; }
 <tr><td>What a test aims for</td><td><code>docs/contributor/test_guidelines.md</code></td></tr>
 <tr><td>Every issue, in full</td><td><code>dev/units/uniform_masks/tests/findings.md</code></td></tr>
 <tr><td>The families as first proposed, with the functions and older tests of each</td><td><code>dev/units/uniform_masks/tests/families_2026-12-28.html</code></td></tr>
-<tr><td>What each round showed</td><td><code>round1_2026-12-29.html</code> to <code>round9_2026-12-29.html</code>, beside this page</td></tr>
+<tr><td>What each round showed</td><td><code>round1_2026-12-29.html</code> to <code>round11_2026-12-29.html</code>, and <code>report_2026-12-29.html</code>, the report of the whole run, beside this page</td></tr>
 <tr><td>The writers' and checkers' reports</td><td><code>dev/units/uniform_masks/tests/reports/</code></td></tr>
 <tr><td>Units opened on the way</td><td><code>dev/units/precision/</code> (U29), and notes added to <code>dev/units/equality/</code> (U27)</td></tr>
 </tbody>

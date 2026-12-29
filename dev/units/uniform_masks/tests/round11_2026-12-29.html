@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 11</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 11</h1>
+<p class="meta">For Nick. 2026-12-29. The last round: saving and loading; the derivatives of the inner product in the cores; the lift between tangent coordinates and core variations.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. One question is yours when you have time, in the table "Questions". With this round all 46 families have their tests; <code>report_2026-12-29.html</code> beside this page is the report of the run as a whole.</p>
+
+<h2>Summary</h2>
+<p>All 46 families are done. The new tests are 1547 passing tests, 53 expected failures and one skipped test, in 86 files, and take 92 seconds on a quiet machine. CI's signature mode over all of them has 14 findings, all on the list of known ones. The round cost 1.23M tokens for its three families, 0.41M each.</p>
+<p>The first drafts saw 69 of 83 faults planted blind, and after one revision my own runs count all 83. The seven that the checkers planted after reading are all seen.</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Seconds</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>Saving and loading (G1)</td><td>12 + 7, one of them an expected failure</td><td>374 to 377</td><td>27 of 30</td><td>30</td><td>5</td><td>159k, 157k, 29k</td></tr>
+<tr><td>The derivatives of the inner product in the cores (H1)</td><td>13, backend only: the package does not call these functions</td><td>236 to 292</td><td>19 of 27</td><td>27</td><td>3</td><td>178k, 176k, 28k</td></tr>
+<tr><td>The lift between tangent coordinates and core variations (H2)</td><td>27, backend only</td><td>530 to 570</td><td>23 of 26</td><td>26</td><td>3</td><td>252k, 204k, 46k</td></tr>
+</tbody>
+</table>
+
+<h2>Questions</h2>
+<table>
+<thead><tr><th>#</th><th>Row</th><th>Question</th><th>What shows it</th><th>What I did meanwhile</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>96</td><td>Should <code>ut3.load</code> go on reading files from before the kind of object was recorded in the file?</td><td>It does today, as a T3. Only a code comment states that ability, and no older test covered it</td><td>A new test fixes it, since the checker planted a fault there and nothing saw it. If such files need not load after the next release, the test and that branch of <code>load</code> can both go</td></tr>
+</tbody>
+</table>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>A name given without <code>.npz</code> is looked for as it stands first (row 96)</td><td>Run by me: <code>save('s', ...)</code> writes <code>s.npz</code>; if an older saved file named <code>s</code> lies beside it, <code>load('s')</code> returns the older object and says nothing; if a folder named <code>s</code> does, it raises <code>IsADirectoryError</code>. By the code this is every <code>load</code> of the library; I ran the uniform one. Held by an expected failure</td></tr>
+<tr><td class="id">B</td><td>The derivatives of the inner product: 8 of 27 planted faults passed the first draft</td><td>The inputs had no chain of two modes, no legs of one slot, no core of zeros, and the expected value of one test was computed from an array after the call that might have changed it. All closed; a new test holds that no function writes into its arguments</td></tr>
+<tr><td class="id">C</td><td>The lift: the tests of the default clip on singular values did not test it</td><td>The input's small singular values were about 1e-48, far below any clip. The new inputs have values about 1e-4 of the largest, which must be kept, and real rounding. As the writer reported and I did not run: where a tensor is small next to the products of its cores, rounding can exceed the default clip, in about 1 group in 100 of its rank-one points; a limit of any relative clip</td></tr>
+<tr><td class="id">D</td><td>One checker deleted its faulty copies when it was done</td><td>Its script made them again, and the scoring ran on those</td></tr>
+<tr><td class="id">E</td><td>CI</td><td>Round 8 passed, tests and docs; rounds 9 and 10 were pushed after it</td></tr>
+</tbody>
+</table>
+
+<h2>What else was found in the library</h2>
+<p>Rows 94 to 100 of <code>findings.md</code>, shared with round 10. From this round: a negative <code>curvature_damping</code> is refused as a Python number and accepted in an array; the docstring of <code>ufv_tied_lift_factors</code> asks for boundary legs of size 1, which the function neither checks nor needs; errors that speak of "x and y" where the arguments are <code>z</code> and <code>theta</code>. As the agents reported them, not run again by me.</p>
+
+<h2>Next</h2>
+<p>Nothing of the tests is left to write. What comes after is in the report of the run: the repairs that the expected failures hold, your answers to the open questions, the ledger of what the older tests held, and then the removal of the old modules, with your yes.</p>
+
+</main>
+</body>
+</html>

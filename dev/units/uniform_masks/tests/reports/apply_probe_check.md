@@ -190,4 +190,4 @@ The library is right on all of these.
 | one line: a call without `masks` raises `TypeError` | `probe_masks_default` |
 | three jet slots for the vectors of `cut_in_three` at `order=(2,)` | mark B |
 
-The copies and scripts are in `/media/nick/Expansion/t3toolbox_work/scratch/j37_check` (`plant.py`, `plant2.py`, `cases.py`, `shows.py`, `missing.py`, `look.py`).
+The copies and scripts are in the scratch folder `j37_check` (`plant.py`, `plant2.py`, `cases.py`, `shows.py`, `missing.py`, `look.py`).

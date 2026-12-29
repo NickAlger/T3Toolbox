@@ -258,7 +258,7 @@ right-orthogonal input of the test files has full rank, and gaps at the bonds, w
 
 ## How it was run
 
-Scratch folder: `/media/nick/Expansion/t3toolbox_work/scratch/k52_faults`. `faults.py` holds the 50 edits and makes the copies, `probe.py` and `extra.py`
+Scratch folder: the scratch folder `k52_faults`. `faults.py` holds the 50 edits and makes the copies, `probe.py` and `extra.py`
 are my check of each fault, `runtests.sh` runs the two test files on a copy, `demos.py` holds the inputs above. A pytest plugin printed the path of the
 imported package at the end of every run, and it was the copy each time. On the unmodified package both files pass (15 and 8 tests, 1.8 s and 1.3 s).
 numpy only.

@@ -169,4 +169,4 @@ Smaller, and not counted: masks of a T3 with another number of modes (the librar
 
 Lines that are not blank, docstrings included; module docstrings and imports are in neither column. No test takes much more than 2 s.
 
-The faults, as edits, are in `/media/nick/Expansion/t3toolbox_work/scratch/m64_check/_tools/plant.py`; the logs are in `_logs` beside it.
+The faults, as edits, are in the scratch folder `m64_check`; the logs are in `_logs` beside it.

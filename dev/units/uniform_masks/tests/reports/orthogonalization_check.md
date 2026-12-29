@@ -191,4 +191,4 @@ Also: that the input is left alone is claimed by no test. M1 was seen because th
 
 ## How to repeat it
 
-In `/media/nick/Expansion/t3toolbox_work/scratch/h26_check`: `plant.py` makes the faulty copies, `rundemo.sh <fault>` shows one beside the unchanged library, `runtests.sh <fault>` runs both files on it, `seeds.sh` runs other seeds. `results.txt` and `seeds.txt` are the outcomes.
+In the scratch folder `h26_check`: `plant.py` makes the faulty copies, `rundemo.sh <fault>` shows one beside the unchanged library, `runtests.sh <fault>` runs both files on it, `seeds.sh` runs other seeds. `results.txt` and `seeds.txt` are the outcomes.
