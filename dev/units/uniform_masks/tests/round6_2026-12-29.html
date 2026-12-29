@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 6</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 6</h1>
+<p class="meta">For Nick. 2026-12-29. Frames and what stands at them: cut, join and reverse; the two stacks; linear algebra at a frame; to and from the ragged layer.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. One question is yours when you have time, in the table "Questions". The round found two wrong results worth a look, items A and B below; both are held by failing tests and neither is repaired. For the state of everything, open <code>status.html</code> beside this page.</p>
+
+<h2>Summary</h2>
+<p>Twenty-seven of 46 families are done. All the new tests together are 944 tests and 33 expected failures in 47 seconds, with no new finding in CI's signature mode. The round cost 1.77M tokens for its four families, 0.44M each.</p>
+<p>The first drafts saw 133 of 145 faults planted blind. After one revision my own runs count all 145. The checkers planted eleven more after reading the tests; ten are seen, and one was declined on purpose (item F).</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Seconds</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>Cut, join and reverse of frames and of what stands at them (C2)</td><td>23 + 20</td><td>751 to 756</td><td>34 of 36</td><td>36</td><td>4</td><td>188k, 191k, 38k</td></tr>
+<tr><td>The stacks <code>C</code> and <code>K</code> at a frame (C3)</td><td>35 + 36, two of them expected failures</td><td>1008 to 1036</td><td>37 of 40</td><td>40</td><td>4</td><td>205k, 228k, 30k</td></tr>
+<tr><td>Linear algebra at a frame (C4)</td><td>28 + 6, two of them expected failures</td><td>534 to 572</td><td>32 of 37</td><td>37</td><td>3</td><td>230k, 193k, 26k</td></tr>
+<tr><td>To and from the ragged layer (C5)</td><td>26 + 23</td><td>678 to 685</td><td>30 of 32</td><td>32</td><td>3</td><td>188k, 197k, 54k</td></tr>
+</tbody>
+</table>
+
+<h2>The two wrong results</h2>
+
+<h3>A. Stacking points, vectors or covectors that already have a stack of frames (row 72)</h3>
+<p>Each element has a stack <code>C</code> of frames. Stacking them should put the new axes first, in the frames and in the coordinates alike. The frames get them first; the coordinates get them after <code>C</code>. With as many elements as <code>C</code> is long, the shapes still fit, nothing is said, and vectors stand at the wrong frames.</p>
+<pre><code>u, v                       # two vectors, each at C = (2,) frames
+y = ut3.UT3TangentSupercores.stack((u, v))
+
+norms of the tensors of u:   [5.124, 4.232]
+norms of the tensors of v:   [6.243, 4.855]
+norms of the tensors of y:  [[5.124, 5.029],     # should be [[5.124, 4.232],
+                             [4.257, 4.855]]     #            [6.243, 4.855]]</code></pre>
+<table>
+<thead><tr><th></th><th></th></tr></thead>
+<tbody>
+<tr><td class="id">Where</td><td>Both layers: <code>utv_stack_frame_stack</code> in the uniform backend and <code>tv_stack_frame_stack</code> in the ragged one (<code>T3Tangent.stack_frame</code>). So it is older than this unit</td></tr>
+<tr><td class="id">Cause</td><td>One line. The number of axes of <code>K</code> is read as all the stack axes of the first coordinate array, which counts <code>C</code> too. The checker repaired the line in a scratch copy: both expected failures then pass and every other test stays green</td></tr>
+<tr><td class="id">Not affected</td><td>Frames alone and masks: I ran both, and each element stands where it should. Elements without a stack, which is the ordinary use</td></tr>
+<tr><td class="id">With another number of elements</td><td>The arrays no longer fit and the class refuses them, so nothing wrong is returned</td></tr>
+<tr><td class="id">Held by</td><td>An expected failure in <code>test_frame_stacks.py</code> and one in its backend file. For the ragged layer I added one to <code>tests/test_tangent_vectors.py</code> (item G)</td></tr>
+</tbody>
+</table>
+
+<h3>B. The check that two objects are at one frame refuses frames that differ by rounding (row 73)</h3>
+<p>The frames are compared entry by entry, each relative to itself, with no absolute part. An entry that is 0 in one frame and 1e-16 in the other makes them two frames, however large the core is.</p>
+<pre><code>p, masks = ut3.MANIFOLD.base_point(x, x_masks)
+q, _     = ut3.MANIFOLD.base_point((x * 3.0) / 3.0, x_masks)     # the same point up to rounding
+ut3.tangent_add(zeros at p.frame, zeros at q.frame, masks)       # ValueError "different frames" at 20 of 50 seeds</code></pre>
+<table>
+<thead><tr><th></th><th></th></tr></thead>
+<tbody>
+<tr><td class="id">What I ran</td><td>50 seeds. The two frames differ by at most 1.4e-15 in any entry. <code>tangent_add</code> refused them at 20 seeds; <code>frame_allclose</code> called them equal at all 50. The writer saw 48 of 50 with ranks that are not minimal; I did not run that case</td></tr>
+<tr><td class="id">Where</td><td><code>safety._arrays_allclose</code>, which is <code>np.allclose</code> with <code>atol=0</code>. Every function that asks for one frame goes through it, in both layers</td></tr>
+<tr><td class="id">What is fine</td><td>Frames that differ by a common factor <code>1 + 1e-14</code> are accepted, and a test now holds that</td></tr>
+<tr><td class="id">Held by</td><td>An expected failure in <code>test_frame_linear_algebra.py</code>: an entry that is 0 in one frame and 1e-16 in the other, in cores of size 1. It asks for nothing about which tolerance is right</td></tr>
+</tbody>
+</table>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">C</td><td>The reference module got four small things for inputs at a frame (commits <code>da27052f4</code>, <code>19941b812</code>)</td><td><code>random_tangent(cls=)</code> draws covectors, or a point with any centers. <code>coordinate_real_slots</code> says which slots of those arrays are real; it was a local function of one test file. <code>random_frame(masks=)</code> draws the cores for given masks, which two writers asked for: an edge of rank 0 inside a frame, and pieces whose ends fit each other. <code>coordinate_blocks</code> reads the centers of a point. Each has a test. Three helpers in the new files went away with them</td></tr>
+<tr><td class="id">D</td><td>A weak input, found by the checker of the cut-and-join tests</td><td>The helper that drew pieces fitting end to end gave the widest slots to a middle piece whose bonds are both shared, so those slots were never real, and a join could lose them unseen. The pieces are now drawn from the masks of the whole chain, with full junk in each</td></tr>
+<tr><td class="id">E</td><td>CI on round 5's push (<code>1bbfa0aa8</code>)</td><td>Passed, tests and docs</td></tr>
+</tbody>
+</table>
+
+<h2>Questions</h2>
+<table>
+<thead><tr><th>#</th><th>Row</th><th>Question</th><th>What shows it</th><th>What I did meanwhile</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>75</td><td>What may an index of <code>tangent_unit</code> be? Three things happen today that nothing states</td><td>An index past the padded width raises numpy's <code>IndexError</code>, where the docstring says an index that is not real raises <code>ValueError</code>. A list inside the index, <code>(True, 0, (0, [0, 1, 3], 0))</code>, sets three entries to 1. A negative index counts from the end</td><td>No test. I would refuse all three, with the function's name in the error</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td class="id">F</td><td>One planted fault is left unseen on purpose: vectors at one frame get copies of the frame's arrays after conversion to ragged, where the docstring says they share them. No number changes</td><td>A test that the arrays are the same objects, which is about memory and not about what is computed</td><td>A few lines</td></tr>
+<tr><td class="id">G</td><td>A failing test for the ragged layer, in <code>tests/test_tangent_vectors.py</code>, outside <code>tests/uniform/</code>: the stacking bug of item A is in a released class and nothing held it</td><td>The findings row alone</td><td>Ten lines</td></tr>
+<tr><td class="id">H</td><td>The converters are tested core by core: the real blocks of the uniform object are the ragged arrays. That is stronger than "the tensor is kept", and it holds the converters to keeping the representation</td><td>The dense tensor only. It would say nothing about covectors, which have no tensor, or about points whose centers do not describe one</td><td>An afternoon for one agent</td></tr>
+<tr><td class="id">I</td><td>Item B is recorded as a wrong result with a failing test, not as a question to you</td><td>Ask first what the tolerance should be. The test avoids that: it asks only that 0 and 1e-16 are one number beside entries of size 1</td><td>None: move the row</td></tr>
+<tr><td class="id">J</td><td>The frontend tests of the converters assert the default widths only where the signature's comment and the backend agree (row 76). The backend file holds what the backend does</td><td>Hold the frontend to the backend's rule now, which would settle the wording by a test</td><td>One case, once the comment is corrected</td></tr>
+</tbody>
+</table>
+
+<h2>What else was found in the library</h2>
+<p>Rows 72 to 77 of <code>findings.md</code>. Beside A, B and the question, each of these was run by me:</p>
+<table>
+<thead><tr><th>Row</th><th>What</th></tr></thead>
+<tbody>
+<tr><td class="id">74</td><td>Smaller faults at a frame. <code>v / s</code> overflows for a tiny divisor, as for a T3 and for a vector of the core space (held by an expected failure). <code>zeros_like</code> of a point raises a bare <code>AttributeError</code>. <code>utv_scale</code> with a Python float passes the type check and then fails inside. <code>sum_tangents(range(2))</code> raises though the signature says a sequence. <code>stack_tangents(())</code> raises another type of error than the <code>stack</code> methods. Three backend stacking functions do not check that the arrays of one element fit each other</td></tr>
+<tr><td class="id">76</td><td>Docstrings and comments. Two statements about default widths are false for some frames: <code>t3coordinates_to_ut3coordinates</code> does not always have the widths of <code>t3frame_to_ut3frame</code>, and the default of <code>rL</code> also counts the right leg. The module docstring of <code>utv_operations.py</code> describes the old classes. The two backend joins differ: the frame's pads pieces of different widths itself, the T3's asks the caller to widen first; both frontends accept such pieces</td></tr>
+<tr><td class="id">77</td><td>For the ledger and the tools: <code>tools/planted_faults.py</code> fails on an inherited method; two identities stand only in the new tests (a vector cut in two, three pieces joined), each with its argument in the family's report</td></tr>
+</tbody>
+</table>
+
+<h2>Next</h2>
+<p>Round 7: base points, the checks on a frame, the ranks of a frame, and closing its legs (C6 to C9). Then round 8 with the tensor of a tangent, where row 64 (both blocks real at the two ends of the chain) comes in.</p>
+
+</main>
+</body>
+</html>
