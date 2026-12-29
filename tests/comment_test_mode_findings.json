@@ -82,6 +82,7 @@
   "t3toolbox.backend.algebra.utv_operations:utv_orthogonal_gauge_projection | the tool cannot ask a stated property: LookupError: tied coordinates are those their shared geometry leaves alone: ask with the base point",
   "t3toolbox.backend.algebra.utv_operations:utv_project_ut3_onto_tangent_space | the tool cannot ask a stated property: LookupError: tied coordinates are those their shared geometry leaves alone: ask with the base point",
   "t3toolbox.backend.algebra.utv_operations:utv_transport | the tool cannot ask a stated property: LookupError: tied coordinates are those their shared geometry leaves alone: ask with the base point",
-  "t3toolbox.fitting:LocalModel.batch | LocalModel.batch: the arguments do not determine the numbers of axes of F, F_in, W. A value in given settles it: given={'F': ...}."
+  "t3toolbox.fitting:LocalModel.batch | LocalModel.batch: the arguments do not determine the numbers of axes of F, F_in, W. A value in given settles it: given={'F': ...}.",
+  "t3toolbox.uniform.manifold:UT3CorewiseGeometry.retract | the tool cannot ask a stated property: ValueError: input operand has more dimensions than allowed by the axis remapping"
  ]
 }
