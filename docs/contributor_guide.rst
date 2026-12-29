@@ -16,6 +16,7 @@ Conventions for new code
    contributor/signature_style
    contributor/docstring_guidelines
    contributor/doctest_style
+   contributor/test_guidelines
    contributor/testing_strategy
    contributor/naming_rules
    contributor/scan_body_principles
