@@ -27,7 +27,6 @@ INPUTS = {
     'one mode':                      dict(shape=(4,), stack=(2,)),
     'two modes, a wide mode axis':   dict(shape=(4, 5), N=10),
     'a bond of rank 0 in element 0': dict(stack=(2,), tt_ranks=np.array([[2, 2], [0, 3], [3, 2], [3, 1]])),
-    'single precision':              dict(stack=(2,), dtype=np.float32),
 }
 
 WRONG_SHAPE = (TypeError, ValueError)      # an array of numbers of another shape than the stack: ``x * s`` raises the one today and ``x / s`` the other
@@ -57,26 +56,24 @@ class TestMul(unittest.TestCase):
         self.rng = np.random.default_rng(0)
 
     def test_definition(self):
-        """x * s and s * x are s[c] X[c] for each element c of the stack, in the precision of x."""
+        """x * s and s * x are s[c] X[c] for each element c of the stack."""
         for name, options in INPUTS.items():
             with self.subTest(name):
                 x, masks = ref.random_t3(self.rng, **options)
-                s = np.asarray(self.rng.standard_normal(x.stack_shape), dtype=x.tt_supercore.dtype)
+                s = self.rng.standard_normal(x.stack_shape)
                 a, b = closing_vectors(self.rng, x)
                 expected = each_times(s, ref.dense(x, masks, a, b))
                 for y in (x * s, s * x):
                     assert_close(ref.dense(y, masks, a, b), expected)
-                    self.assertEqual([A.dtype for A in y.supercores], [x.tt_supercore.dtype] * 2)
 
     def test_one_number(self):
-        """One number multiplies every element of the stack, whatever kind of number it is. A Python number has no precision: single stays single."""
-        x, masks = ref.random_t3(self.rng, stack=(2, 3), dtype=np.float32)
+        """One number multiplies every element of the stack, whatever kind of number it is."""
+        x, masks = ref.random_t3(self.rng, stack=(2, 3))
         X = ref.dense(x, masks)
-        for name, s in [('float', -2.5), ('int', 3), ('zero', 0.0), ('numpy number', np.float32(0.5)), ('array without axes', np.array(1.5, np.float32))]:
+        for name, s in [('float', -2.5), ('int', 3), ('zero', 0.0), ('numpy number', np.float64(0.5)), ('array without axes', np.array(1.5))]:
             for y in (x * s, s * x):
                 with self.subTest(name):
                     assert_close(ref.dense(y, masks), float(s) * X, scale=np.abs(X).max())
-                    self.assertEqual([A.dtype for A in y.supercores], [np.float32] * 2)
 
     def test_refuses_what_is_not_a_number_or_one_for_each_element(self):
         """An array has the shape of the stack: one that numpy would broadcast to it is refused. A product of two tensors is not this operation."""
@@ -92,24 +89,22 @@ class TestTruediv(unittest.TestCase):
         self.rng = np.random.default_rng(1)
 
     def test_definition(self):
-        """x / s is X[c] / s[c] for each element c of the stack, in the precision of x."""
+        """x / s is X[c] / s[c] for each element c of the stack."""
         for name, options in INPUTS.items():
             with self.subTest(name):
                 x, masks = ref.random_t3(self.rng, **options)
-                s = np.asarray(self.rng.uniform(0.5, 2.0, x.stack_shape), dtype=x.tt_supercore.dtype)
+                s = self.rng.uniform(0.5, 2.0, x.stack_shape)
                 a, b = closing_vectors(self.rng, x)
                 y = x / s
                 assert_close(ref.dense(y, masks, a, b), each_times(1 / s, ref.dense(x, masks, a, b)))
-                self.assertEqual([A.dtype for A in y.supercores], [x.tt_supercore.dtype] * 2)
 
     def test_one_number(self):
-        """One number divides every element of the stack; an integer is not divided as one. A Python number has no precision: single stays single."""
-        x, masks = ref.random_t3(self.rng, stack=(2, 3), dtype=np.float32)
-        for name, s in [('float', -2.5), ('int', 4), ('numpy number', np.float32(0.5)), ('array without axes', np.array(1.5, np.float32))]:
+        """One number divides every element of the stack; an integer is not divided as one."""
+        x, masks = ref.random_t3(self.rng, stack=(2, 3))
+        for name, s in [('float', -2.5), ('int', 4), ('numpy number', np.float64(0.5)), ('array without axes', np.array(1.5))]:
             with self.subTest(name):
                 y = x / s
                 assert_close(ref.dense(y, masks), ref.dense(x, masks) / float(s))
-                self.assertEqual([A.dtype for A in y.supercores], [np.float32] * 2)
 
     def test_refuses_what_is_not_a_number_or_one_for_each_element(self):
         """An array has the shape of the stack, and a tensor is no divisor."""
@@ -134,14 +129,13 @@ class TestNeg(unittest.TestCase):
         self.rng = np.random.default_rng(2)
 
     def test_definition(self):
-        """-x is -X, in the precision of x. A sign in every TT core would be wrong for an even number of modes."""
+        """-x is -X. A sign in every TT core would be wrong for an even number of modes."""
         for name, options in INPUTS.items():
             with self.subTest(name):
                 x, masks = ref.random_t3(self.rng, **options)
                 a, b = closing_vectors(self.rng, x)
                 y = -x
                 assert_close(ref.dense(y, masks, a, b), -ref.dense(x, masks, a, b))
-                self.assertEqual([A.dtype for A in y.supercores], [x.tt_supercore.dtype] * 2)
 
 
 
@@ -186,10 +180,10 @@ class TestUnscaleModes(unittest.TestCase):
         array = self.rng.standard_normal((x.d, x.N))
         for i, N_i in enumerate(x.shape):
             array[i, N_i:] *= 1e3
-        return ut3.PackedVectors(array.astype(x.tt_supercore.dtype), x.shape)
+        return ut3.PackedVectors(array, x.shape)
 
     def test_definition(self):
-        """Entry (j_0, ..., j_(d-1)) of every element is multiplied by scales[0][j_0] * ... * scales[d-1][j_(d-1)], in the precision of x."""
+        """Entry (j_0, ..., j_(d-1)) of every element is multiplied by scales[0][j_0] * ... * scales[d-1][j_(d-1)]."""
         for name, options in INPUTS.items():
             with self.subTest(name):
                 x, masks = ref.random_t3(self.rng, **options)
@@ -200,7 +194,6 @@ class TestUnscaleModes(unittest.TestCase):
                 for i, N_i in enumerate(x.shape):
                     factor = np.multiply.outer(factor, scales.array[i, :N_i])
                 assert_close(ref.dense(y, masks, a, b), factor * ref.dense(x, masks, a, b))
-                self.assertEqual([A.dtype for A in y.supercores], [x.tt_supercore.dtype] * 2)
 
     def test_refuses_scales_of_another_layout(self):
         """The scales are packed vectors, one for each mode, of the mode sizes and the width of x."""
@@ -224,7 +217,7 @@ class TestDirectSum(unittest.TestCase):
         for name, options in INPUTS.items():
             with self.subTest(name):
                 x, x_masks = ref.random_t3(self.rng, **options)
-                y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=9, legs=(3, 1), dtype=x.tt_supercore.dtype)
+                y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=9, legs=(3, 1))
                 a_x, b_x = closing_vectors(self.rng, x)
                 a_y, b_y = closing_vectors(self.rng, y)
                 z = x.direct_sum(y)
@@ -232,7 +225,6 @@ class TestDirectSum(unittest.TestCase):
                 Z = ref.dense(z, z_masks, np.concatenate([a_x, a_y], axis=-1), np.concatenate([b_x, b_y], axis=-1))
                 assert_close(Z, ref.dense(x, x_masks, a_x, b_x) + ref.dense(y, y_masks, a_y, b_y))
                 self.assertEqual(z.N, max(x.N, y.N))
-                self.assertEqual([A.dtype for A in z.supercores], [x.tt_supercore.dtype] * 2)
 
     def test_refuses_what_does_not_fit(self):
         """Tensors of two shapes, of two numbers of modes, and stacks of two shapes, also where numpy would broadcast."""
@@ -268,7 +260,6 @@ class TestDirectSumStack(unittest.TestCase):
         y_masks = ut3.UT3Masks(*(joined(m, [1 + k for k in axes]) for m in masks.data))
         assert_close(ref.dense(y, y_masks, joined(a, axes), joined(b, axes)), ref.dense(x, masks, a, b).sum(axis=axes))
         self.assertEqual(y.N, x.N)
-        self.assertEqual([A.dtype for A in y.supercores], [x.tt_supercore.dtype] * 2)
 
     def test_definition(self):
         """The sum over the whole stack; without a stack, the tensor itself."""

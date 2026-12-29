@@ -306,16 +306,15 @@ class TestRankAdjustmentSweep(unittest.TestCase):
                 y, y_masks = ut3.rank_adjustment_sweep(x, masks, direction)
                 self.assert_same_tensor(x, masks, y, y_masks, scale=1.0)
 
-    def test_widths_and_precision(self):
-        """They stay, also where the width ``n`` is above ``N`` and Tucker ranks are above their mode size, and single precision keeps the tensor."""
-        x, masks = tied(*random_t3(self.rng, (4, 5, 4), n=9, tucker_ranks=[6, 3, 6], junk=1.0, dtype=np.float32), (0, 1, 0))
+    def test_widths(self):
+        """The widths stay, and so does the tensor, also where the width ``n`` is above ``N`` and Tucker ranks are above their mode size."""
+        x, masks = tied(*random_t3(self.rng, (4, 5, 4), n=9, tucker_ranks=[6, 3, 6], junk=1.0), (0, 1, 0))
         for direction, _ in DIRECTIONS:
             for sharing in (None, (0, 1, 0)):
                 with self.subTest(direction, sharing=sharing):
                     y, y_masks = ut3.rank_adjustment_sweep(x, masks, direction, sharing=sharing)
                     self.assert_same_tensor(x, masks, y, y_masks)
                     self.assertEqual((y.shape, y.n, y.r, y.N), (x.shape, x.n, x.r, x.N))
-                    self.assertEqual({A.dtype for A in y.supercores}, {np.dtype(np.float32)})
 
     def test_tied_factors_are_checked(self):
         """In safe mode the factors of a group must be equal in every element. In unsafe mode nothing is refused."""

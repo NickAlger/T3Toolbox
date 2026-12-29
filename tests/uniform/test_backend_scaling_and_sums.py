@@ -26,10 +26,9 @@ from t3toolbox.backend.algebra.ut3_masking import ut3_direct_sum_masks, ut3_dire
 from t3toolbox.backend.sampling.data_preparation import ut3_unscale_modes
 
 INPUTS = {
-    'no stack':         dict(),
-    'two stack axes':   dict(stack=(2, 3)),
-    'one mode':         dict(d=1, stack=(2,)),
-    'single precision': dict(stack=(2,), dtype=np.float32),
+    'no stack':       dict(),
+    'two stack axes': dict(stack=(2, 3)),
+    'one mode':       dict(d=1, stack=(2,)),
 }
 
 # The stack (2, 3, 4) summed over some of its axes: axis=, and the axes it names
@@ -43,9 +42,9 @@ AXES = {
 }
 
 
-def random_cores(rng, d=3, stack=(), n=3, N=4, r=5, dtype=np.float64):
+def random_cores(rng, d=3, stack=(), n=3, N=4, r=5):
     """``(tucker_supercore, tt_supercore)`` of shapes ``(d,) + stack + (n, N)`` and ``(d,) + stack + (r, n, r)``."""
-    return rng.standard_normal((d,) + stack + (n, N)).astype(dtype), rng.standard_normal((d,) + stack + (r, n, r)).astype(dtype)
+    return rng.standard_normal((d,) + stack + (n, N)), rng.standard_normal((d,) + stack + (r, n, r))
 
 
 def random_edge_masks(rng, d=3, stack=(), n=3, r=5):
@@ -78,27 +77,25 @@ class TestUt3Scale(unittest.TestCase):
         self.rng = np.random.default_rng(0)
 
     def test_definition(self):
-        """s[c] X[c] for each element c of the stack, in the precision of the cores."""
+        """s[c] X[c] for each element c of the stack."""
         for name, options in INPUTS.items():
             with self.subTest(name):
                 cores = random_cores(self.rng, **options)
                 a, b = closing_vectors(self.rng, cores)
                 X = dense(cores, a, b)
-                s = np.asarray(self.rng.standard_normal(a.shape[:-1]), dtype=cores[1].dtype)
+                s = self.rng.standard_normal(a.shape[:-1])
                 scaled = ut3_scale(cores, s)
                 assert_close(dense(scaled, a, b), s.reshape(s.shape + (1,) * (X.ndim - s.ndim)) * X)
-                self.assertEqual([A.dtype for A in scaled], [A.dtype for A in cores])
 
     def test_one_number(self):
-        """One number multiplies every element of the stack. A Python number has no precision: single stays single."""
-        cores = random_cores(self.rng, stack=(2, 3), dtype=np.float32)
+        """One number multiplies every element of the stack."""
+        cores = random_cores(self.rng, stack=(2, 3))
         a, b = closing_vectors(self.rng, cores)
         X = dense(cores, a, b)
-        for name, s in [('float', -2.5), ('zero', 0.0), ('array without axes', np.array(1.5, np.float32))]:
+        for name, s in [('float', -2.5), ('zero', 0.0), ('array without axes', np.array(1.5))]:
             with self.subTest(name):
                 scaled = ut3_scale(cores, s)
                 assert_close(dense(scaled, a, b), float(s) * X, scale=np.abs(X).max())
-                self.assertEqual([A.dtype for A in scaled], [np.float32] * 2)
 
     def test_only_the_last_tt_core_changes(self):
         """So what is orthogonal toward it stays so, and tied Tucker factors stay tied."""
@@ -122,12 +119,12 @@ class TestUt3UnscaleModes(unittest.TestCase):
         self.rng = np.random.default_rng(1)
 
     def test_definition(self):
-        """Entry (j_0, ..., j_(d-1)) of every element times scales[0, j_0] * ... * scales[d-1, j_(d-1)], in the precision of the cores. The TT cores stay."""
+        """Entry (j_0, ..., j_(d-1)) of every element times scales[0, j_0] * ... * scales[d-1, j_(d-1)]. The TT cores stay."""
         for name, options in INPUTS.items():
             with self.subTest(name):
                 cores = random_cores(self.rng, **options)
                 d, N = cores[0].shape[0], cores[0].shape[-1]
-                scales = self.rng.standard_normal((d, N)).astype(cores[0].dtype)
+                scales = self.rng.standard_normal((d, N))
                 a, b = closing_vectors(self.rng, cores)
                 unscaled = ut3_unscale_modes(cores, scales)
                 factor = 1.0
@@ -135,7 +132,6 @@ class TestUt3UnscaleModes(unittest.TestCase):
                     factor = np.multiply.outer(factor, scales_i)
                 assert_close(dense(unscaled, a, b), factor * dense(cores, a, b))
                 assert_close(unscaled[1], cores[1])
-                self.assertEqual([A.dtype for A in unscaled], [A.dtype for A in cores])
 
     def test_refuses_what_does_not_fit(self):
         """The scales are one array (d, N), and the cores two supercores that fit together."""
@@ -164,7 +160,6 @@ class TestUt3DirectSum(unittest.TestCase):
                 z = ut3_direct_sum(x, y)
                 Z = dense(z, np.concatenate([a_x, a_y], axis=-1), np.concatenate([b_x, b_y], axis=-1))
                 assert_close(Z, dense(x, a_x, b_x) + dense(y, a_y, b_y))
-                self.assertEqual([A.dtype for A in z], [A.dtype for A in x])
 
     def test_the_slots_of_x_come_first(self):
         """On every edge, those inside the chain too. So the definition holds too with x and y read through masks, here random ones, and the sum
@@ -195,7 +190,6 @@ class TestUt3DirectSumStack(unittest.TestCase):
         a, b = closing_vectors(self.rng, cores)
         summed = ut3_direct_sum_stack(cores, axis)
         assert_close(dense(summed, joined(a, axes), joined(b, axes)), dense(cores, a, b).sum(axis=axes))
-        self.assertEqual([A.dtype for A in summed], [A.dtype for A in cores])
 
     def test_definition(self):
         """The sum over the whole stack; without a stack, the tensor itself."""

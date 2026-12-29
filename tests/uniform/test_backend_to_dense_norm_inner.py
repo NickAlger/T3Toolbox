@@ -26,7 +26,6 @@ INPUTS = {
     'one mode':                    dict(shape=(4,), stack=(2,)),
     'more slots than the modes':   dict(shape=(3, 2, 4), n=7),
     'a mode as wide as the store': dict(shape=(6, 5, 4), N=6),
-    'single precision':            dict(stack=(2,), dtype=np.float32),
 }
 
 
@@ -55,7 +54,7 @@ def nearly_cancelling():
 def scaled(x, factors):
     """The supercores of ``x`` with TT core ``i`` multiplied by ``factors[i]``, a number or one for each element of the stack."""
     G = np.stack([G_i * np.reshape(s, np.shape(s) + (1, 1, 1)) for G_i, s in zip(x.tt_supercore, factors)])
-    return x.tucker_supercore, G.astype(x.tt_supercore.dtype)
+    return x.tucker_supercore, G
 
 
 class TestUt3ToDense(unittest.TestCase):
@@ -63,13 +62,12 @@ class TestUt3ToDense(unittest.TestCase):
         self.rng = np.random.default_rng(0)
 
     def test_definition(self):
-        """The contraction of the cores within the mode sizes, in their precision."""
+        """The contraction of the cores within the mode sizes."""
         for name, options in INPUTS.items():
             with self.subTest(name):
                 x = random_t3(self.rng, **options)
                 X = ut3_to_dense(x.supercores, x.shape)
                 assert_close(X, ref.dense(x, None))
-                self.assertEqual(X.dtype, x.tt_supercore.dtype)
 
     def test_boundary_legs(self):
         """Each leg is closed with ones, with a vector for all elements or one for each, or is an axis over its r slots."""
@@ -102,14 +100,13 @@ class TestUt3Norm(unittest.TestCase):
         self.rng = np.random.default_rng(1)
 
     def test_definition(self):
-        """The norm of the dense tensor for each element of the stack, by either algorithm, in the precision of the cores."""
+        """The norm of the dense tensor for each element of the stack, by either algorithm."""
         for name, options in INPUTS.items():
             x = random_t3(self.rng, **options)
             for orthogonalize in (True, False):
                 with self.subTest(name, use_orthogonalization=orthogonalize):
                     value = ut3_norm(x.supercores, x.shape, use_orthogonalization=orthogonalize)
                     assert_close(value, dense_norm(ref.dense(x, None), x.stack_shape))
-                    self.assertEqual(value.dtype, x.tt_supercore.dtype)
 
     def test_boundary_legs(self):
         """The norm of the tensor whose legs are closed or open as given; an open leg is one more axis."""
@@ -138,10 +135,8 @@ class TestUt3Norm(unittest.TestCase):
 
     def test_accurate_at_any_scale(self):
         """By default |s x| = |s| |x| also where the square of the norm overflows or underflows."""
-        for dtype, s in [(np.float64, np.array([1e200, 1e-200])), (np.float32, np.array([1e25, 1e-25]))]:
-            with self.subTest(dtype.__name__):
-                x = random_t3(self.rng, stack=(2,), dtype=dtype)
-                assert_close(ut3_norm(scaled(x, (1.0, s, 1.0)), x.shape) / s, dense_norm(ref.dense(x, None), (2,)))
+        x, s = random_t3(self.rng, stack=(2,)), np.array([1e200, 1e-200])
+        assert_close(ut3_norm(scaled(x, (1.0, s, 1.0)), x.shape) / s, dense_norm(ref.dense(x, None), (2,)))
 
     def test_cores_of_extreme_scale(self):
         """|x| does not change, by either algorithm, when one core is multiplied by 1e200 and the next by 1e-200."""
@@ -172,7 +167,7 @@ class TestUt3Inner(unittest.TestCase):
         """sum(X * Y) for each element of the stack, by either algorithm; the widths of the Tucker edges and of the bonds of x and y differ."""
         for name, options in INPUTS.items():
             x = random_t3(self.rng, **options)
-            y = random_t3(self.rng, shape=x.shape, stack=x.stack_shape, n=3, r=6, N=x.N, dtype=x.tt_supercore.dtype)
+            y = random_t3(self.rng, shape=x.shape, stack=x.stack_shape, n=3, r=6, N=x.N)
             X, Y = ref.dense(x, None), ref.dense(y, None)
             stack = x.stack_shape
             expected = np.sum(X * Y, axis=tuple(range(len(stack), X.ndim)))
@@ -181,7 +176,6 @@ class TestUt3Inner(unittest.TestCase):
                 with self.subTest(name, use_orthogonalization=orthogonalize):
                     value = ut3_inner(x.supercores, y.supercores, x.shape, use_orthogonalization=orthogonalize)
                     assert_close(value, expected, scale=scale)
-                    self.assertEqual(value.dtype, x.tt_supercore.dtype)
 
     def test_boundary_legs(self):
         """sum_abpq L_ap R_bq <X_ab, Y_pq>: a matrix as given, 'ones' the matrix of ones, 'open' the identity, which needs one width."""

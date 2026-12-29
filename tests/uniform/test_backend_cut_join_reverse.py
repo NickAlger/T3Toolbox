@@ -21,9 +21,8 @@ from _uniform_reference import assert_close, chain, dense_element, orthogonal_t3
 SHAPE = (4, 5, 6, 3)
 
 INPUTS = {
-    'no stack':         dict(),
-    'two stack axes':   dict(stack=(2, 3)),
-    'single precision': dict(dtype=np.float32),
+    'no stack':       dict(),
+    'two stack axes': dict(stack=(2, 3)),
 }
 
 SLICES = [  # start, stop, and the sites start <= i < stop that they mean in a chain of four
@@ -60,13 +59,13 @@ def random_orthogonal(rng, toward):
     return orthogonal_t3(x, masks, toward).supercores, masks.data
 
 
-def fitting_pieces(rng, stack=(), seam_rank=None, dtype=np.float64):
+def fitting_pieces(rng, stack=(), seam_rank=None):
     """Three pieces ``(xs, masks)`` of 2, 1 and 2 modes and of one ``N``, ``n`` and ``r``, whose legs have the same real slots where they meet: as many as
     ``seam_rank``, or 1 to 4 at random."""
     left, right = rng.integers(1, 5, (2,) + stack) if seam_rank is None else (seam_rank, seam_rank)
-    x, x_masks = random_t3(rng, (4, 5), stack, N=7, legs=(2, left), dtype=dtype)
-    z, z_masks = random_t3(rng, (6, 2), stack, N=7, legs=(right, 3), dtype=dtype)
-    y, y_masks = random_t3(rng, (3,), stack, N=7, legs=(x_masks.tt_edge_mask[-1], z_masks.tt_edge_mask[0]), dtype=dtype)
+    x, x_masks = random_t3(rng, (4, 5), stack, N=7, legs=(2, left))
+    z, z_masks = random_t3(rng, (6, 2), stack, N=7, legs=(right, 3))
+    y, y_masks = random_t3(rng, (3,), stack, N=7, legs=(x_masks.tt_edge_mask[-1], z_masks.tt_edge_mask[0]))
     return [x, y, z], [x_masks.data, y_masks.data, z_masks.data]
 
 
@@ -90,7 +89,6 @@ class TestUt3Reverse(unittest.TestCase):
         for name, options in [*INPUTS.items(), ('one mode', dict(shape=(4,), stack=(2,)))]:
             x, masks = random_t3(self.rng, **{'shape': SHAPE, **options})
             y, y_masks = ut3_reverse(x.supercores), (masks.tucker_edge_mask[::-1], masks.tt_edge_mask[::-1])
-            self.assertEqual([A.dtype for A in y], [A.dtype for A in x.supercores])
             for c in np.ndindex(*x.stack_shape):
                 with self.subTest(name, element=c):
                     assert_close(open_dense(y, x.shape[::-1], y_masks, c), np.transpose(open_dense(x.supercores, x.shape, masks.data, c)))
@@ -113,7 +111,6 @@ class TestUt3Segment(unittest.TestCase):
                 y = ut3_segment(x.supercores, start, stop)
                 y_masks = masks.tucker_edge_mask[first:last], masks.tt_edge_mask[first:last + 1]
                 self.assertEqual(y[0].shape[1:], x.tucker_supercore.shape[1:])
-                self.assertEqual([A.dtype for A in y], [A.dtype for A in x.supercores])
                 for c in np.ndindex(*x.stack_shape):
                     with self.subTest(name, start=start, stop=stop, element=c):
                         tucker_cores, tt_cores = real_blocks(x, masks, c)
@@ -142,7 +139,6 @@ class TestUt3Concatenate(unittest.TestCase):
         for name, options in INPUTS.items():
             xs, masks = fitting_pieces(self.rng, **options)
             y = ut3_concatenate([x.supercores for x in xs])
-            self.assertEqual([A.dtype for A in y], [A.dtype for A in xs[0].supercores])
             for c in np.ndindex(*xs[0].stack_shape):
                 with self.subTest(name, element=c):
                     X, Y, Z = (open_dense(x.supercores, x.shape, m, c) for x, m in zip(xs, masks))

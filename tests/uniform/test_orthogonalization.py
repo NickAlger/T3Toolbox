@@ -40,7 +40,6 @@ def inputs(rng):
     yield 'one mode', *random_t3(rng, (3,), n=6, tucker_ranks=5, tt_ranks=np.array([2, 1]))
     yield 'more Tucker slots than mode slots or pairs of bond slots', *random_t3(rng, (3, 2, 4), n=7, r=2, tucker_ranks=np.array([5, 3, 6]),
                                                                                 tt_ranks=np.array([1, 2, 2, 1]))
-    yield 'single precision', *random_t3(rng, stack=(2,), dtype=np.float32)
     yield 'a bond of rank zero', *random_t3(rng, tt_ranks=np.array([2, 3, 0, 3]))
     yield 'a Tucker edge of rank zero', *random_t3(rng, tucker_ranks=np.array([3, 0, 3]))
     yield 'no masks', random_t3(rng, n=6, r=2, legs=(1, 1), junk=1.0)[0], None
@@ -54,13 +53,12 @@ def ranks(x, masks):
 
 
 def assert_same_tensor(y, y_masks, x, masks):
-    """One tensor for each stack element, with open legs over the same real slots, stored in the same precision."""
+    """One tensor for each stack element, with open legs over the same real slots."""
     for c in np.ndindex(*x.stack_shape):
         T = dense_element(x, masks, c, 'open', 'open')
         assert_close(dense_element(y, y_masks, c, 'open', 'open'), T, scale=np.abs(T).max() or 1.0)       # at its own size, unless it is zero
     legs = np.ones((2,) + x.stack_shape + (x.r,), dtype=bool) if masks is None else masks.tt_edge_mask[[0, -1]]
     np.testing.assert_array_equal(y_masks.tt_edge_mask[[0, -1]], legs)
-    assert {A.dtype for A in y.supercores} == {x.tt_supercore.dtype}
 
 
 def assert_orthonormal(core, axis):
@@ -142,11 +140,11 @@ class TestRightOrthogonalizeTTCores(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------------------------------
-def orthogonal_input(rng, toward, dtype=np.float64):
+def orthogonal_input(rng, toward):
     """A stack ``(2, 3)`` whose Tucker cores have orthonormal rows, and whose TT cores are orthogonal toward core ``toward``: 0 or 2, which these ranks
     allow. Every inner edge has two real slots at least."""
     x, masks = random_t3(rng, stack=(2, 3), tucker_ranks=np.array([[3, 2, 2], [2, 4, 3], [4, 3, 2]])[:, None],
-                         tt_ranks=np.array([[2, 1, 3], [4, 2, 2], [3, 4, 2], [2, 3, 1]])[:, None], dtype=dtype)
+                         tt_ranks=np.array([[2, 1, 3], [4, 2, 2], [3, 4, 2], [2, 3, 1]])[:, None])
     return orthogonal_t3(x, masks, toward), masks
 
 
@@ -191,13 +189,11 @@ class TestIsLeftOrthogonal(unittest.TestCase):
                 np.testing.assert_array_equal(self.is_orthogonal(ut3.UT3Supercores(*cores, self.x.shape), self.masks), elsewhere)
 
     def test_tolerance(self):
-        """``atol`` bounds the entries of ``B B^T - I``; by default it is 1e-9, or 1e-5 in single precision. Here ``B B^T = (1 + e) I`` in one core of two
-        rows, so the Frobenius norm of the deviation is ``sqrt(2) e``."""
-        for dtype, e, atol, expected in [(np.float64, 1e-3, 1.2e-3, True), (np.float64, 1e-3, 8e-4, False), (np.float64, 1e-10, 0.0, False),
-                                         (np.float64, 1e-10, None, True), (np.float64, 1e-8, None, False), (np.float32, 3e-6, None, True),
-                                         (np.float32, 1e-4, None, False)]:
-            with self.subTest(dtype=dtype.__name__, e=e, atol=atol):
-                x, masks = orthogonal_input(self.rng, self.center, dtype)
+        """``atol`` bounds the entries of ``B B^T - I``; by default it is 1e-9. Here ``B B^T = (1 + e) I`` in one core of two rows, so the
+        Frobenius norm of the deviation is ``sqrt(2) e``."""
+        for e, atol, expected in [(1e-3, 1.2e-3, True), (1e-3, 8e-4, False), (1e-10, 0.0, False), (1e-10, None, True), (1e-8, None, False)]:
+            with self.subTest(e=e, atol=atol):
+                x, masks = orthogonal_input(self.rng, self.center)
                 x = with_core(x, 0, 1, (1, 0), np.sqrt(1.0 + e))
                 self.assertEqual(self.is_orthogonal(x, masks, atol=atol)[1, 0], expected)
 

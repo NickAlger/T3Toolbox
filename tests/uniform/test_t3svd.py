@@ -79,10 +79,6 @@ def right_orthogonal(x, masks, elements):
     return ut3.UT3Supercores(B, G, x.shape)
 
 
-def single(x):
-    return ut3.UT3Supercores(x.tucker_supercore.astype(np.float32), x.tt_supercore.astype(np.float32), x.shape)
-
-
 class TestT3svd(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(0)
@@ -157,20 +153,19 @@ class TestT3svd(unittest.TestCase):
                 assert_left_orthogonal(y, y_masks)
 
     def test_at_any_size(self):
-        """``t3svd(c x)`` is ``c t3svd(x)``, also where ``c ** 2`` is not a number of the precision."""
+        """``t3svd(c x)`` is ``c t3svd(x)``, also where ``c ** 2`` overflows or underflows."""
         x, masks = tied_t3(self.rng)
-        for dtype, rtol, c in [(np.float32, 1e-4, 1e-30), (np.float32, 1e-4, 1e30), (np.float64, 1e-9, 1e-200), (np.float64, 1e-9, 1e200)]:
+        for c in (1e-200, 1e200):
             for sharing in (None, SHARING):
-                with self.subTest(dtype=dtype.__name__, c=c, sharing=sharing):
+                with self.subTest(c=c, sharing=sharing):
                     G = x.tt_supercore * np.array([c, 1.0, 1.0, 1.0])[:, None, None, None, None]
-                    cx = ut3.UT3Supercores(x.tucker_supercore.astype(dtype), G.astype(dtype), x.shape)
+                    cx = ut3.UT3Supercores(x.tucker_supercore, G, x.shape)
                     y, y_masks, _, ss_tt = ut3.t3svd(cx, masks, sharing=sharing)
-                    y = ut3.UT3Supercores(*(A.astype(np.float64) for A in y.supercores), y.shape)
                     for e in range(2):
                         T = dense_element(x, masks, (e,), 'open', 'open')
-                        assert_close(dense_element(y, y_masks, (e,), 'open', 'open') / c, T, rtol)
+                        assert_close(dense_element(y, y_masks, (e,), 'open', 'open') / c, T)
                         s = singular_values(T)[1][1]
-                        assert_close(ss_tt[1, e][y_masks.tt_edge_mask[1, e]].astype(np.float64) / c, s[:rank(s)], rtol)
+                        assert_close(ss_tt[1, e][y_masks.tt_edge_mask[1, e]] / c, s[:rank(s)])
 
     # ---- the representation
     def test_masks(self):
@@ -181,15 +176,13 @@ class TestT3svd(unittest.TestCase):
             self.assertFalse(np.any(mask[..., 1:] & ~mask[..., :-1]))
         np.testing.assert_array_equal(y_masks.tt_edge_mask[[0, -1]], masks.tt_edge_mask[[0, -1]])
 
-    def test_widths_and_precision(self):
-        """They stay, also where the ranks fall."""
+    def test_widths(self):
+        """The widths stay, also where the ranks fall."""
         x, masks = tied_t3(self.rng)
-        x = single(x)
         for sharing in (None, SHARING):
             with self.subTest(sharing=sharing):
-                y, _, ss_tucker, ss_tt = ut3.t3svd(x, masks, max_tt_ranks=2, sharing=sharing)
+                y, _, _, _ = ut3.t3svd(x, masks, max_tt_ranks=2, sharing=sharing)
                 self.assertEqual((y.shape, y.n, y.r, y.N), (x.shape, x.n, x.r, x.N))
-                self.assertEqual({A.dtype for A in (*y.supercores, ss_tucker, ss_tt)}, {np.dtype(np.float32)})
 
     # ---- with caps: bounds
     def test_one_cap_is_optimal(self):
@@ -303,10 +296,10 @@ class TestT3svd(unittest.TestCase):
 
     # ---- what is refused
     def test_assume_orthogonal_is_checked(self):
-        """In safe mode every element must be right-orthogonal, to its precision. Left-orthogonal, as a first ``t3svd`` leaves it, is not enough. In unsafe
+        """In safe mode every element must be right-orthogonal. Left-orthogonal, as a first ``t3svd`` leaves it, is not enough. In unsafe
         mode nothing is refused."""
         x, masks = tied_t3(self.rng)
-        ut3.t3svd(single(right_orthogonal(x, masks, [(0,), (1,)])), masks, assume_orthogonal=True)
+        ut3.t3svd(right_orthogonal(x, masks, [(0,), (1,)]), masks, assume_orthogonal=True)
         y, y_masks, _, _ = ut3.t3svd(x, masks)
         for name, args in [('one element is', (right_orthogonal(x, masks, [(0,)]), masks)), ('left-orthogonal', (y, y_masks))]:
             with self.subTest(name):

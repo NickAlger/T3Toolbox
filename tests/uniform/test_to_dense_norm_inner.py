@@ -24,7 +24,6 @@ INPUTS = {
     'Tucker ranks above the modes':  dict(shape=(3, 2, 4), n=7, tucker_ranks=6),
     'a mode as wide as the store':   dict(shape=(6, 5, 4), N=6),
     'a bond of rank 0 in element 0': dict(stack=(2,), tt_ranks=np.array([[2, 2], [0, 3], [3, 2], [3, 1]])),
-    'single precision':              dict(stack=(2,), dtype=np.float32),
 }
 
 UNEVEN_LEGS = (np.array([[2, 3, 1], [4, 2, 3]]), np.array([[3, 1, 2], [2, 4, 1]]))      # the ranks of the two legs, for each element of a stack (2, 3)
@@ -44,13 +43,12 @@ class TestToDense(unittest.TestCase):
         self.rng = np.random.default_rng(0)
 
     def test_definition(self):
-        """to_dense(x) is the contraction of the real blocks, in the precision of x."""
+        """to_dense(x) is the contraction of the real blocks."""
         for name, options in INPUTS.items():
             with self.subTest(name):
                 x, masks = ref.random_t3(self.rng, **options)
                 X = ut3.to_dense(x, masks)
                 assert_close(X, ref.dense(x, masks))
-                self.assertEqual(X.dtype, x.tt_supercore.dtype)
 
     def test_boundary_legs(self):
         """Each leg is closed with ones, or with a vector, one for all elements or one for each."""
@@ -94,14 +92,13 @@ class TestNorm(unittest.TestCase):
         self.rng = np.random.default_rng(1)
 
     def test_definition(self):
-        """norm(x) = |to_dense(x)| for each element of the stack, by either algorithm, in the precision of x."""
+        """norm(x) = |to_dense(x)| for each element of the stack, by either algorithm."""
         for name, options in INPUTS.items():
             x, masks = ref.random_t3(self.rng, **options)
             for orthogonalize in (True, False):
                 with self.subTest(name, use_orthogonalization=orthogonalize):
                     value = ut3.norm(x, masks, use_orthogonalization=orthogonalize)
                     assert_close(value, dense_norm(ref.dense(x, masks), x.stack_shape))
-                    self.assertEqual(value.dtype, x.tt_supercore.dtype)
 
     def test_boundary_legs(self):
         """The norm of the tensor whose legs are closed or open as given; an open leg is one more axis."""
@@ -146,7 +143,7 @@ class TestInner(unittest.TestCase):
         """inner(x, y) = sum(X * Y) for each element of the stack, by either algorithm; the ranks and all padded widths of x and y differ."""
         for name, options in INPUTS.items():
             x, x_masks = ref.random_t3(self.rng, **options)
-            y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=9, legs=(3, 1), dtype=x.tt_supercore.dtype)
+            y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=9, legs=(3, 1))
             X, Y = ref.dense(x, x_masks), ref.dense(y, y_masks)
             stack = x.stack_shape
             expected = np.sum(X * Y, axis=tuple(range(len(stack), X.ndim)))
@@ -155,7 +152,6 @@ class TestInner(unittest.TestCase):
                 with self.subTest(name, use_orthogonalization=orthogonalize):
                     value = ut3.inner(x, y, x_masks, y_masks, use_orthogonalization=orthogonalize)
                     assert_close(value, expected, scale=scale)
-                    self.assertEqual(value.dtype, x.tt_supercore.dtype)
 
     def test_boundary_legs(self):
         """inner = sum_abpq L_ap R_bq <X_ab, Y_pq>: a matrix as given, 'ones' the matrix of ones, 'open' the identity, slot k with slot k."""

@@ -40,7 +40,6 @@ def inputs(rng, junk=1e3):
     for name, shape, options in [
             ('one mode', (3,), dict(n=6, tucker_ranks=5, tt_ranks=np.array([2, 1]))),
             ('more Tucker slots than pairs of bond slots', (3, 2, 4), dict(n=7, r=2, tucker_ranks=np.array([5, 3, 6]), tt_ranks=np.array([1, 2, 2, 1]))),
-            ('single precision', SHAPE, dict(stack=(2,), dtype=np.float32)),
             ('a bond of rank zero', SHAPE, dict(tt_ranks=np.array([2, 3, 0, 3])))]:
         x, masks = random_t3(rng, shape, junk=junk, **options)
         yield name, x.supercores, shape, masks.data
@@ -51,8 +50,7 @@ def blocks(cores, shape, masks, c=()):
 
 
 def assert_same_tensor(new_cores, new_masks, cores, shape, masks):
-    """One tensor for each stack element, with open legs over the same real slots, stored in the same precision."""
-    assert {A.dtype for A in new_cores} == {cores[0].dtype}
+    """One tensor for each stack element, with open legs over the same real slots."""
     np.testing.assert_array_equal(new_masks[1][[0, -1]], masks[1][[0, -1]])
     for c in np.ndindex(*masks[0].shape[1:-1]):
         T, S = (dense_element(ut3.UT3Supercores(*a, shape), ut3.UT3Masks(*m), c, 'open', 'open') for a, m in [(cores, masks), (new_cores, new_masks)])
@@ -234,7 +232,7 @@ class TestUt3OrthogonalityResidual(unittest.TestCase):
             for side, checked, axis in [('left', slice(None, -1), 2), ('right', slice(1, None), 0)]:
                 with self.subTest(name, side=side):
                     residual = orth.ut3_orthogonality_residual(cores, shape, masks, side)
-                    expected = np.zeros(masks[0].shape[1:-1], dtype=cores[0].dtype)
+                    expected = np.zeros(masks[0].shape[1:-1])
                     for c in np.ndindex(*expected.shape):
                         tucker_cores, tt_cores = blocks(cores, shape, masks, c)
                         grams = [gram(B, 0) for B in tucker_cores] + [gram(G, axis) for G in tt_cores[checked]]

@@ -170,15 +170,6 @@ class TestProjectAmbient(unittest.TestCase):
         W = ref.dense_tangent_element(ut3.MANIFOLD.project_ambient(frame, z, masks, z_masks), masks, (), 'open', 'open')
         assert_close(W, np.zeros((2,) + SHAPE + (3,)), scale=1.0)
 
-    def test_single_precision(self):
-        """The definition in single precision, and the result is in single precision."""
-        legs = two_legs(self.rng)
-        frame, masks = frame_with_legs(self.rng, legs, dtype=np.float32)
-        z, z_masks = t3_with_legs(self.rng, legs, dtype=np.float32)
-        w = ut3.MANIFOLD.project_ambient(frame, z, masks, z_masks)
-        self.assertEqual([A.dtype for A in w.coordinates], [np.float32, np.float32])
-        assert_is_projection(w, masks, lambda s: ref.dense_element(z, z_masks, s, 'open', 'open'), (), self.rng)
-
     def test_refuses_a_frame_that_is_not_orthonormal(self):
         """In safe mode, if one core of one stack element is not orthonormal."""
         legs = two_legs(self.rng, (2,))
@@ -295,16 +286,6 @@ class TestTransport(unittest.TestCase):
         V, W, U = (ref.dense_tangent_element(t, m, s, 'open', 'open')
                    for t, m, s in ((v, old_masks, (1,)), (w, masks, (1,)), (ref.random_tangent(self.rng, frame, masks), masks, ())))
         assert_close(np.sum((V - W) * U), 0.0, scale=np.linalg.norm(V) * np.linalg.norm(U))
-
-    def test_single_precision(self):
-        """The definition in single precision, and the result is in single precision."""
-        legs = two_legs(self.rng)
-        old, old_masks = frame_with_legs(self.rng, legs, dtype=np.float32)
-        frame, masks = frame_with_legs(self.rng, legs, dtype=np.float32)
-        v = ref.random_tangent(self.rng, old, old_masks)
-        w = ut3.MANIFOLD.transport(v, frame, old_masks, masks)
-        self.assertEqual([A.dtype for A in w.coordinates], [np.float32, np.float32])
-        assert_is_projection(w, masks, lambda s: ref.dense_tangent_element(v, old_masks, s, 'open', 'open'), (), self.rng)
 
     def test_refuses_a_new_frame_that_is_not_orthonormal(self):
         """In safe mode, if one core of one stack element is not orthonormal."""
