@@ -8,7 +8,7 @@ import numpy as np
 
 import t3toolbox.uniform as ut3
 from _uniform_reference import (assert_close, assert_orthogonal, coordinate_real_slots, edge_ranks, edge_singular_values, dense, dense_element, dense_tangent, dense_tangent_element, frame_blocks, frame_real_slots, matricization, orthonormal_frame,
-                                orthogonal_t3, random_corewise_vector, random_frame, random_t3, random_tangent, random_vectors, real_blocks, real_slots, tied, unfolding,
+                                coordinate_blocks, orthogonal_t3, random_corewise_vector, random_frame, random_masks, random_t3, random_tangent, random_vectors, real_blocks, real_slots, tied, unfolding,
                                 with_legs_of)
 
 
@@ -229,6 +229,25 @@ class TestFrames(unittest.TestCase):
             for c in ((0,), (1,)):
                 self.assertTrue(np.array_equal(real_V[(i,) + c], np.outer(mU[(i,) + c], np.arange(frame.N) < N_i)))
                 self.assertTrue(np.array_equal(real_H[(i,) + c], np.einsum('a,n,b->anb', mL[(i,) + c], mD[(i,) + c], mR[(i + 1,) + c])))
+
+    def test_a_frame_with_the_masks_given(self):
+        """The cores are drawn for the masks given: here an edge of rank 0 inside each chain, and a stack. The centers of a point are read like coordinates."""
+        ranks = np.array([[2, 1], [0, 3], [1, 2], [3, 0]])                               # of the four bonds, at the two frames
+        given = ut3.UT3FrameMasks(random_masks(self.rng, 3, (2,), 4), random_masks(self.rng, 3, (2,), 3), random_masks(self.rng, 4, (2,), 5, ranks),
+                                  random_masks(self.rng, 4, (2,), 6, ranks[::-1]))
+        frame, masks = random_frame(self.rng, masks=given)
+        self.assertIs(masks, given)
+        self.assertEqual((frame.stack_shape, frame.nD, frame.nU, frame.rL, frame.rR), ((2,), 4, 3, 5, 6))
+        for S, real in zip(frame.supercores, frame_real_slots(frame.shape, frame.N, masks)):
+            self.assertLess(np.abs(S[real]).max(), 10.0)
+            self.assertGreater(np.abs(S[~real]).max(), 100.0)
+        down = given.down_mask[:, 0].sum(axis=-1).tolist()                                 # at the first frame, where the left bonds have ranks 2, 0, 1, 3
+        self.assertEqual([L.shape for L in frame_blocks(frame, masks, (0,))[2]], [(2, down[0], 0), (0, down[1], 1), (1, down[2], 3)])
+        p = random_tangent(self.rng, frame, masks, cls=ut3.UT3BasePointSupercores)
+        v = ut3.UT3TangentSupercores(frame, p.centers)
+        for A, B in zip(coordinate_blocks(p, masks, (1,)), coordinate_blocks(v, masks, (1,))):
+            self.assertEqual([a.shape for a in A], [b.shape for b in B])
+            self.assertTrue(all(np.array_equal(a, b) for a, b in zip(A, B)))
 
     def test_legs_given_as_ranks_or_as_masks(self):
         frame, masks = random_frame(self.rng, stack=(2,), legs=(2, [1, 3]), orthonormal=True)

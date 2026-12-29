@@ -314,11 +314,11 @@ def frame_blocks(frame, masks, c=()):
 
 
 def coordinate_blocks(v, masks, s=()):
-    """The coordinates of the tangent vector at place ``s`` of its stack ``K + C``, without their padding: ``V_i`` of shape ``(nU_i, N_i)`` and ``H_i``
-    of shape ``(rL_i, nD_i, rR_{i+1})``."""
+    """The coordinates of the vector or covector at place ``s`` of its stack ``K + C``, or the centers of a point, without their padding: ``V_i`` of
+    shape ``(nU_i, N_i)`` and ``H_i`` of shape ``(rL_i, nD_i, rR_{i+1})``."""
     c = s[len(s) - len(v.frame.stack_shape):]
     mD, mU, mL, mR = (m[(slice(None),) + c] for m in masks.data)
-    V, H = (A[(slice(None),) + s] for A in v.coordinates)
+    V, H = (A[(slice(None),) + s] for A in (v.centers if isinstance(v, ut3.UT3BasePointSupercores) else v.coordinates))
     return [V[i][mU[i], :v.shape[i]] for i in range(v.d)], [H[i][np.ix_(mL[i], mD[i], mR[i + 1])] for i in range(v.d)]
 
 
@@ -348,26 +348,31 @@ def dense_tangent(v, masks, left='ones', right='ones'):
     return out
 
 
-def random_frame(rng, shape=(4, 5, 6), stack=(), nD=4, nU=3, rL=5, rR=6, N=None, legs=(None, None), junk=1e3, dtype=np.float64, orthonormal=False):
+def random_frame(rng, shape=(4, 5, 6), stack=(), nD=4, nU=3, rL=5, rR=6, N=None, legs=(None, None), junk=1e3, dtype=np.float64, orthonormal=False,
+                 masks=None):
     """A frame ``(frame, masks)`` made to be hard: real slots with gaps, ranks that vary over the stack and differ between the left and the right
     chain, boundary legs wider than one, four different padded widths, and junk wherever a slot is not real.
 
     ``legs``: the frame's left and right boundary leg, as in :py:func:`random_t3`: a rank, or the mask of another object's leg, so that the two fit
     slot for slot; ``None`` draws one at random.
 
+    ``masks``: the frame's masks, a ``UT3FrameMasks``, in place of random ones: for what the other arguments cannot say, such as an edge of rank 0
+    inside the frame, or pieces whose ends fit each other. :py:func:`random_masks` draws the four arrays, with the ranks given. The stack, the
+    widths and the legs are then those of the masks.
+
     The cores are standard normal: the frame is **not** orthonormal, which is the ordinary input of a function that does not ask for one.
     ``orthonormal=True`` gives an orthonormal frame, for a function whose signature asks for it; the masks are then drawn until the ranks allow it."""
     d = len(shape)
     N = max(shape) + int(rng.integers(2)) if N is None else N
-    while True:
+    while masks is None:
         left_ranks, right_ranks = rng.integers(1, rL, (d + 1,) + stack), rng.integers(1, rR, (d + 1,) + stack)
         left_ranks[0], right_ranks[-1] = _leg_rank(legs[0], left_ranks[0]), _leg_rank(legs[1], right_ranks[-1])
-        masks = ut3.UT3FrameMasks(random_masks(rng, d, stack, nD), random_masks(rng, d, stack, nU),
+        drawn = ut3.UT3FrameMasks(random_masks(rng, d, stack, nD), random_masks(rng, d, stack, nU),
                                   _with_legs(random_masks(rng, d + 1, stack, rL, left_ranks), (legs[0], None)),
                                   _with_legs(random_masks(rng, d + 1, stack, rR, right_ranks), (None, legs[1])))
-        D, U, L, R = (m.sum(axis=-1) for m in masks.data)
+        D, U, L, R = (m.sum(axis=-1) for m in drawn.data)
         if not orthonormal or (np.all(U <= L[:-1] * R[1:]) and np.all(L[1:] <= L[:-1] * D) and np.all(R[:-1] <= D * R[1:])):
-            break
+            masks = drawn
     frame = ut3.UT3FrameSupercores(*(_drawn(rng, real, junk, dtype) for real in frame_real_slots(shape, N, masks)), tuple(shape))
     return (orthonormal_frame(frame, masks) if orthonormal else frame), masks
 
