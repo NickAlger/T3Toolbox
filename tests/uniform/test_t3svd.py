@@ -261,9 +261,16 @@ class TestT3svd(unittest.TestCase):
                     self.assertTrue(np.all(reported >= below[i][:m] - room))
 
     def test_sharing_truncation_bounds(self):
-        """The bounds of ``test_truncation_bounds``, with one tail for the group, that of ``[T_(0) | T_(2) | T_(3)]``. Projecting all its modes makes an error
-        whose square is at most the sum of the squares for each, which is the squared tail. And ``[S_(0) | S_(2) | S_(3)]`` has the capped rank and is
-        ``sqrt(3)`` times the error away, so the error is at least the tail over ``sqrt(3)``."""
+        """The bounds of ``test_truncation_bounds``, with one tail ``g`` for the group, that of ``[T_(0) | T_(2) | T_(3)]``.
+
+        From below: ``[S_(0) | S_(2) | S_(3)]`` has the capped rank and is ``sqrt(3)`` times the error away, so the error is at least ``g / sqrt(3)``.
+
+        From above, the group alone: projecting all its modes makes an error whose square is at most the sum of the squares for each, which is ``g^2``.
+
+        From above, with the bonds, whose tails together are ``b``: the root of ``g^2 + b^2``, which holds without sharing, holds if the group is truncated
+        first and not if the bonds are (a 4 x 4 matrix shows it: ``dev/units/uniform_masks/tests/findings.md``, row 89). What holds either way is
+        ``g + b``. With the bonds first the tensor has moved by at most ``b``. Truncating a bond projects each mode's matrix on the side of its other
+        modes, so the matrix ``M M^T`` of each mode only loses, and the group's tail is still at most ``g``; then the triangle inequality."""
         x, masks = tied_t3(self.rng)
         for name, max_tt_ranks, bond_cap in [('the group alone', None, 9), ('the group and the bonds', 2, 2)]:
             y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=(2, None, 2, 2), max_tt_ranks=max_tt_ranks, sharing=SHARING)
@@ -281,7 +288,7 @@ class TestT3svd(unittest.TestCase):
                     error, room = np.linalg.norm(S - T), 1e-9 * np.linalg.norm(T)
                     self.assertGreater(group_tail, 0.01 * np.linalg.norm(T))         # the cap does truncate
                     self.assertGreaterEqual(error, max(group_tail / np.sqrt(3), *bond_tails) - room)
-                    self.assertLessEqual(error, np.linalg.norm([group_tail, *bond_tails]) + room)
+                    self.assertLessEqual(error, group_tail + np.linalg.norm(bond_tails) + room)
 
     def test_sharing_factors_tied_to_rounding(self):
         """Factors that differ by rounding are tied, and the tensor is kept, also where the factors are orthonormal: their singular values are then equal,
