@@ -1,0 +1,54 @@
+
+== frames of T3s with minimal ranks, legs of size 1: 30 frames
+   agree with the span:  library 30   proposal 30   own legs 30   count 30   reduced 30   of 30;   cliff: smallest kept 4.1e-01, largest dropped 2.3e-16
+
+== frames of T3s with ranks that are not minimal, legs of size 1: 30 frames
+   agree with the span:  library 30   proposal 30   own legs 30   count 30   reduced 30   of 30;   cliff: smallest kept 4.1e-01, largest dropped 2.5e-16
+
+== orthonormal frames with ranks drawn freely, legs of size 1: 40 frames
+   shape (4, 4) down [3, 3] up [1, 1] left [1, 2, 4] right [3, 1, 1]: 17 coordinates, span 9 | library 12, proposal 7, own legs 7, count 9, reduced 9
+   shape (5, 5) down [5, 5] up [1, 4] left [1, 4, 4] right [3, 3, 1]: 60 coordinates, span 23 | library 24, proposal 9, own legs 9, count 23, reduced 23
+   shape (3, 3) down [3, 2] up [1, 2] left [1, 2, 1] right [2, 2, 1]: 19 coordinates, span 8 | library 8, proposal 5, own legs 5, count 8, reduced 8
+   shape (5, 3, 3) down [4, 2, 2] up [1, 1, 1] left [1, 3, 2, 2] right [5, 4, 2, 1]: 43 coordinates, span 19 | library 22, proposal 9, own legs 9, count 19, reduced 19
+   agree with the span:  library 8   proposal 3   own legs 3   count 40   reduced 40   of 40;   cliff: smallest kept 4.1e-01, largest dropped 3.1e-16
+
+== frames of standard normal cores with ranks drawn freely (not orthonormal), legs of size 1: 40 frames
+   shape (3, 3, 3) down [5, 2, 1] up [5, 2, 3] left [1, 5, 2, 3] right [2, 3, 4, 1]: 87 coordinates, span 12 | library 10, proposal 10, own legs 10, count 32, reduced 12
+   shape (4, 5, 3) down [4, 3, 1] up [1, 1, 3] left [1, 4, 4, 5] right [4, 1, 2, 1]: 50 coordinates, span 20 | library 20, proposal 10, own legs 10, count 28, reduced 20
+   shape (4, 4, 5) down [4, 2, 1] up [5, 4, 5] left [1, 4, 1, 4] right [5, 1, 5, 1]: 106 coordinates, span 20 | library 16, proposal 11, own legs 11, count 64, reduced 20
+   shape (5, 4, 5) down [4, 3, 3] up [5, 4, 3] left [1, 1, 1, 1] right [4, 5, 1, 1]: 82 coordinates, span 20 | library 12, proposal 12, own legs 12, count 35, reduced 20
+   agree with the span:  library 9   proposal 4   own legs 4   count 5   reduced 40   of 40;   cliff: smallest kept 3.2e-04, largest dropped 1.6e-16
+
+== frames of T3s with minimal ranks, legs of sizes 2 and 3: 30 frames
+   shape (4, 4) down [3, 1] up [3, 1] left [2, 2, 2] right [2, 2, 3]: 34 coordinates, span 20 | library 20, proposal 18, own legs 20, count 20, reduced 20
+   shape (3, 5, 4) down [2, 1, 1] up [2, 1, 1] left [2, 1, 1, 1] right [2, 1, 1, 3]: 23 coordinates, span 15 | library 15, proposal 13, own legs 15, count 15, reduced 15
+   shape (4, 5) down [2, 1] up [2, 1] left [2, 1, 1] right [2, 1, 3]: 20 coordinates, span 14 | library 14, proposal 12, own legs 14, count 14, reduced 14
+   shape (3, 3, 5) down [2, 1, 1] up [2, 1, 1] left [2, 1, 1, 1] right [2, 1, 1, 3]: 22 coordinates, span 14 | library 14, proposal 12, own legs 14, count 14, reduced 14
+   agree with the span:  library 30   proposal 25   own legs 30   count 30   reduced 30   of 30;   cliff: smallest kept 4.1e-01, largest dropped 3.5e-16
+
+== frames of T3s with ranks that are not minimal, legs of sizes 2 and 3: 30 frames
+   shape (3, 3) down [1, 2] up [1, 2] left [2, 1, 2] right [1, 1, 3]: 17 coordinates, span 11 | library 11, proposal 8, own legs 11, count 11, reduced 11
+   shape (4, 3, 4) down [1, 3, 1] up [1, 3, 1] left [2, 2, 2, 2] right [2, 2, 2, 3]: 39 coordinates, span 20 | library 20, proposal 18, own legs 20, count 20, reduced 20
+   shape (5, 4) down [4, 1] up [4, 1] left [2, 2, 2] right [2, 2, 3]: 46 coordinates, span 25 | library 25, proposal 23, own legs 25, count 25, reduced 25
+   shape (3, 5, 5) down [3, 4, 1] up [3, 3, 1] left [2, 3, 1, 1] right [2, 3, 1, 3]: 62 coordinates, span 30 | library 30, proposal 28, own legs 30, count 30, reduced 30
+   agree with the span:  library 30   proposal 21   own legs 30   count 30   reduced 30   of 30;   cliff: smallest kept 4.1e-01, largest dropped 3.2e-16
+
+== orthonormal frames with ranks drawn freely, legs of sizes 2 and 3: 40 frames
+   shape (5, 3) down [3, 2] up [2, 2] left [2, 4, 5] right [5, 4, 3]: 64 coordinates, span 38 | library 40, proposal 32, own legs 32, count 38, reduced 38
+   shape (5, 4) down [3, 3] up [5, 2] left [2, 4, 3] right [5, 4, 3]: 93 coordinates, span 56 | library 53, proposal 42, own legs 42, count 56, reduced 56
+   shape (5, 4) down [3, 3] up [2, 3] left [2, 3, 5] right [5, 2, 3]: 61 coordinates, span 40 | library 45, proposal 31, own legs 31, count 40, reduced 40
+   shape (4, 5, 3) down [1, 2, 2] up [2, 5, 4] left [2, 2, 3, 5] right [3, 3, 3, 3]: 81 coordinates, span 46 | library 32, proposal 32, own legs 32, count 46, reduced 46
+   agree with the span:  library 2   proposal 1   own legs 1   count 40   reduced 40   of 40;   cliff: smallest kept 4.2e-01, largest dropped 5.4e-16
+
+== frames of standard normal cores with ranks drawn freely (not orthonormal), legs of sizes 2 and 3: 40 frames
+   shape (4, 5, 4) down [3, 4, 3] up [1, 5, 2] left [2, 2, 1, 5] right [4, 3, 4, 3]: 96 coordinates, span 57 | library 32, proposal 22, own legs 22, count 57, reduced 57
+   shape (3, 3, 4) down [1, 1, 5] up [1, 4, 2] left [2, 1, 4, 5] right [1, 3, 1, 3]: 90 coordinates, span 17 | library 17, proposal 14, own legs 15, count 68, reduced 17
+   shape (3, 3, 3) down [2, 1, 3] up [4, 2, 5] left [2, 4, 3, 4] right [4, 1, 4, 3]: 80 coordinates, span 37 | library 34, proposal 16, own legs 16, count 39, reduced 37
+   shape (3, 3) down [2, 3] up [2, 2] left [2, 2, 1] right [1, 5, 3]: 50 coordinates, span 30 | library 24, proposal 8, own legs 20, count 30, reduced 30
+   agree with the span:  library 4   proposal 0   own legs 0   count 11   reduced 40   of 40;   cliff: smallest kept 9.0e-04, largest dropped 2.7e-16
+
+== the three frames of the findings: 3 frames
+   shape (3, 4) down [2, 2] up [1, 2] left [1, 2, 1] right [1, 1, 1]: 17 coordinates, span 9 | library 10, proposal 6, own legs 6, count 9, reduced 9
+   shape (4, 3) down [2, 2] up [2, 1] left [1, 1, 1] right [1, 2, 1]: 17 coordinates, span 9 | library 6, proposal 6, own legs 6, count 9, reduced 9
+   shape (4, 5, 6) down [2, 3, 2] up [2, 1, 2] left [1, 2, 2, 1] right [1, 2, 2, 1]: 45 coordinates, span 26 | library 30, proposal 20, own legs 20, count 26, reduced 26
+   agree with the span:  library 0   proposal 0   own legs 0   count 3   reduced 3   of 3;   cliff: smallest kept 4.4e-01, largest dropped 1.8e-16

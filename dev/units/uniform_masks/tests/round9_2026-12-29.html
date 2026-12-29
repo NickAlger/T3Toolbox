@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 9</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 9</h1>
+<p class="meta">For Nick. 2026-12-29. The geometries: the metric and the pairing, the retraction, random draws, and the first family on shared factors.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. Two questions are yours when you have time, in the table "Questions". The round also holds your experiment on the dimension of the span at a frame and what you said about it, in the section "The dimension of the span at a frame"; two points there are open with you. For the state of everything, open <code>status.html</code> beside this page.</p>
+
+<h2>Summary</h2>
+<p>Thirty-nine of 46 families are done. All the new tests are in the repository; I will count and time them on a quiet machine at the end, since agents were working on it throughout. The round cost 2.03M tokens for its four families, 0.51M each.</p>
+<p>The first drafts saw 139 of 160 faults planted blind. After one revision my own runs count 158; the two left concern the ranks of <code>random_orthogonal_frame_like</code>, which wait on question 1. The faults that the checkers planted after reading the tests are all seen.</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Seconds</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>The metric and the pairing (E1)</td><td>28 + 3, one of them an expected failure</td><td>541 to 563</td><td>38 of 38</td><td>38</td><td>5</td><td>241k, 222k, 22k</td></tr>
+<tr><td>The retraction (E2)</td><td>13 + 11</td><td>421 to 510</td><td>24 of 33</td><td>33</td><td>5</td><td>219k, 235k, 48k</td></tr>
+<tr><td>Random draws (E4)</td><td>29 + 13</td><td>611 to 646</td><td>38 of 45</td><td>43</td><td>11 to 18</td><td>202k, 240k, 62k</td></tr>
+<tr><td>Shared factors, one (E5)</td><td>37 + 19, six of them expected failures</td><td>1001 to 1034</td><td>39 of 44</td><td>44</td><td>5</td><td>248k, 248k, 43k</td></tr>
+</tbody>
+</table>
+
+<h2>The dimension of the span at a frame</h2>
+<p>Row 78. You asked for a numerical check of a formula, and said afterwards that the useful quantity is the dimension of the span of the frame. The scripts and their output are in <code>dimension_experiment/</code> beside this page.</p>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">The experiment</td><td>283 frames. Every unit coordinate to its dense tensor with open legs; the dimension read off the cliff of the singular values (smallest kept at least 3e-4 of the largest, largest dropped at most 6e-16)</td><td>Your formula (<code>n = min(nD, nU)</code>, <code>r = min(rL, rR)</code>, reduced to minimal ranks, the manifold dimension) agrees at frames of T3s with legs of size 1, 60 of 60. With wider legs it agrees once the legs are taken as they stand in the tensor, <code>rL[0]</code> and <code>rR[d]</code>, 60 of 60. At frames with ranks drawn freely it agrees at 8 of 160: the span is larger</td></tr>
+<tr><td class="id">The count that matched all 283</td><td><code>(number of coordinates) &minus; &Sigma;<sub>i</sub> nU<sub>i</sub> nD<sub>i</sub> &minus; &Sigma;<sub>k=1..d&minus;1</sub> rL<sub>k</sub> rR<sub>k</sub></code>, after the ranks are reduced to what the cores can fill</td><td>It says the kernel of coordinates to tensor is the gauge directions: a matrix <code>rL<sub>k</sub> &times; rR<sub>k</sub></code> at each inner bond and one <code>nU<sub>i</sub> &times; nD<sub>i</sub></code> at each Tucker edge. Checked at 80 orthonormal frames: those directions are in the kernel, independent, and as many as its dimension</td></tr>
+<tr><td class="id">The ragged layer</td><td><code>T3Frame.tangent_space_dimension</code></td><td>The same computation and the same numbers: 10, 6 and 30 where the spans are 9, 9 and 26</td></tr>
+<tr><td class="id">Open with you</td><td>The proof of the count</td><td>You expect an induction along the chain with the properties of the messages as the key. I gave a sketch of that kind (the messages are isometries and nest; peel one site from the left); it is not written out</td></tr>
+<tr><td class="id">Open with you</td><td>What the span means where it is no tangent space</td><td>What I could say: it contains the tangent space of every tensor the frame can represent; for two modes it is <code>{A V&#7488; + U B}</code>, the tangent space at a point of the lower rank plus directions that grow the rank, a linear space inside the tangent cone of the variety of rank at most <code>max(rL, rR)</code>. Proved for matrices only. It is not the tangent space of a fixed-rank manifold in general: dimension 9 at shape <code>(3, 4)</code>, where those manifolds have 6, 10 and 12</td></tr>
+<tr><td class="id">To build, after the tests</td><td>Both layers return the dimension of the span</td><td>One place: the ranks handed to the count, and the two docstrings. With shared factors the count is not worked out</td></tr>
+</tbody>
+</table>
+
+<h2>Questions</h2>
+<table>
+<thead><tr><th>#</th><th>Row</th><th>Question</th><th>What shows it</th><th>What I did meanwhile</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>88</td><td>What does <code>random_orthogonal_frame_like</code> keep of the frame it is given: the stored mode width, the ranks, the real slots of the legs?</td><td>Run by me: a frame at <code>N = 8</code> and widths <code>(4, 3, 5, 6)</code> gives <code>N = 6</code> and widths <code>(3, 3, 4, 4)</code>, where the signature says <code>N</code> is kept. Up ranks <code>[2, 1, 2]</code> became <code>[3, 3, 2]</code>, where a comment says "those of frame if it is one, else smaller". The legs keep their ranks, and their real slots become prefixes: <code>[1,0,1,1,1,0]</code> became <code>[1,1,1,1]</code>, so what fits an open leg of the given frame need not fit the new one</td><td>The tests give it frames with <code>N = max(shape)</code> and hold it to an orthonormal frame, the mode sizes, the sizes of the legs and the law. Two planted faults in its ranks are left unseen until you answer. I would keep the stored width and the legs' slots, and state the ranks as those of the frame of a T3 with the down and TT ranks read from the given one, which is what it does</td></tr>
+<tr><td class="id">2</td><td>89</td><td>Should the T3-SVD with shared factors have the error bound of the unshared one?</td><td>Without sharing the error of a capped T3-SVD is at most the root of the sum of the squared tails. With shared factors the library truncates the bonds first and the group's factor after, and then that bound can fail: on a 4 by 4 matrix the error is 1.5297 where the bound is 1.5145 (run by me). The group first and the bonds after, done by hand, gives 1.4982. In 315 random truncations the bound was never exceeded, so the case is rare. The docs promise no bound with sharing</td><td>The tests assert the sum of the group's tail and the bonds', which holds for either order. I would leave the order as it is unless the bound matters to you</td></tr>
+</tbody>
+</table>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>A test of the trial round asserted a bound that is not a theorem</td><td><code>test_t3svd.py::test_sharing_truncation_bounds</code> asserted the root of the squared tails with shared factors, with an argument of its own that holds for the group alone and not with the bonds. It passed at its seed. The checker of the retraction tests found it; I ran the counter-example and corrected the test. The retraction's own test with tied factors had the same bound and was corrected by its writer</td></tr>
+<tr><td class="id">B</td><td>Shared factors: a <code>nan</code> counts as shared, and so do unrelated factors of size 1e-200 (row 90)</td><td>Run by me: <code>has_shared_tucker_factors</code> answers <code>True</code> in both cases. The residual squares its numbers, the cause of rows 6, 20, 32 and 54. Held by six expected failures. As the writer reported and I did not run: the shared <code>retract</code> then accepts an untied vector in safe mode</td></tr>
+<tr><td class="id">C</td><td>What the scaling of a tangent's chain is for (row 83 of round 8)</td><td>The retraction's writer ran it down: it protects against the size of the point itself. A test of the retraction now holds it, at points of size 1e-17, 1 and 1e17</td></tr>
+<tr><td class="id">D</td><td>The checker of the random draws found that a scale error of 0.8 in the Tucker coordinates of <code>MANIFOLD.randn</code> passed the test of the law</td><td>Only 6 of the 62 dimensions of that input are Tucker directions. The revised tests see a factor of 0.9 and of 1.1</td></tr>
+<tr><td class="id">E</td><td>CI on round 7's and round 8's pushes</td><td>Round 7 passed, tests and docs. Round 8 was pushed after it</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td class="id">F</td><td>For question 1 the tests avoid the open point: frames with <code>N = max(shape)</code>, and no assertion on the ranks of the new frame</td><td>Keep the first draft's tests of the ranks, and add the signature finding to the list of known ones</td><td>The first draft is kept; a few tests</td></tr>
+<tr><td class="id">G</td><td>The six expected failures for shared factors at sizes 1e200 and 1e-200 stay, like those of the earlier families for <code>norm</code> and <code>allclose</code></td><td>Treat such sizes as outside what the library promises, and drop them</td><td>Six tests, and those of rows 6, 54 with them</td></tr>
+<tr><td class="id">H</td><td>The geometry's <code>norm</code> at 1e200 is tested and passes, though its docstring describes it as <code>inner(v, v) ** 0.5</code>, which would overflow there</td><td>Hold it to the docstring's formula only</td><td>One test</td></tr>
+</tbody>
+</table>
+
+<h2>What else was found in the library</h2>
+<p>Rows 88 to 93 of <code>findings.md</code>. Beside the questions and item B:</p>
+<table>
+<thead><tr><th>Row</th><th>What</th></tr></thead>
+<tbody>
+<tr><td class="id">91</td><td><code>normalized</code> of a very small vector (norm below about 6e-309) is not finite: run by me, held by an expected failure. As reported: <code>base_point</code> of a shared geometry fails with a bare numpy error at Tucker edges stored at width 0</td></tr>
+<tr><td class="id">92</td><td>Docstrings: the class docstring of <code>UT3TangentSupercores</code> says <code>gauged</code> picks the coordinates orthogonal to the gauge directions, which holds at an orthonormal frame only; three backend docstrings define functions as mirrors of the ragged ones; "exactly tied" and "bitwise fixed point"; the retraction does not say which ranks are "the ranks of <code>p</code>" where left and right differ</td></tr>
+<tr><td class="id">93</td><td>For the ledger: three results that stand only in the new tests, each argued in its family's report; <code>use_jax=True</code> of <code>random_orthogonal_frame</code> is untested (about 10 s to compile)</td></tr>
+</tbody>
+</table>
+
+<h2>Next</h2>
+<p>Round 10 is under way: the flat geometry of the cores, the second family on shared factors, a point at larger ranks, and alignment. Round 11, the last, has begun with saving and loading; the two families of backend functions that the package does not call follow.</p>
+
+</main>
+</body>
+</html>
