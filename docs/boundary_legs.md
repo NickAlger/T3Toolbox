@@ -389,7 +389,8 @@ A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuc
 
 In [`t3toolbox.uniform`](#t3toolbox.uniform) the two conversions to a dense tensor are the exception. In [`to_dense`](#t3toolbox.uniform.tucker_tensor_train.to_dense) and
 [`tangent_to_dense`](#t3toolbox.uniform.tangent_vectors.tangent_to_dense) an open leg is an axis over its real slots only, in the order of the slots, as on the ragged layer: every entry of
-the result is an entry of the tensor. A stack with an open leg is refused there, since its elements may have legs of different ranks; convert them one at a time. Sampling with an open
+the result is an entry of the tensor. A stack with an open leg is refused there, since its elements may have legs of different ranks; convert them one at a time, with
+[`map_over_stack`](#t3toolbox.tucker_tensor_train.map_over_stack). Sampling with an open
 leg keeps the axis of length `r`, zero at a slot that is not real, so that it runs over a stack and under `jit`.
 
 A ragged T3 has no slots to spare. `from_t3` puts the components of its leg in the first slots, so its closing vector `a` closes the uniform T3 as

@@ -1667,8 +1667,9 @@ def tangent_to_dense(
     ``k``, one vector for all or one per frame. ``'open'`` makes the leg an axis over its real slots, in the order of the slots (:doc:`/boundary_legs`).
 
     The frames of a stack can have legs of different ranks, so with an open leg a stack of frames has no dense array, and raises ``ValueError``:
-    convert the vectors at one frame at a time. A stack ``K`` of vectors at one frame is fine. With an open leg the shape of the result is read from
-    the masks, so they must not be traced.
+    convert the vectors at one frame at a time, ``ut3.map_over_stack(lambda v_c, m_c: ut3.tangent_to_dense(v_c, m_c, 'open'), v, masks)``
+    (:py:func:`~t3toolbox.tucker_tensor_train.map_over_stack`). A stack ``K`` of vectors at one frame is fine. With an open leg the shape of the
+    result is read from the masks, so they must not be traced.
 
     Examples
     --------
@@ -1687,8 +1688,8 @@ def tangent_to_dense(
     if v.frame.stack_shape and (_is_open(left_boundary) or _is_open(right_boundary)):
         raise ValueError("ut3.tangent_to_dense: an open leg is an axis over the leg's real slots, and their number can differ over a stack of frames, "
                          'so with an open leg a stack of frames has no dense array (the frame has stack_shape=%s). Convert the vectors at one frame '
-                         'at a time: v.frame.unstack() and masks.unstack() are nested tuples shaped like that stack, and the coordinates of the '
-                         'vectors at one frame are v.coordinates indexed there.' % (v.frame.stack_shape,))
+                         'at a time: ut3.map_over_stack(lambda v_c, m_c: ut3.tangent_to_dense(v_c, m_c, ...), v, masks) gives nested tuples of '
+                         'arrays, shaped like that stack.' % (v.frame.stack_shape,))
     frame, coordinates = _masked(v, masks)
     T = utv_operations.utv_to_dense(frame, coordinates, v.shape, left_boundary, right_boundary)
     masks = _given(v.frame, masks)

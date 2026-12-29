@@ -29,7 +29,7 @@ All notable changes to T3Toolbox are documented here. The format follows
     out, and an `'open'` leg, of a result or of a transpose's seed. Entries at slots that are not real are ignored, and zero in an open leg. `'ones'` is as before. A stack
     whose elements have legs of different sizes takes all of these, where a vector or an open leg was refused.
     The two conversions to a dense tensor of `t3toolbox.uniform` are the exception: in `ut3.to_dense` and `ut3.tangent_to_dense` an `'open'` leg is an axis over its real slots only, as
-    on the ragged layer, and a stack with an open leg raises `ValueError` (convert its elements one at a time; the docstring of `ut3.to_dense` has the loop).
+    on the ragged layer, and a stack with an open leg raises `ValueError` (convert its elements one at a time, with `map_over_stack`).
   - **Where two legs meet, slot `k` meets slot `k`, and the same slots must be real in both** (`ValueError` otherwise, with the legs and the slots): `inner` and `allclose` with an open leg,
     `project_ambient`, `transport`, `at_augmented_frame`, the seams of `concatenate`, and the `base_point=` of `local_model` with its point. The widths may differ. The backend's inner
     products and their derivatives take no masks and compare nothing: their caller does, with `ut3_masking.ut3_require_same_slots`. The inner
@@ -723,6 +723,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   `plan_within`, `measured_plan` and `augmented_start` take the geometries of `t3toolbox.uniform` and the pair of the arrays and the masks, and return pairs. With `use_jit=True` the masks are data of the
   compiled programs: a fit at other ranks in arrays of the same widths compiles nothing. In the backend, `UT3ManifoldGeometryOps(shape)` and `UT3CorewiseGeometryOps(shape)`, whose
   points are `(cores, masks)`.
+- **`map_over_stack(func, x, masks, ...)`**, in `t3toolbox` and in `t3toolbox.uniform`: `func` of each element of a stack, in nested tuples shaped like the stack. It takes the objects of
+  either layer that have `unstack()`, and is for what has no result for the stack as a whole: an operation that takes no stack, such as a dense tensor with an open leg on the uniform layer, or
+  values whose shapes differ from one element to the next.
 - **`t3toolbox.uniform`: `resize`, `continuation_ranks`**, for growing ranks inside fixed widths, and the augmented frames `augmented_base_point`, `base_point_at_augmented_frame`,
   `tangent_align_augmented`, `aligned_augmented_frame`. In the backend `ut3_resized` and `ut3_continuation_ranks`; `ufv_aligned_augmented_frame` with masks on jax compiles one loop for every
   set of ranks.

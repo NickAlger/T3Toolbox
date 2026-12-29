@@ -16,6 +16,7 @@ deliberately not re-exported here. Naming conventions: ``docs/naming_conventions
 import t3toolbox.uniform      # first: the older uniform modules, which the ragged ones import, take their masks from it
 from t3toolbox.tucker_tensor_train import (
     TuckerTensorTrain,
+    map_over_stack,
 )
 from t3toolbox.uniform_tucker_tensor_train import (
     UniformTuckerTensorTrain,
@@ -100,6 +101,8 @@ __all__ = [
     # every object of the library to a file and back
     'save',
     'load',
+    # a function of each element of a stack
+    'map_over_stack',
     # safety mode
     'safety',
     'safe',

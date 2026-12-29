@@ -58,6 +58,7 @@ True False
 - :py:mod:`~t3toolbox.uniform.augmented_frames`: frames at larger ranks, for a fit that goes on there.
 
 :py:func:`~t3toolbox.uniform.saving.save` and :py:func:`~t3toolbox.uniform.saving.load` write any of these with its masks to a file, and read it.
+:py:func:`~t3toolbox.tucker_tensor_train.map_over_stack` calls a function on each element of a stack, where there is no result for the stack as a whole.
 
 Fits are made by the functions of :py:mod:`t3toolbox.optimizers` and :py:mod:`t3toolbox.fitting`, with a geometry of this package and the pair ``(x, masks)`` as the point:
 ``(x, masks), stats = newton_cg(ut3.MANIFOLD, batch, (x, masks))``.
@@ -78,5 +79,6 @@ from t3toolbox.uniform.tangent_vectors import *
 from t3toolbox.uniform.tangent_vectors import __all__ as _tangent_vectors
 from t3toolbox.uniform.tucker_tensor_train import *
 from t3toolbox.uniform.tucker_tensor_train import __all__ as _tucker_tensor_train
+from t3toolbox.tucker_tensor_train import map_over_stack
 
-__all__ = _tucker_tensor_train + _corewise_vectors + _tangent_vectors + _tangent_sampling + _manifold + _augmented_frames + _saving
+__all__ = _tucker_tensor_train + _corewise_vectors + _tangent_vectors + _tangent_sampling + _manifold + _augmented_frames + _saving + ['map_over_stack']

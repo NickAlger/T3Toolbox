@@ -621,7 +621,8 @@ def to_dense(
     right one after them (:doc:`/boundary_legs`).
 
     The elements of a stack can have legs of different ranks, so a stack with an open leg has no dense array, and raises ``ValueError``: convert
-    its elements one at a time, as in the last example. With an open leg the shape of the result is read from the masks, so they must not be traced.
+    its elements one at a time with :py:func:`~t3toolbox.tucker_tensor_train.map_over_stack`, as in the last example. With an open leg the shape of
+    the result is read from the masks, so they must not be traced.
 
     Examples
     --------
@@ -636,20 +637,19 @@ def to_dense(
     >>> print(np.allclose(ut3.to_dense(x, masks, a), np.einsum('a,aijk->ijk', a[masks.tt_edge_mask[0]], X)))
     True
 
-    A stack with an open leg, one element at a time. ``unstack`` gives nested tuples shaped like the stack, and the result is such a tree of arrays:
+    A stack with an open leg, one element at a time. The result is nested tuples of arrays, shaped like the stack:
 
-    >>> import t3toolbox.backend.algebra.stacking as stacking
     >>> xs, ms = ut3.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1), stack_shape=(2, 3))
-    >>> pairs = stacking.tree_zip(xs.unstack(), ms.unstack())    # shaped like the stack; each leaf is a pair (x_c, masks_c)
-    >>> dense = stacking.apply_func_to_leaf_subtrees(pairs, lambda pair: ut3.to_dense(*pair, 'open'), (None, None))
+    >>> dense = ut3.map_over_stack(lambda x_c, m_c: ut3.to_dense(x_c, m_c, 'open'), xs, ms)
     >>> print(len(dense), len(dense[0]), dense[1][2].shape)
     2 3 (2, 4, 5, 6)
     """
     match_types(to_dense, locals())
     if x.stack_shape and (_is_open(left_boundary) or _is_open(right_boundary)):
         raise ValueError("ut3.to_dense: an open leg is an axis over the leg's real slots, and their number can differ over a stack, so a stack "
-                         'with an open leg has no dense array (stack_shape=%s). Convert its elements one at a time: x.unstack() and masks.unstack() '
-                         'are nested tuples shaped like the stack, and the docstring of ut3.to_dense has the loop over them.' % (x.stack_shape,))
+                         'with an open leg has no dense array (stack_shape=%s). Convert its elements one at a time: '
+                         'ut3.map_over_stack(lambda x_c, m_c: ut3.to_dense(x_c, m_c, ...), x, masks) gives nested tuples of arrays, shaped like '
+                         'the stack.' % (x.stack_shape,))
     T = ut3_conversions.ut3_to_dense(_masked(x, masks), x.shape, left_boundary, right_boundary)
     legs = _given(x, masks).tt_edge_mask
     return _open_legs_at_real_slots(T, _is_open(left_boundary), _is_open(right_boundary), legs[0], legs[-1], 0, 'ut3.to_dense')

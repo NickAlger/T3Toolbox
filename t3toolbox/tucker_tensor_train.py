@@ -36,7 +36,7 @@ import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
-from typing import Annotated, BinaryIO, Literal, Optional, Sequence, Tuple, Union, overload
+from typing import Annotated, Any, BinaryIO, Callable, Literal, Optional, Sequence, Tuple, Union, overload
 
 jax = None
 if common.jax_available:
@@ -45,6 +45,7 @@ if common.jax_available:
 
 __all__ = [
     'TuckerTensorTrain',
+    'map_over_stack',
 ]
 
 
@@ -5666,3 +5667,67 @@ if common.jax_available:
         lambda x: (x.data, None),
         lambda aux_data, children: TuckerTensorTrain(*children),
     )
+
+
+###########################################
+########    Each element of a stack    ####
+###########################################
+
+def map_over_stack(
+        func:      Callable[..., Any],  # called with one element of each argument
+        *stacked:  Any,                 # objects of the library with a stack, or the nested tuples an unstack gave; all of one stack
+) -> Any:  # func's value if there is no stack; else nested tuples of its values, shaped like the stack
+    """``func`` of each element of a stack: ``func(x_c, y_c, ...)`` for every element ``c`` of the stack that the arguments share, in nested tuples
+    shaped like the stack.
+
+    It is for what has no result as one stacked object: an operation that takes no stack, or values whose shapes differ from one element to the next.
+
+    Each argument is an object of either layer that has ``unstack()``: a T3, masks, a frame, a base point, a uniform tangent vector (its stack of
+    frames). The arguments are unstacked, and ``func`` is called on the elements that stand at the same place. Nested tuples that an unstack has
+    returned are taken as they are, as from ``unstack_frame()`` of a ragged tangent vector. Without a stack the result is ``func`` of the arguments.
+
+    An element is told from the nesting by not being a tuple. So raw data, which is tuples of arrays, is not for this function: see
+    :py:func:`~t3toolbox.backend.algebra.stacking.apply_func_to_leaf_subtrees`.
+
+    Examples
+    --------
+    The dense tensor with an open leg, which a stack does not have as one array:
+
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1), stack_shape=(2, 3))
+    >>> dense = t3t.map_over_stack(lambda x_c, m_c: ut3.to_dense(x_c, m_c, 'open'), x, masks)
+    >>> print(len(dense), len(dense[0]), dense[1][2].shape)
+    2 3 (2, 4, 5, 6)
+
+    On the ragged layer:
+
+    >>> a = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
+    >>> print(np.allclose(t3t.map_over_stack(lambda a_c: a_c.norm(), a), a.norm()))
+    True
+    """
+    if not stacked:
+        raise TypeError('map_over_stack: nothing to map over. Give the stacked objects after the function: map_over_stack(func, x, masks)')
+    trees = []
+    for position, argument in enumerate(stacked, start=1):
+        if isinstance(argument, tuple):
+            trees.append(argument)
+        elif hasattr(argument, 'unstack'):
+            trees.append(argument.unstack())
+        else:
+            raise TypeError('map_over_stack: argument %d after the function is a %s, which has no unstack(). It takes objects of the library with a '
+                            'stack, or the nested tuples that an unstack returned' % (position, type(argument).__name__))
+
+    def at(branches, where):
+        is_branch = [isinstance(branch, tuple) for branch in branches]
+        if not any(is_branch):
+            return func(*branches)
+        if not all(is_branch) or len({len(branch) for branch in branches}) != 1:
+            raise ValueError('map_over_stack: the arguments do not have the same stack. At the place %s of the stack they hold: %s'
+                             % (where, ', '.join(('%d elements' % len(branch)) if branch_is else 'one element'
+                                                 for branch, branch_is in zip(branches, is_branch))))
+        return tuple(at(group, where + (i,)) for i, group in enumerate(zip(*branches)))
+
+    return at(trees, ())
