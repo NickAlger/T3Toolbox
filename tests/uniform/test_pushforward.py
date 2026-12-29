@@ -56,13 +56,14 @@ class TestPushforward(unittest.TestCase):
         self.rng = np.random.default_rng(0)
 
     def test_definition(self):
-        """The derivative of the tensor of x along v, with the left leg of x in the first half of the left leg and its right leg in the second half of
-        the right one."""
+        """The derivative of the tensor of x along v, closed with (a, 0) on the left and (0, b) on the right: the left leg of x is the first block of
+        the left leg, and its right leg the second block of the right one. The other block of each leg is for a message of order ε, and gets none."""
         for name, (K, options) in INPUTS.items():
             with self.subTest(name):
                 x, masks = ref.random_t3(self.rng, **options)
                 v = random_vector(self.rng, x, masks, K)
                 left, right = self.rng.standard_normal((2,) + v.stack_shape + (2 * x.r,))
+                left[..., x.r:], right[..., :x.r] = 0.0, 0.0
                 z, z_masks = ut3.pushforward(x, v, masks)
                 assert_close(ref.dense(z, z_masks, left, right), derivative(x, v, masks, left[..., :x.r], right[..., x.r:]))
 
@@ -71,6 +72,7 @@ class TestPushforward(unittest.TestCase):
         x, masks = ref.random_t3(self.rng, stack=(2,), junk=1.0)
         v = random_vector(self.rng, x, masks, (3,), junk=1.0)
         left, right = self.rng.standard_normal((2, 3, 2, 2 * x.r))
+        left[..., x.r:], right[..., :x.r] = 0.0, 0.0
         z, z_masks = ut3.pushforward(x, v, None)
         assert_close(ref.dense(z, z_masks, left, right), derivative(x, v, None, left[..., :x.r], right[..., x.r:]))
 
