@@ -111,6 +111,21 @@ def unfolding(T, k):
     return T.reshape(int(np.prod(T.shape[:k + 1])), -1)
 
 
+def edge_singular_values(T, groups=()):
+    """The singular values of ``T`` at its edges: ``d`` arrays for the Tucker edges and ``d + 1`` for the bonds, the two legs among them.
+
+    ``groups``: tuples of modes that share one Tucker factor. Such modes share one edge, and its matrix is their matricizations side by side."""
+    d = T.ndim - 2
+    of_group = {i: group for group in groups for i in group}
+    at_modes = [np.concatenate([matricization(T, j) for j in of_group.get(i, (i,))], axis=1) for i in range(d)]
+    return ([np.linalg.svd(M, compute_uv=False) for M in at_modes], [np.linalg.svd(unfolding(T, k), compute_uv=False) for k in range(d + 1)])
+
+
+def edge_ranks(T, groups=(), rtol=1e-10):
+    """The ranks that ``T`` needs at its edges, Tucker edges and bonds: at each, how many singular values are above ``rtol`` times the largest."""
+    return tuple([int(np.sum(s > rtol * s[0])) if s.size else 0 for s in ss] for ss in edge_singular_values(T, groups))
+
+
 # --------------------------------------------------------------------------------------------------
 # Inputs that can fail
 # --------------------------------------------------------------------------------------------------
@@ -123,6 +138,9 @@ def random_masks(rng, edges, stack, width, ranks=None):
     if ranks is not None and np.ndim(ranks) == 1:
         ranks = np.reshape(ranks, (edges,) + (1,) * len(stack))                 # one for each edge, the same over the stack
     ranks = rng.integers(1, width, (edges,) + stack) if ranks is None else np.broadcast_to(ranks, (edges,) + stack)
+    if ranks.max(initial=0) > width:
+        raise ValueError('a rank of %d does not fit in %d slots. In random_t3 the boundary legs have ranks 2 and 3 unless legs= or tt_ranks= '
+                         'says otherwise, so a width r below 3 needs one of them' % (ranks.max(), width))
     masks = np.zeros((edges,) + stack + (width,), dtype=bool)
     for index in np.ndindex(*masks.shape[:-1]):
         masks[index][rng.choice(width, ranks[index], replace=False)] = True
@@ -200,6 +218,19 @@ def orthogonal_t3(x, masks, toward):
             if i != toward:
                 G[(i,) + c][np.ix_(mr[i], mn[i], mr[i + 1])] = _orthonormal(G_i, 2 if i < toward else 0)
     return ut3.UT3Supercores(B, G, x.shape)
+
+
+def assert_orthogonal(x, masks, toward):
+    """``x`` is orthogonal toward TT core ``toward`` in every element of its stack, as :py:func:`orthogonal_t3` makes it: on the real slots, every
+    Tucker core has orthonormal rows, the TT cores before ``toward`` are left-orthogonal and those after it right-orthogonal. Core ``toward`` is
+    not looked at."""
+    for c in np.ndindex(*x.stack_shape):
+        for i, (B, G) in enumerate(zip(*real_blocks(x, masks, c))):
+            assert_close(B @ B.T, np.eye(B.shape[0]), scale=1.0)
+            if i < toward:
+                assert_close(np.einsum('anb,anc->bc', G, G), np.eye(G.shape[2]), scale=1.0)
+            if i > toward:
+                assert_close(np.einsum('anb,cnb->ac', G, G), np.eye(G.shape[0]), scale=1.0)
 
 
 def tied(x, masks, sharing):

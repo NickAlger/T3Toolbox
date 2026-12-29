@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.uniform as ut3
-from _uniform_reference import (assert_close, dense, dense_element, dense_tangent, dense_tangent_element, frame_blocks, frame_real_slots, matricization, orthonormal_frame,
+from _uniform_reference import (assert_close, assert_orthogonal, edge_ranks, edge_singular_values, dense, dense_element, dense_tangent, dense_tangent_element, frame_blocks, frame_real_slots, matricization, orthonormal_frame,
                                 orthogonal_t3, random_frame, random_t3, random_tangent, real_blocks, real_slots, tied, unfolding, with_legs_of)
 
 
@@ -83,6 +83,20 @@ class TestMatrices(unittest.TestCase):
         assert_close(unfolding(T, 2), np.stack([T[a, i, j].ravel() for a in range(2) for i in range(3) for j in range(4)]))
         self.assertEqual((unfolding(T, 0).shape, unfolding(T, 3).shape), ((2, 180), (120, 3)))
 
+    def test_the_ranks_at_the_edges(self):
+        """A tensor made of cores of known ranks needs those ranks, and no more than its matrices allow. Two modes with one factor share an edge."""
+        rng = np.random.default_rng(4)
+        B = [rng.standard_normal((2, 5)), rng.standard_normal((3, 6)), rng.standard_normal((2, 5))]
+        G = [rng.standard_normal((2, 2, 3)), rng.standard_normal((3, 3, 2)), rng.standard_normal((2, 2, 1))]
+        T = np.einsum('aib,bjc,cke,ix,jy,kz->axyze', *G, *B)
+        self.assertEqual(edge_ranks(T), ([2, 3, 2], [2, 3, 2, 1]))
+        self.assertEqual([len(s) for s in edge_singular_values(T)[0]], [5, 6, 5])
+        self.assertEqual(edge_ranks(T, groups=[(0, 2)])[0], [4, 3, 4])                  # two factors of rank 2 side by side
+        B[2] = B[0]
+        T = np.einsum('aib,bjc,cke,ix,jy,kz->axyze', *G, *B)
+        self.assertEqual(edge_ranks(T, groups=[(0, 2)])[0], [2, 3, 2])                  # one factor, shared
+        self.assertEqual(edge_ranks(np.zeros((1, 3, 4, 1))), ([0, 0], [0, 0, 0]))
+
 
 class TestInputsWithAProperty(unittest.TestCase):
 
@@ -106,6 +120,25 @@ class TestInputsWithAProperty(unittest.TestCase):
             self.assertTrue(np.array_equal(y.tt_supercore[toward], x.tt_supercore[toward]))
         with self.assertRaises(ValueError):
             orthogonal_t3(*random_t3(self.rng, tucker_ranks=1, tt_ranks=[1, 4, 1, 1]), 0)               # a bond of 4 over 1 * 1
+
+    def test_assert_orthogonal(self):
+        """It accepts what orthogonal_t3 makes, toward the same core only, and refuses one element of a stack that is not."""
+        x, masks = random_t3(self.rng, shape=(5, 6, 7), stack=(2,), n=5, r=6, tucker_ranks=3, tt_ranks=[2, 4, 4, 3])
+        y = orthogonal_t3(x, masks, 1)
+        assert_orthogonal(y, masks, 1)
+        for toward in (0, 2):
+            with self.assertRaises(AssertionError):
+                assert_orthogonal(y, masks, toward)
+        G = y.tt_supercore.copy()
+        G[0, 1] *= 2.0                                                                  # TT core 0 of stack element 1
+        with self.assertRaises(AssertionError):
+            assert_orthogonal(ut3.UT3Supercores(y.tucker_supercore, G, y.shape), masks, 1)
+
+    def test_a_rank_that_does_not_fit_says_so(self):
+        with self.assertRaisesRegex(ValueError, 'legs'):
+            random_t3(self.rng, r=2)
+        x, masks = random_t3(self.rng, stack=(2,), legs=(np.array([1, 2]), 3))          # a leg rank for each stack element
+        np.testing.assert_array_equal(masks.tt_ranks[[0, -1]], [[1, 2], [3, 3]])
 
     def test_tied_and_with_legs_of(self):
         x, masks = random_t3(self.rng, shape=(5, 6, 5, 5), stack=(2,), junk=1.0)
