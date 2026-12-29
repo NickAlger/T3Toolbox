@@ -251,6 +251,16 @@ class TestTangentVectors(unittest.TestCase):
                     )
                     self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(sliced.data, leaf.data))), tol)
 
+    @unittest.expectedFailure   # the coordinates get the new axes after C and the frames before it: dev/units/uniform_masks/tests/findings.md, row 72
+    def test_stack_frame_of_vectors_that_have_a_stack(self):
+        """Two vectors, each at a stack ``C = (2,)`` of frames, stacked: element ``(j, c)`` of the result is element ``c`` of vector ``j``."""
+        np.random.seed(0)
+        pieces = [bvf.T3Tangent(*_random_frame_coordinates(self.frame_structures[0] + ((2,),))) for _ in range(2)]
+        stacked = bvf.T3Tangent.stack_frame(pieces)
+        self.assertEqual(stacked.frame_stack_shape, (2, 2))
+        for j, v in enumerate(pieces):
+            np.testing.assert_allclose(stacked.to_dense()[j], v.to_dense(), rtol=1e-9)
+
     def test_fv_to_t3(self):
         for FRAME_STRUCTURE in self.frame_structures:
             shape = FRAME_STRUCTURE[0]
