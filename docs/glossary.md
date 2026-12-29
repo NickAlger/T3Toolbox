@@ -779,7 +779,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   is inferred from the input arrays at the lowest level, and ragged vs uniform from the operand types; no `use_jax`
   on operations. [NumPy and JAX](user_guide.rst)
 - **dispatch test** (`tests/test_dispatch.py`; dispatch rows). Numerical tests run on numpy only; this file jit-compiles
-  each public op (a stray `np.*` on a tracer raises) and checks compile counts. [Testing strategy](contributor/testing_strategy.md)
+  each public op (a stray `np.*` on a tracer raises) and checks compile counts. [numpy and jax](contributor/test_guidelines.md#numpy-and-jax)
 - **doctest** (also: reproducible example). Docstring and doc-page examples are run in CI, so they must reproduce
   exactly; they teach, coverage belongs in `tests/`. [Doctest style](contributor/doctest_style.md)
 - **eager jax**. Running jax operations outside `jit`: each new structure compiles op by op, slowly and with many
@@ -790,7 +790,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Equality is explicit](numerical_contracts.md#equality-is-explicit)
 - **exact output-mask assertion / junk-padded inputs** (also: tautology trap). The two uniform test tools: assert
   output masks against an independent derivation, and fill padding with large finite junk and require the same
-  result. [The two tools](contributor/testing_strategy.md#the-two-tools-that-close-it)
+  result. [Padding](contributor/test_guidelines.md#padding)
 - **family prefix** (`t3_`, `ut3_`, `tv_`, `utv_`, `fv_`, `ufv_`, `tt_`, `dense_`; brand names `t3svd`, `t3m`). The
   prefix naming a backend function's primary operand; `u` marks uniform-specific logic.
   [The family prefix grammar](naming_conventions.md#the-family-prefix-grammar)
@@ -826,12 +826,12 @@ different pages are collected at the end, in [Symbols](#symbols).
   argument. [Where a value goes](contributor/parameters_not_closures.md#where-a-value-goes)
 - **oracle sweeps** (`tests/test_oracle_sweep.py`, `tests/oracle_sweeps/`; `T3TOOLBOX_SLOW_TESTS=1`). Dense
   ground-truth checks of fitting and Hessian quantities across kinds, geometries and layers, in an always-on and a
-  slow tier. [Testing strategy](contributor/testing_strategy.md)
+  slow tier. [Tests](contributor/test_guidelines.md)
 - **parameters are fields, not closures** (`ValueHashedFields`). Geometries and regularizers are frozen
   dataclasses whose parameters are fields, so they hash and compare by value as jit cache keys.
   [Parameters are fields](contributor/parameters_not_closures.md)
 - **phantom rank**. A too-permissive mask that claims rank where the supercore is zero; dense comparisons pass, so only
-  exact output-mask assertions catch it. [The blind spot](contributor/testing_strategy.md#the-blind-spot-too-permissive-masks-phantom-rank)
+  exact output-mask assertions catch it. [Padding](contributor/test_guidelines.md#padding)
 - **polymorphic op** (also: the ragged name is the polymorphic name). A backend function that takes ragged or uniform
   operands under its unprefixed ragged name; ops returning a T3-like object get a `ut3_`/`utv_` twin instead.
   [Polymorphism](naming_conventions.md#polymorphism-two-patterns)
@@ -854,7 +854,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **`Spec`** (`Annotated[NDArray, Spec(shape='C+(a,)')]`). What an argument is beyond its Python type (shape,
   lengths, space, tags), beside it in a signature; `match_types` reads it. [Reading signatures](reading_signatures.md)
 - **stack matrix**. The standard parametrization of uniform tests: no stack, `C`, `K`, `K + C`, forced padding,
-  multi-axis stacks, varying rank across `C`. [The stack matrix](contributor/testing_strategy.md#the-stack-matrix)
+  multi-axis stacks, varying rank across `C`. [Stacks](contributor/test_guidelines.md#stacks)
 - **structural vs numerical**. Structural problems (shapes, ranks, masks, options) always raise, in both modes and
   under jit; numerical preconditions are checked only in safe mode. [User guide](user_guide.rst)
 - **T4S**. The paper Alger, Christierson, Chen & Ghattas (2026), "Tucker Tensor Train Taylor Series"

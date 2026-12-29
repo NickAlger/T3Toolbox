@@ -65,8 +65,8 @@ It works for two reasons. The supercore's leading axis is the core index
 `supercore[i]` as it reads `cores[i]`. And zeroed padding is inert in a contraction
 (`0 × junk = 0`, for finite junk), so the real part of the result matches the ragged one. Where a
 step writes junk back into the padding (an SVD, chiefly), the output is masked again
-([`uniform_internals.md`](uniform_internals.md#the-masking-schedule)). How each operation is tested:
-[`testing_strategy.md`](testing_strategy.md).
+([`uniform_internals.md`](uniform_internals.md#the-masking-schedule)). How tests are written:
+[`test_guidelines.md`](test_guidelines.md).
 
 The sampling **vectors** follow the same boundary idea: they are packed once, at the boundary
 (`backend.sampling.packing`: `pack_vectors` / `unpack_vectors`), not inside the operation. A

@@ -1,8 +1,7 @@
 # Uniform layer internals
 
 For someone changing how a uniform operation masks, sweeps or holds its masks, who wants to know
-what the design rests on. How uniform operations are tested (against ragged, with exact output masks
-and junk-padded inputs) is [`testing_strategy.md`](testing_strategy.md); where code goes between the
+what the design rests on. How tests are written is [`test_guidelines.md`](test_guidelines.md); where code goes between the
 layers is [`uniform_polymorphism.md`](uniform_polymorphism.md).
 
 ## The masking schedule
@@ -10,7 +9,7 @@ layers is [`uniform_polymorphism.md`](uniform_polymorphism.md).
 When to mask: once up front, or again along the way? The equivalence contract
 ([`../uniform_equivalence_contract.md`](../uniform_equivalence_contract.md)) prescribes a result,
 not a schedule. Any schedule is correct whose real entries match ragged and whose output masks are
-exact ([`testing_strategy.md`](testing_strategy.md)), so a schedule needs no proof of its own. The
+exact, so a schedule needs no proof of its own. The
 code uses the simplest one that meets the contract:
 
 - **mask on entry**, so that junk in the padding cannot reach a real entry through a contraction;

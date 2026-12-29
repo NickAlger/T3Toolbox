@@ -1,10 +1,12 @@
 # The uniform equivalence contract
 
+> **This page describes an earlier design and is being replaced.** It defines the uniform layer by the ragged one. That no longer
+> holds: the uniform layer (`t3toolbox.uniform`) is defined on its own, with masks held apart from the arrays. What the page says
+> about padding, packed vectors, the pad-safe SVD and rank-deficient points still holds. The equivalence as a definition does not.
+
 > The governing correctness principle for the uniform T3 layer, and the most important of the uniform
 > design notes: what `UniformTuckerTensorTrain` *is* (a faster representation of ragged T3s, nothing
-> more), and what "correct" means for every uniform operation. (How the contract drives the test
-> strategy and the masking schedule is contributor material:
-> [`contributor/testing_strategy.md`](contributor/testing_strategy.md),
+> more), and what "correct" means for every uniform operation. (How the contract drives the masking schedule is contributor material:
 > [`contributor/uniform_internals.md`](contributor/uniform_internals.md).)
 
 ---
@@ -91,7 +93,7 @@ differs.
 When comparing ragged and uniform results across the seam, compare gauge-invariant quantities (norms,
 matched inner products, dense tensors, projectors `UᵀU`), or transport coordinates through the ambient
 embedding (`T3Tangent.to_t3` → `utv_project_ut3_onto_tangent_space`) — never compare gauge-carrying
-cores entrywise across representations (`contributor/testing_strategy.md`).
+cores entrywise across representations.
 
 ## The vector I/O boundary — one form per layer
 

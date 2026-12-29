@@ -172,19 +172,23 @@ stays in the frontend.
 
 ### Ragged and uniform
 
-Every layer has two representations. **Ragged**: tuples of differently shaped arrays. **Uniform**:
-the same object padded into one array with a leading mode axis, plus boolean masks marking the real
-entries, so that jax can vectorize over modes.
+Every layer has two representations. **Ragged**: tuples of differently shaped arrays. **Uniform**: the cores padded to common
+sizes and stacked into arrays with a leading mode axis, the *supercores*, so that jax can run through the modes with one
+compiled step; and boolean masks, which say which slots of the padded rank edges are *real*. The two layers are defined
+independently, each by the mathematics of its own objects. Converters go between them; no function of one layer is defined by
+the other.
 
-- The uniform layer is a faster ragged layer: `to_uniform → op → to_ragged` equals the ragged `op`
-  on the real entries (`docs/uniform_equivalence_contract.md`). The padding is don't-care junk: 
-  only the real entries mean anything. Nothing is promised about what a function leaves in it, and 
-  nan there breaks strict equality of whole arrays, which is also don't-care: compare real entries. 
-  There are known rough edges here (some functions fail on nan or inf in padding) that may be 
-  revisited later; new rules or guards for padding are a decision for the maintainer, and are left
-  out of a change made for another purpose.
-- Masks are host numpy arrays (`np`, not `xnp`), because under `jit` they are static structure.
-  Only the padded arrays go through `xnp`.
+- **Arrays and masks are two objects, and the caller holds both** (`t3toolbox/uniform/`). A function whose answer depends on
+  which slots are real takes the masks as a required argument, where `None` says that every slot is real. What can be done to
+  each part alone is a method of each. The question that sorts the two: would junk reach the answer?
+- **Padding is not part of the object.** The library asks that it is finite, and promises nothing about the padding it
+  returns; with nan or inf there, what a function does is deliberately undefined. There is no rule that padding is zero,
+  small, kept or cleaned on the way into a function or out of it. The wish for such a rule keeps coming back, and every
+  attempt has been a trap: new rules or guards for padding are a decision for the maintainer, and are left out of a change
+  made for another purpose.
+- **A width is storage.** Ranks live in the masks and widths in the arrays, so ranks can change while shapes stay. Masks on
+  the host are constants of a compiled program; masks on jax are data, and one program then serves every rank pattern at
+  those widths.
 
 ### Batch axes
 
@@ -209,6 +213,13 @@ whose point is to share nothing with the library (the dense reference, a test's 
 Which one to use is inferred from the input arrays at the lowest level, so functions carry no
 `use_jax` flag. The exception is a constructor with no array input, which takes `use_jax` because
 there is nothing to infer from.
+
+### Precision
+
+**A limitation for now:** the library's numbers are tested in numpy in double precision (`float64`) only. Single precision is
+carried by the backend and mostly works, but nothing is promised of it yet; we hope to improve on this later. A mix of
+precisions in one call is outside normal use and is don't-care, like the padding: giving every array in the precision wanted
+is the caller's part, the result may come in any of the precisions given, and nothing is promised about which.
 
 ### Tuple orders
 
@@ -255,7 +266,7 @@ Considerations that matter in one area only. Each page says more than fits here.
 | work on weights | `docs/contributor/weighted_internals.md` | a weight batches with the frame, not the coordinates |
 | touch boundary legs, a frame's end cores, or where the engine's sweeps start | `docs/boundary_legs.md`; `docs/contributor/boundary_internals.md` | some things hold for every caller today that the code does not rely on; the second page lists them |
 | add a check, or weigh whether a function should do the work itself or raise | `docs/contributor/numerical_contract_catalog.md` | precondition versus caveat; cases on both sides; the audit that found no function needing minimal ranks |
-| compare ragged and uniform in a test | `docs/contributor/testing_strategy.md`; `docs/fitting_and_optimization.md` §4.11 | compare gauge-invariant quantities from a nonzero start, not raw coordinates |
+| write or change a test | `docs/contributor/test_guidelines.md` | what a test is checked against, and what it does not assert |
 | rename or move anything | `docs/contributor/refactoring_methodology.md`; `docs/contributor/naming_rules.md` | |
 | write or rewrite a docstring | `docs/contributor/docstring_guidelines.md`; `doctest_style.md` | the reader is a person who knows the subject and not the codebase; an agent tends to undervalue a tensor network diagram |
 | write a how-do-I page | `docs/contributor/howdoi_pages.md` | |
@@ -383,32 +394,33 @@ a caveat: `docs/contributor/numerical_contract_catalog.md`.
 
 ## Verification and testing
 
-What a good test aims for:
+What a test aims for, with reasons and examples, is `docs/contributor/test_guidelines.md`. It is the standard for tests here, and
+worth reading before writing one. It gives ideas to reason with, not a procedure. In short, a good test is:
 
-- **Independent of what it tests.** The expected value comes from something that shares no code
-  and no derivation with the code under test.
-- **Close to the definition.** It states what the operation means, so it is also the contract.
-- **Stable.** It uses little of the library and stands on its own, so it stays valid as the
-  library changes around it.
-- **Able to fail.** Its inputs let a mistake show: mode sizes and ranks that differ from each
-  other, more than one stack shape.
-- **Quick.** Small enough to run often, at a cost in proportion to its claim: to show that two paths
-  agree, a few steps usually serve as well as a run to convergence.
+- **True to the mathematics.** It holds because of what the function computes, and would hold of any correct implementation.
+  The expected value comes from the mathematics, by a route that shares nothing with the function.
+- **Simple.** It reads as the mathematics it checks: one claim, which can be said in a line.
+- **Strong enough.** A plausible wrong implementation fails it. Its inputs let a mistake show: sizes and ranks that differ, a
+  stack, wide boundary legs, cores with no special property, junk in the padding.
+- **Fast enough.** Its cost is in proportion to what it claims, so that it is run often.
+
+Strength and speed have a point of enough; simplicity does not.
+
+A test holds a function to what it computes and to nothing more. It does not assert bits, anything about padding, a gauge that is
+not the point, agreement between the ragged and the uniform layer, the path of an optimization, or the wording of an error.
 
 Kinds of test to reach for:
 
 | Kind | Good at | Cannot see |
 |---|---|---|
-| Dense ground truth: `.to_dense()` and a hand-written `np.einsum`. The usual first choice | what the operation means, whatever the representation; uses almost none of the library | the representation (masks, ranks, gauge, dtype); large sizes |
-| An identity: an adjoint pair, an idempotent projector, a finite difference, a round trip | sizes too large for dense; needs no expected value | a mistake made consistently; it needs an anchor to ground truth somewhere |
-| The other layer: uniform against ragged, `jit` against eager | cheap wherever a twin exists | a mistake in both; the representation, unless checked too |
-| A slow direct implementation: plain loops, the dense reference module | a definition too involved for one einsum | a misreading of the definition shared with the code |
-| Structure: shapes, exact masks, ranks, dtype, what raises | what dense cannot see | the numbers |
+| The definition: the dense tensor and a line of numpy, or the dense reference module where a line is not enough. The usual first choice | what the operation means, whatever the representation | the representation (masks, ranks, gauge); large sizes |
+| An identity: an adjoint pair, an idempotent projector, a finite difference, a round trip | sizes too large for dense; needs no expected value | a mistake made consistently; it needs an anchor to the definition somewhere |
+| A bound, where the answer is not unique: the error of a truncation, the order of a retraction, the rate of a method | what every acceptable answer has, so a better algorithm still passes | which step below is wrong |
+| Structure: shapes, exact masks and ranks, what raises | what dense cannot see | the numbers |
 
 Numbers are tested in numpy; the backend computes the same numbers under jax. That a function runs
 under jax and `jit` is tested separately, in `tests/test_dispatch.py`; a new function gets a case
-there. For uniform code, `docs/contributor/testing_strategy.md` says what to check beyond agreement
-with ragged.
+there.
 
 Checking is in proportion to the change. While working, run the tests the change can reach.
 `tools/run_gate.sh affected` (with `-n N` for N workers) chooses them by coverage: the tests and docstring examples

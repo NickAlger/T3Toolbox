@@ -772,7 +772,7 @@ True
 - [Frames and coordinates](../frame_variations.md): the gauge.
 - [Uniform equivalence contract](../uniform_equivalence_contract.md): what "equal" means for padded
   objects.
-- [Testing strategy](../contributor/testing_strategy.md): how the library itself checks results.
+- [Tests: what we are aiming for](../contributor/test_guidelines.md): how the library itself is tested.
 - [All "How do I ...?" pages](index.md)
 
 ## API reference

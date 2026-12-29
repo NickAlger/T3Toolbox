@@ -9,8 +9,9 @@ step. A tensor is held in two parts, and the caller keeps both:
 - ``masks``, a :py:class:`~t3toolbox.uniform.masks.UT3Masks`: which slots of the padded rank edges are *real*. Those hold the tensor
   train, the others are padding. The rank of an edge is the number of its real slots.
 
-What a function gives on the real slots is what the ragged :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` gives
-(:doc:`/uniform_equivalence_contract`; which is faster: :doc:`/howdoi/ragged_uniform`).
+The layer is defined on its own: each function says what it computes of the tensor that the arrays and the masks define.
+:py:func:`~t3toolbox.uniform.tucker_tensor_train.from_t3` and :py:func:`~t3toolbox.uniform.tucker_tensor_train.to_t3` convert to and from the ragged
+:py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` (which is faster: :doc:`/howdoi/ragged_uniform`).
 
 **What a mask says.** Below is Tucker core ``i`` of a supercore, of rank 2 in a mode of size 4, padded to ``n = 3`` and ``N = 6``; and one slice of TT
 core ``i``, between bonds of ranks 1 and 2, padded to ``r = 3``. A ``*`` is an entry of the tensor train, a ``.`` is padding::

@@ -1,3 +1,9 @@
+> **Archived 2026-12-29.** Superseded by `docs/contributor/test_guidelines.md`, which is the standard for tests. This page was written when the
+> uniform layer was defined as the ragged layer on the real entries; that is no longer required, so "The goal", "Comparing across the seam" and
+> the checklist do not hold. What was still current went into the new page: stacks, padding and masks, a refusal test that isolates its check,
+> seeding, and CI's signature mode. Said here and not there: the pointer to the oracle sweeps (`tests/oracle_sweeps/`), for when the tests of
+> fits are looked at; that the jit case of a function lives in `tests/test_dispatch.py`; and `write-findings`. Its links are as they were in `docs/contributor/`.
+
 # Testing uniform code
 
 For someone writing or reviewing tests of a uniform operation. The aims of a test and the kinds of
