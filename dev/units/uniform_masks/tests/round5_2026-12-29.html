@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 5</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 5</h1>
+<p class="meta">For Nick. 2026-12-29. The derivative of sampling in the cores, its transpose and its Hessian, and frames, points and vectors as objects. With it group B is done, and group C is begun.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. One question is yours when you have time, in the table "Questions". Two decisions you took during the round are recorded under "Decided in conversation". For the state of everything, open <code>status.html</code> beside this page.</p>
+
+<h2>Summary</h2>
+<p>Twenty-three of 46 families are done, half of them. All the new tests together are 749 tests and 29 expected failures in 42 seconds, with no finding in CI's signature mode. The round cost 2.32M tokens for its four families, 0.58M each: sampling has many forms of its arguments, and the checkers were the larger part.</p>
+<p>The first drafts saw 158 of 166 faults planted blind. After one revision my own runs count all 166. The checkers planted eleven more after reading the tests, where reading showed a gap; all eleven are seen now. No wrong number was found in the eighteen sampling functions.</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Seconds, first draft to revised</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>The derivative of sampling in the cores (B3)</td><td>25 + 18</td><td>795 to 818</td><td>28 of 29</td><td>29</td><td>11 to 11</td><td>215k, 292k, 50k</td></tr>
+<tr><td>Its transpose (B4)</td><td>29 + 21</td><td>925 to 944</td><td>32 of 34</td><td>34</td><td>26 to 6</td><td>253k, 308k, 58k</td></tr>
+<tr><td>Its Hessian (B5)</td><td>26 + 20</td><td>937 to 1004</td><td>27 of 30</td><td>30</td><td>45 to 9</td><td>273k, 284k, 80k</td></tr>
+<tr><td>Frames, points, vectors and covectors as objects (C1)</td><td>32 + 19</td><td>810 to 846</td><td>71 of 73</td><td>73</td><td>3 to 3</td><td>238k, 236k, 29k</td></tr>
+</tbody>
+</table>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>Two first drafts were far too slow: the transpose and the Hessian together took more than three times as long as all nineteen earlier families</td><td>I asked both writers to bring the time into proportion. The transpose now checks the identity that defines it, <code>&lang;J&#7488;c, v&rang; = &lang;c, Jv&rang;</code> for one random <code>v</code> at each stack element, with <code>Jv</code> from the dense definitions. The Hessian calls the dense reference at one place of a stack, the last but one in each axis, and no longer at all. Both still see every fault. What was given up is under "Decisions"</td></tr>
+<tr><td class="id">B</td><td>Stacks, after your answer on what a stack is</td><td>Tests of lists, of mixed nesting and of elements that already have a stack are in both stacks files. The library does all of it, in the ragged class and in both uniform layers. My row 57 had said that a list raises: that was wrong, I had copied a line about a planted fault. The stacks score is now 28 of 30</td></tr>
+<tr><td class="id">C</td><td>One expected failure was taken out at the revision: that <code>repr</code> of masks works while jax traces them</td><td>It is question 1 below. The writer's test is kept in its first draft, outside the repository</td></tr>
+<tr><td class="id">D</td><td>CI on round 4's push (<code>7b244643a</code>)</td><td>Passed, tests and docs</td></tr>
+</tbody>
+</table>
+
+<h2>Decided in conversation</h2>
+<table>
+<thead><tr><th>Row</th><th>What you decided</th><th>What I did</th><th>What is left</th></tr></thead>
+<tbody>
+<tr><td class="id">65</td><td>A stack is an array-shaped tree of objects, so there is no empty stack of objects. <code>stack</code> and <code>unstack</code> are exact inverses, with the object itself as the tree of a stack <code>()</code></td><td>Removed the six constructor tests that asked for an empty stack to work, and the empty case of the four <code>unstack</code> tests</td><td>The classes and constructors refuse a stack axis of size 0, ragged and uniform, frontend and backend, with tests of the refusals: after the tests are written. I wrote it for the stacks <code>C</code> and <code>K</code>, and left the sample axes <code>W</code> out</td></tr>
+<tr><td class="id">64</td><td>The legs of a tangent's chain have both blocks real, like any cut bond. The default closing is ones&oplus;zeros on the left and zeros&oplus;ones on the right: the slots for messages of order 1. The retraction reduces by <code>[I, 0]</code> and <code>[0; I]</code> before <code>t3svd</code></td><td>The tests of the end masks of <code>pushforward</code> now ask for both blocks, as expected failures. The briefs of the tangent-tensor and retraction families carry it</td><td>The masks of the two ends, in <code>ut3_pushforward_masks</code> and in the T3 of a tangent at a frame; <code>docs/boundary_legs.md</code>. The cores are already right, since commit <code>db037392d</code></td></tr>
+</tbody>
+</table>
+
+<h2>Questions</h2>
+<table>
+<thead><tr><th>#</th><th>Row</th><th>Question</th><th>What shows it</th><th>What I did meanwhile</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>67</td><td>What should <code>repr</code> of masks give while jax traces them?</td><td><code>repr</code> of <code>UT3FrameMasks</code> and of <code>UT3Masks</code> raises inside a traced function, since the ranks it prints have no values there. The <code>repr</code> of a frame works, since it prints shapes only. Masks are allowed as an argument of a compiled function</td><td>No test</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td class="id">E</td><td>The transpose is tested by its defining identity with one random <code>v</code>, not entry by entry. A failing test names the stack element and the sample, and no longer the wrong entry of the covector</td><td>The dense Jacobian for every element and sample, at 26 seconds</td><td>The first draft is kept; an hour for one agent</td></tr>
+<tr><td class="id">F</td><td>The Hessian is compared with the dense reference at one place of each stack. A mistake that spares that place is missed</td><td>Every place, at 45 seconds</td><td>One line in each file</td></tr>
+<tr><td class="id">G</td><td>The sampling files still carry their own small helpers that hand real blocks to the dense definitions, in ten files now</td><td>One helper in the reference module</td><td>I would do it before the tangent-sampling families of round 8, which will want the same</td></tr>
+</tbody>
+</table>
+
+<h2>What was found in the library</h2>
+<p>Rows 64 to 71 of <code>findings.md</code>. Beside the two design points above:</p>
+<table>
+<thead><tr><th>Row</th><th>What</th></tr></thead>
+<tbody>
+<tr><td class="id">66</td><td><code>ufv_make_frame_masks</code> reads a negative rank in an array as rank 0, as <code>ut3_make_masks</code> does. Held by an expected failure</td></tr>
+<tr><td class="id">68</td><td>The dense reference for the second derivative says "exact to rounding" and loses digits when the direction is much larger than the cores. As the writer reported it; I have not reproduced it</td></tr>
+<tr><td class="id">69, 70</td><td>Messages that name functions the caller did not call, backend docstrings that need the ragged layer to be read, <code>BoundaryMessage</code> missing from <code>t3toolbox.uniform</code>, stale docstrings of the frame's helpers</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
