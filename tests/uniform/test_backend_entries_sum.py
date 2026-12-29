@@ -83,6 +83,9 @@ class TestUt3Entries(unittest.TestCase):
         from_the_end = np.indices(x.shape) - x.N
         assert_close(ut3_entries(x.supercores, from_the_end), modes_first(ref.dense(x, None), (2,)))
         self.assertTrue(np.array_equal(from_the_end, np.indices(x.shape) - x.N))
+        middle_from_the_end = np.indices(x.shape)
+        middle_from_the_end[1] -= x.N                                                   # one mode counted from the end, the others from the start
+        assert_close(ut3_entries(x.supercores, middle_from_the_end), modes_first(ref.dense(x, None), (2,)))
 
     def test_boundary_vectors(self):
         """sum_ab u_a T_ab[i] v_b, with one vector for all or one for each sample and stack element, W + C + (r,)."""

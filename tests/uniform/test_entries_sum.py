@@ -75,6 +75,9 @@ class TestEntries(unittest.TestCase):
         from_the_end = np.indices(x.shape) - np.reshape(x.shape, (3, 1, 1, 1))
         assert_close(ut3.entries(x, from_the_end, masks), modes_first(ref.dense(x, masks), (2,)))
         self.assertTrue(np.array_equal(from_the_end, np.indices(x.shape) - np.reshape(x.shape, (3, 1, 1, 1))))
+        middle_from_the_end = np.indices(x.shape)
+        middle_from_the_end[1] -= x.shape[1]                                            # one mode counted from its end, the others from the start
+        assert_close(ut3.entries(x, middle_from_the_end, masks), modes_first(ref.dense(x, masks), (2,)))
 
     def test_boundary_vectors(self):
         """sum_ab u_a T_ab[i] v_b, with one vector for all or one for each sample and stack element, W + C + (r,)."""
