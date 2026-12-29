@@ -1,0 +1,186 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# https://github.com/NickAlger/T3Toolbox
+"""One uniform T3 with a stack, and the nested tuple of its elements, on raw arrays.
+
+Element ``c = (c_1, ..., c_k)`` of a stack is at ``[:, c_1, ..., c_k]`` of every array, after the axis of the modes or edges, and at
+``tree[c_1]...[c_k]`` of the nested tuple, where it is a pair of arrays. Unstacking takes the first to the second, and stacking the second to the first.
+
+The functions of the supercores take no masks, and every slot keeps its place on its edge: a caller who knows the real slots finds them there again. So
+the inputs here have masks, and the cores are compared at the real slots of the element, which the tests take out of the stack in numpy.
+"""
+import unittest
+
+import numpy as np
+
+import t3toolbox.uniform as ut3
+from t3toolbox.backend.algebra.ut3_masking import ut3_stack_masks, ut3_unstack_masks
+from t3toolbox.backend.algebra.ut3_operations import tree_depth_of_tree_over_leaf, ut3_stack, ut3_unstack
+from _uniform_reference import assert_close, random_t3, real_blocks
+
+CASES = [  # mode sizes, stack
+    ((4, 5, 6), ()),
+    ((4, 5, 6), (3,)),
+    ((4, 5, 6), (1, 2, 3)),
+    ((4,), (3,)),
+]
+
+
+def at(tree, c):
+    """``tree[c_1]...[c_k]``"""
+    for k in c:
+        tree = tree[k]
+    return tree
+
+
+def nested(elements, stack, c=()):
+    """The nested tuple shaped like ``stack`` whose entry at place ``c`` is ``elements[c]``."""
+    return elements[c] if len(c) == len(stack) else tuple(nested(elements, stack, c + (k,)) for k in range(stack[len(c)]))
+
+
+def uneven_trees(a):
+    return {'a leaf beside a branch': (a, (a, a)), 'a branch beside a leaf': ((a, a), a), 'a short branch': ((a, a), (a,)), 'a long branch': ((a,), (a, a))}
+
+
+def assert_nested_like(tree, stack):
+    """At each level, a tuple with as many entries as the axis of the stack is long, and pairs of arrays below."""
+    for level, size in enumerate(stack + (2,)):
+        for c in np.ndindex(*stack[:level]):
+            assert isinstance(at(tree, c), tuple) and len(at(tree, c)) == size, 'the tree is not nested like a stack %s of pairs' % (stack,)
+
+
+def element(pair, c):
+    """Element ``c`` of the stack of a pair of arrays."""
+    return tuple(A[(slice(None),) + c] for A in pair)
+
+
+def assert_same_cores(cores, expected, masks, shape):
+    """Two pairs of supercores without a stack have the same shapes, and the same cores at the real slots."""
+    assert [A.shape for A in cores] == [A.shape for A in expected], 'the shapes differ'
+    blocks, expected_blocks = (real_blocks(ut3.UT3Supercores(*pair, shape), ut3.UT3Masks(*masks)) for pair in (cores, expected))
+    for A, B in zip(blocks[0] + blocks[1], expected_blocks[0] + expected_blocks[1]):
+        assert_close(A, B)
+
+
+def assert_same_masks(actual, expected):
+    for a, b in zip(actual, expected):
+        assert a.dtype == bool, 'a mask is boolean'
+        np.testing.assert_array_equal(a, b)
+
+
+class TestUt3Unstack(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(0)
+
+    def test_definition(self):
+        """Entry c of the nested tuple is the pair of supercores of element c."""
+        for shape, stack in [*CASES, ((4, 5, 6), (2, 0))]:
+            x, masks = random_t3(self.rng, shape, stack)
+            tree = ut3_unstack(x.supercores)
+            assert_nested_like(tree, stack)
+            for c in np.ndindex(*stack):
+                with self.subTest(shape=shape, stack=stack, element=c):
+                    assert_same_cores(at(tree, c), element(x.supercores, c), element(masks.data, c), shape)
+
+    def test_refuses_arrays_that_do_not_fit(self):
+        """A TT supercore with another stack, number of modes or n than the Tucker supercore."""
+        x, _ = random_t3(self.rng, stack=(2, 3))
+        for name, options in [('stack', dict(stack=(3, 2))), ('modes', dict(shape=(4, 5))), ('n', dict(n=5))]:
+            y, _ = random_t3(self.rng, **{'stack': (2, 3), **options})
+            with self.subTest(name), self.assertRaises(ValueError):
+                ut3_unstack((x.tucker_supercore, y.tt_supercore))
+
+
+class TestUt3Stack(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(1)
+
+    def test_definition(self):
+        """Element c of the stack is entry c of the nested tuple."""
+        for shape, stack in CASES:
+            drawn = {c: random_t3(self.rng, shape, N=7) for c in np.ndindex(*stack)}
+            y = ut3_stack(nested({c: x.supercores for c, (x, _) in drawn.items()}, stack))
+            self.assertEqual([A.shape for A in y], [(len(shape),) + stack + (4, 7), (len(shape),) + stack + (5, 4, 5)])
+            for c, (x, masks) in drawn.items():
+                with self.subTest(shape=shape, stack=stack, element=c):
+                    assert_same_cores(element(y, c), x.supercores, masks.data, shape)
+
+    def test_refuses_elements_that_do_not_fit(self):
+        """Another number of modes, N, n or r in the last element of the last branch alone."""
+        x, _ = random_t3(self.rng, N=7)
+        for name, options in [('modes', dict(shape=(4, 5, 6, 3))), ('N', dict(N=8)), ('n', dict(n=5)), ('r', dict(r=6))]:
+            y, _ = random_t3(self.rng, **{'N': 7, **options})
+            with self.subTest(name), self.assertRaises(ValueError):
+                ut3_stack(((x.supercores, x.supercores), (x.supercores, y.supercores)))
+
+    def test_refuses_uneven_nesting(self):
+        x, _ = random_t3(self.rng)
+        for name, tree in uneven_trees(x.supercores).items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'stack'):
+                ut3_stack(tree)
+
+
+class TestUt3UnstackMasks(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(2)
+
+    def test_definition(self):
+        """Entry c of the nested tuple is the pair of masks of element c, slot by slot."""
+        for shape, stack in [*CASES, ((4, 5, 6), (2, 0))]:
+            _, masks = random_t3(self.rng, shape, stack, legs=(0, 3))
+            tree = ut3_unstack_masks(masks.data)
+            assert_nested_like(tree, stack)
+            for c in np.ndindex(*stack):
+                with self.subTest(shape=shape, stack=stack, element=c):
+                    assert_same_masks(at(tree, c), element(masks.data, c))
+
+    def test_refuses_arrays_that_do_not_fit(self):
+        """Bond masks with another stack than the Tucker edge masks, or not one more of them than there are modes."""
+        _, masks = random_t3(self.rng, stack=(2, 3))
+        for name, options in [('stack', dict(stack=(3, 2))), ('modes', dict(shape=(4, 5)))]:
+            _, other = random_t3(self.rng, **{'stack': (2, 3), **options})
+            with self.subTest(name), self.assertRaises(ValueError):
+                ut3_unstack_masks((masks.tucker_edge_mask, other.tt_edge_mask))
+
+
+class TestUt3StackMasks(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(3)
+
+    def test_definition(self):
+        """Element c of the stack is entry c of the nested tuple, slot by slot."""
+        for shape, stack in CASES:
+            masks = {c: random_t3(self.rng, shape, legs=(0, 3))[1].data for c in np.ndindex(*stack)}
+            y = ut3_stack_masks(nested(masks, stack))
+            self.assertEqual([m.shape for m in y], [(len(shape),) + stack + (4,), (len(shape) + 1,) + stack + (5,)])
+            for c in np.ndindex(*stack):
+                with self.subTest(shape=shape, stack=stack, element=c):
+                    assert_same_masks(element(y, c), masks[c])
+
+    def test_refuses_elements_that_do_not_fit(self):
+        """Another number of modes, n or r in the last element of the last branch alone."""
+        _, masks = random_t3(self.rng)
+        for name, options in [('modes', dict(shape=(4, 5, 6, 3))), ('n', dict(n=5)), ('r', dict(r=6))]:
+            _, other = random_t3(self.rng, **options)
+            with self.subTest(name), self.assertRaises(ValueError):
+                ut3_stack_masks(((masks.data, masks.data), (masks.data, other.data)))
+
+    def test_refuses_uneven_nesting(self):
+        _, masks = random_t3(self.rng)
+        for name, tree in uneven_trees(masks.data).items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'stack'):
+                ut3_stack_masks(tree)
+
+
+class TestTreeDepthOfTreeOverLeaf(unittest.TestCase):
+    def test_definition(self):
+        """How many levels of nesting stand above the leaves, which are tuples of arrays: here pairs, and a tuple of four."""
+        for leaf in [(np.ones(3), np.ones((2, 2))), (np.ones(3),) * 4]:
+            for stack in [(), (3,), (1, 2, 3)]:
+                with self.subTest(arrays=len(leaf), levels=len(stack)):
+                    tree = nested({c: leaf for c in np.ndindex(*stack)}, stack)
+                    self.assertEqual(tree_depth_of_tree_over_leaf(tree), len(stack))
+
+
+if __name__ == '__main__':
+    unittest.main()
