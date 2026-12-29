@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 8</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 8</h1>
+<p class="meta">For Nick. 2026-12-29. The tensor of a tangent; the gauge; sampling a tangent; its transpose. With it groups C and D are done.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on, and no new question. One finding belongs with the design point you settled on the two ends of a tangent's chain (row 64): the section "A message of order &epsilon; in the chain of a tangent". It changes what the repair of row 64 has to do. For the state of everything, open <code>status.html</code> beside this page.</p>
+
+<h2>Summary</h2>
+<p>Thirty-five of 46 families are done. All the new tests together are 1219 tests, 38 expected failures and one skipped test, with no new finding in CI's signature mode. They took 100 seconds with four agents working on the machine; I will time them on a quiet machine at the end. The round cost 1.90M tokens for its four families, 0.47M each.</p>
+<p>The first drafts saw 116 of 121 faults planted blind, and after one revision my own runs count all 121. The checkers planted twelve more after reading the tests; all twelve are seen.</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Seconds</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>The tensor of a tangent (C10)</td><td>17 + 20, three of them expected failures</td><td>556 to 585</td><td>27 of 31</td><td>31</td><td>5</td><td>219k, 196k, 25k</td></tr>
+<tr><td>The gauge (C11)</td><td>16 + 9, two of them expected failures</td><td>472 to 487</td><td>37 of 38</td><td>38</td><td>3</td><td>185k, 181k, 22k</td></tr>
+<tr><td>Sampling a tangent (D1)</td><td>28 + 18</td><td>892 to 919</td><td>24 of 24</td><td>24</td><td>11</td><td>227k, 269k, 23k</td></tr>
+<tr><td>Its transpose (D2)</td><td>32 + 21</td><td>1002 to 1099</td><td>28 of 28</td><td>28</td><td>8</td><td>231k, 271k, 48k</td></tr>
+</tbody>
+</table>
+
+<h2>A message of order &epsilon; in the chain of a tangent</h2>
+<p>Row 83, with row 64. The chain of a tangent is the coefficient of &epsilon; in <code>(a + &epsilon; a')(X + &epsilon; dX)(b + &epsilon; b')</code>, that is <code>a dX b + a' X b + a X b'</code>. The library's chain (<code>tangent_to_ut3</code>, <code>utv_to_ut3</code>) does one more thing than the block cores say: it divides the coordinates by a factor <code>s</code>, a power of 2 near their largest entry, and multiplies the last TT core by <code>s</code>.</p>
+<pre><code>cores:        [[L, H / s], [0, R]]   at every mode,   the last TT core times s
+
+a dX b        one coordinate in every term:   (1 / s) &middot; s = 1        exact
+a' X b        no coordinate in the term:      s                    comes out as  s &middot; a' X b
+a X b'        the same                                             comes out as  s &middot; a X b'</code></pre>
+<table>
+<thead><tr><th></th><th></th></tr></thead>
+<tbody>
+<tr><td class="id">What I ran</td><td>The backend chain at a frame with every slot real. <code>a dX b</code> agrees with the dense definition to 1.7e-16. <code>a' X b</code> comes out times 2, where the largest coordinate was 2.99</td></tr>
+<tr><td class="id">Why nothing is wrong today</td><td>The frontend's end masks mark only one block of each leg as real, so a message of order &epsilon; has no slot to enter by. That is the fault of row 64</td></tr>
+<tr><td class="id">What it means for row 64</td><td><strong>Marking both blocks real, and nothing else, would turn this into a wrong answer.</strong> The two are one repair. One way to see it: dividing <code>H</code> by <code>s</code> in every core is the change of basis <code>diag(1, s)</code> on every bond. Carried to the two legs as well, the closing vectors take it up: <code>(a, a' / s)</code> on the left and <code>(b', s b)</code> on the right. Today the last core is multiplied by <code>s</code> as a whole, which is right for <code>b</code> alone. How it is done is part of that design</td></tr>
+<tr><td class="id">What the scaling is for</td><td>The retraction's writer in round 9 ran it down: it protects against the size of the point itself. Without it, results are wrong when point and vector are both near 1e-17 or both near 1e17; with a point of size one and vectors from 1e-8 to 1e14 the error stays near rounding (its runs, not mine). A test of the retraction now holds this</td></tr>
+<tr><td class="id">Also resting on today's end masks</td><td>The sentence "Closed with ones, the result is the vector's tensor closed with ones" in the docstring of <code>tangent_to_ut3</code>, and its example: with both blocks real, ones over the whole leg is another closing. The default closing <code>(1, 0)</code>, <code>(0, 1)</code> still gives the vector's tensor</td></tr>
+<tr><td class="id">Held by</td><td>An expected failure in <code>test_backend_tangent_tensor.py</code>, beside the two of that family for row 64. The checker repaired both causes in a scratch copy: the three expected failures then pass and every other test stays green</td></tr>
+</tbody>
+</table>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>Tied factors were tested only with groups of two modes</td><td>Three planted faults at the third mode of a group went unseen for that one reason. The inputs now have a group of three, a group of two and a mode alone</td></tr>
+<tr><td class="id">B</td><td>An index with mixed signs was in no test of entries, in this round or in round 3</td><td>The checker's fault (such an index raises) passed four test files. It is now in the tangent sampling tests, and I added it to the two entries files of round 3, where the same fault now turns both red</td></tr>
+<tr><td class="id">C</td><td>A helper of the transpose tests asserted that the covector's frame is the very object given</td><td>Replaced by a comparison of the frame's cores at the real slots: a correct function may return an equal frame</td></tr>
+<tr><td class="id">D</td><td>The reference module drew an orthonormal frame with a stack slowly</td><td>5 to 31 seconds for a stack of two axes: it drew the whole stack again until every element had ranks that allow an orthonormal frame. It now draws again only the elements that do not fit: a few hundredths of a second. All tests pass with it (<code>bb74704de</code>)</td></tr>
+<tr><td class="id">E</td><td>CI on round 6's and round 7's pushes</td><td>Round 6 passed, tests and docs. Round 7: the docs check passed; the tests were still running when this page was written</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td class="id">F</td><td>The older test that compares every core of a tangent's chain entry by entry, with the place of <code>s</code>, has no successor. The cores are one of many representations, and that test would forbid a repair of row 83</td><td>Keep it, and change it with the repair</td><td>It is in the older file until the old modules go</td></tr>
+<tr><td class="id">G</td><td>Row 83 is recorded as a wrong result to repair with row 64, with a failing test in the backend, where there are no masks and the factor shows today</td><td>Treat it as part of row 64 only, without a test of its own</td><td>One test</td></tr>
+<tr><td class="id">H</td><td>A test that the unread parts of a message have no effect was not written in the tangent sampling family: it holds of every sampling function, so it belongs in one shared table</td><td>One in each family</td><td>A few lines each</td></tr>
+</tbody>
+</table>
+
+<h2>What else was found in the library</h2>
+<p>Rows 83 to 87 of <code>findings.md</code>. Beside row 83:</p>
+<table>
+<thead><tr><th>Row</th><th>What</th></tr></thead>
+<tbody>
+<tr><td class="id">84</td><td><code>gauge_residual</code> and <code>is_gauged</code> raise a bare numpy error at a frame with an edge of width 0, where <code>gauged</code> answers. Run by me. Held by an expected failure in each file; with <code>initial=0.0</code> in two maxima both pass (the checker's run)</td></tr>
+<tr><td class="id">85</td><td>Messages at the legs, what a caller is told. The <code>dot</code> part of a message has the other chain's width (<code>rR</code> on the left leg), which no signature says. A closing vector of shape <code>(r,)</code> is accepted and the same vector as a <code>BoundaryMessage</code> is refused (run by me), though the class docstring calls them the same. As reported and not run by me: in a <code>probe</code> transpose a message at one end cannot be combined with an open leg at the other</td></tr>
+<tr><td class="id">86</td><td>Docstrings and messages: the gauge residual is said to lie in <code>[0, 1]</code>, which holds at an orthonormal frame only (I saw 1.25 at a random one); backend docstrings that define functions as mirrors of the ragged ones or do not say what they compute; refusals that name another function</td></tr>
+<tr><td class="id">87</td><td>For the ledger: three identities that stand only in the new tests, each argued in its family's report</td></tr>
+</tbody>
+</table>
+
+<h2>Next</h2>
+<p>Round 9 is under way: the metric and the pairing, the retraction, random draws, and the first family on shared factors. Its findings so far, each run by me: a <code>nan</code> in a factor counts as "shared"; factors of size 1e-200 that have nothing to do with each other count as shared; <code>normalized</code> of a very small vector is not finite. One question will come with it: what <code>random_orthogonal_frame_like</code> keeps of the frame it is given.</p>
+
+</main>
+</body>
+</html>
