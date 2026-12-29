@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New tests for the uniform layer: what the trial showed</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.num { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>New tests for the uniform layer: what the trial showed</h1>
+<p class="meta">For Nick. 2026-12-28. Four writers on two families of functions, then two ways of checking their work, tried on <code>t3svd</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the four decisions in the last table. The first is which process to use for the rest of the package.</p>
+
+<nav>
+<a href="#run">What was run</a>
+<a href="#first">First drafts</a>
+<a href="#arms">The two ways of checking</a>
+<a href="#third">The third family</a>
+<a href="#missed">What a lone writer misses</a>
+<a href="#read">Samples to read</a>
+<a href="#library">The library</a>
+<a href="#decisions">Decisions</a>
+</nav>
+
+<h2>Summary</h2>
+<p>A lone writer with the guidance page, the reference module and the fault script writes tests that read well and make the calls we want: nothing compared with the ragged layer, no bits, no padding, truncation tested by its error bound. But they are less strong than my first measure said. Against 50 faults that an independent agent planted without seeing the tests, the two first drafts of <code>t3svd</code> saw 32 and 33.</p>
+<p>One round of checking and one revision closes much of that, at about three times the cost of the writer alone, and without bloat: the files grew by 6 and 8 percent. Checking by evidence (planted faults and a cold reading) and checking by three advocates (stronger, faster, simpler) gained about equally on faults the writer had never seen. They differ in what else they bring.</p>
+<p>Fourteen of the faults were missed by both first drafts. Those are gaps in what the page tells a writer to look for, and they can be closed for every family at no cost per family.</p>
+
+<h2 id="run">What was run</h2>
+<p>Every agent was Opus. Each worked in its own clean copy of the repository, with the page at <code>docs/contributor/test_guidelines.md</code>, the reference module in <code>tests/</code> and the fault script in <code>tools/</code>. No brief said that this was a trial. A <em>family</em> is the frontend functions and the public backend functions under them.</p>
+<table>
+<thead><tr><th>Step</th><th>Family</th><th>Agents</th><th class="num">Tokens</th><th class="num">Time each</th></tr></thead>
+<tbody>
+<tr><td>First drafts</td><td><code>to_dense</code>, <code>norm</code>, <code>inner</code></td><td>2 writers, medium effort</td><td class="num">164k, 177k</td><td class="num">6 to 9 min</td></tr>
+<tr><td>First drafts</td><td><code>t3svd</code></td><td>2 writers, medium effort</td><td class="num">212k, 218k</td><td class="num">12 min</td></tr>
+<tr><td>Checking by evidence</td><td><code>t3svd</code>, first writer's draft</td><td>a fault planter and a cold reader, high effort</td><td class="num">241k, 170k</td><td class="num">20 min, 7 min</td></tr>
+<tr><td>Checking by advocates</td><td><code>t3svd</code>, second writer's draft</td><td>three advocates: stronger, faster, simpler, high effort</td><td class="num">180k, 99k, 152k</td><td class="num">15, 2, 13 min</td></tr>
+<tr><td>One revision each</td><td><code>t3svd</code></td><td>the two writers, continued</td><td class="num">62k, 62k</td><td class="num">8 to 9 min</td></tr>
+<tr><td colspan="3"><strong>All</strong></td><td class="num"><strong>1.74M</strong></td><td></td></tr>
+</tbody>
+</table>
+<p>The <em>fault planter</em> wrote down 50 faults before opening the tests, put each in its own copy of the package, and reported which the tests did not see. The <em>cold reader</em> wrote each test's claim in one line and marked what it noticed. Each <em>advocate</em> argued one aim only.</p>
+
+<h2 id="first">First drafts: one writer alone</h2>
+<table>
+<thead><tr><th></th><th colspan="2"><code>to_dense</code>, <code>norm</code>, <code>inner</code></th><th colspan="2"><code>t3svd</code></th></tr>
+<tr><th>Writer</th><th>c07</th><th>a41</th><th>k52</th><th>p18</th></tr></thead>
+<tbody>
+<tr><td>Tests, frontend + backend</td><td>18 + 16</td><td>24 + 19</td><td>15 + 8</td><td>16 + 9</td></tr>
+<tr><td>Lines, both files</td><td>479</td><td>564</td><td>547</td><td>520</td></tr>
+<tr><td>Run time, both files</td><td>1.5 s</td><td>1.3 s</td><td>1.8 s</td><td>1.9 s</td></tr>
+<tr><td>My eight faults planted by hand</td><td>8</td><td>8</td><td>8</td><td>8</td></tr>
+<tr><td>The planter's 50 faults, written without seeing any test</td><td>not run</td><td>not run</td><td><strong>32</strong></td><td><strong>33</strong></td></tr>
+<tr><td>Changes that are allowed: a nudge at rounding level, junk in returned padding</td><td>green</td><td>green</td><td>green</td><td>green</td></tr>
+<tr><td>Compared with the ragged layer, or bits, or padding</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td>Library bug found, reproduced by me</td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr>
+<tr><td>Touched a file other than its own three</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+</tbody>
+</table>
+<p>Two things to take from this table. My own eight faults were too easy: every draft saw all of them, and I told you the writers were at the ceiling, which was true only of my yardstick. And in each family one writer of two found a real bug that the other missed, so two writers on the same brief differ in how hard they push the inputs.</p>
+<p>Each writer also planted faults by hand, 13 to 16 of them, and saw every one. Faults planted by the person who wrote the tests say little.</p>
+
+<h2 id="arms">The two ways of checking, on <code>t3svd</code></h2>
+<table>
+<thead><tr><th></th><th>By evidence (draft of k52)</th><th>By advocates (draft of p18)</th></tr></thead>
+<tbody>
+<tr><td>Checkers, and their cost</td><td>fault planter and cold reader: 411k</td><td>stronger, faster, simpler: 431k</td></tr>
+<tr><td>What came back</td><td>18 faults that no test saw, each with the input that shows it; 24 marks on the tests</td><td>9 suggestions for strength, each tried against faults; 8 for simplicity, tried in a copy; none for speed</td></tr>
+<tr><td>The revision</td><td>62k tokens</td><td>62k tokens</td></tr>
+<tr><td>Tests, before to after</td><td>23 to 28</td><td>25 to 27</td></tr>
+<tr><td>Lines, before to after</td><td>547 to 579 (+6%)</td><td>520 to 561 (+8%)</td></tr>
+<tr><td>Lines of helpers before the tests, both files</td><td>85 to 94</td><td>92 to 153</td></tr>
+<tr><td>Run time after, both files, with Python's start</td><td>2.6 s</td><td>3.4 s</td></tr>
+<tr><td>The planter's 50 faults</td><td>32 to 49. These were given to this writer</td><td><strong>33 to 40</strong>. This writer never saw them</td></tr>
+<tr><td>The 25 faults of the "stronger" advocate</td><td><strong>16 to 19</strong>. This writer never saw them. It gained four and lost one</td><td>9 to 24. These were behind the advice this writer got</td></tr>
+<tr><td>Found in the library</td><td>the reader found that one test passed only at its seed (it fails at 174 of 200 others), and behind it the bug in <code>ut3svd_supercores</code> that the other writer had found</td><td>nothing new</td></tr>
+<tr><td>What the writer declined, with a reason each</td><td>one fault left unseen (a rare combination); kept a test at extreme scales against the reader's mark, since homogeneity is the mathematics</td><td>declined to compare a capped group with one fixed basis, since that would reject a better algorithm; kept the claim that ranks are at most those of the unfoldings</td></tr>
+</tbody>
+</table>
+<p>The two bold cells are the fair comparison: each is a draft measured on faults its writer never saw. The gains are 7 of 17 gaps closed and 3 of 9. That is the same size, within what one run can tell. The two sets of faults were not made alike: the planter wrote its 50 blind, and the advocate kept the ones that the first draft of p18 let through, which is why that draft starts at 9.</p>
+
+<h3>What each checker was good for</h3>
+<table>
+<thead><tr><th>Checker</th><th class="num">Tokens</th><th>What it found that nothing else did</th><th>Its weak side</th></tr></thead>
+<tbody>
+<tr><td>Fault planter</td><td class="num">241k</td><td>The size of the gap: 18 of 50. Two refusal tests that test another check than the one they are named for. A claim in the writer's report that was wrong ("groups that cover all modes exercise the same loop")</td><td>The dearest. Its faults then become the writer's target: 49 of 50 afterwards says little by itself</td></tr>
+<tr><td>Cold reader</td><td class="num">170k</td><td>A test that passed by the luck of its seed, and so a library bug. Five claims that a correct implementation could fail. Five tests that make several claims. Three helpers it had to study</td><td>Its marks can cost a detection. After its marks on the singular values reported under <code>sharing</code>, the writer took the frontend's check of them out, and a fault that makes the bond values ten times too large there is no longer seen. The "stronger" advocate had the right replacement</td></tr>
+<tr><td>Stronger</td><td class="num">180k</td><td>A better claim where the reader only saw a problem: the reported values lie between the singular values of the result and of the input. A case where the answer is unique: with one edge capped, the result at that edge is the truncated SVD</td><td>Its list is long, and nothing in it says when to stop</td></tr>
+<tr><td>Simpler</td><td class="num">152k</td><td>Removed an unproved two-term bound by splitting one test into two. Checked that its rewrite lost no planted fault, and gained one</td><td>It reads simple as "said once": repeated loops became assertion functions, and the helpers grew from 92 to 153 lines. The page says the opposite about a few lines written twice</td></tr>
+<tr><td>Faster</td><td class="num">99k</td><td>Nothing, which is the right answer: the tests take 0.4 s once Python is running, and it judged every saving not worth its cost in clarity</td><td>On tests that run in numpy it has nothing to do</td></tr>
+</tbody>
+</table>
+<p>The failure you expected, an agent dropping simplicity for a number it can see, did not happen in either arm. No writer shaved time, and both declined suggestions with reasons from the mathematics.</p>
+
+<h2 id="third">The third family: a writer, one checker, one revision</h2>
+<p>Run after the decisions below were taken, on <code>MANIFOLD.project_ambient</code> and <code>MANIFOLD.transport</code> with their two backend functions. The page had the lines of "What a lone writer misses" and the reference module its frame half. The one checker wrote down and planted its faults before opening the tests, then read the tests cold, then ran them on the faulty copies.</p>
+<table>
+<thead><tr><th></th><th>First draft</th><th>After the revision</th></tr></thead>
+<tbody>
+<tr><td>Tokens</td><td>writer 192k; checker 217k</td><td>revision 37k. In all <strong>446k</strong>, about 30 minutes of agents' time</td></tr>
+<tr><td>Tests, frontend + backend</td><td>20 + 9</td><td>21 + 9</td></tr>
+<tr><td>Lines, both files; of them helpers</td><td>580; 126</td><td>597; 126</td></tr>
+<tr><td>Run time, both files, with Python's start</td><td>5.0 s</td><td>5.2 s</td></tr>
+<tr><td>The checker's 28 faults, written without seeing the tests</td><td><strong>24</strong></td><td>27. The writer declined the last and raised it as a question</td></tr>
+<tr><td>My eight faults, which neither agent saw</td><td><strong>7</strong></td><td><strong>7</strong></td></tr>
+<tr><td>Library bug found, reproduced by me</td><td colspan="2"><code>transport</code> raises when the new frame has more stack axes than the old one, which the signature allows</td></tr>
+</tbody>
+</table>
+<p>What the checker's reading found: the two backend tests of the tied projection used an input that is not a point, so a correct implementation could fail them; the writer agreed and repaired the input. Eight tests made several claims and nine had an input that could not show its mistake. Of three arguments that tests made for themselves, two hold and one did not hold for its test's input.</p>
+<p>What it shows and does not. One checker did the work of the two at about half their cost. The first draft saw 86% of blind faults, where the two <code>t3svd</code> drafts saw 64% and 66%; the family and the faults differ, so that is not the page's doing alone. The revision closed what the checker had found and nothing else: the one fault of mine that the draft missed, a square boundary matrix transposed, is still missed.</p>
+
+<h2 id="missed">What a lone writer misses</h2>
+<p>Fourteen of the planter's faults were missed by <em>both</em> first drafts. They sort into five kinds, and each kind is a line the page does not have.</p>
+<table>
+<thead><tr><th>Kind</th><th>Faults that both drafts missed</th><th>A line I would add to the page</th></tr></thead>
+<tbody>
+<tr><td>A check that looks at part of a stack</td><td>the check of orthogonality, and of tied factors, passes if one stack element is good</td><td>In a test of a refusal over a stack, spoil one element and leave the others good</td></tr>
+<tr><td>A refusal that another check makes first</td><td>a left-orthogonal input accepted where right-orthogonal is claimed; a group of modes of different sizes accepted; a cap array of the wrong stack shape accepted</td><td>The input of a refusal test is wrong in one respect only. If another check would refuse it first, the test says nothing about the one it is named for</td></tr>
+<tr><td>One form of an argument</td><td>two single-number caps exchanged; only the last axis of a cap array read on a stack with two axes; a cap above the width raising</td><td>An argument that comes in several forms is tried in each, with values that tell apart the things it could be confused with: two caps that differ, a stack with two axes</td></tr>
+<tr><td>Where two options meet</td><td>the first sweep skipped when only Tucker ranks are cut; plain SVDs on the path with <code>sharing</code>; a third mode of a group left out; the backend's sweep without <code>content</code> not carrying a cut on</td><td>Where two options meet, test them together once. A group has more than two modes somewhere</td></tr>
+<tr><td>An input that does not do its work</td><td>Tucker gaps missed when the bonds have none; a valid single-precision input refused</td><td>Where an input is drawn at random, assert what it is there for, and run the file at a few other seeds before handing it in</td></tr>
+</tbody>
+</table>
+<p>One line of the page is wrong and a writer said so: "from both sides". Once the ranks of the result are checked, the lower bound of Eckart-Young holds of any tensor read through those masks and cannot fail. The ranks are what catch a result that was not truncated. I would reword that line.</p>
+
+<h2 id="read">Samples to read</h2>
+<p>All files are under <code>/media/nick/Expansion/t3toolbox_work/uniform_tests/results/t3svd/</code>, in <code>k52_v1</code>, <code>k52_v2</code>, <code>p18_v1</code>, <code>p18_v2</code>; the five checkers' reports are in <code>checks/</code>.</p>
+
+<h3>A test that reads as the mathematics (p18, after the advocates)</h3>
+<pre><code>def test_with_one_edge_capped_it_is_the_truncated_svd_there(self):
+    """The one case where the best approximation is known: ``Y`` at the capped edge is the truncated SVD of the matrix of ``X``."""
+    for name, (x, masks), options in (('generic', random_t3(self.rng, stack=(2,), n=5, tucker_ranks=3, tt_ranks=4), {}),
+                                      ('one mode', random_t3(self.rng, shape=(7,), tucker_ranks=3), {}),
+                                      ('right-orthogonal', right_orthogonal_t3(self.rng), dict(assume_orthogonal=True))):
+        for e in (*range(x.d), *range(x.d + 1, 2 * x.d)):                                     # Tucker edges, interior bonds
+            caps = [None] * (2 * x.d + 1)
+            caps[e] = 1
+            y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=caps[:x.d], max_tt_ranks=caps[x.d:], **options)
+            for c in np.ndindex(*x.stack_shape):
+                with self.subTest(name, edge=e, c=c):
+                    X, Y = open_tensor(x, masks, c), open_tensor(y, y_masks, c)
+                    assert_close(matrices(Y)[e], truncated(matrices(X)[e], 1))</code></pre>
+
+<h3>A test that makes several claims, with a proof in its docstring (k52, after the evidence)</h3>
+<p>It checks orthogonality, tied factors, ranks and two bounds in one loop. The reader marked it; the writer split two other tests and left this one.</p>
+<pre><code>def test_sharing_truncation_bounds(self):
+    """The bounds of ``test_truncation_bounds``, with one tail for the group, that of ``[T_(0) | T_(2) | T_(3)]``. Projecting all its modes makes an error
+    whose square is at most the sum of the squares for each, which is the squared tail. And ``[S_(0) | S_(2) | S_(3)]`` has the capped rank and is
+    ``sqrt(3)`` times the error away, so the error is at least the tail over ``sqrt(3)``."""
+    ...
+                assert_left_orthogonal(y, y_masks, (c,))
+                tucker_cores, _ = real_blocks(y, y_masks, (c,))
+                for i in GROUP:
+                    self.assertLessEqual(len(tucker_cores[i]), 2)
+                    assert_close(tucker_cores[i], tucker_cores[0])
+                self.assertTrue(np.all(y_masks.tt_ranks[1:-1, c] &lt;= bond_cap))
+                ...
+                self.assertGreaterEqual(error, max(group_tail / np.sqrt(3), *bond_tails) - room)
+                self.assertLessEqual(error, np.linalg.norm([group_tail, *bond_tails]) + room)</code></pre>
+
+<h3>For your eye as a mathematician</h3>
+<p>The page allows a bound that is proved in a few lines of the test's docstring. Three such proofs came out of this, and none is in the docs.</p>
+<table>
+<thead><tr><th>Claim</th><th>Where</th><th>The argument given</th></tr></thead>
+<tbody>
+<tr><td>Under any caps, the singular values reported at an edge lie between those of the result and those of the input: σ<sub>j</sub>(Y) ≤ s<sub>j</sub> ≤ σ<sub>j</sub>(X)</td><td><code>p18_v2/test_t3svd.py</code>, <code>assert_between</code>; k52 has it too</td><td>They are those of the tensor the sweep holds at that edge. A truncation acts on the matrix of any other edge as a projection from one side, which raises no singular value</td></tr>
+<tr><td>With <code>sharing</code> and a cap on a group of three modes: tail / √3 ≤ error ≤ root of the sum of the squared tails, the tail being that of the matrix of the three unfoldings side by side</td><td><code>k52_v2/test_t3svd.py</code>, <code>test_sharing_truncation_bounds</code></td><td>as in the snippet above</td></tr>
+<tr><td><code>t3svd(s x) = s t3svd(x)</code> also where s² is not representable</td><td><code>k52_v2</code>, <code>test_at_any_size</code></td><td>no docstring promises it; the writer kept it as the mathematics of the function, against the reader's mark</td></tr>
+</tbody>
+</table>
+
+<h2 id="library">What turned up in the library</h2>
+<p>Nineteen items are in <code>/media/nick/Expansion/t3toolbox_work/uniform_tests/findings.md</code>. The three that are wrong numbers, each reproduced by me on the repository:</p>
+<table>
+<thead><tr><th>Where</th><th>What</th><th>Found by</th></tr></thead>
+<tbody>
+<tr><td><code>ut3.norm</code>, <code>ut3.inner</code>, default path</td><td>Wrong where the product of the first cores leaves the floating-point range although the norm is representable. Rank-1 cores of sizes 1e-20, 1e-30, 1e30 in single precision give 0.0 where the norm is 2.83e-20, with no error; <code>use_orthogonalization=False</code> is right</td><td>a first-draft writer</td></tr>
+<tr><td>backend <code>ut3svd_supercores</code> with <code>content=</code> and <code>skip_orthogonalization=True</code></td><td>Returns another tensor when an interior bond's real slots have gaps. <code>ut3svd</code> and the frontend move the real slots first and are not affected</td><td>a first-draft writer, and independently the cold reader</td></tr>
+<tr><td>backend <code>ut3svd_supercores</code>, the two end rows of its truncation masks</td><td>The mask of the right leg truncates the tensor and that of the left leg does not; the docstring says the legs are kept</td><td>both writers, independently</td></tr>
+</tbody>
+</table>
+<p>Two changes went into the repository on <code>uniform-masks</code>, neither pushed: <code>f7350c1cc</code> (an open leg of <code>ut3.to_dense</code> and <code>ut3.tangent_to_dense</code> is an axis over its real slots; a stack with one is refused) and <code>bf135a171</code> (<code>map_over_stack</code>, for both layers).</p>
+
+<h2 id="decisions">Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Which process writes the tests of the rest of the package, about 50 families?</td><td>A writer, then <strong>one</strong> checker who first plants faults without seeing the tests and then reads the tests cold, then one revision. No advocates. Before that, one more family (<code>project_ambient</code>, <code>transport</code>) run this way, to price the single checker and to see what the improved page does to a first draft. About 0.5 to 0.6M tokens a family, so 25 to 30M in all, against about 10M for writers alone</td><td>Writers alone, with the improved page: a third of the cost, and by today's measure about two faults in three seen on a hard family. Or the checker only for the families with real algorithms in them (the SVDs, orthogonalizations, retraction, the sampling transposes, the geometries) and a writer alone for the rest</td><td>Free: a family can be checked later, since the checker needs only the finished tests</td></tr>
+<tr><td>2</td><td>May I add the five lines of "What a lone writer misses" to the page, and reword "from both sides"?</td><td>Yes, and show you the new wording before the next family runs</td><td>Leave the page and put the lines in each brief</td><td>Free</td></tr>
+<tr><td>3</td><td>May the reference module grow by what both <code>t3svd</code> writers wrote twice: the unfoldings of a dense tensor with their singular values, a right-orthogonal T3 with gaps, a T3 with tied factors?</td><td>Yes; about 60 lines, shown to you with the frame half that the next family needs</td><td>Leave them in the test files: each family then carries its own copy, and frontend and backend files repeat it</td><td>Free until the swarm runs; after that, every test file that uses them</td></tr>
+<tr><td>4</td><td>The three wrong numbers above: fix now, or after the tests?</td><td>After: each has a test marked as an expected failure in a draft, which turns into the regression test when the fix comes. The <code>norm</code> one first, since it is on the frontend</td><td>Fix now, as its own piece of work</td><td>None either way</td></tr>
+</tbody>
+</table>
+<p>What this trial cannot tell: it is one family and one run for each way of checking, so the two ways are not ranked by it. The first family was never scored against blind faults, so how a lone writer does on easy functions is not known.</p>
+
+</main>
+</body>
+</html>

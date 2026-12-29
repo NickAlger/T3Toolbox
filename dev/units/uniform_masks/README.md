@@ -67,17 +67,20 @@ kept is built, `tests/test_ut3_kept_names.py`, `tests/test_saving.py`). `t3toolb
 | # | What | Needs the maintainer |
 |---|---|---|
 | done | **The uniform edge weights**: the functions of `experimental/weights.py` take a T3 or a tangent of `t3toolbox.uniform` with `masks=` beside it, and the old classes still. The weights keep their masks; taking those apart is a unit of its own, `dev/units/uniform_weights/` | |
-| **next** | **Tests** (item 4 of the plan below): keep the old files and run them on the new code through the adapter, which the audit proposes and which is to be looked at critically; then plant faults again, as the audit did (24 planted, the new tests saw one) | the approach |
+| **now** | **Tests**, written anew family by family, by agents: a writer, one checker who plants faults before seeing the tests and reads them cold, one revision. Not the adapter, and not a port of the old files. `tests/` beside this page has the notes; `tests_trial_2026-12-28.html` the trial. Three families are in `tests/uniform/` | the list of families; each batch |
 | then | **Remove the old code**: `uniform_tucker_tensor_train.py`, `uniform_tangent_vectors.py`, the uniform halves of `manifold.py` and `corewise_vectors.py`, the branches for the old classes in `fitting.py` and `optimizers.py`, `UniformManifoldGeometryOps` and `UniformCorewiseGeometryOps`, and the old half of `experimental/weights.py` (`_apart`, `_coordinate_masks`; `masks` is then required, as in the package). `t3toolbox/__init__.py` loads `t3toolbox.uniform` first only because of them | a yes, when the tests are good |
 | last | **Examples and docs** (56 and 49 files name an old class; the main text on the uniform layer needs rewriting), and **what `import t3toolbox` offers directly** for the uniform layer | the main pages, the names |
 
 Outside the arc: T3Polynomial builds a `UniformTuckerTensorTrain` for its fits, and will need a small change. A schedule for the padding, big jumps early and small ones later, waits for tests on GPUs. U27, on what it means for two objects to be equal (`dev/units/equality/`).
 
-**Where to start next time (2026-12-28).** The tests. Read `audit_2026-12-27/tests.md` and `adapter/bundled.py`, and look for ways the adapter could hide a fault: checks it makes itself, masks it always gets right for the caller, anything it computes and does not pass on.
-Then bring the maintainer a short proposal: what the old files cover through it, what they cannot (forgotten or wrong masks, masks on jax, one program for several ranks), and which tests to write directly for the new code. He has not agreed to the approach yet. The audit is older than fitting, the
-kept names, saving and the weights, so its counts need redoing.
+**Where to start next time (2026-12-28, evening).** The tests. Read `tests_trial_2026-12-28.html`, then `docs/contributor/test_guidelines.md` and one file of `tests/uniform/`. What a test is checked
+against is the mathematics: a definition on dense tensors, a property, or a bound, with inputs from `tests/_uniform_reference.py`. The uniform layer is no longer required to equal the ragged one on the real
+entries; `CLAUDE.md`, `docs/contributor/testing_strategy.md` and the package docstring still say so, and their new wording is the maintainer's to agree. Next: draft the list of families (the package and the
+uniform backend, about fifty), show it, and run the first batch, the T3 module. `tests/findings.md` has what the first families turned up in the library, three wrong numbers among it, to be repaired
+after the tests. The older test files stay until the old modules go; the writers read them as a checklist, and their reports say what they left out and why.
 
-The last full run, in CI's mode, was on `d8fb76885`: 3287 passed, none failed. After it came a small fix in `to_t3corewisetangent` and the weights (`7b4894c05`), tested by the files they touch and by CI: look at the result with `gh run list --branch uniform-masks`.
+The last full run was CI's, on `7b4894c05`: passed. After it, on 2026-12-28 and not pushed when this was written: an open leg of `ut3.to_dense` and `ut3.tangent_to_dense` is an axis over its real slots, and a stack with one is refused
+(`f7350c1cc`, `d9e88128e`); `map_over_stack` for both layers (`bf135a171`); the page, the reference module, the fault script and the three families of tests. Each was run with the tests it touches, the guards that scan the source, and CI's signature mode on the new files.
 
 **Practical, learnt the hard way.** CI runs the suite in a mode that compares signatures with values, and with jax's disk cache off: run it so before a push that matters, `T3TOOLBOX_TYPE_TEST_MODE=<empty folder> pytest tests -n 4`, then `python tools/signature_comments.py check-findings <folder>`
 (38 minutes; on a copy of the tree). A push cancels the CI run before it, except one that only touches `dev/`.
