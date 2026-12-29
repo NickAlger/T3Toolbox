@@ -663,8 +663,8 @@ def _open_legs_at_real_slots(
         T:           NDArray,   # some stack axes; then the left leg if it is open, the modes, and the right leg if it is open, each leg at its padded width
         left_open:   bool,      # whether the left leg is an axis of T
         right_open:  bool,      # and the right one
-        left_mask:   Annotated[NDArray, Spec(tags='bool', shape='(rl,)')],  # the real slots of the left leg
-        right_mask:  Annotated[NDArray, Spec(tags='bool', shape='(rr,)')],  # and of the right one
+        left_mask:   Annotated[NDArray, Spec(tags='bool', shape='C+(rl,)')],  # the real slots of the left leg; no stack where it is open
+        right_mask:  Annotated[NDArray, Spec(tags='bool', shape='C+(rr,)')],  # and of the right one
         lead:        int,       # the number of stack axes of T
         who:         str,       # the caller named in an error
 ) -> NDArray:  # each open leg an axis over its real slots only, in the order of the slots
