@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The new tests of the uniform layer: round 4</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.small { font-size: .84rem; color: #444; }
+td.id { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The new tests of the uniform layer: round 4</h1>
+<p class="meta">For Nick. 2026-12-29. Stacks, <code>PackedVectors</code>, the vectors of the core space, and <code>pushforward</code>. With it group A is done, and group B is begun.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing to go on. Three questions are yours when you have time; they are in the table "Questions". For the state of everything, open <code>status.html</code> beside this page.</p>
+
+<h2>Summary</h2>
+<p>Nineteen of 46 families are done. All the new tests together are 552 tests and 32 expected failures in 21 seconds, with no finding in CI's signature mode. The round cost 1.39M tokens for its four families, 0.35M each, and 0.15M for the precision cleanup below.</p>
+<p>The first drafts saw 122 of 137 faults planted blind. After one revision my own runs count 134. The three left are all in stacks: one is about the old bundled class, and two wait on question 1. The checkers planted seven more faults after reading the tests, where reading showed a gap; all seven are seen now.</p>
+
+<h2>Results</h2>
+<table>
+<thead><tr><th>Family</th><th>Tests, frontend + backend</th><th>Lines, first draft to revised</th><th>Blind faults seen, first draft</th><th>After the revision</th><th>Tokens: writer, checker, revision</th></tr></thead>
+<tbody>
+<tr><td>Stacks: <code>stack</code>, <code>unstack</code> (A9)</td><td>10 + 11</td><td>347 to 361</td><td>19 of 30</td><td>27</td><td>156k, 174k, 39k</td></tr>
+<tr><td><code>PackedVectors</code> (A16)</td><td>18, one file</td><td>268 to 285</td><td>37 of 37</td><td>37</td><td>148k, 125k, 21k</td></tr>
+<tr><td>Vectors and covectors of the core space (B1)</td><td>37 + 5</td><td>624 to 690</td><td>34 of 36</td><td>36</td><td>195k, 180k, 22k</td></tr>
+<tr><td><code>pushforward</code>, <code>pushforward_boundaries</code> (B2)</td><td>7 + 10</td><td>323 to 340</td><td>32 of 34</td><td>34</td><td>152k, 156k, 22k</td></tr>
+</tbody>
+</table>
+<p>The first draft for stacks was the weakest of the round. Four of its eleven misses had one cause: no test had a stack axis of size one, or three stack axes. The revision uses the stack <code>(1, 2, 3)</code>.</p>
+
+<h2>What else happened</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>After the compaction I started this round before you had answered the check-in</td><td>You stopped me and went through what I was holding as rules. A memory note and the resume prompt now say: check in after a compaction and wait; otherwise keep going. The prompt separates what holds in every case from aims and from plans of mine, and carries your three corrections on gauge, inputs and stacks</td></tr>
+<tr><td class="id">B</td><td>Every clear bug found so far has a test that fails</td><td>The six that were owed (rows 15, 17, 25, 27, 38, 41) and three found in this round (rows 54, 62, 63). Each was reproduced first, and each test fails for the reason written beside its mark. Expected failures went from 16 to 32</td></tr>
+<tr><td class="id">C</td><td>The files of the trial and of rounds 1 and 2 predate the precision ruling</td><td>Eleven files lost their single precision inputs and their dtype assertions. Two tests whose subject was single precision went as a whole: <code>test_single_precision</code> of <code>project_ambient</code> and of <code>transport</code>. A commit of its own, <code>b376e18d5</code>; what went, file by file, is in <code>reports/double_precision_only.md</code></td></tr>
+<tr><td class="id">D</td><td>The reference module</td><td>It has <code>random_vectors</code> (packed vectors with junk past each mode's size) and <code>random_corewise_vector</code> (a vector or covector of the core space with junk at the slots that are not real), each with a small test. Commit <code>9461d1bd9</code></td></tr>
+<tr><td class="id">E</td><td>Row 41 of the findings was partly wrong</td><td><code>narrowed(n=2.7)</code> raises. "Read as 2" was a fault a checker planted, not what the library does. Only <code>resize</code> takes a fractional rank. The row is corrected</td></tr>
+<tr><td class="id">F</td><td>CI on round 3's push (<code>e85bd65cf</code>)</td><td>Passed, tests and docs</td></tr>
+</tbody>
+</table>
+
+<h2>Questions</h2>
+<table>
+<thead><tr><th>#</th><th>Row</th><th>Question</th><th>What shows it</th><th>What I did meanwhile</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td>57</td><td>Is <code>stack</code> meant to take elements that already have a stack? And a list in place of a tuple?</td><td>Frontend and backend both stack two elements of stack <code>(2,)</code> into <code>(2, 2)</code>, the new axes first. The frontend's error message says "one stack"; its signature says nothing; the backend's docstring says the elements are unstacked. The backend takes a list; <code>UT3Supercores.stack([x, y])</code> raises <code>AttributeError</code> while its error text says "a tuple or a list"</td><td>No test of either. The writer's two tests of the first are kept in the first draft, outside the repository</td></tr>
+<tr><td class="id">2</td><td>55, 48</td><td>Is an empty stack, with an axis of size 0, meant to work?</td><td><code>unstack</code> of a stack <code>(0,)</code> gives <code>()</code>, and <code>stack(())</code> raises, so the two are not inverse there. The constructors fail on an empty stack too (row 48)</td><td>The constructors keep their six expected failures. Stacks have no test of it</td></tr>
+<tr><td class="id">3</td><td>59</td><td>Are the zeros of the closing vectors <code>(a, 0)</code> and <code>(0, b)</code> that <code>pushforward_boundaries</code> returns part of its result, or padding?</td><td>The signature and docstring state them. The function takes no masks and returns none. The masks of <code>pushforward</code> call those slots not real, and on the backend, where the chain has no masks, the zeros change the answer</td><td>I took them as results, since a function without masks has no padding: the tests assert them. The checker read them as padding. To reverse: the frontend tests compare the real slots only, a few lines</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What I did</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td class="id">G</td><td>Took single precision out of the eleven earlier files (item C), on your OK to that item of my list</td><td>Leave those cases until the precision unit (U29) says what is promised</td><td><code>git revert b376e18d5</code></td></tr>
+<tr><td class="id">H</td><td>No new test holds that <code>stack</code> refuses the old bundled <code>UniformTuckerTensorTrain</code>, whose masks it would lose without a word. The writer left it out because that class is to go; it is on the ledger (row 61)</td><td>A test that imports the old module, to be removed with it</td><td>One test</td></tr>
+<tr><td class="id">I</td><td>Added <code>random_corewise_vector</code> to the reference module beside <code>random_vectors</code>, by the judgement you gave me. The two families of this round keep their own small generators</td><td>Replace theirs by the module's now</td><td>A few lines in two files</td></tr>
+</tbody>
+</table>
+
+<h2>What was found in the library</h2>
+<p>Rows 54 to 63 of <code>findings.md</code>, all sorted on the status page. The ones that are wrong results, each reproduced and held by a failing test:</p>
+<table>
+<thead><tr><th>Row</th><th>What</th></tr></thead>
+<tbody>
+<tr><td class="id">54</td><td><code>coordinate_norm</code> gives <code>inf</code> for a vector of size 1e200 and 0 for one of size 1e-200. <code>corewise_allclose</code> and <code>PackedVectors.allclose</code> then call <code>v</code> and <code>2 v</code> close. The same cause as <code>norm</code> and <code>inner</code> at extreme sizes (rows 6, 20, 32): sizes computed from squares</td></tr>
+<tr><td class="id">62</td><td><code>utv_corewise_inner</code> takes an <code>n_stack</code> above the number of stack axes and returns an array with a core axis in it</td></tr>
+<tr><td class="id">63</td><td><code>v / s</code> overflows for a divisor below about 6e-309 where the quotient is an ordinary number, as <code>x / s</code> does (row 25)</td></tr>
+</tbody>
+</table>
+<p>The rest are messages, docstrings and items for the ledger: <code>x + v</code> advises <code>direct_sum</code> where <code>v + x</code> names the retraction; the docstrings of <code>PackedVectors</code> speak of bits and promise a result with nan in the padding; the jax tests of <code>PackedVectors</code> need a home before the old file goes.</p>
+
+</main>
+</body>
+</html>
