@@ -236,15 +236,16 @@ class TestTransport(unittest.TestCase):
                 self.assertIs(w.frame, frame)
                 assert_is_projection(w, masks, lambda s: ref.dense_tangent_element(v, old_masks, s, 'open', 'open'), K_G + C_G, self.rng)
 
-    @unittest.expectedFailure     # ValueError: the comparison of the legs wants the old frame's stack to end with the new one's, which is not stated
-    def test_new_frame_with_more_stack_axes(self):
-        """The definition, where one old frame with a stack ``K_G`` of vectors meets a stack ``C = K_G + C_G`` of new frames."""
-        legs = two_legs(self.rng, (3,))
-        old, old_masks = frame_with_legs(self.rng, legs, (3,))
+    def test_refuses_a_new_frame_with_more_stack_axes(self):
+        """Two vectors at one old frame cannot each go to a new frame of their own: also in unsafe mode."""
+        legs = two_legs(self.rng)
+        old, old_masks = frame_with_legs(self.rng, legs)
         v = ref.random_tangent(self.rng, old, old_masks, (2,))
-        frame, masks = frame_with_legs(self.rng, legs, (2, 3))
-        w = ut3.MANIFOLD.transport(v, frame, old_masks, masks)
-        assert_is_projection(w, masks, lambda s: ref.dense_tangent_element(v, old_masks, s, 'open', 'open'), (2, 3), self.rng)
+        frame, masks = frame_with_legs(self.rng, legs, (2,))
+        with self.assertRaisesRegex(ValueError, 'transport'):
+            ut3.MANIFOLD.transport(v, frame, old_masks, masks)
+        with safety.unsafe(), self.assertRaisesRegex(ValueError, 'transport'):
+            ut3.MANIFOLD.transport(v, frame, old_masks, masks)
 
     def test_gauged(self):
         """The coordinates at the new frame are gauged."""

@@ -202,16 +202,14 @@ class TestUtvTransport(unittest.TestCase):
                                      ref.random_tangent(self.rng, frame, masks, stack[:len(stack) - len(C)]))
                 assert_gauged(w, frame, masks)
 
-    @unittest.expectedFailure     # ValueError: the comparison of the legs wants the old frame's stack to end with the new one's, which is not stated
-    def test_new_frame_with_more_stack_axes(self):
-        """The definition, where one old frame with a stack ``K_G`` of vectors meets a stack ``C = K_G + C_G`` of new frames."""
+    def test_refuses_a_new_frame_with_more_stack_axes(self):
+        """Two vectors at one old frame cannot each go to a new frame of their own."""
         legs = two_legs(self.rng)
         old, old_masks = frame_with_legs(self.rng, legs)
         v = ref.random_tangent(self.rng, old, old_masks, (2,))
         frame, masks = frame_with_legs(self.rng, legs, (2,))
-        w = utv_transport(v.coordinates, old.supercores, frame.supercores, SHAPE, old_masks.data, masks.data)
-        assert_is_projection(w, frame, masks, lambda s: ref.dense_tangent_element(v, old_masks, s, 'open', 'open'), (2,),
-                             ref.random_tangent(self.rng, frame, masks))
+        with self.assertRaisesRegex(ValueError, 'utv_transport'):
+            utv_transport(v.coordinates, old.supercores, frame.supercores, SHAPE, old_masks.data, masks.data)
 
     def test_tied(self):
         """With ``shared_data``, the companion of the new point, the projection onto the tied vectors there: the result is tied and gauged, and

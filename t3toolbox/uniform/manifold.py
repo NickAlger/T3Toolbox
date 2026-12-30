@@ -376,22 +376,22 @@ class UT3ManifoldGeometry:
             v: Annotated[
                 UT3TangentSupercores,
                 Spec(frame='G'),
-                Spec(name='frame.down_tucker_supercore', shape='(d,)+C_G+(nD_G, N_G)',        real='(mnD_G[i], N[i])'),
-                Spec(name='frame.up_tt_supercore',       shape='(d,)+C_G+(rL_G, nU_G, rR_G)', real='(mrL_G[i], mnU_G[i], mrR_G[i+1])'),
-                Spec(name='frame.left_tt_supercore',     shape='(d,)+C_G+(rL_G, nD_G, rL_G)', real='(mrL_G[i], mnD_G[i], mrL_G[i+1])'),
-                Spec(name='frame.right_tt_supercore',    shape='(d,)+C_G+(rR_G, nD_G, rR_G)', real='(mrR_G[i], mnD_G[i], mrR_G[i+1])'),
+                Spec(name='frame.down_tucker_supercore', shape='(d,)+E+C+(nD_G, N_G)',        real='(mnD_G[i], N[i])'),
+                Spec(name='frame.up_tt_supercore',       shape='(d,)+E+C+(rL_G, nU_G, rR_G)', real='(mrL_G[i], mnU_G[i], mrR_G[i+1])'),
+                Spec(name='frame.left_tt_supercore',     shape='(d,)+E+C+(rL_G, nD_G, rL_G)', real='(mrL_G[i], mnD_G[i], mrL_G[i+1])'),
+                Spec(name='frame.right_tt_supercore',    shape='(d,)+E+C+(rR_G, nD_G, rR_G)', real='(mrR_G[i], mnD_G[i], mrR_G[i+1])'),
                 Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
-                Spec(name='coordinates.V',               space='X', shape='(d,)+K_G+C_G+(nU_G, N_G)',        real='(mnU_G[i], N[i])'),
-                Spec(name='coordinates.H',               space='X', shape='(d,)+K_G+C_G+(rL_G, nD_G, rR_G)', real='(mrL_G[i], mnD_G[i], mrR_G[i+1])')
+                Spec(name='coordinates.V',               space='X', shape='(d,)+K_G+E+C+(nU_G, N_G)',        real='(mnU_G[i], N[i])'),
+                Spec(name='coordinates.H',               space='X', shape='(d,)+K_G+E+C+(rL_G, nD_G, rR_G)', real='(mrL_G[i], mnD_G[i], mrR_G[i+1])')
             ],
             frame: Annotated[UT3FrameSupercores, Spec(frame='F', properties='orthonormal frame')],  # the new frame
             v_masks: Union[
                 Annotated[
                     UT3FrameMasks,
-                    Spec(name='down_mask',        tags='bool', shape='(d,)+C_G+(nD_G,)',   value='mnD_G'),
-                    Spec(name='up_mask',          tags='bool', shape='(d,)+C_G+(nU_G,)',   value='mnU_G'),
-                    Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C_G+(rL_G,)', value='mrL_G'),
-                    Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')
+                    Spec(name='down_mask',        tags='bool', shape='(d,)+E+C+(nD_G,)',   value='mnD_G'),
+                    Spec(name='up_mask',          tags='bool', shape='(d,)+E+C+(nU_G,)',   value='mnU_G'),
+                    Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+E+C+(rL_G,)', value='mrL_G'),
+                    Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+E+C+(rR_G,)', value='mrR_G')
                 ],
                 None
             ],  # of v's frame; required; None: every slot is real
@@ -404,6 +404,9 @@ class UT3ManifoldGeometry:
 
         The boundary legs of the two frames must have the same real slots (``ValueError`` otherwise). If they do not, close them first, with
         :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_squash_tails` on ``v``.
+
+        The stack of the frame of ``v`` must end with the stack ``C`` of the new one (``ValueError`` otherwise), a limitation: vectors from a stack ``E`` of
+        old frames can go to one new frame, and vectors at one old frame cannot each go to a new frame of their own.
 
         Examples
         --------
@@ -419,7 +422,7 @@ class UT3ManifoldGeometry:
         >>> print(np.isclose(np.sum((V - W) * U), 0.0))                          # what is lost is orthogonal to the new tangent space
         True
         """
-        match_types(UT3ManifoldGeometry.transport, locals())
+        match_types(UT3ManifoldGeometry.transport, locals(), first=('frame',), notes={'v': utv_operations._TRANSPORT_STACKS})
         safety.check_numerical_properties(UT3ManifoldGeometry.transport, locals())
         return _transported(v, frame, v_masks, masks, None, 'UT3ManifoldGeometry.transport')
 
@@ -723,22 +726,22 @@ class UT3SharedManifoldGeometry(_Sharing):
             v: Annotated[
                 UT3TangentSupercores,
                 Spec(frame='G'),
-                Spec(name='frame.down_tucker_supercore', shape='(d,)+C_G+(nD_G, N_G)',        real='(mnD_G[i], N[i])'),
-                Spec(name='frame.up_tt_supercore',       shape='(d,)+C_G+(rL_G, nU_G, rR_G)', real='(mrL_G[i], mnU_G[i], mrR_G[i+1])'),
-                Spec(name='frame.left_tt_supercore',     shape='(d,)+C_G+(rL_G, nD_G, rL_G)', real='(mrL_G[i], mnD_G[i], mrL_G[i+1])'),
-                Spec(name='frame.right_tt_supercore',    shape='(d,)+C_G+(rR_G, nD_G, rR_G)', real='(mrR_G[i], mnD_G[i], mrR_G[i+1])'),
+                Spec(name='frame.down_tucker_supercore', shape='(d,)+E+C+(nD_G, N_G)',        real='(mnD_G[i], N[i])'),
+                Spec(name='frame.up_tt_supercore',       shape='(d,)+E+C+(rL_G, nU_G, rR_G)', real='(mrL_G[i], mnU_G[i], mrR_G[i+1])'),
+                Spec(name='frame.left_tt_supercore',     shape='(d,)+E+C+(rL_G, nD_G, rL_G)', real='(mrL_G[i], mnD_G[i], mrL_G[i+1])'),
+                Spec(name='frame.right_tt_supercore',    shape='(d,)+E+C+(rR_G, nD_G, rR_G)', real='(mrR_G[i], mnD_G[i], mrR_G[i+1])'),
                 Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
-                Spec(name='coordinates.V',               space='X', shape='(d,)+K_G+C_G+(nU_G, N_G)',        real='(mnU_G[i], N[i])'),
-                Spec(name='coordinates.H',               space='X', shape='(d,)+K_G+C_G+(rL_G, nD_G, rR_G)', real='(mrL_G[i], mnD_G[i], mrR_G[i+1])')
+                Spec(name='coordinates.V',               space='X', shape='(d,)+K_G+E+C+(nU_G, N_G)',        real='(mnU_G[i], N[i])'),
+                Spec(name='coordinates.H',               space='X', shape='(d,)+K_G+E+C+(rL_G, nD_G, rR_G)', real='(mrL_G[i], mnD_G[i], mrR_G[i+1])')
             ],
             p: Annotated[UT3BasePointSupercores, Spec(point='X', frame='F', properties='orthonormal frame, tied')],  # the new point
             v_masks: Union[
                 Annotated[
                     UT3FrameMasks,
-                    Spec(name='down_mask',        tags='bool', shape='(d,)+C_G+(nD_G,)',   value='mnD_G'),
-                    Spec(name='up_mask',          tags='bool', shape='(d,)+C_G+(nU_G,)',   value='mnU_G'),
-                    Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C_G+(rL_G,)', value='mrL_G'),
-                    Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C_G+(rR_G,)', value='mrR_G')
+                    Spec(name='down_mask',        tags='bool', shape='(d,)+E+C+(nD_G,)',   value='mnD_G'),
+                    Spec(name='up_mask',          tags='bool', shape='(d,)+E+C+(nU_G,)',   value='mnU_G'),
+                    Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+E+C+(rL_G,)', value='mrL_G'),
+                    Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+E+C+(rR_G,)', value='mrR_G')
                 ],
                 None
             ],  # of v's frame; required; None: every slot is real
@@ -750,8 +753,9 @@ class UT3SharedManifoldGeometry(_Sharing):
         has an example.
 
         ``v`` need not be tied. ``v_masks`` are those of the frame of ``v``, and ``masks`` those of the frame of ``p``. ``shared_data`` is the companion of
-        ``p``, the new point (:py:meth:`shared_frame_data`), computed if not given."""
-        match_types(UT3SharedManifoldGeometry.transport, locals())
+        ``p``, the new point (:py:meth:`shared_frame_data`), computed if not given. The stack of the frame of ``v`` must end with the stack ``C`` of ``p``
+        (``ValueError`` otherwise), a limitation."""
+        match_types(UT3SharedManifoldGeometry.transport, locals(), first=('p',), notes={'v': utv_operations._TRANSPORT_STACKS})
         self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         return _transported(v, p.frame, v_masks, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.transport')

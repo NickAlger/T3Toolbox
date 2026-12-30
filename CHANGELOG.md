@@ -831,6 +831,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **Stacking tangents, cotangents or base points that already have a stack `C` of frames**, on both layers (`stack_frame` and a point's `stack`; backend `tv_stack_frame_stack`,
   `utv_stack_frame_stack`). The coordinates and centers got the new axes after `C`, and the frames before it. With as many pieces as `C` is long the result was wrong and nothing was
   said. They follow the frames now: `K + C_new + C`.
+- **`transport` of `t3toolbox.uniform` says which stacks it takes** (`ut3.MANIFOLD`, a shared geometry, backend `utv_transport`): the stack of the old frame ends with that of the new
+  frame, a limitation. Vectors at one frame, each sent to a frame of its own, were allowed by the signature and refused by an error about the shape of a mask; the refusal now says
+  which stacks fit.
 - **`down_orthogonalize_tucker_supercores` and `up_orthogonalize_tt_supercores` read each mask that is left out as "every slot is real"**, whichever others are given. A `row_mask` without a
   `col_mask` gave another tensor, and a `col_mask` or an `out_mask` without a `row_mask` was ignored.
 - **`utv_corewise_inner` refuses an `n_stack` above the number of stack axes**, with a `ValueError`. It summed one axis too few and could return an array with a core axis in it.
