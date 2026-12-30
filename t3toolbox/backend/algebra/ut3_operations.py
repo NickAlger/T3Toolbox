@@ -291,8 +291,14 @@ def ut3_resized(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
-        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # new; one per mode, or (d,)+C; at most n
-        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # new; one per bond, or (d+1,)+C; at most r
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
+        ],  # new; one per mode, S = (), or one per mode and stack element, S = C; at most n
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d+1')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
+        ],  # new; one per bond, T = (), or one per bond and stack element, T = C; at most r
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],

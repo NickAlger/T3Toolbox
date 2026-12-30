@@ -1330,11 +1330,17 @@ def continuation_ranks(
 
 
 def resize(
-        x:             Annotated[UT3Supercores, Spec(properties='tied if sharing')],
-        masks:         Union[UT3Masks, None],                                      # required; None: every slot is real
-        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # new; one per mode, or (d,)+C;   at most x.n
-        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # new; one per bond, or (d+1,)+C; at most x.r
-        sharing:       Optional[Annotated[Sequence, Spec(len='d')]] = None,        # a hashable group label per mode
+        x:      Annotated[UT3Supercores, Spec(properties='tied if sharing')],
+        masks:  Union[UT3Masks, None],  # required; None: every slot is real
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
+        ],  # new; one per mode, S = (), or one per mode and stack element, S = C; at most x.n
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d+1')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
+        ],  # new; one per bond, T = (), or one per bond and stack element, T = C; at most x.r
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
     Annotated[
         UT3Supercores,

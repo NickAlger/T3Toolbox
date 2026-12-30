@@ -532,7 +532,7 @@ def _stack_axes(
         axis:  Union[int, Sequence[int], None],  # counted within the stack, negative from its end; None: all of them
         m:     int,                              # the number of stack axes
         who:   str,                              # the function named in an error
-) -> List[int]:  # sorted, each once, in 0..m-1
+) -> List[int]:  # sorted, in 0..m-1
     """The stack axes an ``axis=`` argument names."""
     if axis is None:
         return list(range(m))
@@ -540,7 +540,10 @@ def _stack_axes(
     for a in axes:
         if not -m <= a < m:
             raise ValueError('%s: axis %d is out of range for a stack C of %d axes.' % (who, a, m))
-    return sorted(set(a % m for a in axes))
+    axes = sorted(a % m for a in axes)
+    if len(set(axes)) < len(axes):
+        raise ValueError('%s: axis = %s names an axis of the stack C twice.' % (who, axis))
+    return axes
 
 
 def _summed_axes_last(

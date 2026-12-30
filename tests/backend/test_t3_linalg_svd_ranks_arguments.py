@@ -118,6 +118,17 @@ class TestRefusals(unittest.TestCase):
             ('dense_tucker_svd', 'max_ranks', ValueError, lambda: t3svd.dense_tucker_svd(dense, max_ranks=[2, 2])),
             ('dense_ttsvd', 'min_ranks', ValueError, lambda: t3svd.dense_ttsvd(dense, min_ranks=[1, 2, 2])),
             ('dense_t3svd', 'stack_shape', ValueError, lambda: t3svd.dense_t3svd(dense, stack_shape=(5,))),
+            # a negative cap on the ranks, for all edges or for one
+            ('t3svd', 'max_tt_ranks', ValueError, lambda: t3svd.t3svd(x, max_tt_ranks=-1)),
+            ('t3svd', 'max_tucker_ranks', ValueError, lambda: t3svd.t3svd(x, max_tucker_ranks=(2, -1, None))),
+            ('dense_t3svd', 'max_tt_ranks', ValueError, lambda: t3svd.dense_t3svd(dense, max_tt_ranks=(1, 2, -1, 1))),
+            ('dense_t3svd', 'max_tucker_ranks', ValueError, lambda: t3svd.dense_t3svd(dense, max_tucker_ranks=-1)),
+            ('dense_tucker_svd', 'max_ranks', ValueError, lambda: t3svd.dense_tucker_svd(dense, max_ranks=(2, -1, 2))),
+            ('dense_ttsvd', 'max_ranks', ValueError, lambda: t3svd.dense_ttsvd(dense, max_ranks=-1)),
+            ('t3m_inplace_fused', 'max_tt_ranks', ValueError, lambda: t3la.t3m_inplace_fused(x, y, max_tt_ranks=-1)),
+            ('t3m_swap', 'max_tucker_ranks', ValueError, lambda: t3la.t3m_swap(x, y, max_tucker_ranks=(2, -1, 2))),
+            # an axis of the stack given twice
+            ('t3_sum_stack', 'axis', ValueError, lambda: t3la.t3_sum_stack(x, (0, -1))),
             ('compute_minimal_ranks', 'tt_ranks', ValueError, lambda: ranks.compute_minimal_ranks(shape, n, r[:3])),
             ('compute_minimal_ranks', 'tucker_ranks', ValueError,
              lambda: ranks.compute_minimal_ranks(shape, np.ones((3, 2), dtype=int), np.ones((4, 5), dtype=int))),

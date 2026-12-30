@@ -34,6 +34,7 @@ def _cap_ranks(
         current:  Annotated[NDArray, Spec(tags='int', shape='(length,)+C')],
         spec:     Union[None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='length')]],
         length:   int,
+        name:     str,  # the argument of ut3svd, for the messages
 ) -> Annotated[NDArray, Spec(tags='int', shape='(length,)+C')]:
     """Cap current real ranks by a max-rank spec (None = no cap; per-position None entries allowed).
 
@@ -41,7 +42,7 @@ def _cap_ranks(
     """
     if spec is None:
         return current
-    spec = ranks.normalize_max_ranks(spec, length)  # tuple, entries int|array|None
+    spec = ranks.normalize_max_ranks(spec, length, 'ut3svd', name)  # tuple, entries int|array|None
     for cap in spec:
         if cap is not None and np.shape(cap) not in ((), current.shape[1:]):
             raise ValueError('a rank cap is one number, or one per element of the stack %s; got an array of shape %s'
@@ -137,8 +138,8 @@ def ut3svd(
         # trivial partition -> the literal unshared sweep below (bit-identical)
 
     # Ranks and masks are computed where the masks are (mask_numpy): host masks stay on the host beside supercores on jax.
-    capped_tucker = _cap_ranks(tucker_mask.sum(axis=-1), max_tucker_ranks, d)
-    capped_tt = _cap_ranks(tt_mask.sum(axis=-1), max_tt_ranks, d + 1)
+    capped_tucker = _cap_ranks(tucker_mask.sum(axis=-1), max_tucker_ranks, d, 'max_tucker_ranks')
+    capped_tt = _cap_ranks(tt_mask.sum(axis=-1), max_tt_ranks, d + 1, 'max_tt_ranks')
     for end in (0, -1):                              # the boundary legs are never capped
         capped_tt = with_entry(capped_tt, end, tt_mask[end].sum(axis=-1))
 

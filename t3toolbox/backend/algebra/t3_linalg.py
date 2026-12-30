@@ -578,8 +578,8 @@ def t3m_inplace_fused(
     d = s['d']
     use_jax = tree_contains_jax((x, y))
     xnp, _, _ = get_backend(False, use_jax)
-    mtr = ranks.normalize_max_ranks(max_tucker_ranks, d)
-    mrr = ranks.normalize_max_ranks(max_tt_ranks, d + 1)
+    mtr = ranks.normalize_max_ranks(max_tucker_ranks, d, 't3m_inplace_fused', 'max_tucker_ranks')
+    mrr = ranks.normalize_max_ranks(max_tt_ranks, d + 1, 't3m_inplace_fused', 'max_tt_ranks')
 
     # Right-orthogonalize each central TT (the product's central TT is then implicitly right-canonical).
     Gx = orth.tt_right_orthogonalize(Gx)
@@ -829,8 +829,8 @@ def t3m_swap(
     By, Gy = y
     d = s['d']
 
-    mtr = ranks.normalize_max_ranks(max_tucker_ranks, d)        # exact targets
-    mrr = ranks.normalize_max_ranks(max_tt_ranks, d + 1)
+    mtr = ranks.normalize_max_ranks(max_tucker_ranks, d, 't3m_swap', 'max_tucker_ranks')        # exact targets
+    mrr = ranks.normalize_max_ranks(max_tt_ranks, d + 1, 't3m_swap', 'max_tt_ranks')
     osc = lambda c: None if c is None else int(math.ceil(oversample * c))
     mtr_in = tuple(osc(c) for c in mtr)
     nn = [r for r in mrr if r is not None]

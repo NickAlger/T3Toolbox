@@ -22,7 +22,7 @@ import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 from t3toolbox.backend.algebra.algebra_types import UNIFORM_T3_MASKS
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.common import require_pads_cover
+from t3toolbox.backend.base.common import require_nonnegative, require_pads_cover
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
@@ -63,10 +63,11 @@ def ut3_make_masks(
     declare its own ranks (the variety -- see ``docs/uniform_ranks_and_varieties.md``). The mode sizes are
     no mask: ``shape`` is a static int tuple, part of the T3, in ``.data`` slot 2.
 
-    The masks are where the ranks are: numpy arrays for ranks on the host, whatever the supercores are, and jax arrays for ranks on jax. Traced ranks are
-    not compared with ``n`` and ``r``.
+    The masks are where the ranks are: numpy arrays for ranks on the host, whatever the supercores are, and jax arrays for ranks on jax. A negative rank,
+    or one above ``n`` or ``r``, raises ``ValueError``; traced ranks are not checked.
     """
     match_types(ut3_make_masks, locals())
+    require_nonnegative('ut3_make_masks', [('tucker_ranks', tucker_ranks), ('tt_ranks', tt_ranks)])
     require_pads_cover([('n', n, tucker_ranks), ('r', r, tt_ranks)])
     tucker_edge_mask = prefix_mask(tucker_ranks, n)   # (d,)   + stack_shape + (n,)
     tt_edge_mask     = prefix_mask(tt_ranks, r)       # (d+1,) + stack_shape + (r,)

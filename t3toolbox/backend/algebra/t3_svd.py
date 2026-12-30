@@ -99,8 +99,8 @@ def t3svd(
     num_cores = s['d']
 
     # Accept scalar or per-position max ranks (None entry = no cap at that position).
-    max_tucker_ranks = ranks.normalize_max_ranks(max_tucker_ranks, num_cores)
-    max_tt_ranks = ranks.normalize_max_ranks(max_tt_ranks, num_cores + 1)
+    max_tucker_ranks = ranks.normalize_max_ranks(max_tucker_ranks, num_cores, 't3svd', 'max_tucker_ranks')
+    max_tt_ranks = ranks.normalize_max_ranks(max_tt_ranks, num_cores + 1, 't3svd', 'max_tt_ranks')
 
     if sharing is not None:
         groups = sharing_module.validate_sharing(sharing, s['N'])
@@ -546,7 +546,8 @@ def dense_tucker_svd(
     True
     '''
     s = match_types(dense_tucker_svd, locals())
-    min_ranks, max_ranks = (ranks.normalize_max_ranks(caps, T.ndim) for caps in (min_ranks, max_ranks))
+    min_ranks, max_ranks = (ranks.normalize_max_ranks(caps, T.ndim, 'dense_tucker_svd', name)
+                            for caps, name in ((min_ranks, 'min_ranks'), (max_ranks, 'max_ranks')))
     bases = []
     singular_values_of_matricizations = []
     C = T
@@ -659,7 +660,8 @@ def dense_ttsvd(
     True
     '''
     match_types(dense_ttsvd, locals())
-    min_ranks, max_ranks = (ranks.normalize_max_ranks(caps, T.ndim + 1) for caps in (min_ranks, max_ranks))
+    min_ranks, max_ranks = (ranks.normalize_max_ranks(caps, T.ndim + 1, 'dense_ttsvd', name)
+                            for caps, name in ((min_ranks, 'min_ranks'), (max_ranks, 'max_ranks')))
     use_jax = common.is_jax_ndarray(T)
     xnp, xmap, xscan = common.get_backend(False, use_jax)
 
@@ -785,8 +787,8 @@ def dense_t3svd(
     xnp, xmap, xscan = common.get_backend(False, use_jax)
 
     # Accept scalar or per-position max ranks (None entry = no cap at that position).
-    max_tucker_ranks    = ranks.normalize_max_ranks(max_tucker_ranks, len(shape))
-    max_tt_ranks        = ranks.normalize_max_ranks(max_tt_ranks, len(shape)+1)
+    max_tucker_ranks    = ranks.normalize_max_ranks(max_tucker_ranks, len(shape), 'dense_t3svd', 'max_tucker_ranks')
+    max_tt_ranks        = ranks.normalize_max_ranks(max_tt_ranks, len(shape)+1, 'dense_t3svd', 'max_tt_ranks')
 
     ss_tt0 = xnp.linalg.norm(T.reshape(stack_shape+(-1,)), axis=-1).reshape(stack_shape + (1,))
 

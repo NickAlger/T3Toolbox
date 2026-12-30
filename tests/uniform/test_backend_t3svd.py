@@ -146,14 +146,14 @@ class TestUt3svd(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ValueError):
                 ut3_svd.ut3svd(x.supercores, x.shape, masks.data, **options)
 
-    @unittest.expectedFailure   # a negative cap is taken as 0, and the zero tensor comes back
     def test_refuses_a_negative_cap(self):
         """A rank is at least 0, so a cap below that is refused."""
-        x, masks = random_t3(self.rng, (5, 6, 5))
-        with self.assertRaises(ValueError):
-            ut3_svd.ut3svd(x.supercores, x.shape, masks.data, max_tt_ranks=-1)
-        with self.assertRaises(ValueError):
-            ut3_svd.ut3svd(x.supercores, x.shape, masks.data, max_tucker_ranks=(2, -1, 2))
+        x, masks = random_t3(self.rng, (5, 6, 5), (2,))
+        for name, caps in [('one', -1), ('one for each mode', (2, -1, 2)), ('one for each mode and element', np.array([[2, 2], [2, -1], [2, 2]]))]:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'max_tucker_ranks'):
+                ut3_svd.ut3svd(x.supercores, x.shape, masks.data, max_tucker_ranks=caps)
+        with self.assertRaisesRegex(ValueError, 'max_tt_ranks'):
+            ut3_svd.ut3svd(x.supercores, x.shape, masks.data, max_tt_ranks=(None, 2, -1, None))
 
 
 def keep_first(tucker_ranks, tt_ranks, masks):

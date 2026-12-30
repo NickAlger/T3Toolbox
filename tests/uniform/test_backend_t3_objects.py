@@ -59,13 +59,14 @@ class TestUt3MakeMasks(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(error, 'ut3_make_masks'):
                 ut3_make_masks(tucker_ranks, tt_ranks, n=3, r=3)
 
-    @unittest.expectedFailure   # a negative rank is read as rank 0
     def test_refuses_a_negative_rank(self):
         """A rank is at least 0. One edge of one element is enough."""
         tucker_ranks, tt_ranks = np.ones((3, 2), dtype=int), np.ones((4, 2), dtype=int)
-        tucker_ranks[1, 1] = -1
-        with self.assertRaises(ValueError):
-            ut3_make_masks(tucker_ranks, tt_ranks, n=3, r=3)
+        for name, ranks in [('tucker_ranks', tucker_ranks), ('tt_ranks', tt_ranks)]:
+            ranks[1, 1] = -1
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'ut3_make_masks.*%s' % name):
+                ut3_make_masks(tucker_ranks, tt_ranks, n=3, r=3)
+            ranks[1, 1] = 1
 
 
 class TestUt3ApplyMasks(unittest.TestCase):

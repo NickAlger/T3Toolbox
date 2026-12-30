@@ -252,8 +252,11 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`corewise_add`, `corewise_sub`, `corewise_dot` and `corewise_stack_dot` refuse leaves of different shapes**, which numpy repeated.
 - **`ut3_svd.ut3svd_supercores` has no `squash_tails_first`**: it keeps the boundary legs open. Squash them first to close them.
 - **The engine refuses a uniform frame whose stores and masks have different padded widths.** A width of 1 was repeated and gave wrong numbers.
-- **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, a cap below 0 is 0 as on the ragged
-  layer, and masks for a rank above the padded width are refused, where they were cut.
+- **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, and masks for a rank above the padded width
+  are refused, where they were cut.
+- **Ranks, caps and axes that are out of bounds are refused**, with a `ValueError`: a negative rank in `ut3_make_masks` and `ufv_make_frame_masks`, and a negative cap of the T3-SVD
+  and the truncated products, on both layers, which were read as 0; an axis of the stack given twice in `sum_stack` and `direct_sum_stack`, `(0, 0)`, which was summed once.
+  A traced rank or cap is not checked. `resize` and `ut3_resized` refuse a float array of ranks, which they rounded up.
 - **The optimizers and the local model refuse a point with a boundary leg wider than 1**, as do the backend's `base_point` of the manifold, `ragged_minimal`,
   `uniform_minimal`, `augmented_start` and `point_objective`. On a manifold they closed it with ones; on the corewise geometry they compared
   with the data as if it were closed. Call `squash_tails` first.

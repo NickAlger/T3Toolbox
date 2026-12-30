@@ -18,6 +18,7 @@ from typing import Annotated, Optional, Sequence, Tuple, Union
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as sharing_module
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import require_nonnegative
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
@@ -43,21 +44,24 @@ __all__ = [
 def normalize_max_ranks(
         spec:    Union[None, int, Sequence[Optional[int]]],  # a sequence has length members
         length:  int,                                        # d for Tucker ranks, d+1 for TT ranks
+        who:     str = 'normalize_max_ranks',                # the caller and what it calls spec, for the messages
+        name:    str = 'spec',
 ) -> Annotated[Tuple[Optional[int], ...], Spec(len='length')]:  # None where there is no cap
     '''Normalize a max-rank specification to a per-position tuple.
 
     ``None`` -> no cap anywhere; a scalar caps every position uniformly; a sequence is per-position
-    (length-checked). Shared by :py:func:`t3svd` and the elementwise-multiply (``t3m``) backends so a
-    scalar like ``max_tt_ranks=4`` works the same everywhere.
+    (length-checked). A negative cap raises ``ValueError``. Shared by :py:func:`t3svd` and the
+    elementwise-multiply (``t3m``) backends so a scalar like ``max_tt_ranks=4`` works the same everywhere.
     '''
     if spec is None:
         return (None,) * length
     if isinstance(spec, (int, np.integer)):
-        return (int(spec),) * length
+        spec = (int(spec),) * length
     spec = tuple(spec)
     if len(spec) != length:
         raise ValueError(
             'max-rank sequence has length %d, expected %d' % (len(spec), length))
+    require_nonnegative(who, [(name, cap) for cap in spec if cap is not None])
     return spec
 
 

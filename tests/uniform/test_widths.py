@@ -270,7 +270,18 @@ class TestResize(unittest.TestCase):
                 with safety.unsafe(), self.assertRaises(ValueError):
                     ut3.resize(x, *args, **options)
 
-    @unittest.expectedFailure   # a rank of 2.5 is rounded up: three slots are kept
+    def test_refuses_an_array_of_ranks_that_are_not_integers(self):
+        """One for each edge, or one for each edge and element: the dtype is refused, whatever the numbers."""
+        x, masks = random_t3(self.rng, stack=(2,), n=4, r=5)
+        for stack in ((), (2,)):
+            tucker_ranks, tt_ranks = np.full((3,) + stack, 2), np.full((4,) + stack, 2)
+            ut3.resize(x, masks, tucker_ranks, tt_ranks)
+            with self.subTest('Tucker ranks', stack=stack), self.assertRaisesRegex(ValueError, 'tucker_ranks'):
+                ut3.resize(x, masks, 1.0 * tucker_ranks, tt_ranks)
+            with self.subTest('TT ranks', stack=stack), self.assertRaisesRegex(ValueError, 'tt_ranks'):
+                ut3.resize(x, masks, tucker_ranks, 1.0 * tt_ranks)
+
+    @unittest.expectedFailure   # 2.5 in a tuple is rounded up: the annotation says Sequence[int], and the argument check does not look at plain Python types
     def test_refuses_a_rank_that_is_not_an_integer(self):
         """A rank is an integer."""
         x, masks = random_t3(self.rng, n=4, r=5)

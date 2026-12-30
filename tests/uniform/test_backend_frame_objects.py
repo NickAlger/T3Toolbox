@@ -165,13 +165,13 @@ class TestUfvMakeFrameMasks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ufv_make_frame_masks'):
             ufv_make_frame_masks([1, -1], [1, 1], [1, 1, 1], [1, 1, 1], nD=3, nU=3, rL=3, rR=3)
 
-    @unittest.expectedFailure   # in an array a negative rank is read as rank 0
     def test_refuses_a_negative_rank_in_an_array(self):
         """The same for ranks over a stack. One edge of one element is enough."""
-        down_ranks, up_ranks, left_ranks, right_ranks = (np.ones((edges, 2), dtype=int) for edges in (3, 3, 4, 4))
-        down_ranks[1, 1] = -1
-        with self.assertRaises(ValueError):
-            ufv_make_frame_masks(down_ranks, up_ranks, left_ranks, right_ranks, nD=3, nU=3, rL=3, rR=3)
+        for k, name in enumerate(('down_ranks', 'up_ranks', 'left_ranks', 'right_ranks')):
+            ranks = [np.ones((edges, 2), dtype=int) for edges in (3, 3, 4, 4)]
+            ranks[k][1, 1] = -1
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'ufv_make_frame_masks.*%s' % name):
+                ufv_make_frame_masks(*ranks, nD=3, nU=3, rL=3, rR=3)
 
 
 class TestUfvApplyFrameMasks(unittest.TestCase):

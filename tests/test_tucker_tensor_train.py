@@ -2743,6 +2743,18 @@ class TestTuckerTensorTrain(unittest.TestCase):
         self.assertEqual(ad.ranks, bd.ranks)
         self.check_relerr(bd.to_dense(), ad.to_dense())
 
+    def test_t3svd_refuses_a_negative_cap(self):
+        # A rank is at least 0; a cap of 0 is one, and gives the zero tensor.
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 3), (1, 3, 3, 1))
+        T = x.to_dense()
+        self.assertEqual(0.0, np.abs(x.t3svd(max_tt_ranks=0)[0].to_dense()).max())
+        for caps in (dict(max_tt_ranks=-1), dict(max_tucker_ranks=-1), dict(max_tt_ranks=(1, 2, -1, 1)), dict(max_tucker_ranks=(2, -1, 2))):
+            with self.subTest(caps=str(caps)):
+                with self.assertRaises(ValueError):
+                    x.t3svd(**caps)
+                with self.assertRaises(ValueError):
+                    t3.TuckerTensorTrain.t3svd_dense(T, **caps)
+
     def test_t3svd_is_left_orthogonal_not_necessarily_minimal(self):
         # t3svd is the basic algorithm: always left-orthogonal, NOT guaranteed minimal under truncation.
         structures = [
@@ -3217,6 +3229,8 @@ class TestEntriesIndexSemantics(unittest.TestCase):
         xs = t3.TuckerTensorTrain.randn((4, 5), (2, 2), (1, 2, 1), stack_shape=(2,))
         with self.assertRaises(ValueError):
             xs.sum_stack(axis=5)
+        with self.assertRaises(ValueError):
+            xs.sum_stack(axis=(0, 0))
         with self.assertRaises(ValueError):
             cw.corewise_add(x.tucker_cores, x.tucker_cores[:1])
         code = ('import numpy as np, t3toolbox.tucker_tensor_train as t3\n'

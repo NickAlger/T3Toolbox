@@ -11,7 +11,7 @@ arrays at the lowest level); ``ValueHashedMasks`` is the value-based hash/eq mix
 rebuilt-but-identical mask holder on the same jit cache key.
 
 ``xcat``, ``xappend``, ``xprepend``, ``ragged_scan``, ``numpy_scan``, ``ragged_map``, ``numpy_map``,
-``readonly_mask_copies`` and ``require_pads_cover`` are internal to the library.
+``readonly_mask_copies``, ``require_pads_cover`` and ``require_nonnegative`` are internal to the library.
 """
 import os
 import numpy as np
@@ -1023,6 +1023,21 @@ def require_pads_cover(
         if padded < largest:
             raise ValueError('padded size %s=%d is too small: this object needs %s >= %d.%s'
                              % (name, padded, name, largest, hint))
+
+
+def require_nonnegative(
+        who:    str,                                                       # the caller, for the message
+        sizes:  Sequence[Tuple[str, Union[int, Sequence[int], NDArray]]],  # each (argument name, its integers); traced ones have no values, and pass
+) -> None:
+    """Raise ``ValueError`` if a rank, or a cap on one, is negative.
+
+    >>> require_nonnegative('f', [('tucker_ranks', (2, 3)), ('tt_ranks', (1, -2, 1))])
+    Traceback (most recent call last):
+    ValueError: f: tt_ranks = [1, -2, 1] has a negative entry; a rank is at least 0.
+    """
+    for name, integers in sizes:
+        if not is_traced(integers) and np.any(np.asarray(integers) < 0):
+            raise ValueError('%s: %s = %s has a negative entry; a rank is at least 0.' % (who, name, np.asarray(integers).tolist()))
 
 
 def _supercore_real_slots(

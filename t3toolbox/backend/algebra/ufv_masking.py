@@ -14,7 +14,7 @@ import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.algebra.algebra_types import UNIFORM_FRAME_MASKS
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.common import require_pads_cover
+from t3toolbox.backend.base.common import require_nonnegative, require_pads_cover
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
@@ -155,8 +155,10 @@ def ufv_make_frame_masks(
     Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
 ]:  # the padded widths are nD, nU, rL, rR
     """Build the prefix RANK edge masks for a uniform frame. The physical ``shape`` is a separate
-    int tuple (not a mask), so this returns only the four rank masks. They are where the ranks are, on the host or on jax."""
+    int tuple (not a mask), so this returns only the four rank masks. They are where the ranks are, on the host or on jax.
+    A negative rank, or one above its width, raises ``ValueError``; traced ranks are not checked."""
     match_types(ufv_make_frame_masks, locals())
+    require_nonnegative('ufv_make_frame_masks', [('down_ranks', down_ranks), ('up_ranks', up_ranks), ('left_ranks', left_ranks), ('right_ranks', right_ranks)])
     require_pads_cover([('nD', nD, down_ranks), ('nU', nU, up_ranks), ('rL', rL, left_ranks), ('rR', rR, right_ranks)])
     down_mask  = prefix_mask(down_ranks, nD)
     up_mask    = prefix_mask(up_ranks, nU)
