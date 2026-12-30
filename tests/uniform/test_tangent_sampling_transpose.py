@@ -14,6 +14,7 @@ probability one.
 No frame here is orthonormal, since ``J`` does not ask for one.
 """
 import unittest
+from itertools import product
 
 import numpy as np
 
@@ -41,13 +42,17 @@ INPUTS = {                                  # the frame with its stack C, the sa
     'a Tucker edge of rank 0':       (dict(stack=(2,), ranks=(ZERO_DOWN, ZERO_UP, None, None)), (3,), ()),
 }
 
-JETS = {                                    # order, the stored jet sizes of the vectors, and W
-    'a point and a direction':          ((1,), (2,), (4,)),
-    'fewer coefficients than returned': ((3,), (2,), (4,)),
-    'more coefficients than returned':  ((1,), (3,), (4,)),
-    'two variables, one sample':        ((2, 1), (2, 3), ()),
-    'two variables, two sample axes':   ((1, 2), (2, 3), (4, 2)),
-    'order zero, which keeps its axis': ((0,), (2,), (4,)),
+JETS = {                                    # order, the stored jet sizes of the vectors, the stack C, the samples W, and the stack K in c
+    'a point and a direction':             ((1,), (2,), (3,), (4,), (2,)),
+    'fewer coefficients than returned':    ((3,), (2,), (3,), (4,), (2,)),
+    'more coefficients than returned':     ((1,), (3,), (3,), (4,), (2,)),
+    'two variables, one sample':           ((2, 1), (2, 3), (3,), (), (2,)),
+    'two variables, two sample axes':      ((1, 2), (2, 3), (3,), (4, 2), (2,)),
+    'order zero, which keeps its axis':    ((0,), (2,), (3,), (4,), (2,)),
+    'one frame, one covector, samples':    ((2,), (2,), (), (4,), ()),
+    'one frame, one covector, one sample': ((2, 1), (2, 3), (), (), ()),
+    'covectors at one frame':              ((1,), (2,), (), (4,), (3,)),
+    'one covector at each frame':          ((1,), (2,), (3,), (4,), ()),
 }
 
 CLOSED = {                                  # where a leg is closed with vectors: the shape, the stack C, W, K, and the order
@@ -383,12 +388,12 @@ class TestTangentApplyTranspose(unittest.TestCase):
 
     def test_jets(self):
         """c has a number for each Taylor coefficient up to the order in each variable, F + W + K + C."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, W, K) in JETS.items():
             with self.subTest(name):
-                frame, masks = random_frame(self.rng, stack=(3,))
-                ww, c = ref.random_vectors(self.rng, frame.shape, frame.N, F_in + W), self.rng.standard_normal(sizes(order) + W + (2, 3))
+                frame, masks = random_frame(self.rng, stack=C)
+                ww, c = ref.random_vectors(self.rng, frame.shape, frame.N, F_in + W), self.rng.standard_normal(sizes(order) + W + K + C)
                 g = ut3.tangent_apply_transpose(frame, ww, c, masks, order=order)
-                assert_transpose(self.rng, 'apply', g, frame, ww, c, masks, (2,), order=order)
+                assert_transpose(self.rng, 'apply', g, frame, ww, c, masks, K, order=order)
 
     def test_each_sample(self):
         """sum_over_samples=False: the covector of each sample, W + K + C."""
@@ -417,17 +422,17 @@ class TestTangentApplyTranspose(unittest.TestCase):
     def test_open_legs(self):
         """An open leg is an axis at the end of c, the left one first, and is summed over its real slots; also for each sample."""
         frame, masks = random_frame(self.rng, stack=(2, 3), legs=(np.array([[2, 3, 1], [4, 2, 3]]), np.array([[3, 1, 2], [2, 4, 1]])))
-        ww = ref.random_vectors(self.rng, frame.shape, frame.N, (2, 4))
         a_WC, b_WC = (self.rng.standard_normal((4, 2, 3, r)) for r in (frame.rL, frame.rR))
         at_left, at_right = (np.where(mask, 1.0, 1e3) for mask in (masks.frame_left_mask[0], masks.frame_right_mask[-1]))      # junk where not real
         for name, left, right, size in [('left', 'open', b_WC, at_left), ('right', a_WC, 'open', at_right),
                                         ('both', 'open', 'open', at_left[..., :, None] * at_right[..., None, :])]:
-            c = size * self.rng.standard_normal((2, 4, 2) + size.shape)
             legs = dict(incoming_left=left, incoming_right=right)
-            for summed in (True, False):
-                with self.subTest(name, sum_over_samples=summed):
-                    g = ut3.tangent_apply_transpose(frame, ww, c, masks, order=(1,), sum_over_samples=summed, **legs)
-                    assert_transpose(self.rng, 'apply', g, frame, ww, c, masks, (2,), order=(1,), left=left, right=right, sum_over_samples=summed)
+            for order, summed in product([(), (1,)], (True, False)):
+                with self.subTest(name, order=order, sum_over_samples=summed):
+                    ww = ref.random_vectors(self.rng, frame.shape, frame.N, sizes(order) + (4,))
+                    c = size * self.rng.standard_normal(sizes(order) + (4, 2) + size.shape)
+                    g = ut3.tangent_apply_transpose(frame, ww, c, masks, order=order, sum_over_samples=summed, **legs)
+                    assert_transpose(self.rng, 'apply', g, frame, ww, c, masks, (2,), order=order, left=left, right=right, sum_over_samples=summed)
 
     def test_messages(self):
         """A piece of a chain, given what the rest sends, has the covector of the whole there; also for each sample."""
@@ -502,12 +507,12 @@ class TestTangentProbeTranspose(unittest.TestCase):
 
     def test_jets(self):
         """c has a vector for each Taylor coefficient up to the order in each variable, F + W + K + C + (N_i,)."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, W, K) in JETS.items():
             with self.subTest(name):
-                frame, masks = random_frame(self.rng, stack=(3,))
-                ww, c = (ref.random_vectors(self.rng, frame.shape, frame.N, lead) for lead in (F_in + W, sizes(order) + W + (2, 3)))
+                frame, masks = random_frame(self.rng, stack=C)
+                ww, c = (ref.random_vectors(self.rng, frame.shape, frame.N, lead) for lead in (F_in + W, sizes(order) + W + K + C))
                 g = ut3.tangent_probe_transpose(frame, ww, c, masks, order=order)
-                assert_transpose(self.rng, 'probe', g, frame, ww, c, masks, (2,), order=order)
+                assert_transpose(self.rng, 'probe', g, frame, ww, c, masks, K, order=order)
 
     def test_each_sample(self):
         """sum_over_samples=False: the covector of each sample, W + K + C."""
@@ -536,14 +541,14 @@ class TestTangentProbeTranspose(unittest.TestCase):
     def test_open_left_leg(self):
         """An open left leg is an axis of c before the mode, and is summed over its real slots; also for each sample."""
         frame, masks = random_frame(self.rng, stack=(2, 3), legs=(np.array([[2, 3, 1], [4, 2, 3]]), 3))
-        ww, b_WC = ref.random_vectors(self.rng, frame.shape, frame.N, (2, 4)), self.rng.standard_normal((4, 2, 3, frame.rR))
-        c = ref.random_vectors(self.rng, frame.shape, frame.N, (2, 4, 2, 2, 3, frame.rL))
-        c = ut3.PackedVectors(np.where(masks.frame_left_mask[0], 1.0, 1e3)[..., None] * c.array, frame.shape)     # junk at the slots that are not real
+        b_WC = self.rng.standard_normal((4, 2, 3, frame.rR))
         legs = dict(incoming_left='open', incoming_right=b_WC)
-        for summed in (True, False):
-            with self.subTest(sum_over_samples=summed):
-                g = ut3.tangent_probe_transpose(frame, ww, c, masks, order=(1,), sum_over_samples=summed, **legs)
-                assert_transpose(self.rng, 'probe', g, frame, ww, c, masks, (2,), order=(1,), left='open', right=b_WC, sum_over_samples=summed)
+        for order, summed in product([(), (1,)], (True, False)):
+            with self.subTest(order=order, sum_over_samples=summed):
+                ww, c = (ref.random_vectors(self.rng, frame.shape, frame.N, sizes(order) + lead) for lead in ((4,), (4, 2, 2, 3, frame.rL)))
+                c = ut3.PackedVectors(np.where(masks.frame_left_mask[0], 1.0, 1e3)[..., None] * c.array, frame.shape)      # junk where not real
+                g = ut3.tangent_probe_transpose(frame, ww, c, masks, order=order, sum_over_samples=summed, **legs)
+                assert_transpose(self.rng, 'probe', g, frame, ww, c, masks, (2,), order=order, left='open', right=b_WC, sum_over_samples=summed)
 
     def test_refuses_an_open_right_leg(self):
         """A limitation: a PackedVectors has its mode axis last, and an open right leg would come after it."""

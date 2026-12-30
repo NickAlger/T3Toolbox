@@ -14,6 +14,7 @@ This holds for each vector of a stack ``K`` and each element of the stack ``C`` 
 real blocks. That is slow, so a stack is compared at one place (``places``), and the tests of legs and of jets have T3s of two modes.
 """
 import unittest
+from itertools import product
 
 import numpy as np
 
@@ -30,18 +31,21 @@ INPUTS = {                                  # the T3 with its stack C, the stack
     'two axes of vectors':           (dict(), (3, 4), (5,)),
     'two axes of T3s':               (dict(stack=(3, 4)), (), ()),
     'all three stacks':              (dict(stack=(4,)), (3,), (5, 2)),
+    'two axes of each':              (dict(stack=(5, 3)), (3, 4), (4, 2)),
     'one mode':                      (dict(shape=(4,), stack=(4,), N=6), (3,), (5,)),
     'Tucker ranks above the modes':  (dict(shape=(3, 2, 4), n=6, tucker_ranks=5), (), (3,)),
     'a bond and a leg of rank 0':    (dict(stack=(2,), tt_ranks=np.array([[0, 2], [3, 3], [0, 2], [3, 1]])), (), (3,)),        # in element 0
     'a Tucker edge of rank 0':       (dict(stack=(2,), tucker_ranks=np.array([[2, 2], [0, 3], [3, 2]])), (), (3,)),            # in element 0
 }
 
-JETS = {                                    # order, the stored jet sizes of the vectors, and W
-    'a point and a direction':          ((1,), (2,), (4,)),
-    'fewer coefficients than returned': ((3,), (2,), (4,)),
-    'more coefficients than returned':  ((1,), (3,), (4,)),
-    'two variables, two sample axes':   ((1, 2), (2, 3), (4, 2)),
-    'order zero, which keeps its axis': ((0,), (2,), ()),
+JETS = {                                    # order, the stored jet sizes of the vectors, and the stacks C, K and W
+    'a point and a direction':          ((1,), (2,), (4,), (), (4,)),
+    'fewer coefficients than returned': ((3,), (2,), (4,), (), (4,)),
+    'more coefficients than returned':  ((1,), (3,), (4,), (), (4,)),
+    'two variables, two sample axes':   ((1, 2), (2, 3), (4,), (), (4, 2)),
+    'order zero, which keeps its axis': ((0,), (2,), (4,), (), ()),
+    'one T3, one vector':               ((2,), (2,), (), (), (4,)),
+    'vectors at one T3':                ((1, 2), (2, 3), (), (3,), (4,)),
 }
 
 CLOSED = {                                  # where a leg is closed with vectors: the shape, the stacks C, K and W
@@ -357,60 +361,64 @@ class TestApplyCorewiseHessian(unittest.TestCase):
 
     def test_jets(self):
         """With z the Taylor coefficients of T(w_0(s), ..., w_{d-1}(s)): <c, z> sums over them too, c in the order of z."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, K, W) in JETS.items():
             with self.subTest(name):
-                x, masks = ref.random_t3(self.rng, (4, 6), (4,))
-                ww, c, v = self.draw(x, masks, (), W, F_in, tuple(n + 1 for n in order))
+                x, masks = ref.random_t3(self.rng, (4, 6), C)
+                ww, c, v = self.draw(x, masks, K, W, F_in, tuple(n + 1 for n in order))
                 assert_is_hessian(ut3.apply_corewise_hessian(x, ww, c, v, masks, order=order), 'apply', x, ww, c, v, masks, order)
 
     def test_boundary_vectors(self):
         """Each leg is closed with one vector, or with one for each sample and stack element, which stays as the cores move and is the same at every s."""
-        for case, (shape, C, K, W) in CLOSED.items():
+        for order, (case, (shape, C, K, W)) in product([(), (1,)], CLOSED.items()):
+            F = tuple(n + 1 for n in order)
             x, masks = ref.random_t3(self.rng, shape, C)
-            ww, c, v = self.draw(x, masks, K, W, (2,), (2,))
+            ww, c, v = self.draw(x, masks, K, W, F, F)
             (a, b), (a_WC, b_WC) = (self.rng.standard_normal((2,) + stack + (x.r,)) for stack in ((), W + C))
             for name, left, right in [('one vector', a, b), ('a vector for each', a_WC, b_WC)]:
-                with self.subTest(case, closed_with=name):
-                    Hv = ut3.apply_corewise_hessian(x, ww, c, v, masks, order=(1,), incoming_left=left, incoming_right=right)
-                    assert_is_hessian(Hv, 'apply', x, ww, c, v, masks, (1,), left, right)
+                with self.subTest(case, order=order, closed_with=name):
+                    Hv = ut3.apply_corewise_hessian(x, ww, c, v, masks, order=order, incoming_left=left, incoming_right=right)
+                    assert_is_hessian(Hv, 'apply', x, ww, c, v, masks, order, left, right)
 
     def test_open_legs(self):
         """An open leg is an axis of the values and of c, at the end, the left one first; <c, z> sums over its real slots."""
         x, masks = ref.random_t3(self.rng, (4, 6), (4,))
         b_WC = self.rng.standard_normal((5, 4, x.r))
-        for left, right in [('open', b_WC), (b_WC, 'open'), ('open', 'open')]:
+        for order, (left, right) in product([(), (1,)], [('open', b_WC), (b_WC, 'open'), ('open', 'open')]):
+            F = tuple(n + 1 for n in order)
             open_legs = [side for side, leg in [('left', left), ('right', right)] if isinstance(leg, str)]
-            with self.subTest(open=' and '.join(open_legs)):
-                ww, c, v = self.draw(x, masks, (3,), (5,), (2,), (2,), (x.r,) * len(open_legs))
-                Hv = ut3.apply_corewise_hessian(x, ww, c, v, masks, order=(1,), incoming_left=left, incoming_right=right)
-                assert_is_hessian(Hv, 'apply', x, ww, c, v, masks, (1,), left, right)
+            with self.subTest(order=order, open=' and '.join(open_legs)):
+                ww, c, v = self.draw(x, masks, (3,), (5,), F, F, (x.r,) * len(open_legs))
+                Hv = ut3.apply_corewise_hessian(x, ww, c, v, masks, order=order, incoming_left=left, incoming_right=right)
+                assert_is_hessian(Hv, 'apply', x, ww, c, v, masks, order, left, right)
 
     def test_one_for_each_sample(self):
         """sum_over_samples=False: the term of each sample, with the sample stack in front, W + K + C."""
         x, masks = ref.random_t3(self.rng, stack=(4,))
         a_WC, b_WC = self.rng.standard_normal((2, 5, 4, x.r))
-        for name, W, K, left, right, legs in [
+        for order, (name, W, K, left, right, legs) in product([(), (1,)], [
             ('a vector for each', (5,), (3,), a_WC, b_WC, ()),
             ('both open', (3, 5), (), 'open', 'open', (x.r, x.r)),
             ('one sample', (), (3,), 'ones', 'ones', ()),
-        ]:
-            with self.subTest(legs=name):
-                ww, c, v = self.draw(x, masks, K, W, (2,), (2,), legs)
-                Hv = ut3.apply_corewise_hessian(x, ww, c, v, masks, order=(1,), sum_over_samples=False, incoming_left=left, incoming_right=right)
+        ]):
+            with self.subTest(legs=name, order=order):
+                F = tuple(n + 1 for n in order)
+                ww, c, v = self.draw(x, masks, K, W, F, F, legs)
+                Hv = ut3.apply_corewise_hessian(x, ww, c, v, masks, order=order, sum_over_samples=False, incoming_left=left, incoming_right=right)
                 self.assertEqual(Hv.stack_shape, W + K + (4,))
                 for w in places(W):
-                    assert_is_hessian(for_sample(Hv, w), 'apply', x, ww, zero_but_at(c, w, 1), v, masks, (1,), left, right)
+                    assert_is_hessian(for_sample(Hv, w), 'apply', x, ww, zero_but_at(c, w, len(order)), v, masks, order, left, right)
 
     def test_messages(self):
         """A chain cut in three: the middle piece, given what the outer two send, has the middle part of the Hessian of the whole. With
         sum_over_samples=False the covectors of the samples add up to it."""
-        whole, middle, (left, right) = cut_in_three(self.rng, 'apply', (1,), (4,))
-        Hv, each = (ut3.apply_corewise_hessian(*middle, order=(1,), sum_over_samples=summed, incoming_left=left, incoming_right=right)
-                    for summed in (True, False))
-        total = ut3.UT3CorewiseCotangentSupercores(tuple(A.sum(axis=1) for A in each.coordinates), each.shape)
-        for name, of_middle in [('summed', Hv), ('one for each sample', total)]:
-            with self.subTest(name):
-                assert_is_middle_of_hessian(of_middle, 'apply', *whole, (1,))
+        for order in [(), (1,)]:
+            whole, middle, (left, right) = cut_in_three(self.rng, 'apply', order, (4,))
+            Hv, each = (ut3.apply_corewise_hessian(*middle, order=order, sum_over_samples=summed, incoming_left=left, incoming_right=right)
+                        for summed in (True, False))
+            total = ut3.UT3CorewiseCotangentSupercores(tuple(A.sum(axis=1) for A in each.coordinates), each.shape)
+            for name, of_middle in [('summed', Hv), ('one for each sample', total)]:
+                with self.subTest(name, order=order):
+                    assert_is_middle_of_hessian(of_middle, 'apply', *whole, order)
 
     def test_part_left_out_of_a_message_is_zero(self):
         """A message without one of its parts has the result of the message with zeros there."""
@@ -462,58 +470,63 @@ class TestProbeCorewiseHessian(unittest.TestCase):
 
     def test_jets(self):
         """With z the Taylor coefficients of each probe: <c, z> sums over them too, c in the order of z."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, K, W) in JETS.items():
             with self.subTest(name):
-                x, masks = ref.random_t3(self.rng, (4, 6), (4,))
-                ww, c, v = self.draw(x, masks, (), W, F_in, tuple(n + 1 for n in order))
+                x, masks = ref.random_t3(self.rng, (4, 6), C)
+                ww, c, v = self.draw(x, masks, K, W, F_in, tuple(n + 1 for n in order))
                 assert_is_hessian(ut3.probe_corewise_hessian(x, ww, c, v, masks, order=order), 'probe', x, ww, c, v, masks, order)
 
     def test_boundary_vectors(self):
         """Each leg is closed with one vector, or with one for each sample and stack element, which stays as the cores move and is the same at every s."""
-        for case, (shape, C, K, W) in CLOSED.items():
+        for order, (case, (shape, C, K, W)) in product([(), (1,)], CLOSED.items()):
+            F = tuple(n + 1 for n in order)
             x, masks = ref.random_t3(self.rng, shape, C)
-            ww, c, v = self.draw(x, masks, K, W, (2,), (2,))
+            ww, c, v = self.draw(x, masks, K, W, F, F)
             (a, b), (a_WC, b_WC) = (self.rng.standard_normal((2,) + stack + (x.r,)) for stack in ((), W + C))
             for name, left, right in [('one vector', a, b), ('a vector for each', a_WC, b_WC)]:
-                with self.subTest(case, closed_with=name):
-                    Hv = ut3.probe_corewise_hessian(x, ww, c, v, masks, order=(1,), incoming_left=left, incoming_right=right)
-                    assert_is_hessian(Hv, 'probe', x, ww, c, v, masks, (1,), left, right)
+                with self.subTest(case, order=order, closed_with=name):
+                    Hv = ut3.probe_corewise_hessian(x, ww, c, v, masks, order=order, incoming_left=left, incoming_right=right)
+                    assert_is_hessian(Hv, 'probe', x, ww, c, v, masks, order, left, right)
 
     def test_open_left_leg(self):
         """An open left leg is an axis of the probes and of c, before the mode; <c, z> sums over its real slots."""
         x, masks = ref.random_t3(self.rng, (4, 6), (4,))
-        ww, c, v = self.draw(x, masks, (3,), (5,), (2,), (2,), (x.r,))
         b_WC = self.rng.standard_normal((5, 4, x.r))
-        Hv = ut3.probe_corewise_hessian(x, ww, c, v, masks, order=(1,), incoming_left='open', incoming_right=b_WC)
-        assert_is_hessian(Hv, 'probe', x, ww, c, v, masks, (1,), 'open', b_WC)
+        for order, F in [((), ()), ((1,), (2,))]:
+            with self.subTest(order=order):
+                ww, c, v = self.draw(x, masks, (3,), (5,), F, F, (x.r,))
+                Hv = ut3.probe_corewise_hessian(x, ww, c, v, masks, order=order, incoming_left='open', incoming_right=b_WC)
+                assert_is_hessian(Hv, 'probe', x, ww, c, v, masks, order, 'open', b_WC)
 
     def test_one_for_each_sample(self):
         """sum_over_samples=False: the term of each sample, with the sample stack in front, W + K + C."""
         x, masks = ref.random_t3(self.rng, stack=(4,))
         a_WC, b_WC = self.rng.standard_normal((2, 5, 4, x.r))
-        for name, W, K, left, right, legs in [
+        for order, (name, W, K, left, right, legs) in product([(), (1,)], [
             ('a vector for each', (5,), (3,), a_WC, b_WC, ()),
             ('left open', (3, 5), (), 'open', 'ones', (x.r,)),
             ('one sample', (), (3,), 'ones', 'ones', ()),
-        ]:
-            with self.subTest(legs=name):
-                ww, c, v = self.draw(x, masks, K, W, (2,), (2,), legs)
-                Hv = ut3.probe_corewise_hessian(x, ww, c, v, masks, order=(1,), sum_over_samples=False, incoming_left=left, incoming_right=right)
+        ]):
+            with self.subTest(legs=name, order=order):
+                F = tuple(n + 1 for n in order)
+                ww, c, v = self.draw(x, masks, K, W, F, F, legs)
+                Hv = ut3.probe_corewise_hessian(x, ww, c, v, masks, order=order, sum_over_samples=False, incoming_left=left, incoming_right=right)
                 self.assertEqual(Hv.stack_shape, W + K + (4,))
                 for w in places(W):
-                    c_w = ut3.PackedVectors(zero_but_at(c.array, w, 2), x.shape)
-                    assert_is_hessian(for_sample(Hv, w), 'probe', x, ww, c_w, v, masks, (1,), left, right)
+                    c_w = ut3.PackedVectors(zero_but_at(c.array, w, 1 + len(order)), x.shape)
+                    assert_is_hessian(for_sample(Hv, w), 'probe', x, ww, c_w, v, masks, order, left, right)
 
     def test_messages(self):
         """A chain cut in three: the middle piece, given what the outer two send, has the middle part of the Hessian of the whole. With
         sum_over_samples=False the covectors of the samples add up to it."""
-        whole, middle, (left, right) = cut_in_three(self.rng, 'probe', (1,), (4,))
-        Hv, each = (ut3.probe_corewise_hessian(*middle, order=(1,), sum_over_samples=summed, incoming_left=left, incoming_right=right)
-                    for summed in (True, False))
-        total = ut3.UT3CorewiseCotangentSupercores(tuple(A.sum(axis=1) for A in each.coordinates), each.shape)
-        for name, of_middle in [('summed', Hv), ('one for each sample', total)]:
-            with self.subTest(name):
-                assert_is_middle_of_hessian(of_middle, 'probe', *whole, (1,))
+        for order in [(), (1,)]:
+            whole, middle, (left, right) = cut_in_three(self.rng, 'probe', order, (4,))
+            Hv, each = (ut3.probe_corewise_hessian(*middle, order=order, sum_over_samples=summed, incoming_left=left, incoming_right=right)
+                        for summed in (True, False))
+            total = ut3.UT3CorewiseCotangentSupercores(tuple(A.sum(axis=1) for A in each.coordinates), each.shape)
+            for name, of_middle in [('summed', Hv), ('one for each sample', total)]:
+                with self.subTest(name, order=order):
+                    assert_is_middle_of_hessian(of_middle, 'probe', *whole, order)
 
     def test_part_left_out_of_a_message_is_zero(self):
         """A message without one of its parts has the result of the message with zeros there."""

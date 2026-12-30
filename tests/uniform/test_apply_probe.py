@@ -34,13 +34,15 @@ INPUTS = {                                  # the T3, and the stack W of the sam
     'a Tucker edge of rank 0':       (dict(stack=(2,), tucker_ranks=np.array([[2, 2], [0, 3], [3, 2]])), (3,)),            # in element 0
 }
 
-JETS = {                                    # order, the stored jet sizes of the vectors, and W
-    'a point and a direction':          ((1,), (2,), (4,)),
-    'fewer coefficients than returned': ((3,), (2,), (4,)),
-    'more coefficients than returned':  ((1,), (3,), (4,)),
-    'two variables, one sample':        ((2, 1), (2, 3), ()),
-    'two variables, two sample axes':   ((1, 2), (2, 3), (4, 2)),
-    'order zero, which keeps its axis': ((0,), (2,), (4,)),
+JETS = {                                    # order, the stored jet sizes of the vectors, and the stacks C and W
+    'a point and a direction':          ((1,), (2,), (3,), (4,)),
+    'fewer coefficients than returned': ((3,), (2,), (3,), (4,)),
+    'more coefficients than returned':  ((1,), (3,), (3,), (4,)),
+    'two variables, one sample':        ((2, 1), (2, 3), (3,), ()),
+    'two variables, two sample axes':   ((1, 2), (2, 3), (3,), (4, 2)),
+    'order zero, which keeps its axis': ((0,), (2,), (3,), (4,)),
+    'one T3, samples':                  ((2,), (2,), (), (4,)),
+    'one T3, one sample':               ((2, 1), (2, 3), (), ()),
 }
 
 CLOSED = {                                  # where a leg is closed with vectors: the shape, the stacks C and W, and the order
@@ -139,13 +141,13 @@ class TestApply(unittest.TestCase):
 
     def test_jets(self):
         """The Taylor coefficients of T(w_0(s), ..., w_{d-1}(s)) up to the order in each variable, shape F + W + C."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, W) in JETS.items():
             with self.subTest(name):
-                x, masks = ref.random_t3(self.rng, stack=(3,))
+                x, masks = ref.random_t3(self.rng, stack=C)
                 ww = random_vectors(self.rng, x, F_in + W)
                 z = ut3.apply(x, ww, masks, order=order)
-                for c in range(3):
-                    assert_close(z[..., c], definition('apply', x, ww, masks, (c,), order))
+                for c in np.ndindex(*C):
+                    assert_close(z[(...,) + c], definition('apply', x, ww, masks, c, order))
 
     def test_boundary_vectors(self):
         """Each leg is closed with one vector, or with one for each sample and stack element; with jets it is the same at every s."""
@@ -162,16 +164,18 @@ class TestApply(unittest.TestCase):
     def test_open_legs(self):
         """An open leg is an axis at the end, the left one first, whose slot a is slot a of the leg."""
         x, masks = ref.random_t3(self.rng, stack=(2, 3), legs=(np.array([[2, 3, 1], [4, 2, 3]]), np.array([[3, 1, 2], [2, 4, 1]])))
-        ww = random_vectors(self.rng, x, (2, 4))
         a_WC = self.rng.standard_normal((4, 2, 3, x.r))
-        left_open, right_open, both_open = (ut3.apply(x, ww, masks, order=(1,), incoming_left=left, incoming_right=right)
-                                            for left, right in [('open', a_WC), (a_WC, 'open'), ('open', 'open')])
-        for c in np.ndindex(2, 3):
-            left_real, right_real = masks.tt_edge_mask[(0,) + c], masks.tt_edge_mask[(-1,) + c]
-            assert_close(left_open[(...,) + c + (left_real,)], definition('apply', x, ww, masks, c, (1,), 'open', a_WC))
-            assert_close(right_open[(...,) + c + (right_real,)], definition('apply', x, ww, masks, c, (1,), a_WC, 'open'))
-            assert_close(both_open[(slice(None),) * 2 + c][..., left_real, :][..., right_real],
-                         definition('apply', x, ww, masks, c, (1,), 'open', 'open'))
+        for order in [(), (1,)]:
+            ww = random_vectors(self.rng, x, (2,) * len(order) + (4,))
+            left_open, right_open, both_open = (ut3.apply(x, ww, masks, order=order, incoming_left=left, incoming_right=right)
+                                                for left, right in [('open', a_WC), (a_WC, 'open'), ('open', 'open')])
+            for c in np.ndindex(2, 3):
+                left_real, right_real = masks.tt_edge_mask[(0,) + c], masks.tt_edge_mask[(-1,) + c]
+                with self.subTest(order=order, c=c):
+                    assert_close(left_open[(...,) + c + (left_real,)], definition('apply', x, ww, masks, c, order, 'open', a_WC))
+                    assert_close(right_open[(...,) + c + (right_real,)], definition('apply', x, ww, masks, c, order, a_WC, 'open'))
+                    assert_close(both_open[(...,) + c + (slice(None),) * 2][..., left_real, :][..., right_real],
+                                 definition('apply', x, ww, masks, c, order, 'open', 'open'))
 
     def test_messages(self):
         """A chain cut in three: the middle piece, given what the outer two send, has the value of the whole."""
@@ -223,14 +227,14 @@ class TestProbe(unittest.TestCase):
 
     def test_jets(self):
         """The Taylor coefficients of each probe up to the order in each variable, shape F + W + C + (N_i,)."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, W) in JETS.items():
             with self.subTest(name):
-                x, masks = ref.random_t3(self.rng, stack=(3,))
+                x, masks = ref.random_t3(self.rng, stack=C)
                 ww = random_vectors(self.rng, x, F_in + W)
                 z = ut3.probe(x, ww, masks, order=order)
-                for c in range(3):
-                    for z_i, expected in zip(z.unpack(), definition('probe', x, ww, masks, (c,), order)):
-                        assert_close(z_i[..., c, :], expected)
+                for c in np.ndindex(*C):
+                    for z_i, expected in zip(z.unpack(), definition('probe', x, ww, masks, c, order)):
+                        assert_close(z_i[(...,) + c + (slice(None),)], expected)
 
     def test_boundary_vectors(self):
         """Each leg is closed with one vector, or with one for each sample and stack element; with jets it is the same at every s."""
@@ -248,12 +252,14 @@ class TestProbe(unittest.TestCase):
     def test_open_left_leg(self):
         """An open left leg is an axis before the mode, whose slot a is slot a of the leg."""
         x, masks = ref.random_t3(self.rng, stack=(2, 3), legs=(np.array([[2, 3, 1], [4, 2, 3]]), 3))
-        ww = random_vectors(self.rng, x, (2, 4))
         b_WC = self.rng.standard_normal((4, 2, 3, x.r))
-        z = ut3.probe(x, ww, masks, order=(1,), incoming_left='open', incoming_right=b_WC)
-        for c in np.ndindex(2, 3):
-            for z_i, expected in zip(z.unpack(), definition('probe', x, ww, masks, c, (1,), 'open', b_WC)):
-                assert_close(z_i[(slice(None),) * 2 + c][..., masks.tt_edge_mask[(0,) + c], :], expected)
+        for order in [(), (1,)]:
+            ww = random_vectors(self.rng, x, (2,) * len(order) + (4,))
+            z = ut3.probe(x, ww, masks, order=order, incoming_left='open', incoming_right=b_WC)
+            for c in np.ndindex(2, 3):
+                with self.subTest(order=order, c=c):
+                    for z_i, expected in zip(z.unpack(), definition('probe', x, ww, masks, c, order, 'open', b_WC)):
+                        assert_close(z_i[(...,) + c + (slice(None),) * 2][..., masks.tt_edge_mask[(0,) + c], :], expected)
 
     def test_refuses_an_open_right_leg(self):
         """A limitation: a PackedVectors has its mode axis last, and an open right leg would come after it."""

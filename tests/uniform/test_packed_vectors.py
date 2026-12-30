@@ -6,6 +6,7 @@
 It means the vectors ``array[i, ..., :N_i]``, of the sizes ``mode_sizes = (N_0, ..., N_{d-1})``. What the array holds past ``N_i`` is padding.
 """
 import unittest
+from itertools import product
 
 import numpy as np
 
@@ -108,15 +109,15 @@ class TestPack(unittest.TestCase):
     def test_jets_of_different_sizes(self):
         """The len(order) leading axes hold the coefficients of a polynomial, of a size that may differ by mode. Each is brought to its largest size
         over the modes, and the coefficients that a mode did not have are zero."""
-        for order, jets in [((2,), [(3,), (1,), (2,)]), ((1, 2), [(2, 1), (1, 3), (1, 2)])]:
-            vectors = [self.rng.standard_normal(F_i + (2, N_i)) for F_i, N_i in zip(jets, (4, 6, 5))]
+        for stack, (order, jets) in product([(), (2,)], [((2,), [(3,), (1,), (2,)]), ((1, 2), [(2, 1), (1, 3), (1, 2)])]):
+            vectors = [self.rng.standard_normal(F_i + stack + (N_i,)) for F_i, N_i in zip(jets, (4, 6, 5))]
             v = ut3.PackedVectors.pack(vectors, 7, order)
             P = tuple(np.max(jets, axis=0))
-            self.assertEqual((v.array.shape, v.mode_sizes), ((3,) + P + (2, 7), (4, 6, 5)))
+            self.assertEqual((v.array.shape, v.mode_sizes), ((3,) + P + stack + (7,), (4, 6, 5)))
             for i, (F_i, N_i) in enumerate(zip(jets, v.mode_sizes)):
-                expected = np.zeros(P + (2, N_i))
+                expected = np.zeros(P + stack + (N_i,))
                 expected[tuple(slice(k) for k in F_i)] = vectors[i]
-                with self.subTest(order=order, mode=i):
+                with self.subTest(stack=stack, order=order, mode=i):
                     ref.assert_close(v.array[i][..., :N_i], expected)
 
     def test_a_new_array(self):

@@ -34,13 +34,15 @@ INPUTS = {                                  # the number of modes, the stacks C 
     'Tucker ranks above the modes': (3, (2,), (3,), 8),
 }
 
-JETS = {                                    # order, the stored jet sizes of the vectors, and W
-    'a point and a direction':          ((1,), (2,), (4,)),
-    'fewer coefficients than returned': ((3,), (2,), (4,)),
-    'more coefficients than returned':  ((1,), (3,), (4,)),
-    'two variables, one sample':        ((2, 1), (2, 3), ()),
-    'two variables, two sample axes':   ((1, 2), (2, 3), (4, 2)),
-    'order zero, which keeps its axis': ((0,), (2,), (4,)),
+JETS = {                                    # order, the stored jet sizes of the vectors, and the stacks C and W
+    'a point and a direction':          ((1,), (2,), (3,), (4,)),
+    'fewer coefficients than returned': ((3,), (2,), (3,), (4,)),
+    'more coefficients than returned':  ((1,), (3,), (3,), (4,)),
+    'two variables, one sample':        ((2, 1), (2, 3), (3,), ()),
+    'two variables, two sample axes':   ((1, 2), (2, 3), (3,), (4, 2)),
+    'order zero, which keeps its axis': ((0,), (2,), (3,), (4,)),
+    'one T3, samples':                  ((2,), (2,), (), (4,)),
+    'one T3, one sample':               ((2, 1), (2, 3), (), ()),
 }
 
 LEGS = {                                    # the tests of the boundary legs: the number of modes, the stacks C and W, and the order
@@ -122,12 +124,12 @@ class TestUt3Apply(unittest.TestCase):
 
     def test_jets(self):
         """The Taylor coefficients of T(w_0(s), ..., w_{d-1}(s)) up to the order in each variable, shape F + W + C."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, W) in JETS.items():
             with self.subTest(name):
-                cores, ww = random_cores(self.rng, stack=(3,)), self.rng.standard_normal((3,) + F_in + W + (6,))
+                cores, ww = random_cores(self.rng, stack=C), self.rng.standard_normal((3,) + F_in + W + (6,))
                 z = ut3_apply(cores, ww, order)
-                for c in range(3):
-                    assert_close(z[..., c], definition('apply', cores, ww, (c,), order))
+                for c in np.ndindex(*C):
+                    assert_close(z[(...,) + c], definition('apply', cores, ww, c, order))
 
     def test_boundary_legs(self):
         """Each leg is closed with one vector, or with one for each sample and stack element, or is an axis at the end, the left one first."""
@@ -181,12 +183,12 @@ class TestUt3Probe(unittest.TestCase):
 
     def test_jets(self):
         """The Taylor coefficients of each probe up to the order in each variable, shape (d,) + F + W + C + (N,)."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, W) in JETS.items():
             with self.subTest(name):
-                cores, ww = random_cores(self.rng, stack=(3,)), self.rng.standard_normal((3,) + F_in + W + (6,))
+                cores, ww = random_cores(self.rng, stack=C), self.rng.standard_normal((3,) + F_in + W + (6,))
                 z = ut3_probe(cores, ww, order)
-                for c in range(3):
-                    assert_close(z[..., c, :], definition('probe', cores, ww, (c,), order))
+                for c in np.ndindex(*C):
+                    assert_close(z[(...,) + c + (slice(None),)], definition('probe', cores, ww, c, order))
 
     def test_boundary_legs(self):
         """Each leg is closed with one vector, or with one for each sample and stack element, or is an axis: the left one before the mode, the right

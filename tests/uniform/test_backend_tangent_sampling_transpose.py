@@ -35,13 +35,17 @@ INPUTS = {                                  # the number of modes, the stack C, 
     'Tucker ranks above the modes': (3, (2,), (3,), (), 5, 6),
 }
 
-JETS = {                                    # order, the stored jet sizes of the vectors, and W
-    'a point and a direction':          ((1,), (2,), (4,)),
-    'fewer coefficients than returned': ((3,), (2,), (4,)),
-    'more coefficients than returned':  ((1,), (3,), (4,)),
-    'two variables, one sample':        ((2, 1), (2, 3), ()),
-    'two variables, two sample axes':   ((1, 2), (2, 3), (4, 2)),
-    'order zero, which keeps its axis': ((0,), (2,), (4,)),
+JETS = {                                    # order, the stored jet sizes of the vectors, the stack C, the samples W, and the stack K in c
+    'a point and a direction':             ((1,), (2,), (3,), (4,), (2,)),
+    'fewer coefficients than returned':    ((3,), (2,), (3,), (4,), (2,)),
+    'more coefficients than returned':     ((1,), (3,), (3,), (4,), (2,)),
+    'two variables, one sample':           ((2, 1), (2, 3), (3,), (), (2,)),
+    'two variables, two sample axes':      ((1, 2), (2, 3), (3,), (4, 2), (2,)),
+    'order zero, which keeps its axis':    ((0,), (2,), (3,), (4,), (2,)),
+    'one frame, one covector, samples':    ((2,), (2,), (), (4,), ()),
+    'one frame, one covector, one sample': ((2, 1), (2, 3), (), (), ()),
+    'covectors at one frame':              ((1,), (2,), (), (4,), (3,)),
+    'one covector at each frame':          ((1,), (2,), (3,), (4,), ()),
 }
 
 LEGS = {                                    # the tests of the boundary legs: the number of modes, the stack C, W, K, and the order
@@ -311,11 +315,11 @@ class TestUtvApplyTranspose(unittest.TestCase):
 
     def test_jets(self):
         """c has a number for each Taylor coefficient up to the order in each variable, F + W + K + C."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, W, K) in JETS.items():
             with self.subTest(name):
-                frame, ww = random_frame(self.rng, stack=(3,)), self.rng.standard_normal((3,) + F_in + W + (N,))
-                c = self.rng.standard_normal(sizes(order) + W + (2, 3))
-                assert_transpose(self.rng, 'apply', utv_apply_transpose(frame, ww, c, order), frame, ww, c, (2,), order=order)
+                frame, ww = random_frame(self.rng, stack=C), self.rng.standard_normal((3,) + F_in + W + (N,))
+                c = self.rng.standard_normal(sizes(order) + W + K + C)
+                assert_transpose(self.rng, 'apply', utv_apply_transpose(frame, ww, c, order), frame, ww, c, K, order=order)
 
     def test_each_sample(self):
         """sum_over_samples=False: the covector of each sample, W + K + C."""
@@ -394,11 +398,11 @@ class TestUtvProbeTranspose(unittest.TestCase):
 
     def test_jets(self):
         """c has a vector for each Taylor coefficient up to the order in each variable, (d,) + F + W + K + C + (N,)."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, W, K) in JETS.items():
             with self.subTest(name):
-                frame, ww = random_frame(self.rng, stack=(3,)), self.rng.standard_normal((3,) + F_in + W + (N,))
-                c = self.rng.standard_normal((3,) + sizes(order) + W + (2, 3, N))
-                assert_transpose(self.rng, 'probe', utv_probe_transpose(frame, ww, c, order), frame, ww, c, (2,), order=order)
+                frame, ww = random_frame(self.rng, stack=C), self.rng.standard_normal((3,) + F_in + W + (N,))
+                c = self.rng.standard_normal((3,) + sizes(order) + W + K + C + (N,))
+                assert_transpose(self.rng, 'probe', utv_probe_transpose(frame, ww, c, order), frame, ww, c, K, order=order)
 
     def test_each_sample(self):
         """sum_over_samples=False: the covector of each sample, W + K + C."""

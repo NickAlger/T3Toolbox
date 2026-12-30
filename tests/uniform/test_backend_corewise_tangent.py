@@ -18,6 +18,7 @@ matrices over the two cut bonds. Then ``(X M Y)' = X' M Y + X M' Y + X M Y'``, a
 The expected values are those of the library's dense definitions.
 """
 import unittest
+from itertools import product
 
 import numpy as np
 
@@ -38,13 +39,17 @@ INPUTS = {                                  # the number of modes, the stacks C,
     'Tucker ranks above the modes': (3, (2,), (3,), (4,), 6),
 }
 
-JETS = {                                    # order, the stored jet sizes of the vectors, and W
-    'a point and a direction':          ((1,), (2,), (4,)),
-    'fewer coefficients than returned': ((3,), (2,), (4,)),
-    'more coefficients than returned':  ((1,), (3,), (4,)),
-    'two variables, one sample':        ((2, 1), (2, 3), ()),
-    'two variables, two sample axes':   ((1, 2), (2, 3), (4, 2)),
-    'order zero, which keeps its axis': ((0,), (2,), (4,)),
+JETS = {                                    # order, the stored jet sizes of the vectors, and the stacks C, K and W
+    'a point and a direction':              ((1,), (2,), (2,), (3,), (4,)),
+    'fewer coefficients than returned':     ((3,), (2,), (2,), (3,), (4,)),
+    'more coefficients than returned':      ((1,), (3,), (2,), (3,), (4,)),
+    'two variables, one sample':            ((2, 1), (2, 3), (2,), (3,), ()),
+    'two variables, two sample axes':       ((1, 2), (2, 3), (2,), (3,), (4, 2)),
+    'order zero, which keeps its axis':     ((0,), (2,), (2,), (3,), (4,)),
+    'one point, one direction, samples':    ((2,), (2,), (), (), (4,)),
+    'one point, one direction, one sample': ((2, 1), (2, 3), (), (), ()),
+    'directions at one point':              ((1,), (2,), (), (3,), (4,)),
+    'one direction at each point':          ((1,), (2,), (3,), (), (4,)),
 }
 
 LEGS = {                                    # the tests of the boundary legs: the number of modes, and the stacks C, K and W
@@ -241,25 +246,26 @@ class TestUt3ApplyCorewiseTangent(unittest.TestCase):
 
     def test_jets(self):
         """The Taylor coefficients of J v up to the order in each variable, where the vectors are polynomials: shape F + W + K + C."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, K, W) in JETS.items():
             with self.subTest(name):
-                cores, directions = random_cores(self.rng, 3, (2,)), random_cores(self.rng, 3, (3, 2))
+                cores, directions = random_cores(self.rng, 3, C), random_cores(self.rng, 3, K + C)
                 ww = self.rng.standard_normal((3,) + F_in + W + (N,))
                 Jv = ut3_apply_corewise_tangent(cores, ww, directions, order)
-                for s in np.ndindex(3, 2):
+                for s in np.ndindex(*K, *C):
                     assert_close(Jv[(...,) + s], derivative('apply', cores, ww, directions, s, order))
 
     def test_boundary_legs(self):
         """Each leg is closed with one vector, or with one for each sample and point, which stay as the cores move and are constant in the
         jet variables; or it is an axis at the end, the left one first."""
-        for case, (d, C, K, W) in LEGS.items():
-            cores, directions, ww = random_cores(self.rng, d, C), random_cores(self.rng, d, K + C), self.rng.standard_normal((d, 2) + W + (N,))
+        for order, (case, (d, C, K, W)) in product([(), (1,)], LEGS.items()):
+            cores, directions = random_cores(self.rng, d, C), random_cores(self.rng, d, K + C)
+            ww = self.rng.standard_normal((d,) + (2,) * len(order) + W + (N,))
             for name, (left, right) in ways_to_close(self.rng, W, C).items():
-                with self.subTest(case, legs=name):
-                    Jv = ut3_apply_corewise_tangent(cores, ww, directions, (1,), left, right)
+                with self.subTest(case, order=order, legs=name):
+                    Jv = ut3_apply_corewise_tangent(cores, ww, directions, order, left, right)
                     for s in np.ndindex(*K, *C):
-                        Jv_s = Jv[(slice(None),) * (1 + len(W)) + s]                    # after F and W
-                        assert_close(Jv_s, derivative('apply', cores, ww, directions, s, (1,), left, right))
+                        Jv_s = Jv[(slice(None),) * len(order + W) + s]                    # after F and W
+                        assert_close(Jv_s, derivative('apply', cores, ww, directions, s, order, left, right))
 
     def test_messages(self):
         """A chain cut in three: the modes between, given what the first and the last send, have the derivative of the whole."""
@@ -306,25 +312,26 @@ class TestUt3ProbeCorewiseTangent(unittest.TestCase):
 
     def test_jets(self):
         """The Taylor coefficients of J v up to the order in each variable, where the vectors are polynomials: shape (d,) + F + W + K + C + (N,)."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, K, W) in JETS.items():
             with self.subTest(name):
-                cores, directions = random_cores(self.rng, 3, (2,)), random_cores(self.rng, 3, (3, 2))
+                cores, directions = random_cores(self.rng, 3, C), random_cores(self.rng, 3, K + C)
                 ww = self.rng.standard_normal((3,) + F_in + W + (N,))
                 Jv = ut3_probe_corewise_tangent(cores, ww, directions, order)
-                for k, c in np.ndindex(3, 2):
-                    assert_close(Jv[..., k, c, :], derivative('probe', cores, ww, directions, (k, c), order))
+                for s in np.ndindex(*K, *C):
+                    assert_close(Jv[(...,) + s + (slice(None),)], derivative('probe', cores, ww, directions, s, order))
 
     def test_boundary_legs(self):
         """Each leg is closed with one vector, or with one for each sample and point, which stay as the cores move and are constant in the
         jet variables; or it is an axis: the left one before the mode, the right one after it."""
-        for case, (d, C, K, W) in LEGS.items():
-            cores, directions, ww = random_cores(self.rng, d, C), random_cores(self.rng, d, K + C), self.rng.standard_normal((d, 2) + W + (N,))
+        for order, (case, (d, C, K, W)) in product([(), (1,)], LEGS.items()):
+            cores, directions = random_cores(self.rng, d, C), random_cores(self.rng, d, K + C)
+            ww = self.rng.standard_normal((d,) + (2,) * len(order) + W + (N,))
             for name, (left, right) in ways_to_close(self.rng, W, C).items():
-                with self.subTest(case, legs=name):
-                    Jv = ut3_probe_corewise_tangent(cores, ww, directions, (1,), left, right)
+                with self.subTest(case, order=order, legs=name):
+                    Jv = ut3_probe_corewise_tangent(cores, ww, directions, order, left, right)
                     for s in np.ndindex(*K, *C):
-                        Jv_s = Jv[(slice(None),) * (2 + len(W)) + s]                    # after the modes, F and W
-                        assert_close(Jv_s, derivative('probe', cores, ww, directions, s, (1,), left, right))
+                        Jv_s = Jv[(slice(None),) * (1 + len(order + W)) + s]                    # after the modes, F and W
+                        assert_close(Jv_s, derivative('probe', cores, ww, directions, s, order, left, right))
 
     def test_messages(self):
         """A chain cut in three: the modes between, given what the first and the last send, have the derivatives of the whole at its modes."""

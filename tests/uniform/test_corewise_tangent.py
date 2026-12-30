@@ -16,6 +16,7 @@ matrices over the two cut bonds. Then ``(X M Y)' = X' M Y + X M' Y + X M Y'``, a
 The expected values are those of the library's dense definitions, given the real blocks.
 """
 import unittest
+from itertools import product
 
 import numpy as np
 
@@ -37,13 +38,17 @@ INPUTS = {                                  # the T3 with its stack C, the stack
     'a Tucker edge of rank 0':      (dict(stack=(2,), tucker_ranks=np.array([[2, 2], [0, 3], [3, 2]])), (3,), (4,)),           # in element 0
 }
 
-JETS = {                                    # order, the stored jet sizes of the vectors, and W
-    'a point and a direction':          ((1,), (2,), (4,)),
-    'fewer coefficients than returned': ((3,), (2,), (4,)),
-    'more coefficients than returned':  ((1,), (3,), (4,)),
-    'two variables, one sample':        ((2, 1), (2, 3), ()),
-    'two variables, two sample axes':   ((1, 2), (2, 3), (4, 2)),
-    'order zero, which keeps its axis': ((0,), (2,), (4,)),
+JETS = {                                    # order, the stored jet sizes of the vectors, and the stacks C, K and W
+    'a point and a direction':           ((1,), (2,), (2,), (3,), (4,)),
+    'fewer coefficients than returned':  ((3,), (2,), (2,), (3,), (4,)),
+    'more coefficients than returned':   ((1,), (3,), (2,), (3,), (4,)),
+    'two variables, one sample':         ((2, 1), (2, 3), (2,), (3,), ()),
+    'two variables, two sample axes':    ((1, 2), (2, 3), (2,), (3,), (4, 2)),
+    'order zero, which keeps its axis':  ((0,), (2,), (2,), (3,), (4,)),
+    'one point, one vector, samples':    ((2,), (2,), (), (), (4,)),
+    'one point, one vector, one sample': ((2, 1), (2, 3), (), (), ()),
+    'vectors at one point':              ((1,), (2,), (), (3,), (4,)),
+    'one vector at each point':          ((1,), (2,), (3,), (), (4,)),
 }
 
 CLOSED = {                                  # where a leg is closed with vectors: the shape, and the stacks C, K and W
@@ -287,12 +292,12 @@ class TestApplyCorewiseTangent(unittest.TestCase):
 
     def test_jets(self):
         """The Taylor coefficients of J v up to the order in each variable, where the vectors are polynomials: shape F + W + K + C."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, K, W) in JETS.items():
             with self.subTest(name):
-                x, masks = ref.random_t3(self.rng, stack=(2,))
-                v, ww = ref.random_corewise_vector(self.rng, x, masks, (3,)), ref.random_vectors(self.rng, x.shape, x.N, F_in + W)
+                x, masks = ref.random_t3(self.rng, stack=C)
+                v, ww = ref.random_corewise_vector(self.rng, x, masks, K), ref.random_vectors(self.rng, x.shape, x.N, F_in + W)
                 Jv = ut3.apply_corewise_tangent(x, ww, v, masks, order)
-                for s in np.ndindex(3, 2):
+                for s in np.ndindex(*K, *C):
                     assert_close(Jv[(...,) + s], derivative('apply', x, ww, v, masks, s, order))
 
     def test_without_masks_every_slot_is_real(self):
@@ -304,29 +309,31 @@ class TestApplyCorewiseTangent(unittest.TestCase):
     def test_boundary_vectors(self):
         """Each leg is closed with one vector, or with one for each sample and point, which stay as the cores move and are constant in the
         jet variables."""
-        for case, (shape, C, K, W) in CLOSED.items():
+        for order, (case, (shape, C, K, W)) in product([(), (1,)], CLOSED.items()):
             x, masks = ref.random_t3(self.rng, shape, C)
-            v, ww = ref.random_corewise_vector(self.rng, x, masks, K), ref.random_vectors(self.rng, shape, x.N, (2,) + W)
+            v, ww = ref.random_corewise_vector(self.rng, x, masks, K), ref.random_vectors(self.rng, shape, x.N, (2,) * len(order) + W)
             a, a_WC, b_WC = (self.rng.standard_normal(stack + (x.r,)) for stack in ((), W + C, W + C))
             for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each', a_WC, b_WC)]:
-                with self.subTest(case, closed_with=name):
-                    Jv = ut3.apply_corewise_tangent(x, ww, v, masks, (1,), left, right)
+                with self.subTest(case, order=order, closed_with=name):
+                    Jv = ut3.apply_corewise_tangent(x, ww, v, masks, order, left, right)
                     for s in np.ndindex(*K, *C):
-                        assert_close(Jv[(...,) + s], derivative('apply', x, ww, v, masks, s, (1,), left, right))
+                        assert_close(Jv[(...,) + s], derivative('apply', x, ww, v, masks, s, order, left, right))
 
     def test_open_legs(self):
         """An open leg is an axis at the end, the left one first, whose slot a is slot a of the leg."""
         x, masks = ref.random_t3(self.rng, stack=(2,), legs=([2, 4], [3, 1]))
-        v, ww = ref.random_corewise_vector(self.rng, x, masks, (3,)), ref.random_vectors(self.rng, x.shape, x.N, (2, 4))
-        a_WC = self.rng.standard_normal((4, 2, x.r))
-        left_open, right_open, both_open = (ut3.apply_corewise_tangent(x, ww, v, masks, (1,), left, right)
-                                            for left, right in [('open', a_WC), (a_WC, 'open'), ('open', 'open')])
-        for k, c in np.ndindex(3, 2):
-            left_real, right_real = masks.tt_edge_mask[0, c], masks.tt_edge_mask[-1, c]
-            of_definition = lambda left, right: derivative('apply', x, ww, v, masks, (k, c), (1,), left, right)
-            assert_close(left_open[:, :, k, c, left_real], of_definition('open', a_WC))
-            assert_close(right_open[:, :, k, c, right_real], of_definition(a_WC, 'open'))
-            assert_close(both_open[:, :, k, c][:, :, left_real][..., right_real], of_definition('open', 'open'))
+        v, a_WC = ref.random_corewise_vector(self.rng, x, masks, (3,)), self.rng.standard_normal((4, 2, x.r))
+        for order in [(), (1,)]:
+            ww = ref.random_vectors(self.rng, x.shape, x.N, (2,) * len(order) + (4,))
+            left_open, right_open, both_open = (ut3.apply_corewise_tangent(x, ww, v, masks, order, left, right)
+                                                for left, right in [('open', a_WC), (a_WC, 'open'), ('open', 'open')])
+            for k, c in np.ndindex(3, 2):
+                left_real, right_real = masks.tt_edge_mask[0, c], masks.tt_edge_mask[-1, c]
+                of_definition = lambda left, right: derivative('apply', x, ww, v, masks, (k, c), order, left, right)
+                with self.subTest(order=order, k=k, c=c):
+                    assert_close(left_open[..., k, c, left_real], of_definition('open', a_WC))
+                    assert_close(right_open[..., k, c, right_real], of_definition(a_WC, 'open'))
+                    assert_close(both_open[..., k, c, :, :][..., left_real, :][..., right_real], of_definition('open', 'open'))
 
     def test_messages(self):
         """A chain cut in three: the modes between, given what the first and the last send, have the derivative of the whole."""
@@ -377,14 +384,14 @@ class TestProbeCorewiseTangent(unittest.TestCase):
 
     def test_jets(self):
         """The Taylor coefficients of J v up to the order in each variable, where the vectors are polynomials: shape F + W + K + C + (N_i,)."""
-        for name, (order, F_in, W) in JETS.items():
+        for name, (order, F_in, C, K, W) in JETS.items():
             with self.subTest(name):
-                x, masks = ref.random_t3(self.rng, stack=(2,))
-                v, ww = ref.random_corewise_vector(self.rng, x, masks, (3,)), ref.random_vectors(self.rng, x.shape, x.N, F_in + W)
+                x, masks = ref.random_t3(self.rng, stack=C)
+                v, ww = ref.random_corewise_vector(self.rng, x, masks, K), ref.random_vectors(self.rng, x.shape, x.N, F_in + W)
                 Jv = ut3.probe_corewise_tangent(x, ww, v, masks, order)
-                for k, c in np.ndindex(3, 2):
-                    for Jv_i, expected in zip(Jv.unpack(), derivative('probe', x, ww, v, masks, (k, c), order)):
-                        assert_close(Jv_i[..., k, c, :], expected)
+                for s in np.ndindex(*K, *C):
+                    for Jv_i, expected in zip(Jv.unpack(), derivative('probe', x, ww, v, masks, s, order)):
+                        assert_close(Jv_i[(...,) + s + (slice(None),)], expected)
 
     def test_without_masks_every_slot_is_real(self):
         """masks=None: the derivative at the whole supercores, along the whole of v."""
@@ -396,26 +403,28 @@ class TestProbeCorewiseTangent(unittest.TestCase):
     def test_boundary_vectors(self):
         """Each leg is closed with one vector, or with one for each sample and point, which stay as the cores move and are constant in the
         jet variables."""
-        for case, (shape, C, K, W) in CLOSED.items():
+        for order, (case, (shape, C, K, W)) in product([(), (1,)], CLOSED.items()):
             x, masks = ref.random_t3(self.rng, shape, C)
-            v, ww = ref.random_corewise_vector(self.rng, x, masks, K), ref.random_vectors(self.rng, shape, x.N, (2,) + W)
+            v, ww = ref.random_corewise_vector(self.rng, x, masks, K), ref.random_vectors(self.rng, shape, x.N, (2,) * len(order) + W)
             a, a_WC, b_WC = (self.rng.standard_normal(stack + (x.r,)) for stack in ((), W + C, W + C))
             for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each', a_WC, b_WC)]:
-                with self.subTest(case, closed_with=name):
-                    Jv = ut3.probe_corewise_tangent(x, ww, v, masks, (1,), left, right)
+                with self.subTest(case, order=order, closed_with=name):
+                    Jv = ut3.probe_corewise_tangent(x, ww, v, masks, order, left, right)
                     for s in np.ndindex(*K, *C):
-                        for Jv_i, expected in zip(Jv.unpack(), derivative('probe', x, ww, v, masks, s, (1,), left, right)):
+                        for Jv_i, expected in zip(Jv.unpack(), derivative('probe', x, ww, v, masks, s, order, left, right)):
                             assert_close(Jv_i[(...,) + s + (slice(None),)], expected)
 
     def test_open_left_leg(self):
         """An open left leg is an axis before the mode, whose slot a is slot a of the leg."""
         x, masks = ref.random_t3(self.rng, stack=(2,), legs=([2, 4], 3))
-        v, ww = ref.random_corewise_vector(self.rng, x, masks, (3,)), ref.random_vectors(self.rng, x.shape, x.N, (2, 4))
-        b_WC = self.rng.standard_normal((4, 2, x.r))
-        Jv = ut3.probe_corewise_tangent(x, ww, v, masks, (1,), 'open', b_WC)
-        for k, c in np.ndindex(3, 2):
-            for Jv_i, expected in zip(Jv.unpack(), derivative('probe', x, ww, v, masks, (k, c), (1,), 'open', b_WC)):
-                assert_close(Jv_i[:, :, k, c][:, :, masks.tt_edge_mask[0, c]], expected)
+        v, b_WC = ref.random_corewise_vector(self.rng, x, masks, (3,)), self.rng.standard_normal((4, 2, x.r))
+        for order in [(), (1,)]:
+            ww = ref.random_vectors(self.rng, x.shape, x.N, (2,) * len(order) + (4,))
+            Jv = ut3.probe_corewise_tangent(x, ww, v, masks, order, 'open', b_WC)
+            for k, c in np.ndindex(3, 2):
+                with self.subTest(order=order, k=k, c=c):
+                    for Jv_i, expected in zip(Jv.unpack(), derivative('probe', x, ww, v, masks, (k, c), order, 'open', b_WC)):
+                        assert_close(Jv_i[..., k, c, :, :][..., masks.tt_edge_mask[0, c], :], expected)
 
     def test_refuses_an_open_right_leg(self):
         """A limitation: a PackedVectors has its mode axis last, and an open right leg would come after it."""
