@@ -1069,7 +1069,7 @@ class TestRefusals(unittest.TestCase):
         for masks in (self.m, m.reverse(), ut3.UT3FrameMasks.stack((m, m)), m.segment(0, 2)):
             with self.assertRaisesRegex((TypeError, ValueError), 'stack_tangents'):
                 ut3.stack_tangents((v, v), masks)
-        with self.assertRaisesRegex(TypeError, 'stack_tangents takes'):
+        with self.assertRaisesRegex(ValueError, 'stack_tangents'):
             ut3.stack_tangents((), m)
 
     def test_corewise_equal_of_what_does_not_fit(self):

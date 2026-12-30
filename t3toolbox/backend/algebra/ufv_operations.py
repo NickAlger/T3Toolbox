@@ -122,7 +122,9 @@ def ufv_stack(
 
     A stack has one ``shape``, so the elements are to have the same mode sizes, which the caller checks. The masks:
     :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks`."""
-    return stacking.stack(frames, tuple(range(1, stacking.tree_depth(frames))))
+    frame = stacking.stack(frames, tuple(range(1, stacking.tree_depth(frames))))
+    match_types('ufv_stack', frame=(frame, UNIFORM_FRAME_STORES))
+    return frame
 
 
 def ufv_supercores_allclose(
@@ -325,8 +327,7 @@ def ufv_squash_tails(
     """
     s = match_types(ufv_squash_tails, locals())
     D, U, L, R = frame
-    ut3_masking._require_leg_width(left_boundary, L.shape[-1], s['C'], 'left')
-    ut3_masking._require_leg_width(right_boundary, R.shape[-1], s['C'], 'right')
+    ut3_masking._require_leg_widths('ufv_squash_tails', s['C'], left=(left_boundary, L.shape[-1]), right=(right_boundary, R.shape[-1]))
     squash = tt_operations.tt_squash_tails
     return D, squash(U, left_boundary, right_boundary), squash(L, left_boundary, 'open'), squash(R, 'open', right_boundary)
 
@@ -368,6 +369,7 @@ def _pad_trailing(
 
 def ufv_concatenate(
         frames: Sequence[Tuple[NDArray, NDArray, NDArray, NDArray]],  # the pieces (D, U, L, R), in order, with one stack C
+        who:    Optional[str] = None,                                 # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
     Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
@@ -380,11 +382,12 @@ def ufv_concatenate(
     The pieces are zero-padded to common widths ``N, nD, nU, rL, rR``. That their real slots fit at the seams is checked where the
     masks are joined, :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_concatenate_masks`.
     """
+    who = who or 'ufv_concatenate'
     if len(frames) < 1:
-        raise ValueError('ufv_concatenate needs at least one piece; got none')
-    stacks = {match_types('ufv_concatenate', **{'frames[%d]' % k: (f, UNIFORM_FRAME_STORES)})['C'] for k, f in enumerate(frames)}
+        raise ValueError('%s needs at least one piece; got none' % who)
+    stacks = {match_types(who, **{'frames[%d]' % k: (f, UNIFORM_FRAME_STORES)})['C'] for k, f in enumerate(frames)}
     if len(stacks) > 1:
-        raise ValueError('ufv_concatenate: the pieces have different stacks C %s' % sorted(stacks))
+        raise ValueError('%s: the pieces have different stacks C %s' % (who, sorted(stacks)))
     N, nD, nU, rL, rR = (max(f[k].shape[-j] for f in frames) for k, j in ((0, 1), (0, 2), (1, 2), (2, 1), (3, 1)))
     xnp, _, _ = get_backend(True, tree_contains_jax(frames))
     return tuple(xnp.concatenate([_pad_trailing(f[k], widths) for f in frames], axis=0)
@@ -1073,9 +1076,9 @@ def ufv_lift_factors(
             Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
             Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
-        curvature_damping:  Union[float, NDArray],   # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0; shape () or C
-        rcond:              Optional[float] = None,  # relative clip; None -> the ragged default per REAL block
-        who:                Optional[str] = None,    # the caller named in an error; None: this function
+        curvature_damping:  Annotated[Union[float, NDArray], Spec(shape='() | C')],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        rcond:              Optional[float] = None,                                  # relative clip; None -> the ragged default per REAL block
+        who:                Optional[str] = None,                                    # the caller named in an error; None: this function
 ) -> fv_operations.LiftFactors:  # supercore-valued, stack C (the field shapes below)
     '''The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`: the damped
     pseudo-inverses that lift a uniform frame's coordinates to raw core variations of its point.
@@ -1134,9 +1137,7 @@ def ufv_lift_factors(
     True
     '''
     s = match_types(ufv_lift_factors, locals(), who=who)
-    if isinstance(curvature_damping, (int, float)) and curvature_damping < 0:
-        raise ValueError('ufv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
-                         'got %r' % (curvature_damping,))
+    fv_operations._require_damping(curvature_damping, who or 'ufv_lift_factors')
     down_mask, up_mask, left_mask, right_mask = frame_masks
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)   # guards: host masks
     _Vc_sc, Hc_sc = ufv_masking.ufv_apply_coordinates_masks(centers, shape,
@@ -1223,8 +1224,8 @@ def ufv_tied_lift_factors(
             Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
             Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
-        curvature_damping:  Union[float, NDArray],            # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0; shape () or C
-        shared_data:        sharing_module.SharedFrameData,   # the frame's UNIFORM companion (ufv_shared_frame_data)
+        curvature_damping:  Annotated[Union[float, NDArray], Spec(shape='() | C')],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        shared_data:        sharing_module.SharedFrameData,                          # the frame's UNIFORM companion (ufv_shared_frame_data)
         rcond:              Optional[float] = None,           # relative clip; None -> the ragged default per REAL block
 ) -> fv_operations.LiftFactors:  # supercore-valued; shared_data + one tied filter per group
     '''The uniform twin of :py:func:`~t3toolbox.backend.algebra.sharing.fv_tied_lift_factors`: the lift factors of a uniform

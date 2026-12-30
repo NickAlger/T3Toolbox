@@ -534,11 +534,6 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'a frame in any of the engine\'s forms, which frame_form tells apart, and its centers',
         't3toolbox.backend.algebra.fv_operations:fv_centers_consistency_residual: the call is not the first statement':
             'centers = (Vc, None) is refused first, by a message that says Hc is required',
-        **{'t3toolbox.backend.algebra.%s curvature_damping: may be an array, and has no pattern' % function:
-            'a number, or an array that numpy broadcasts to the frame stack C: the language states no broadcasting of '
-            'a shorter shape'
-           for function in ('fv_operations:fv_lift_factors', 'sharing:fv_tied_lift_factors',
-                            'ufv_operations:ufv_lift_factors', 'ufv_operations:ufv_tied_lift_factors')},
         't3toolbox.backend.algebra.ufv_operations:ufv_centers_consistency_residual: the call is not the first statement':
             'centers = (Vc, None) is refused first, by a message that says Hc is required',
         't3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations uniform_masks: may be an array, and '

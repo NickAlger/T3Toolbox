@@ -166,7 +166,8 @@ def lift_factors(rng, p, masks, eps=0.0, groups=()):
         for f, group in zip(filters, [g for g in groups if len(g) > 1]):
             s = np.linalg.svd(np.concatenate([S[i] for i in group]), compute_uv=False)
             f[c][:len(s)] = reciprocal(s, eps)
-    return LiftFactors(P, Q, None, None, np.full(C, eps), shared_data, filters)
+    bond_svals = junk(d - 1, *C, min(p.frame.rL, p.frame.rR))           # of these the lift reads the width alone, and of the Tucker ones nothing
+    return LiftFactors(P, Q, None, bond_svals, np.full(C, eps), shared_data, filters)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -196,9 +197,7 @@ def assert_lifts(change, v, p, masks):
 
 
 def misfits(p, masks, factors, coordinates):
-    """``name, (coordinates, factors, shape, masks)``: arguments of the lift or of its transpose with one of them, or one part of it, of another size. The point
-    has ``rL > rR``: where ``rR`` is larger, nothing else that the transpose is given says what ``rL`` is, and masks of another width fit."""
-    assert p.frame.rL > p.frame.rR
+    """``name, (coordinates, factors, shape, masks)``: arguments of the lift or of its transpose with one of them, or one part of it, of another size."""
     (A, B), shape, data = coordinates, p.shape, masks.data
     P, Q = factors.tucker_pinvs, factors.bond_pinvs
     for name, given in [('N below a mode size', (A[..., :max(shape) - 1], B)), ('the Tucker width', (A[..., 1:, :], B)), ('the left width', (A, B[..., 1:, :, :])),
@@ -315,10 +314,12 @@ class TestUtvCorewiseLiftTranspose(LiftCase):
                 self.assert_adjoint(p, masks, K, lift_factors(self.rng, p, masks, 0.7, groups))
 
     def test_refuses_what_does_not_fit(self):
-        p, masks = random_point(self.rng, stack=(2,), extra=(0, 1, 3, 1))
-        for name, args in misfits(p, masks, lift_factors(self.rng, p, masks), random_change(self.rng, p, masks, (3,))):
-            with self.subTest(name), self.assertRaises(ValueError):             # the left mask is refused by a function below, which names itself
-                utv_corewise_lift_transpose(*args)
+        for wider, extra in [('left', (0, 1, 3, 1)), ('right', (0, 1, 1, 3))]:
+            p, masks = random_point(self.rng, stack=(2,), extra=extra)
+            self.assertNotEqual(p.frame.rL, p.frame.rR)
+            for name, args in misfits(p, masks, lift_factors(self.rng, p, masks), random_change(self.rng, p, masks, (3,))):
+                with self.subTest(name, wider=wider), self.assertRaisesRegex(ValueError, 'utv_corewise_lift_transpose'):
+                    utv_corewise_lift_transpose(*args)
 
     def test_refuses_another_companion(self):
         assert_refuses_another_companion(self, utv_corewise_lift_transpose, lambda p, masks: random_change(self.rng, p, masks, ()))
@@ -408,9 +409,18 @@ class TestUfvLiftFactors(LiftCase):
         assert_refuses_misfits(self, 'ufv_lift_factors', p, masks, lambda *args: ufv_lift_factors(*args, 0.1))
 
     def test_refuses_a_negative_damping(self):
-        p, masks = random_point(self.rng)
-        with self.assertRaisesRegex(ValueError, 'curvature_damping'):
-            ufv_lift_factors(p.frame.supercores, p.centers, p.shape, masks.data, -0.1)
+        """As a number and as an array, and of one stack element alone."""
+        for C, damping in [((), -0.1), ((), np.array(-0.1)), ((2,), -0.1), ((2,), np.array([0.1, -0.1]))]:
+            p, masks = random_point(self.rng, stack=C)
+            with self.subTest(C=C, damping=str(damping)), self.assertRaisesRegex(ValueError, 'ufv_lift_factors: curvature_damping'):
+                ufv_lift_factors(p.frame.supercores, p.centers, p.shape, masks.data, damping)
+
+    def test_refuses_a_damping_of_another_shape(self):
+        """It is one number, or one for each stack element; what numpy would broadcast is refused."""
+        for C, shape in [((), (1,)), ((2,), (1,)), ((2,), (3,))]:
+            p, masks = random_point(self.rng, stack=C)
+            with self.subTest(C=C, shape=shape), self.assertRaisesRegex(ValueError, 'ufv_lift_factors: curvature_damping'):
+                ufv_lift_factors(p.frame.supercores, p.centers, p.shape, masks.data, np.full(shape, 0.1))
 
 
 def assert_refuses_misfits(test, name_of_function, p, masks, call):
@@ -513,7 +523,7 @@ class TestUfvTiedLiftFactors(LiftCase):
         _, groups, options = SHARED['a mode alone, K and C']
         p, masks = random_point(self.rng, groups=groups, **options)
         shared_data = companion(self.rng, p, masks, groups)
-        with self.assertRaisesRegex(ValueError, 'curvature_damping'):
+        with self.assertRaisesRegex(ValueError, 'ufv_tied_lift_factors: curvature_damping'):
             ufv_tied_lift_factors(p.frame.supercores, p.centers, p.shape, masks.data, -0.1, shared_data)
 
 

@@ -142,6 +142,15 @@ class TestUt3Stack(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'stack'):
                 ut3_stack(tree)
 
+    def test_refuses_an_element_whose_arrays_do_not_fit_each_other(self):
+        """Every element alike, so that they fit one another: one of its arrays without its first mode. Without a stack too."""
+        arrays = random_t3(self.rng)[0].supercores
+        for k in range(len(arrays)):
+            bad = arrays[:k] + (arrays[k][1:],) + arrays[k + 1:]
+            for name, tree in [('no stack', bad), ('a stack', (bad, bad))]:
+                with self.subTest(name, array=k), self.assertRaisesRegex(ValueError, 'ut3_stack'):
+                    ut3_stack(tree)
+
 
 class TestUt3UnstackMasks(unittest.TestCase):
     def setUp(self):
@@ -212,6 +221,23 @@ class TestUt3StackMasks(unittest.TestCase):
         for name, tree in uneven_trees(masks.data).items():
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'stack'):
                 ut3_stack_masks(tree)
+
+    def test_refuses_an_element_whose_arrays_do_not_fit_each_other(self):
+        """Every element alike, so that they fit one another: one of its arrays without its first mode. Without a stack too."""
+        arrays = random_t3(self.rng)[1].data
+        for k in range(len(arrays)):
+            bad = arrays[:k] + (arrays[k][1:],) + arrays[k + 1:]
+            for name, tree in [('no stack', bad), ('a stack', (bad, bad))]:
+                with self.subTest(name, array=k), self.assertRaisesRegex(ValueError, 'ut3_stack_masks'):
+                    ut3_stack_masks(tree)
+
+    def test_refuses_masks_of_integers(self):
+        arrays = random_t3(self.rng)[1].data
+        for k in range(len(arrays)):
+            bad = arrays[:k] + (arrays[k].astype(int),) + arrays[k + 1:]
+            for name, tree in [('no stack', bad), ('a stack', (bad, bad))]:
+                with self.subTest(name, mask=k), self.assertRaisesRegex(ValueError, 'ut3_stack_masks'):
+                    ut3_stack_masks(tree)
 
 
 class TestTreeDepthOfTreeOverLeaf(unittest.TestCase):

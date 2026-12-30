@@ -176,10 +176,17 @@ class TestFrameConcatenate(unittest.TestCase):
         other, _ = random_frame(self.rng, stack=(2,))
         with self.assertRaisesRegex(ValueError, 'concatenate'):
             ut3.UT3FrameSupercores.concatenate([])
-        with self.assertRaisesRegex(ValueError, 'concatenate.*stack'):
+        with self.assertRaisesRegex(ValueError, 'UT3FrameSupercores.concatenate.*stack'):
             ut3.UT3FrameSupercores.concatenate([frame, other])
         with self.assertRaisesRegex(TypeError, 'concatenate'):
             ut3.UT3FrameSupercores.concatenate([frame, masks])
+
+    def test_refuses_pieces_that_are_not_a_flat_sequence(self):
+        """A nested tuple of pieces, a generator, and a piece by itself."""
+        (x, y, _), _, _ = fitting_pieces(self.rng)
+        for name, pieces in [('nested', ((x,), y)), ('generator', (piece for piece in (x, y))), ('one piece', x)]:
+            with self.subTest(name), self.assertRaisesRegex(TypeError, 'UT3FrameSupercores.concatenate'):
+                ut3.UT3FrameSupercores.concatenate(pieces)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -248,7 +255,7 @@ class TestMasksConcatenate(unittest.TestCase):
                     bonds = {'left': y.frame_left_mask.copy(), 'right': y.frame_right_mask.copy()}
                     bonds[side][end, 1] = change(bonds[side][end, 1])
                     wrong = ut3.UT3FrameMasks(y.down_mask, y.up_mask, bonds['left'], bonds['right'])
-                    with self.subTest(name, side=side, end=end), self.assertRaisesRegex(ValueError, side):
+                    with self.subTest(name, side=side, end=end), self.assertRaisesRegex(ValueError, 'UT3FrameMasks.concatenate.*' + side):
                         ut3.UT3FrameMasks.concatenate([x, wrong, z])
 
     def test_refuses_what_does_not_fit(self):
@@ -257,10 +264,17 @@ class TestMasksConcatenate(unittest.TestCase):
         twice = ut3.UT3FrameMasks(*(np.stack([m, m], axis=1) for m in masks.data))
         with self.assertRaisesRegex(ValueError, 'concatenate'):
             ut3.UT3FrameMasks.concatenate([])
-        with self.assertRaisesRegex(ValueError, 'concatenate.*stack'):
+        with self.assertRaisesRegex(ValueError, 'UT3FrameMasks.concatenate.*stack'):
             ut3.UT3FrameMasks.concatenate([piece_masks(masks, 0, 1), piece_masks(twice, 1, 3)])
         with self.assertRaisesRegex(TypeError, 'concatenate'):
             ut3.UT3FrameMasks.concatenate([masks, frame])
+
+    def test_refuses_pieces_that_are_not_a_flat_sequence(self):
+        """A nested tuple of pieces, a generator, and a piece by itself."""
+        _, (x, y, _), _ = fitting_pieces(self.rng)
+        for name, pieces in [('nested', ((x,), y)), ('generator', (piece for piece in (x, y))), ('one piece', x)]:
+            with self.subTest(name), self.assertRaisesRegex(TypeError, 'UT3FrameMasks.concatenate'):
+                ut3.UT3FrameMasks.concatenate(pieces)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -390,8 +404,17 @@ class TestAtAFrameConcatenate(unittest.TestCase):
                     cls.concatenate([])
                 with self.assertRaisesRegex(TypeError, 'concatenate'):
                     cls.concatenate([p, random_tangent(self.rng, frame, masks, cls=other)])
-                with self.assertRaisesRegex(ValueError, 'concatenate.*stack'):
+                with self.assertRaisesRegex(ValueError, cls.__name__ + '.concatenate.*stack'):
                     cls.concatenate([p, random_tangent(self.rng, stacked, stacked_masks, cls=cls)])
+
+    def test_refuses_pieces_that_are_not_a_flat_sequence(self):
+        """A nested tuple of pieces, a generator, and a piece by itself."""
+        frame, masks = random_frame(self.rng, legs=(2, 2))
+        for cls in AT_A_FRAME:
+            v = random_tangent(self.rng, frame, masks, cls=cls)
+            for name, pieces in [('nested', ((v,), v)), ('generator', (piece for piece in (v, v))), ('one piece', v)]:
+                with self.subTest(cls.__name__, given=name), self.assertRaisesRegex(TypeError, cls.__name__ + '.concatenate'):
+                    cls.concatenate(pieces)
 
     def test_refuses_two_stacks_of_vectors(self):
         """Two stacks K at frames of one stack C; and one K + C that is made of two different K and C."""
@@ -401,7 +424,7 @@ class TestAtAFrameConcatenate(unittest.TestCase):
             two = random_tangent(self.rng, frame, masks, (2,), cls=cls)
             for name, other in [('K', random_tangent(self.rng, frame, masks, (3,), cls=cls)),
                                 ('K and C', random_tangent(self.rng, stacked, stacked_masks, cls=cls))]:
-                with self.subTest(cls.__name__, differ=name), self.assertRaisesRegex(ValueError, 'concatenate.*stack'):
+                with self.subTest(cls.__name__, differ=name), self.assertRaisesRegex(ValueError, cls.__name__ + '.concatenate.*stack'):
                     cls.concatenate([two, other])
 
 

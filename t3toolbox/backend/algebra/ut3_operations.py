@@ -76,8 +76,7 @@ def ut3_squash_tails(
     """
     s = match_types(ut3_squash_tails, locals())
     tk, tt = cores
-    for boundary, side in ((left_boundary, 'left'), (right_boundary, 'right')):
-        ut3_masking._require_leg_width(boundary, tt.shape[-1], s['C'], side)
+    ut3_masking._require_leg_widths('ut3_squash_tails', s['C'], left=(left_boundary, tt.shape[-1]), right=(right_boundary, tt.shape[-1]))
     return tk, tt_squash_tails(tt, left_boundary, right_boundary)
 
 
@@ -202,7 +201,7 @@ def ut3_pushforward_boundaries(
     """
     s = match_types(ut3_pushforward_boundaries, locals())
     r = x[1].shape[-1]
-    return _two_block_boundaries(left_boundary, right_boundary, r, r, s['K'], s['C'], x[1])
+    return _two_block_boundaries(left_boundary, right_boundary, r, r, s['K'], s['C'], x[1], 'ut3_pushforward_boundaries')
 
 
 def ut3_on_point_legs(
@@ -253,13 +252,13 @@ def _two_block_boundaries(
         K:               Annotated[Tuple[int, ...], Spec(value='K')],  # the stack of vectors at one point
         C:               Annotated[Tuple[int, ...], Spec(value='C')],  # and of points
         like:            NDArray,                                      # its dtype; numpy or jax
+        who:             str,                                          # the caller named in an error
 ) -> Tuple[
     Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(a,) if left_open]+(q,)')],
     Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(b,) if right_open]+(q,)')],
 ]:  # q = a+b
     """The closing vectors ``(left, 0)`` and ``(0, right)`` of a two-block chain; for an open leg the identity stands for the vector."""
-    ut3_masking._require_leg_width(left_boundary, width_left, C, 'left')
-    ut3_masking._require_leg_width(right_boundary, width_right, C, 'right')
+    ut3_masking._require_leg_widths(who, C, left=(left_boundary, width_left), right=(right_boundary, width_right))
     xnp, _, _ = get_backend(False, tree_contains_jax((like, left_boundary, right_boundary)))
 
     def two_blocks(boundary, width, other, first):
@@ -484,6 +483,7 @@ def _widen_modes(
 
 def ut3_concatenate(
         xx: Sequence[Tuple[NDArray, NDArray]],  # the pieces' (tucker_supercore, tt_supercore), in order, with one stack and one N, n, r
+        who: Optional[str] = None,              # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
@@ -496,15 +496,16 @@ def ut3_concatenate(
     :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks`); that their real slots fit at the seams is checked where the
     masks are joined, :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks`.
     """
+    who = who or 'ut3_concatenate'
     if len(xx) < 1:
-        raise ValueError('ut3_concatenate needs at least one piece; got none')
-    stacks = {match_types('ut3_concatenate', **{'xx[%d]' % k: (x, UNIFORM_T3_CORES)})['C'] for k, x in enumerate(xx)}
+        raise ValueError('%s needs at least one piece; got none' % who)
+    stacks = {match_types(who, **{'xx[%d]' % k: (x, UNIFORM_T3_CORES)})['C'] for k, x in enumerate(xx)}
     if len(stacks) > 1:
-        raise ValueError('ut3_concatenate: the pieces have different stack shapes %s' % sorted(stacks))
+        raise ValueError('%s: the pieces have different stack shapes %s' % (who, sorted(stacks)))
     widths = {(tk.shape[-1], tk.shape[-2], tt.shape[-1]) for tk, tt in xx}
     if len(widths) > 1:
-        raise ValueError('ut3_concatenate: the pieces have different widths (N, n, r): %s. ut3_widened brings n and r to one width'
-                         % sorted(widths))
+        raise ValueError('%s: the pieces have different widths (N, n, r): %s. ut3_widened brings n and r to one width'
+                         % (who, sorted(widths)))
     xnp, _, _ = get_backend(True, tree_contains_jax(xx))
     tks, tts = zip(*xx)
     return xnp.concatenate(tks, axis=0), xnp.concatenate(tts, axis=0)
@@ -550,7 +551,9 @@ def ut3_stack(
 
     A stack has one ``shape``, so the elements are to have the same mode sizes, which the caller checks. Inverse of :py:func:`ut3_unstack`. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks`.
     """
-    return stacking.stack(xx, tuple(range(1, 1 + tree_depth_of_tree_over_leaf(xx))))
+    cores = stacking.stack(xx, tuple(range(1, 1 + tree_depth_of_tree_over_leaf(xx))))
+    match_types('ut3_stack', cores=(cores, UNIFORM_T3_CORES))
+    return cores
 
 
 def tree_depth_of_tree_over_leaf(

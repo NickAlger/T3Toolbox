@@ -128,8 +128,7 @@ def ut3_to_dense(
     N = tk.shape[-1]
     if max(shape) > N:
         raise ValueError('ut3_to_dense: shape=%s does not fit in the padded mode width N=%d' % (tuple(shape), N))
-    for boundary, side in ((left_boundary, 'left'), (right_boundary, 'right')):
-        ut3_masking._require_leg_width(boundary, tt.shape[-1], s['C'], side)
+    ut3_masking._require_leg_widths('ut3_to_dense', s['C'], left=(left_boundary, tt.shape[-1]), right=(right_boundary, tt.shape[-1]))
     return t3_conversions.t3_to_dense_chain([B[..., :Ni] for B, Ni in zip(tk, shape)], list(tt), left_boundary, right_boundary)
 
 

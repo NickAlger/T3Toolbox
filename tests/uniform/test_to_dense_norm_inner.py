@@ -81,9 +81,9 @@ class TestToDense(unittest.TestCase):
     def test_refuses_a_vector_of_another_width(self):
         """A closing vector has an entry for each of the r slots, real or not; as many as the leg has real slots do not do."""
         x, masks = ref.random_t3(self.rng, legs=(2, 3))
-        with self.assertRaisesRegex(ValueError, 'left'):
+        with self.assertRaisesRegex(ValueError, 'ut3.to_dense: .*left'):
             ut3.to_dense(x, masks, np.ones(2))
-        with self.assertRaisesRegex(ValueError, 'right'):
+        with self.assertRaisesRegex(ValueError, 'ut3.to_dense: .*right'):
             ut3.to_dense(x, masks, 'ones', np.ones(3))
 
 
@@ -129,9 +129,9 @@ class TestNorm(unittest.TestCase):
     def test_refuses_a_vector_of_another_width(self):
         """A closing vector has an entry for each of the r slots, real or not."""
         x, masks = ref.random_t3(self.rng, legs=(2, 3))
-        with self.assertRaisesRegex(ValueError, 'left'):
+        with self.assertRaisesRegex(ValueError, 'ut3.norm: .*left'):
             ut3.norm(x, masks, np.ones(2))
-        with self.assertRaisesRegex(ValueError, 'right'):
+        with self.assertRaisesRegex(ValueError, 'ut3.norm: .*right'):
             ut3.norm(x, masks, 'ones', np.ones(3))
 
 
@@ -221,9 +221,9 @@ class TestInner(unittest.TestCase):
         """A boundary matrix has the shape (x.r, y.r)."""
         x, x_masks = ref.random_t3(self.rng)
         y, y_masks = ref.random_t3(self.rng, r=6)
-        with self.assertRaisesRegex(ValueError, 'left'):
+        with self.assertRaisesRegex(ValueError, 'ut3.inner: .*left'):
             ut3.inner(x, y, x_masks, y_masks, np.ones((y.r, x.r)))
-        with self.assertRaisesRegex(ValueError, 'right'):
+        with self.assertRaisesRegex(ValueError, 'ut3.inner: .*right'):
             ut3.inner(x, y, x_masks, y_masks, 'ones', np.ones((y.r, x.r)))
 
 

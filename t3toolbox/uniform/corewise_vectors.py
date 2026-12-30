@@ -762,6 +762,7 @@ def pushforward_boundaries(
     True
     """
     match_types(pushforward_boundaries, locals())
+    ut3_masking._require_leg_widths('ut3.pushforward_boundaries', x.stack_shape, left=(left_boundary, x.r), right=(right_boundary, x.r))
     return ut3_operations.ut3_pushforward_boundaries(x.supercores, v.coordinates, left_boundary, right_boundary)
 
 

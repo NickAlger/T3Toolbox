@@ -105,6 +105,14 @@ class TestZeros(unittest.TestCase):
                 with self.subTest(cls=cls.__name__, given=other.__name__), self.assertRaisesRegex(TypeError, 'zeros'):
                     cls.zeros(ref.random_tangent(self.rng, frame, masks, cls=other))
 
+    def test_zeros_like_refuses_what_is_no_vector(self):
+        """``zeros_like`` takes a vector or a covector, and not a point or a frame."""
+        frame, masks = ref.random_frame(self.rng)
+        for cls in CLASSES:
+            for name, other in [('a point', ref.random_tangent(self.rng, frame, masks, cls=POINT)), ('a frame', frame)]:
+                with self.subTest(name, cls=cls.__name__), self.assertRaisesRegex(TypeError, cls.__name__ + '.zeros_like'):
+                    cls.zeros_like(other)
+
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_at_a_frame_on_jax(self):
         """They are on jax."""

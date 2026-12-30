@@ -224,7 +224,7 @@ def ut3_zipper_boundary(
         return np.broadcast_to(np.eye(rx, dtype=like.dtype), shape)
     if isinstance(boundary, str):
         return np.ones(shape, dtype=like.dtype)
-    _require_leg_widths(boundary, rx, ry, side)
+    _require_leg_widths(boundary, rx, ry, side, who)
     xnp, _, _ = get_backend(False, tree_contains_jax((boundary, like)))
     return xnp.broadcast_to(xnp.asarray(boundary, dtype=like.dtype), shape)
 
@@ -234,10 +234,11 @@ def _require_leg_widths(
         rx:    int,                       # their widths
         ry:    int,
         side:  Literal['left', 'right'],  # which end
+        who:   str,                       # the caller named in an error
 ) -> None:
     if M.shape[-2:] != (rx, ry):
-        raise ValueError('%s_boundary has shape %s, where the legs are %d and %d slots wide: a matrix between two uniform legs has '
-                         'their widths, real slots or not' % (side, M.shape, rx, ry))
+        raise ValueError('%s: %s_boundary has shape %s, where the legs are %d and %d slots wide: a matrix between two uniform legs has '
+                         'their widths, real slots or not' % (who, side, M.shape, rx, ry))
 
 
 def ut3_inner_product(
@@ -419,7 +420,9 @@ def ut3_norm(
     >>> print(np.isclose(ut3_norm(cores, shape), np.linalg.norm(ut3_to_dense(cores, shape))))
     True
     """
-    match_types(ut3_norm, locals())
+    s = match_types(ut3_norm, locals())
+    r = cores[1].shape[-1]
+    ut3_masking._require_leg_widths('ut3_norm', s['C'], left=(left_boundary, r), right=(right_boundary, r))
     shape = tuple(shape)                                                             # hashable: static in the rule above
     cores = ut3_operations.ut3_squash_tails(cores, left_boundary, right_boundary)   # a closed leg: slot 0 alone
     if not use_orthogonalization:
@@ -507,7 +510,7 @@ def _masked_to_meet(
     rx, ry = x[1].shape[-1], y[1].shape[-1]
     for end, side, boundary in ((0, 'left', left_boundary), (-1, 'right', right_boundary)):
         if not isinstance(boundary, str):
-            _require_leg_widths(boundary, rx, ry, side)              # here, so that the error has the legs' own widths
+            _require_leg_widths(boundary, rx, ry, side, who)         # here, so that the error has the legs' own widths
         elif is_open[end]:
             ut3_masking.ut3_require_same_slots(x[3][1][end], y[3][1][end], 'the %s leg of x' % side, 'the %s leg of y' % side, who)
     N = max(x[0].shape[-1], y[0].shape[-1])
@@ -530,10 +533,11 @@ def _padded_to(
 def _absorb_boundary_matrices(x, y, left_boundary, right_boundary):  # two uniform T3s without masks; two boundary arguments
     """A matrix between the legs of ``x`` and ``y`` contracted into the end core of ``x``, whose leg is then ``y``'s:
     ``x`` and ``y`` at one padded bond width, and the two boundary arguments, each matrix now ``'open'``."""
+    matrices = _leg_matrices(x[1], y[1], left_boundary, right_boundary, 'ut3_inner')         # they refuse what does not fit
     if isinstance(left_boundary, str) and isinstance(right_boundary, str):
         return x, y, left_boundary, right_boundary
     r = max(x[1].shape[-1], y[1].shape[-1])
-    M_Cxa, M_Cxb = (_padded_to(M, r) for M in _leg_matrices(x[1], y[1], left_boundary, right_boundary, 'ut3_inner_product'))
+    M_Cxa, M_Cxb = (_padded_to(M, r) for M in matrices)
     xnp, _, _ = get_backend(True, tree_contains_jax((x, left_boundary, right_boundary)))
     (tk, tt), y = ut3_operations.ut3_widened(x, r=r), ut3_operations.ut3_widened(y, r=r)
     if not isinstance(left_boundary, str):
@@ -583,7 +587,8 @@ def ut3_inner(
     """Hilbert-Schmidt inner product of two uniform Tucker tensor trains -- the twin of the ragged
     ``t3_inner_product``. ``'ones'`` closes each operand's leg with ones, a matrix as wide as the two legs
     stands between them, ``'open'`` contracts the leg between the operands, slot ``k`` with slot ``k``, so the two need one width
-    (:doc:`/boundary_legs`). See :py:func:`ut3_norm` for the orthogonalization / autodiff story.
+    (:doc:`/boundary_legs`). See :py:func:`ut3_norm` for the orthogonalization / autodiff story. Limitation: ``x`` and ``y`` are stored at one
+    mode width ``N``, whatever ``shape`` is; :py:func:`t3toolbox.uniform.inner <t3toolbox.uniform.tucker_tensor_train.inner>` widens the narrower one.
 
     **Every slot is real here.** For uniform T3s with masks, mask both first
     (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`). Where a leg is ``'open'``, also compare the real slots of the two

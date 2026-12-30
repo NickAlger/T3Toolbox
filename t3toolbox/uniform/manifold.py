@@ -486,10 +486,10 @@ class _Sharing:
     def __hash__(self) -> int:
         return hash((type(self), self._partition))
 
-    def _groups(self, shape, tucker_mask):
+    def _groups(self, shape, tucker_mask, who):
         """The partition, checked against the mode sizes, and against the masks: tied factors have the same real slots."""
-        groups = sharing_module.validate_sharing(self.sharing, shape)
-        sharing_module._validate_group_tucker_rank_masks(tucker_mask, groups)
+        groups = sharing_module.validate_sharing(self.sharing, shape, who)
+        sharing_module._validate_group_tucker_rank_masks(tucker_mask, groups, who)
         return groups
 
 
@@ -546,7 +546,7 @@ class UT3SharedManifoldGeometry(_Sharing):
             shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
     ) -> Tuple[Tuple[int, ...], ...]:
         """The groups of modes that share a factor, checked against the mode sizes: a partition of ``0, ..., d-1``."""
-        return sharing_module.validate_sharing(self.sharing, shape)
+        return sharing_module.validate_sharing(self.sharing, shape, 'UT3SharedManifoldGeometry.groups')
 
     def base_point(
             self,
@@ -565,12 +565,12 @@ class UT3SharedManifoldGeometry(_Sharing):
 
         The factors of a group must have the same real slots (``ValueError`` otherwise)."""
         match_types(UT3SharedManifoldGeometry.base_point, locals())
-        return orthogonal_representations(*_tied_t3(self, x, masks))
+        return orthogonal_representations(*_tied_t3(self, x, masks, 'UT3SharedManifoldGeometry.base_point'))
 
     def _companion(self, p, masks, shared_data):
         """The companion of ``p``: ``shared_data`` if given, which must be of this geometry, and in safe mode of this point."""
         masks = _given(p.frame, masks).data
-        groups = self._groups(p.shape, masks[0])
+        groups = self._groups(p.shape, masks[0], 'UT3SharedManifoldGeometry.shared_frame_data')
         if shared_data is None:
             return sharing_module.ufv_shared_frame_data(p.frame.supercores, p.centers, p.shape, masks, groups)
         if shared_data.layout != 'uniform' or shared_data.groups != groups:
@@ -629,7 +629,7 @@ class UT3SharedManifoldGeometry(_Sharing):
 
         ``shared_data`` is the companion of ``p`` (:py:meth:`shared_frame_data`), computed if not given. The example of the class uses both."""
         match_types(UT3SharedManifoldGeometry.riesz, locals())
-        self._groups(p.shape, _given(p.frame, masks).down_mask)
+        self._groups(p.shape, _given(p.frame, masks).down_mask, 'UT3SharedManifoldGeometry.riesz')
         safety.check_numerical_properties(UT3SharedManifoldGeometry.riesz, locals(), sharing=self.sharing)
         return _projected(p.frame, g.coordinates, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.riesz')
 
@@ -681,7 +681,7 @@ class UT3SharedManifoldGeometry(_Sharing):
 
         The order of the retraction, and where it is less, are as for :py:meth:`UT3ManifoldGeometry.retract`."""
         match_types(UT3SharedManifoldGeometry.retract, locals())
-        self._groups(p.shape, _given(p.frame, masks).down_mask)
+        self._groups(p.shape, _given(p.frame, masks).down_mask, 'UT3SharedManifoldGeometry.retract')
         safety.check_numerical_properties(UT3SharedManifoldGeometry.retract, locals(), sharing=self.sharing)
         companion = self._companion(p, masks, shared_data)
         v = gauged(v, masks)
@@ -717,7 +717,7 @@ class UT3SharedManifoldGeometry(_Sharing):
 
         ``shared_data`` is the companion of ``p`` (:py:meth:`shared_frame_data`), computed if not given."""
         match_types(UT3SharedManifoldGeometry.project_ambient, locals())
-        self._groups(p.shape, _given(p.frame, masks).down_mask)
+        self._groups(p.shape, _given(p.frame, masks).down_mask, 'UT3SharedManifoldGeometry.project_ambient')
         safety.check_numerical_properties(UT3SharedManifoldGeometry.project_ambient, locals(), sharing=self.sharing)
         return _ambient(p.frame, z, masks, z_masks, left_boundary, right_boundary, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.project_ambient')
 
@@ -756,7 +756,7 @@ class UT3SharedManifoldGeometry(_Sharing):
         ``p``, the new point (:py:meth:`shared_frame_data`), computed if not given. The stack of the frame of ``v`` must end with the stack ``C`` of ``p``
         (``ValueError`` otherwise), a limitation."""
         match_types(UT3SharedManifoldGeometry.transport, locals(), first=('p',), notes={'v': utv_operations._TRANSPORT_STACKS})
-        self._groups(p.shape, _given(p.frame, masks).down_mask)
+        self._groups(p.shape, _given(p.frame, masks).down_mask, 'UT3SharedManifoldGeometry.transport')
         safety.check_numerical_properties(UT3SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         return _transported(v, p.frame, v_masks, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.transport')
 
@@ -773,7 +773,7 @@ class UT3SharedManifoldGeometry(_Sharing):
 
         ``shared_data`` is the companion of ``p`` (:py:meth:`shared_frame_data`), computed if not given."""
         match_types(UT3SharedManifoldGeometry.randn, locals())
-        self._groups(p.shape, _given(p.frame, masks).down_mask)
+        self._groups(p.shape, _given(p.frame, masks).down_mask, 'UT3SharedManifoldGeometry.randn')
         safety.check_numerical_properties(UT3SharedManifoldGeometry.randn, locals(), sharing=self.sharing)
         noise = ufv_operations.ufv_coordinates_randn(p.frame.supercores, tuple(stack))
         v = _projected(p.frame, noise, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.randn')
@@ -805,16 +805,16 @@ class UT3SharedManifoldGeometry(_Sharing):
         True
         """
         match_types(UT3SharedManifoldGeometry.project_tied, locals())
-        self._groups(p.shape, _given(p.frame, masks).down_mask)
+        self._groups(p.shape, _given(p.frame, masks).down_mask, 'UT3SharedManifoldGeometry.project_tied')
         safety.check_numerical_properties(UT3SharedManifoldGeometry.project_tied, locals(), sharing=self.sharing)
         return UT3TangentSupercores(p.frame, sharing_module.ufv_share_tucker_coordinates(
             gauged(v, masks).coordinates, p.shape, _over_stack(v, masks), self._companion(p, masks, shared_data)))
 
 
-def _tied_t3(geometry, x, masks):
+def _tied_t3(geometry, x, masks, who):
     """``x`` with the Tucker factors of each group set to their mean, and its masks."""
     masks = _given_of_t3(x, masks)
-    geometry._groups(x.shape, masks.tucker_edge_mask)
+    geometry._groups(x.shape, masks.tucker_edge_mask, who)
     return UT3Supercores(*sharing_module.ut3_tie_tucker_factors(x.supercores, x.shape, masks.data, geometry.sharing), x.shape), masks
 
 
@@ -885,7 +885,7 @@ class UT3CorewiseGeometry(_Sharing):
         Shared, the Tucker factors of ``x`` are replaced by their mean over each group. As for :py:meth:`UT3SharedManifoldGeometry.base_point`, a tied ``x``
         stays as it is, and if the factors of ``x`` are unrelated the tensor changes altogether."""
         match_types(UT3CorewiseGeometry.base_point, locals())
-        return (x, _given_of_t3(x, masks)) if self.sharing is None else _tied_t3(self, x, masks)
+        return (x, _given_of_t3(x, masks)) if self.sharing is None else _tied_t3(self, x, masks, 'UT3CorewiseGeometry.base_point')
 
     def riesz(
             self,
@@ -922,14 +922,14 @@ class UT3CorewiseGeometry(_Sharing):
         True
         """
         match_types(UT3CorewiseGeometry.riesz, locals())
-        return UT3CorewiseTangentSupercores(self._tied_coordinates(g, masks), g.shape)
+        return UT3CorewiseTangentSupercores(self._tied_coordinates(g, masks, 'UT3CorewiseGeometry.riesz'), g.shape)
 
-    def _tied_coordinates(self, v, masks):
+    def _tied_coordinates(self, v, masks, who):
         """The coordinates of ``v``, shared their mean over each group."""
         if self.sharing is None:
             return v.coordinates
         over = _masks_over_the_stack(v, masks)
-        return sharing_module.ufv_share_tucker_coordinates_corewise(v.coordinates, v.shape, over, self._groups(v.shape, over[0]))
+        return sharing_module.ufv_share_tucker_coordinates_corewise(v.coordinates, v.shape, over, self._groups(v.shape, over[0], who))
 
     def inner(
             self,
@@ -951,7 +951,7 @@ class UT3CorewiseGeometry(_Sharing):
         tensors."""
         match_types(UT3CorewiseGeometry.inner, locals())
         if self.sharing is not None:
-            self._groups(v.shape, _masks_over_the_stack(v, masks)[0])
+            self._groups(v.shape, _masks_over_the_stack(v, masks)[0], 'UT3CorewiseGeometry.inner')
         return coordinate_dot(u, v, masks)
 
     def norm(
@@ -967,7 +967,7 @@ class UT3CorewiseGeometry(_Sharing):
         """The norm of a vector over the real entries: :py:func:`~t3toolbox.uniform.corewise_vectors.coordinate_norm`. It is not the norm of its tensor."""
         match_types(UT3CorewiseGeometry.norm, locals())
         if self.sharing is not None:
-            self._groups(v.shape, _masks_over_the_stack(v, masks)[0])
+            self._groups(v.shape, _masks_over_the_stack(v, masks)[0], 'UT3CorewiseGeometry.norm')
         return coordinate_norm(v, masks)
 
     def retract(
@@ -1014,11 +1014,13 @@ class UT3CorewiseGeometry(_Sharing):
         (3,) (3,) True
         """
         match_types(UT3CorewiseGeometry.retract, locals())
+        if self.sharing is not None:
+            self._groups(x.shape, _given_of_t3(x, masks).tucker_edge_mask, 'UT3CorewiseGeometry.retract')
         safety.check_numerical_properties(UT3CorewiseGeometry.retract, locals(), sharing=self.sharing)
         K = v.stack_shape[:len(v.stack_shape) - len(x.stack_shape)]
         y = UT3Supercores(*ut3_operations.ut3_corewise_add(x.supercores, v.coordinates), x.shape)
         y_masks = UT3Masks(*ut3_masking.ut3_corewise_add_masks(_given_of_t3(x, masks).data, K))
-        return (y, y_masks) if self.sharing is None else _tied_t3(self, y, y_masks)
+        return (y, y_masks) if self.sharing is None else _tied_t3(self, y, y_masks, 'UT3CorewiseGeometry.retract')
 
     def randn(
             self,
@@ -1033,7 +1035,7 @@ class UT3CorewiseGeometry(_Sharing):
         match_types(UT3CorewiseGeometry.randn, locals())
         noise = tuple(common.randn(*(A.shape[:1] + tuple(stack) + A.shape[1:]), use_jax=x.contains_jax) for A in x.supercores)
         v = UT3CorewiseTangentSupercores(noise, x.shape)
-        v = UT3CorewiseTangentSupercores(self._tied_coordinates(v, masks), x.shape)
+        v = UT3CorewiseTangentSupercores(self._tied_coordinates(v, masks, 'UT3CorewiseGeometry.randn'), x.shape)
         real = common._supercore_real_slots(lambda arrays: ut3_masking.ut3_apply_masks(arrays, x.shape, ut3_masking.ut3_corewise_add_masks(_given_of_t3(x, masks).data, tuple(stack))), v.coordinates)
         return UT3CorewiseTangentSupercores(_filled(v.coordinates, real, None if zero_padding else noise), x.shape)
 

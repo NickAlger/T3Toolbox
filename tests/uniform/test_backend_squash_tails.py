@@ -107,7 +107,7 @@ class TestUt3SquashTails(unittest.TestCase):
         """A vector of another width or another stack, and a word that is not one of the two."""
         for bad, error in misfits(rL):
             for side in ('left_boundary', 'right_boundary'):
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\but3_squash_tails: .*%s' % side.split('_')[0]):
                     ut3_squash_tails(self.random_cores(3, (2,)), **{side: bad})
 
 
@@ -136,12 +136,12 @@ class TestUt3SquashTailsMasks(unittest.TestCase):
         assert_slot_0_alone(bonds[[0, -1]])
 
     def test_refuses_what_does_not_fit(self):
-        """A vector of another stack, and a word that is not one of the two."""
+        """A vector of another width or another stack, and a word that is not one of the two."""
         rng = np.random.default_rng(7)
         masks = random_masks(rng, 3, (2,), nD), random_masks(rng, 4, (2,), rL)
-        for bad, error in [(np.ones((1, rL)), ValueError), ('closed', (TypeError, ValueError))]:
+        for bad, error in misfits(rL):
             for side in ('left_boundary', 'right_boundary'):
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\but3_squash_tails_masks: .*%s' % side.split('_')[0]):
                     ut3_squash_tails_masks(masks, **{side: bad})
 
 
@@ -168,7 +168,7 @@ class TestUfvSquashTails(unittest.TestCase):
         """The left leg has the width of the left basis, the right leg that of the right one."""
         for side, width in [('left_boundary', rL), ('right_boundary', rR)]:
             for bad, error in misfits(width):
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\bufv_squash_tails: .*%s' % side.split('_')[0]):
                     ufv_squash_tails(random_frame_arrays(self.rng, 3, (2,)), **{side: bad})
 
 
@@ -199,12 +199,12 @@ class TestUfvSquashTailsMasks(unittest.TestCase):
         assert_slot_0_alone(right_bonds[-1])
 
     def test_refuses_what_does_not_fit(self):
-        """A vector of another stack, and a word that is not one of the two."""
+        """A vector of another width or another stack, and a word that is not one of the two."""
         rng = np.random.default_rng(8)
         masks = tuple(random_masks(rng, edges, (2,), width) for edges, width in [(3, nD), (3, nU), (4, rL), (4, rR)])
         for side, width in [('left_boundary', rL), ('right_boundary', rR)]:
-            for bad, error in [(np.ones((1, width)), ValueError), ('closed', (TypeError, ValueError))]:
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+            for bad, error in misfits(width):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\bufv_squash_tails_masks: .*%s' % side.split('_')[0]):
                     ufv_squash_tails_masks(masks, **{side: bad})
 
 
@@ -238,7 +238,7 @@ class TestUtvSquashTails(unittest.TestCase):
         frame, coordinates = random_frame_arrays(self.rng, 3, (2,)), self.random_coordinates(3, (3,), (2,))
         for side, width in [('left_boundary', rL), ('right_boundary', rR)]:
             for bad, error in misfits(width) + [(np.ones((3, 2, width)), ValueError)]:
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\butv_squash_tails: .*%s' % side.split('_')[0]):
                     utv_squash_tails(tuple(frame), coordinates, **{side: bad})
 
 

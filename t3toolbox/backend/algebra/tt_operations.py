@@ -37,7 +37,8 @@ def tt_boundary_is_open(
     """True if a boundary argument leaves its leg open (``'open'``); False if it closes it.
 
     Raises ``ValueError`` for another string and ``TypeError`` for anything that is not
-    ``'open'``, ``'ones'`` or an array. See :doc:`/boundary_legs`.
+    ``'open'``, ``'ones'`` or an array. A function that parses its arguments first refuses both with a ``TypeError``
+    (:py:func:`~t3toolbox.backend.base.type_patterns.match_types`). See :doc:`/boundary_legs`.
     """
     if isinstance(boundary, str):
         if boundary not in ('open', 'ones'):

@@ -329,6 +329,18 @@ class TestWhatTheMembersRefuse(unittest.TestCase):
                     with self.subTest(name, geometry=repr(geometry), member=member.__name__):
                         self.assert_refused(error, r'\b%s\b' % member.__name__, member, *operands, *given)
 
+    def test_a_sharing_that_does_not_fit(self):
+        """Labels for another number of modes, a group of two mode sizes, and a group whose Tucker masks differ."""
+        mn, mr = self.masks.data
+        other = mn.copy()
+        other[1, 1, 2] = np.roll(other[1, 1, 2], 1)
+        self.assertFalse(np.array_equal(mn, other))
+        for name, sharing, masks in [('number of modes', 'aaba', self.masks), ('mode sizes', 'aaaab', self.masks), ('masks', 'aabab', ut3.UT3Masks(other, mr))]:
+            geometry = ut3.shared(ut3.COREWISE, sharing)
+            for member, *operands in self.calls(geometry) + [(geometry.randn, self.x)]:
+                with self.subTest(name, member=member.__name__):
+                    self.assert_refused(ValueError, 'UT3CorewiseGeometry.%s: ' % member.__name__, member, *operands, masks)
+
     def test_the_wrong_kind(self):
         """A vector where a covector or a point belongs, and a covector or a point where a vector does."""
         x, v, g = self.x, self.v, self.g

@@ -37,6 +37,17 @@ def _all_of(
     return [things]
 
 
+def _pieces(
+        cls:     type,    # the class every one must have
+        pieces:  object,  # a tuple or a list of them, not nested
+        who:     str,     # the caller, for the message
+) -> List:                # them, in order
+    """The pieces given to ``concatenate``."""
+    if not isinstance(pieces, (tuple, list)) or any(isinstance(piece, (tuple, list)) for piece in pieces):
+        raise TypeError('%s takes its pieces, %s, in one tuple or list that is not nested' % (who, cls.__name__))
+    return _all_of(cls, pieces, who)
+
+
 def _require_smallest_sizes(
         who:       str,  # the class, for the message
         d:         int,  # the number of modes
@@ -247,9 +258,9 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         Where two pieces meet, slot ``k`` of one leg is joined with slot ``k`` of the other. So the two legs must have the same real slots, and not only the
         same number of them; ``ValueError`` otherwise.
         """
-        pieces = _all_of(UT3Masks, list(pieces), 'UT3Masks.concatenate')
-        n, r = (max((getattr(m, width) for m in pieces), default=0) for width in ('n', 'r'))        # no piece: refused below
-        return UT3Masks(*ut3_masking.ut3_concatenate_masks([m.widened(n=n, r=r).data for m in pieces]))
+        pieces = _pieces(UT3Masks, pieces, 'UT3Masks.concatenate')
+        n, r = (max(getattr(m, width) for m in pieces) for width in ('n', 'r'))
+        return UT3Masks(*ut3_masking.ut3_concatenate_masks([m.widened(n=n, r=r).data for m in pieces], 'UT3Masks.concatenate'))
 
     def widened(
             self,
@@ -472,7 +483,8 @@ class UT3FrameMasks(common.ValueHashedMasks):
             ...
         ValueError
         """
-        return UT3FrameMasks(*ufv_masking.ufv_concatenate_masks([m.data for m in _all_of(UT3FrameMasks, list(pieces), 'UT3FrameMasks.concatenate')]))
+        pieces = _pieces(UT3FrameMasks, pieces, 'UT3FrameMasks.concatenate')
+        return UT3FrameMasks(*ufv_masking.ufv_concatenate_masks([m.data for m in pieces], 'UT3FrameMasks.concatenate'))
 
     def unstack(self):  # a nested tuple shaped like C of UT3FrameMasks without a stack
         """The masks of the elements of ``frame.unstack()``: a nested tuple of the shape of the stack ``C``."""

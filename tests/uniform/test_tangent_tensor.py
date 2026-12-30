@@ -150,7 +150,7 @@ class TestTangentToDense(unittest.TestCase):
         for name, vector, error in [('width of the rank', np.ones(2), ValueError), ('one for each vector', np.ones((3, 5)), ValueError),
                                     ('one for each vector at each frame', np.ones((3, 2, 5)), ValueError), ('another word', 'closed', TypeError)]:
             for side in ('left', 'right'):
-                with self.subTest(name, side=side), self.assertRaisesRegex(error, side):
+                with self.subTest(name, side=side), self.assertRaisesRegex(error, r'\btangent_to_dense: .*' + side):
                     ut3.tangent_to_dense(v, masks, **{side + '_boundary': vector})
 
 
@@ -362,7 +362,7 @@ class TestTangentToUt3Boundaries(unittest.TestCase):
         for name, vector, error in [('width of the chain', np.ones(10), ValueError), ('one for each vector', np.ones((3, 5)), ValueError),
                                     ('one for each vector at each frame', np.ones((3, 2, 5)), ValueError), ('another word', 'closed', TypeError)]:
             for side in ('left', 'right'):
-                with self.subTest(name, side=side), self.assertRaisesRegex(error, side):
+                with self.subTest(name, side=side), self.assertRaisesRegex(error, r'\btangent_to_ut3_boundaries: .*' + side):
                     ut3.tangent_to_ut3_boundaries(v, **{side + '_boundary': vector})
         for name, w in [('a covector', ut3.UT3CotangentSupercores(frame, v.coordinates)), ('bare arrays', v.coordinates)]:
             with self.subTest(name), self.assertRaisesRegex(TypeError, 'tangent_to_ut3_boundaries'):

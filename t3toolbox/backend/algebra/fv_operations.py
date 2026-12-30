@@ -1151,6 +1151,15 @@ class LiftFactors:
     tied_filters:  Tuple[NDArray, ...] = ()            # per nontrivial group: f(s_g) at eps, elm_shape=C+(q_g,)
 
 
+def _require_damping(
+        curvature_damping:  Union[float, NDArray],  # a traced one has no values, and passes
+        who:                str,                    # the function named in an error
+) -> None:
+    """``ValueError`` if a damping is negative."""
+    if not is_traced(curvature_damping) and np.any(np.asarray(curvature_damping) < 0):
+        raise ValueError('%s: curvature_damping must be >= 0 (it is relative to ||X||_HS); got %s' % (who, curvature_damping))
+
+
 def fv_lift_factors(
         frame: Annotated[
             Tuple[
@@ -1165,9 +1174,9 @@ def fv_lift_factors(
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],
-        curvature_damping:  Union[float, NDArray],   # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0; shape () or C
-        rcond:              Optional[float] = None,  # relative clip (linalg.damped_pseudo_inverse)
-        who:                Optional[str] = None,    # the caller named in an error; None: this function
+        curvature_damping:  Annotated[Union[float, NDArray], Spec(shape='() | C')],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        rcond:              Optional[float] = None,                                  # relative clip (linalg.damped_pseudo_inverse)
+        who:                Optional[str] = None,                                    # the caller named in an error; None: this function
 ) -> LiftFactors:
     '''The damped pseudo-inverses that lift frame coordinates to raw core variations.
 
@@ -1230,9 +1239,7 @@ def fv_lift_factors(
     True True
     '''
     s = match_types(fv_lift_factors, locals(), who=who)
-    if isinstance(curvature_damping, (int, float)) and curvature_damping < 0:
-        raise ValueError('fv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
-                         'got %r' % (curvature_damping,))
+    _require_damping(curvature_damping, who or 'fv_lift_factors')
     tucker_factors_T, bond_factors = fv_center_factors(frame, centers)
 
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_factors_T, curvature_damping)))

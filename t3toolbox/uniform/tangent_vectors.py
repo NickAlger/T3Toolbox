@@ -34,7 +34,7 @@ import t3toolbox.tangent_vectors as bvf
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.uniform.masks import UT3FrameMasks, _require_smallest_sizes
-from t3toolbox.uniform.tucker_tensor_train import (UT3Masks, UT3Supercores, _all_of, _given as _given_of_t3, _is_open, _map_leaves,
+from t3toolbox.uniform.tucker_tensor_train import (UT3Masks, UT3Supercores, _all_of, _pieces, _given as _given_of_t3, _is_open, _map_leaves,
                                                    _open_legs_at_real_slots, randn, t3svd)
 
 if common.jax_available:
@@ -255,8 +255,9 @@ class UT3FrameSupercores(common.ExplicitEquality):
         At a seam slot ``k`` of one piece meets slot ``k`` of the next, so the same slots must be real in both. The arrays cannot tell;
         :py:meth:`UT3FrameMasks.concatenate <t3toolbox.uniform.masks.UT3FrameMasks.concatenate>`, which gives the masks of the result,
         raises if they are not."""
-        pieces = _all_of(UT3FrameSupercores, list(pieces), 'UT3FrameSupercores.concatenate')
-        return UT3FrameSupercores(*ufv_operations.ufv_concatenate([f.supercores for f in pieces]), tuple(N_i for f in pieces for N_i in f.shape))
+        pieces = _pieces(UT3FrameSupercores, pieces, 'UT3FrameSupercores.concatenate')
+        return UT3FrameSupercores(*ufv_operations.ufv_concatenate([f.supercores for f in pieces], 'UT3FrameSupercores.concatenate'),
+                                  tuple(N_i for f in pieces for N_i in f.shape))
 
     def unstack(self):  # a nested tuple shaped like C of UT3FrameSupercores without a stack
         """The frames of the stack ``C``, in a nested tuple of its shape. Their masks are ``masks.unstack()``."""
@@ -350,8 +351,8 @@ class _AtFrame(common.ExplicitEquality):
 
         Vectors that were gauged as pieces are in general not gauged once joined, and pieces of different points in general do not join to a
         consistent one."""
-        pieces = _all_of(cls, list(pieces), cls.__name__ + '.concatenate')
-        frame, pair = utv_operations.utv_concatenate([(v.frame.supercores, v._pair) for v in pieces])
+        pieces = _pieces(cls, pieces, cls.__name__ + '.concatenate')
+        frame, pair = utv_operations.utv_concatenate([(v.frame.supercores, v._pair) for v in pieces], cls.__name__ + '.concatenate')
         return cls(UT3FrameSupercores(*frame, tuple(N_i for v in pieces for N_i in v.shape)), pair)
 
     def unstack(self):  # a nested tuple shaped like C
@@ -421,6 +422,9 @@ class _Coordinates(_AtFrame):
             other: '_Coordinates',  # a vector or a covector
     ) -> '_Coordinates':  # of this class
         """Zero at the frame of ``other``, with its stack ``K``."""
+        if not isinstance(other, _Coordinates):
+            raise TypeError('%s.zeros_like takes a tangent vector or a covector; got a %s. At a frame there is zeros(frame, stack)'
+                            % (cls.__name__, type(other).__name__))
         return cls.zeros(other.frame, other.tangent_stack_shape)
 
     # ---- the frame and the masks stay the same
@@ -482,7 +486,8 @@ class _Coordinates(_AtFrame):
         >>> print(np.allclose(ut3.tangent_to_dense(v.sum_tangents(), masks), ut3.tangent_to_dense(v, masks).sum(axis=0)))
         True
         """
-        return type(self)(self.frame, utv_operations.utv_sum_tangent_stack(self.coordinates, len(self.tangent_stack_shape), axis))
+        return type(self)(self.frame, utv_operations.utv_sum_tangent_stack(self.coordinates, len(self.tangent_stack_shape), axis,
+                                                                           '%s.sum_tangents' % type(self).__name__))
 
     def unstack_tangents(self):  # a nested tuple shaped like K
         """The elements of the stack ``K``, in a nested tuple of its shape, all at the same frame. The inverse is :py:func:`stack_tangents`."""
@@ -1572,6 +1577,7 @@ def frame_squash_tails(
     True False
     """
     match_types(frame_squash_tails, locals())
+    ut3_masking._require_leg_widths('ut3.frame_squash_tails', frame.stack_shape, left=(left_boundary, frame.rL), right=(right_boundary, frame.rR))
     masks = _given(frame, masks)
     supercores = ufv_operations.ufv_squash_tails(frame_apply_masks(frame, masks).supercores, left_boundary, right_boundary)
     return UT3FrameSupercores(*supercores, frame.shape), UT3FrameMasks(*ufv_masking.ufv_squash_tails_masks(masks.data, left_boundary, right_boundary))
@@ -1620,6 +1626,7 @@ def base_point_squash_tails(
     True
     """
     match_types(base_point_squash_tails, locals())
+    ut3_masking._require_leg_widths('ut3.base_point_squash_tails', p.frame.stack_shape, left=(left_boundary, p.frame.rL), right=(right_boundary, p.frame.rR))
     return _squashed(p, masks, left_boundary, right_boundary)
 
 
@@ -1782,6 +1789,7 @@ def tangent_squash_tails(
     True
     """
     match_types(tangent_squash_tails, locals())
+    ut3_masking._require_leg_widths('ut3.tangent_squash_tails', v.frame.stack_shape, left=(left_boundary, v.frame.rL), right=(right_boundary, v.frame.rR))
     return _squashed(v, masks, left_boundary, right_boundary)
 
 
@@ -1953,6 +1961,7 @@ def tangent_to_ut3_boundaries(
     True
     """
     match_types(tangent_to_ut3_boundaries, locals())
+    ut3_masking._require_leg_widths('ut3.tangent_to_ut3_boundaries', v.frame.stack_shape, left=(left_boundary, v.frame.rL), right=(right_boundary, v.frame.rR))
     return utv_operations.utv_to_ut3_boundaries(v.frame.supercores, v.coordinates, left_boundary, right_boundary)
 
 
@@ -1987,6 +1996,7 @@ def tangent_to_dense(
     True
     """
     match_types(tangent_to_dense, locals())
+    ut3_masking._require_leg_widths('ut3.tangent_to_dense', v.frame.stack_shape, left=(left_boundary, v.frame.rL), right=(right_boundary, v.frame.rR))
     if v.frame.stack_shape and (_is_open(left_boundary) or _is_open(right_boundary)):
         raise ValueError("ut3.tangent_to_dense: an open leg is an axis over the leg's real slots, and their number can differ over a stack of frames, "
                          'so with an open leg a stack of frames has no dense array (the frame has stack_shape=%s). Convert the vectors at one frame '
@@ -2050,6 +2060,8 @@ def stack_tangents(
     first = tree
     while isinstance(first, (tuple, list)) and first:
         first = first[0]
+    if isinstance(first, (tuple, list)):
+        raise ValueError('stack_tangents needs at least one element in each tuple; got none')
     if not isinstance(first, _Coordinates):
         raise TypeError('stack_tangents takes a nested tuple of UT3TangentSupercores or of UT3CotangentSupercores; got a %s in it' % type(first).__name__)
     for v in _all_of(type(first), tree, 'stack_tangents'):

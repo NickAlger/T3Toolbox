@@ -94,7 +94,7 @@ class TestUtvToDense(unittest.TestCase):
         frame, (V, H) = v.frame.supercores, v.coordinates
         for side, r in [('left', 5), ('right', 6)]:
             for name, vector in [('width of the chain', np.ones(11)), ('one for each vector', np.ones((3, r)))]:
-                with self.subTest(name, side=side), self.assertRaisesRegex(ValueError, side):
+                with self.subTest(name, side=side), self.assertRaisesRegex(ValueError, 'utv_to_dense: .*' + side):
                     utv_to_dense(frame, (V, H), v.shape, **{side + '_boundary': vector})
         for name, coordinates, shape in [('width of V', (V[..., :2, :], H), v.shape), ('widths of H', (V, H[..., :5]), v.shape),
                                          ('the stacks turned', (V.swapaxes(1, 2), H.swapaxes(1, 2)), v.shape), ('mode size', (V, H), (4, 5, 7))]:
@@ -324,7 +324,7 @@ class TestUtvToUt3Boundaries(unittest.TestCase):
         for side, r in [('left', 5), ('right', 6)]:
             for name, vector, error in [('width of the chain', np.ones(11), ValueError), ('one for each vector', np.ones((3, r)), ValueError),
                                         ('one for each vector at each frame', np.ones((3, 2, r)), ValueError), ('another word', 'closed', TypeError)]:
-                with self.subTest(name, side=side), self.assertRaisesRegex(error, side):
+                with self.subTest(name, side=side), self.assertRaisesRegex(error, r'\butv_to_ut3_boundaries: .*' + side):
                     utv_to_ut3_boundaries(frame, (V, H), **{side + '_boundary': vector})
         with self.subTest('the stacks turned'), self.assertRaisesRegex(ValueError, 'utv_to_ut3_boundaries'):
             utv_to_ut3_boundaries(frame, (V.swapaxes(1, 2), H.swapaxes(1, 2)))

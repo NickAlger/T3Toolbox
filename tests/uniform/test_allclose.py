@@ -186,10 +186,18 @@ class TestAllclose(unittest.TestCase):
     def test_refuses_a_vector_of_another_width(self):
         """A closing vector has an entry for each of the r slots, real or not."""
         x, masks = ref.random_t3(self.rng, legs=(2, 3))
-        with self.assertRaisesRegex(ValueError, 'left'):
+        with self.assertRaisesRegex(ValueError, 'ut3.allclose: .*left'):
             ut3.allclose(x, x, masks, masks, left_boundary=np.ones(2))
-        with self.assertRaisesRegex(ValueError, 'right'):
+        with self.assertRaisesRegex(ValueError, 'ut3.allclose: .*right'):
             ut3.allclose(x, x, masks, masks, right_boundary=np.ones(3))
+
+    def test_limitation_a_vector_needs_one_width(self):
+        """A limitation: with a closing vector the two padded TT widths are equal, since the vector is as wide as both legs."""
+        x, masks = ref.random_t3(self.rng, r=5)
+        wider, wider_masks = x.widened(r=6), masks.widened(r=6)
+        for width in (5, 6):
+            with self.subTest(width=width), self.assertRaisesRegex(ValueError, 'ut3.allclose'):
+                ut3.allclose(x, wider, masks, wider_masks, left_boundary=np.ones(width))
 
     def test_refuses_masks_that_do_not_fit(self):
         """Masks of another T3 than the one they stand with are an error, for each of the two."""

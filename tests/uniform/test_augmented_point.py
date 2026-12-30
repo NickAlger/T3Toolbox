@@ -193,6 +193,10 @@ class TestAugmentedBasePoint(unittest.TestCase):
             x, masks = random_t3(self.rng, SHAPE, tucker_ranks=2, tt_ranks=np.array(tt_ranks))
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'augmented_base_point'):
                 ut3.augmented_base_point(x, masks, *ranks)
+        for name, tt_ranks in [('left leg of rank 0', (0, 2, 2, 1)), ('right leg of rank 0', (1, 2, 2, 0))]:
+            x, masks = random_t3(self.rng, SHAPE, tucker_ranks=2, tt_ranks=np.array(tt_ranks))
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'augmented_base_point: a boundary leg'):
+                ut3.augmented_base_point(x, masks, *ranks)
         x, masks = random_t3(self.rng, SHAPE, tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1]))
         for tt_ranks in [(2, 3, 3, 1), (1, 3, 3, 2)]:
             with self.subTest(asked_for=tt_ranks), self.assertRaisesRegex(ValueError, 'boundary'):

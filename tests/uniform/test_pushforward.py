@@ -195,7 +195,7 @@ class TestPushforwardBoundaries(unittest.TestCase):
         for name, vector, error in [('width of the result', np.ones(2 * x.r), ValueError), ('one for each vector', np.ones((3, x.r)), ValueError),
                                     ('one for each vector at each point', np.ones((3, 2, x.r)), ValueError), ('another word', 'closed', TypeError)]:
             for side in ('left', 'right'):
-                with self.subTest(name, side=side), self.assertRaisesRegex(error, side):
+                with self.subTest(name, side=side), self.assertRaisesRegex(error, r'\bpushforward_boundaries: .*' + side):
                     ut3.pushforward_boundaries(x, v, **{side + '_boundary': vector})
         for name, w, error in [('a covector', ut3.UT3CorewiseCotangentSupercores(v.coordinates, x.shape), TypeError),
                                ('mode sizes', ut3.UT3CorewiseTangentSupercores(v.coordinates, (4, 5, 5)), ValueError),

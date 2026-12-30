@@ -121,15 +121,16 @@ def ut3_apply_masks(
     return masked_tucker_supercore, masked_tt_supercore
 
 
-def _require_leg_width(
-        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],
-        r:         int,                                                          # the width of the leg
-        C:         Annotated[Tuple[int, ...], Spec(value='C')],                  # the stack
-        side:      Literal['left', 'right'],                                     # which end
-) -> None:  # raises ValueError unless k = r
-    if not isinstance(boundary, str) and boundary.shape[-1] != r:
-        raise ValueError('the %s boundary vector has shape %s; the leg is %d slots wide, real or not, so it needs shape (%d,) or '
-                         'stack_shape + (%d,) = %s' % (side, boundary.shape, r, r, r, C + (r,)))
+def _require_leg_widths(
+        who:     str,                                                  # the function named in an error
+        C:       Annotated[Tuple[int, ...], Spec(value='C')],          # the stack
+        **ends:  Tuple[Union[Literal['open', 'ones'], NDArray], int],  # left= and right=: a boundary argument, and the width of its leg
+) -> None:
+    """``ValueError`` where a closing vector is not as wide as its leg."""
+    for side, (boundary, r) in ends.items():
+        if not isinstance(boundary, str) and boundary.shape[-1] != r:
+            raise ValueError('%s: the %s boundary vector has shape %s; the leg is %d slots wide, real or not, so it needs shape (%d,) or '
+                             'stack_shape + (%d,) = %s' % (who, side, boundary.shape, r, r, r, C + (r,)))
 
 
 def ut3_boundary_vector(
@@ -150,7 +151,7 @@ def ut3_boundary_vector(
     real = end_mask.astype(like.dtype)
     if isinstance(boundary, str):
         return real
-    _require_leg_width(boundary, s['r'], s['C'], side)
+    _require_leg_widths('ut3_boundary_vector', s['C'], **{side: (boundary, s['r'])})
     xnp, _, _ = get_backend(False, tree_contains_jax((like, boundary)))
     return xnp.asarray(boundary) * real
 
@@ -272,6 +273,7 @@ def ut3_segment_masks(
 def ut3_concatenate_masks(
         pieces: Sequence[Tuple[NDArray, NDArray]],  # each (tucker_edge_mask, tt_edge_mask), in order, with one stack and one n, r; seam
                                                     #   masks equal slot by slot
+        who:     Optional[str] = None,              # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
@@ -282,17 +284,18 @@ def ut3_concatenate_masks(
     slot by slot: slot ``k`` is component ``k``, and equal numbers of real slots are not enough. A seam whose masks differ raises
     ``ValueError``, and so do pieces with different stacks, or stored at different widths, which :py:func:`ut3_widened_masks` makes one.
     """
+    who = who or 'ut3_concatenate_masks'
     if len(pieces) < 1:
-        raise ValueError('ut3_concatenate_masks needs at least one piece; got none')
-    stacks = {match_types('ut3_concatenate_masks', **{'pieces[%d]' % k: (m, UNIFORM_T3_MASKS)})['C'] for k, m in enumerate(pieces)}
+        raise ValueError('%s needs at least one piece; got none' % who)
+    stacks = {match_types(who, **{'pieces[%d]' % k: (m, UNIFORM_T3_MASKS)})['C'] for k, m in enumerate(pieces)}
     if len(stacks) > 1:
-        raise ValueError('ut3_concatenate_masks: the pieces have different stack shapes %s' % sorted(stacks))
+        raise ValueError('%s: the pieces have different stack shapes %s' % (who, sorted(stacks)))
     widths = {(tkm.shape[-1], ttm.shape[-1]) for tkm, ttm in pieces}
     if len(widths) > 1:
-        raise ValueError('ut3_concatenate_masks: the pieces are stored at different widths (n, r): %s. ut3_widened_masks brings them to one'
-                         % sorted(widths))
+        raise ValueError('%s: the pieces are stored at different widths (n, r): %s. ut3_widened_masks brings them to one'
+                         % (who, sorted(widths)))
     return (mask_numpy(pieces).concatenate([tkm for tkm, _ in pieces], axis=0),
-            _join_bond_masks([ttm for _, ttm in pieces], ('right leg', 'left leg'), 'ut3_concatenate_masks'))
+            _join_bond_masks([ttm for _, ttm in pieces], ('right leg', 'left leg'), who))
 
 
 def _join_bond_masks(
@@ -422,9 +425,10 @@ def ut3_squash_tails_masks(
     Spec(properties='prefix masks if masks')
 ]:  # q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails` with the same boundary arguments: at a closed
-    end slot 0 alone is real. Of a boundary argument only whether it is ``'open'`` is read."""
-    match_types(ut3_squash_tails_masks, locals())
+    end slot 0 alone is real. Of a closing vector only the shape is read."""
+    s = match_types(ut3_squash_tails_masks, locals())
     tkm, ttm = masks
+    _require_leg_widths('ut3_squash_tails_masks', s['C'], left=(left_boundary, ttm.shape[-1]), right=(right_boundary, ttm.shape[-1]))
     for end, boundary in ((0, left_boundary), (-1, right_boundary)):
         if not tt_operations.tt_boundary_is_open(boundary):
             ttm = with_entry(ttm, end, prefix_mask(1, ttm.shape[-1]))
@@ -469,7 +473,9 @@ def ut3_stack_masks(
 ]:
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_stack`; inverse of :py:func:`ut3_unstack_masks`. The
     elements may have different masks, so different ranks."""
-    return stacking.stack(masks_tree, tuple(range(1, stacking.tree_depth(masks_tree))))
+    masks = stacking.stack(masks_tree, tuple(range(1, stacking.tree_depth(masks_tree))))
+    match_types('ut3_stack_masks', masks=(masks, UNIFORM_T3_MASKS))
+    return masks
 
 
 def _real_slots_first(

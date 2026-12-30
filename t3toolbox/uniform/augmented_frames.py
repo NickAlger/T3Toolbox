@@ -56,10 +56,10 @@ def augmented_base_point(
             Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
             Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',            value='(N[0],...,N[d-1])')
-        ],  # rank 0: the zero tensor
+        ],  # rank 0: the zero tensor. Limitation: with a stack, in every element or in none
         masks:         Union[Annotated[UT3Masks, Spec(limitations='squashed')], None],  # x's; required; None: every slot is real
         tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],         # target: per mode, or (d,)+C
-        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],       # target: per bond, or (d+1,)+C
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],       # target: per bond, or (d+1,)+C. Limitation: 1 at both ends
 
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
         seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
@@ -90,12 +90,15 @@ def augmented_base_point(
     """``x`` at larger ranks, with its own frame completed at random, the masks of that frame, and how its slots are split.
 
     Every rank slot is ``[old block | new block]``: the frame of ``x``, then the completion, each with its own real slots. The centers are those of ``x`` in the old
-    blocks and zero elsewhere, so the tensor is the same. The completion is Haar-distributed, from a fixed ``seed``. ``split`` is the width ``(Na, Rb)`` of the old block at Tucker
+    blocks and zero elsewhere, so the tensor is the same. The completion is Haar-distributed, from a fixed ``seed``. The elements of a stack get their new directions
+    from one shared random stream, so these are not independent draws. ``split`` is the width ``(Na, Rb)`` of the old block at Tucker
     and at TT slots.
 
     The new blocks are as wide as the old ones, whatever the ranks, unless ``tucker_block`` or ``tt_block`` says otherwise. A store that gains more slots than its
     block is wide raises ``ValueError``; give a larger block, or widen ``x`` and its masks first. Ranks that no manifold has are lowered to the nearest, with a warning, but
     not below those of ``x``, which need not be minimal. The masks must not be traced.
+
+    Limitations: the boundary legs have size 1, those of ``x`` and the target's; and a stack does not mix zero tensors stored with a rank 0 and others.
 
     Examples
     --------
@@ -120,6 +123,8 @@ def augmented_base_point(
     if np.any(zero):
         (frame, frame_masks), centers, center_masks = uniform_augmented_frames.ufv_empty_frame(x.shape, x.N, C, x.contains_jax, legs), None, None
     else:
+        if not np.all(np.sum(legs, axis=-1)):
+            raise ValueError('augmented_base_point: a boundary leg of x has rank 0, and its other ranks are not 0. A limitation: the boundary legs have size 1')
         frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(x.supercores, x.shape, old)
         center_masks = ufv_masking.ufv_coordinate_masks(frame_masks)
     tucker_ranks, tt_ranks = _manifold_ranks(x.shape, tucker_ranks, tt_ranks, C, sharing, 'augmented_base_point',

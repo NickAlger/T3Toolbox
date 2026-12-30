@@ -178,7 +178,7 @@ class TestSquashTails(unittest.TestCase):
         x, masks = ref.random_t3(self.rng, stack=(2,))
         for bad, error in misfits(x.r):
             for side in ('left_boundary', 'right_boundary'):
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\bsquash_tails: .*%s' % side.split('_')[0]):
                     ut3.squash_tails(x, masks, **{side: bad})
 
 
@@ -228,7 +228,7 @@ class TestFrameSquashTails(unittest.TestCase):
         frame, masks = ref.random_frame(self.rng, stack=(2,))
         for side, width in [('left_boundary', frame.rL), ('right_boundary', frame.rR)]:
             for bad, error in misfits(width):
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\bframe_squash_tails: .*%s' % side.split('_')[0]):
                     ut3.frame_squash_tails(frame, masks, **{side: bad})
 
 
@@ -302,7 +302,7 @@ class TestBasePointSquashTails(unittest.TestCase):
         p = ref.random_tangent(self.rng, frame, masks, cls=ut3.UT3BasePointSupercores)
         for side, width in [('left_boundary', frame.rL), ('right_boundary', frame.rR)]:
             for bad, error in misfits(width):
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\bbase_point_squash_tails: .*%s' % side.split('_')[0]):
                     ut3.base_point_squash_tails(p, masks, **{side: bad})
 
 
@@ -356,7 +356,7 @@ class TestTangentSquashTails(unittest.TestCase):
         v = ref.random_tangent(self.rng, frame, masks, (3,))
         for side, width in [('left_boundary', frame.rL), ('right_boundary', frame.rR)]:
             for bad, error in misfits(width) + [(np.ones((3, 2, width)), ValueError)]:
-                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, side.split('_')[0]):
+                with self.subTest(side, bad=form(bad)), self.assertRaisesRegex(error, r'\btangent_squash_tails: .*%s' % side.split('_')[0]):
                     ut3.tangent_squash_tails(v, masks, **{side: bad})
 
     def test_refuses_a_covector(self):

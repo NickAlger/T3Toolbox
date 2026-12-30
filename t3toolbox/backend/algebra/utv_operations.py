@@ -133,7 +133,9 @@ def utv_stack_tangent_stack(
     inner). Inverse of :py:func:`utv_unstack_tangent_stack`. The leaves share one frame, so ranks are uniform
     across ``K``."""
     n_tangent = stacking.tree_depth(coordinates_tree) - 1   # minus the (V, H) leaf level
-    return tuple(stacking.stack(coordinates_tree, tuple(range(1, 1 + n_tangent))))
+    coordinates = stacking.stack(coordinates_tree, tuple(range(1, 1 + n_tangent)))
+    match_types('utv_stack_tangent_stack', coordinates=(coordinates, UNIFORM_COORDINATES))
+    return coordinates
 
 
 def utv_unstack_frame_stack(
@@ -193,6 +195,7 @@ def utv_sum_tangent_stack(
         ],  # S = K + C
         n_tangent:  int,                   # the number of axes of K
         axis:       Union[None, int, Sequence[int]] = None,  # one or several of the axes of K (None: all)
+        who:        Optional[str] = None,                    # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', shape='(d,)+T+(nU, N)',      real='(mnU[i], N[i])')],
     Annotated[NDArray, Spec(name='H', shape='(d,)+T+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -200,21 +203,22 @@ def utv_sum_tangent_stack(
     """Sum the coordinates over the tangent stack ``K`` (a batch of tangents at one frame -> their sum;
     corewise == the tangent sum, by linearity). The frame stack ``C`` is preserved, and with it the frame: a
     ``K`` stack shares one frame, so the sum is read through the same masks. ``axis`` indexes within ``K``."""
-    match_types(utv_sum_tangent_stack, locals())
+    match_types(utv_sum_tangent_stack, locals(), who=who)
+    who = who or 'utv_sum_tangent_stack'
     tkv, ttv = coordinates
     xnp, _, _ = get_backend(True, tree_contains_jax((tkv, ttv)))
 
     if not 0 <= n_tangent <= tkv.ndim - 3:
-        raise ValueError('utv_sum_tangent_stack: n_tangent = %d, for coordinates with %d stack axes' % (n_tangent, tkv.ndim - 3))
+        raise ValueError('%s: n_tangent = %d, for coordinates with %d stack axes' % (who, n_tangent, tkv.ndim - 3))
     if axis is None:
         k_axes = tuple(range(1, 1 + n_tangent))
     else:
         # numpy semantics within K: a negative axis counts from the last TANGENT axis (the raw `1 + axis`
         # sent axis=-1 to array axis 0, the mode index)
-        axes = axis if isinstance(axis, (tuple, list)) else (axis,)
+        axes = (axis,) if np.ndim(axis) == 0 else tuple(axis)
         for k in axes:
             if not -n_tangent <= k < n_tangent:
-                raise ValueError('sum_tangents: axis %d out of range for %d tangent-stack axes' % (k, n_tangent))
+                raise ValueError('%s: axis %d out of range for %d tangent-stack axes' % (who, k, n_tangent))
         k_axes = tuple(1 + k % n_tangent for k in axes)
     new_tkv = xnp.sum(tkv, axis=k_axes)
     new_ttv = xnp.sum(ttv, axis=k_axes)
@@ -285,6 +289,7 @@ def utv_to_dense(
     ``right[d]``. A closing vector is one for all or one per frame, shared by the stack ``K``; an open leg is an axis."""
     s = match_types(utv_to_dense, locals())
     left_open, right_open, rL = s['left_open'], s['right_open'], frame[2].shape[-1]
+    ut3_masking._require_leg_widths('utv_to_dense', s['C'], left=(left_boundary, rL), right=(right_boundary, frame[3].shape[-1]))
     a, b = utv_to_ut3_boundaries(frame, coordinates, 'ones' if left_open else left_boundary, 'ones' if right_open else right_boundary)
     T = ut3_conversions.ut3_to_dense(utv_to_ut3(frame, coordinates), shape, 'open' if left_open else a, 'open' if right_open else b)
     if left_open:                                # the vector's left leg is the first block of the chain's, its right leg the second
@@ -485,7 +490,7 @@ def utv_to_ut3_boundaries(
     """
     s = match_types(utv_to_ut3_boundaries, locals())
     rL, rR = frame[2].shape[-1], frame[3].shape[-1]
-    return ut3_operations._two_block_boundaries(left_boundary, right_boundary, rL, rR, s['K'], s['C'], coordinates[1])
+    return ut3_operations._two_block_boundaries(left_boundary, right_boundary, rL, rR, s['K'], s['C'], coordinates[1], 'utv_to_ut3_boundaries')
 
 
 def utv_retract(
@@ -884,7 +889,7 @@ def utv_scale(
             Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)')],
         ],
-        s: Annotated[NDArray, Spec(shape='S')],  # a number for each vector
+        s: Annotated[Union[float, NDArray], Spec(shape='S')],  # a number for each vector; with no stack, one number
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)')],
     Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)')],
@@ -892,6 +897,8 @@ def utv_scale(
     """Each vector of a stack times its own number."""
     match_types(utv_scale, locals())
     V, H = coordinates
+    if np.ndim(s) == 0:                          # no stack: s may be a Python number
+        return V * s, H * s
     return V * s[None, ..., None, None], H * s[None, ..., None, None, None]
 
 
@@ -1315,6 +1322,11 @@ def utv_corewise_lift_transpose(
                        'lift_factors.bond_pinvs': (lift_factors.bond_pinvs, _BOND_PINVS)})
     groups = _tied_lift_groups(lift_factors, frame_masks[1].shape[-1], 'utv_corewise_lift_transpose')
     r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
+    rL, rR = frame_masks[2].shape[-1], frame_masks[3].shape[-1]
+    if (max(rL, rR), min(rL, rR)) != (r, lift_factors.bond_svals.shape[-1]):       # no array here has the width rL alone
+        raise ValueError('utv_corewise_lift_transpose: frame_masks.frame_left_mask is rL = %d slots wide and frame_right_mask rR = %d; lift_factors '
+                         'are those of a frame whose larger width is %d and whose smaller one is %d'
+                         % (rL, rR, r, lift_factors.bond_svals.shape[-1]))
     Bd, Gd = ut3_masking.ut3_apply_masks(core_directions, shape, _point_masks_at(              # mask on entry
         frame_masks, core_directions[0].shape[1:-2]))
     V = contractions.contract('dCux,dKCun->dKCxn', lift_factors.tucker_pinvs, Bd)
@@ -1361,6 +1373,7 @@ def utv_squash_tails(
     Every slot of a closed leg is summed: mask a frame and coordinates that have masks first. The masks of the result are those of the
     squashed frame, :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_squash_tails_masks`."""
     s = match_types(utv_squash_tails, locals())
+    ut3_masking._require_leg_widths('utv_squash_tails', s['C'], left=(left_boundary, frame[2].shape[-1]), right=(right_boundary, frame[3].shape[-1]))
     V, H = coordinates
     xnp, _, _ = get_backend(True, tree_contains_jax((V, H, left_boundary, right_boundary)))
     over_K = lambda b: b if isinstance(b, str) else xnp.broadcast_to(b, s['K'] + s['C'] + b.shape[-1:])
@@ -1409,6 +1422,7 @@ def utv_concatenate(
             Tuple[NDArray, NDArray, NDArray, NDArray],
             Tuple[NDArray, NDArray],
         ]],  # pairs (frame, (V, H)), in order, each a frame and coordinates at it, all with one stack
+        who: Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
@@ -1425,14 +1439,15 @@ def utv_concatenate(
     (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_concatenate`, which pads to common widths), and the
     coordinates zero-padded to the same widths and concatenated. The coordinates must have one stack ``K + C``. The masks:
     :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_concatenate_masks`."""
+    who = who or 'utv_concatenate'
     if len(pieces) < 1:
-        raise ValueError('utv_concatenate needs at least one piece; got none')
-    D, U, L, R = frame = ufv_operations.ufv_concatenate([f for f, _ in pieces])
+        raise ValueError('%s needs at least one piece; got none' % who)
+    D, U, L, R = frame = ufv_operations.ufv_concatenate([f for f, _ in pieces], who)
     stacks = {tuple(c[0].shape[1:-2]) for _, c in pieces}
     if len(stacks) > 1:
-        raise ValueError('utv_concatenate: the pieces have different stacks K + C %s' % sorted(stacks))
+        raise ValueError('%s: the pieces have different stacks K + C %s' % (who, sorted(stacks)))
     for k, (f, c) in enumerate(pieces):
-        match_types('utv_concatenate', **{'frames[%d]' % k: (f, UNIFORM_FRAME_STORES), 'coordinates[%d]' % k: (c, UNIFORM_COORDINATES)})
+        match_types(who, **{'frames[%d]' % k: (f, UNIFORM_FRAME_STORES), 'coordinates[%d]' % k: (c, UNIFORM_COORDINATES)})
     N, nD, nU, rL, rR = D.shape[-1], D.shape[-2], U.shape[-2], L.shape[-1], R.shape[-1]
     xnp, _, _ = get_backend(True, tree_contains_jax([c for _, c in pieces]))
     V = xnp.concatenate([ufv_operations._pad_trailing(c[0], (nU, N)) for _, c in pieces], axis=0)

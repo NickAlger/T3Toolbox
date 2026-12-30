@@ -362,9 +362,10 @@ def ufv_squash_tails_masks(
     Spec(properties='prefix masks if frame_masks')
 ]:  # msL[0] has the one real slot 0 at a closed left end, and is mrL[0] at an open one; msR[d] likewise
     """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_squash_tails` with the same boundary arguments: at a closed end slot 0
-    alone is real. Of a boundary argument only whether it is ``'open'`` is read."""
-    match_types(ufv_squash_tails_masks, locals())
+    alone is real. Of a closing vector only the shape is read."""
+    s = match_types(ufv_squash_tails_masks, locals())
     down, up, left, right = frame_masks
+    ut3_masking._require_leg_widths('ufv_squash_tails_masks', s['C'], left=(left_boundary, left.shape[-1]), right=(right_boundary, right.shape[-1]))
     if not tt_operations.tt_boundary_is_open(left_boundary):
         left = with_entry(left, 0, prefix_mask(1, left.shape[-1]))
     if not tt_operations.tt_boundary_is_open(right_boundary):
@@ -402,6 +403,7 @@ def ufv_segment_masks(
 def ufv_concatenate_masks(
         pieces: Sequence[Tuple[NDArray, NDArray, NDArray, NDArray]],  # the frame masks of the pieces, in order, with one stack C; seam masks
                                                                       #   equal slot by slot
+        who:     Optional[str] = None,                                # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
     Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
@@ -412,17 +414,18 @@ def ufv_concatenate_masks(
 
     The join contracts slot with slot, so at each seam the last left and right masks of one piece must equal the first ones of the
     next, slot by slot; otherwise ``ValueError``. A slot that a narrower piece does not store is not real."""
+    who = who or 'ufv_concatenate_masks'
     if len(pieces) < 1:
-        raise ValueError('ufv_concatenate_masks needs at least one piece; got none')
-    stacks = {match_types('ufv_concatenate_masks', **{'pieces[%d]' % k: (m, UNIFORM_FRAME_MASKS)})['C'] for k, m in enumerate(pieces)}
+        raise ValueError('%s needs at least one piece; got none' % who)
+    stacks = {match_types(who, **{'pieces[%d]' % k: (m, UNIFORM_FRAME_MASKS)})['C'] for k, m in enumerate(pieces)}
     if len(stacks) > 1:
-        raise ValueError('ufv_concatenate_masks: the pieces have different stacks C %s' % sorted(stacks))
+        raise ValueError('%s: the pieces have different stacks C %s' % (who, sorted(stacks)))
     xnp = mask_numpy(pieces)
     down, up, left, right = ([xnp.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, max(o.shape[-1] for o in family) - m.shape[-1]),)) for m in family]
                              for family in zip(*pieces))
     return (xnp.concatenate(down, axis=0), xnp.concatenate(up, axis=0),
-            ut3_masking._join_bond_masks(left, ('left mask', 'left mask'), 'ufv_concatenate_masks'),
-            ut3_masking._join_bond_masks(right, ('right mask', 'right mask'), 'ufv_concatenate_masks'))
+            ut3_masking._join_bond_masks(left, ('left mask', 'left mask'), who),
+            ut3_masking._join_bond_masks(right, ('right mask', 'right mask'), who))
 
 
 def ufv_unstack_masks(
@@ -448,4 +451,6 @@ def ufv_stack_masks(
 ]:
     """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_stack`; inverse of :py:func:`ufv_unstack_masks`. The elements may have
     different masks, so different ranks."""
-    return stacking.stack(masks_tree, tuple(range(1, stacking.tree_depth(masks_tree))))
+    frame_masks = stacking.stack(masks_tree, tuple(range(1, stacking.tree_depth(masks_tree))))
+    match_types('ufv_stack_masks', frame_masks=(frame_masks, UNIFORM_FRAME_MASKS))
+    return frame_masks

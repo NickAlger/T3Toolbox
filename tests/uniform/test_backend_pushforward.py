@@ -134,7 +134,7 @@ class TestUt3PushforwardBoundaries(unittest.TestCase):
         for name, vector, error in [('width of the result', np.ones(10), ValueError), ('one for each direction', np.ones((3, 5)), ValueError),
                                     ('one for each direction at each point', np.ones((3, 2, 5)), ValueError), ('another word', 'closed', TypeError)]:
             for side in ('left', 'right'):
-                with self.subTest(name, side=side), self.assertRaisesRegex(error, side):
+                with self.subTest(name, side=side), self.assertRaisesRegex(error, r'\but3_pushforward_boundaries: .*' + side):
                     ut3_pushforward_boundaries(cores, directions, **{side + '_boundary': vector})
         with self.subTest('no stack'), self.assertRaisesRegex(ValueError, 'ut3_pushforward_boundaries'):
             ut3_pushforward_boundaries(cores, random_cores(self.rng, 3, ()))

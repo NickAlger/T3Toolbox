@@ -66,6 +66,11 @@ All notable changes to T3Toolbox are documented here. The format follows
   functions that call it. A float was accepted, and some functions read it as an integer (`x.direct_sum_stack(1.5)` summed axis 1). Numpy and jax integers, traced ones and
   one-axis integer arrays are accepted as before. A few functions raised `ValueError` for these (`newton_cg(switch_k=2.0)`, `ranks.oversampled_ranks(..., p=1.0)`).
   See `docs/type_patterns.md`, section 7.
+- **More of what a signature does not state is refused, mostly on the uniform layer.** The `concatenate` methods of `t3toolbox.uniform` take one tuple or list that is not nested, and no
+  generator (`TypeError`). `ValueError`: arrays of one element that do not fit each other in `ut3_stack`, `ufv_stack`, `utv_stack_tangent_stack` and the stacking of masks, and masks there that are
+  not bool; a closing vector of another width in `ut3_squash_tails_masks` and `ufv_squash_tails_masks`; left masks of another width in `utv_corewise_lift_transpose`; and, on both layers, a
+  negative `curvature_damping` in an array, or one of a shape that is neither `()` nor `C`. `ut3.stack_tangents(())` raises `ValueError`, where it raised `TypeError`. More of the errors name the function that
+  was called. Accepted now: a `range` as the `axis` of `sum_tangents`, and a plain number in `utv_scale` where there is no stack.
 - **Every `load` reads the file that `save` writes under the same name, and needs the file to record its kind of object.** A name without `.npz` gets it added, always: a file or a folder
   of the bare name was read first. A file whose name has no ending is loaded by opening it. A file that records no kind of object, from an early version of the library, raises
   `ValueError`; `load_core_families(file)`, given no `kind`, still returns its arrays, from which the object can be made and saved again. A `.npz` file that the library did not write raises `ValueError` too.

@@ -83,9 +83,9 @@ class TestUt3ToDense(unittest.TestCase):
     def test_refuses_a_vector_of_another_width(self):
         """A closing vector has an entry for each of the r slots."""
         x = random_t3(self.rng)
-        with self.assertRaisesRegex(ValueError, 'left'):
+        with self.assertRaisesRegex(ValueError, 'ut3_to_dense: .*left'):
             ut3_to_dense(x.supercores, x.shape, np.ones(x.r - 1))
-        with self.assertRaisesRegex(ValueError, 'right'):
+        with self.assertRaisesRegex(ValueError, 'ut3_to_dense: .*right'):
             ut3_to_dense(x.supercores, x.shape, 'ones', np.ones(x.r - 1))
 
     def test_refuses_a_mode_size_above_the_padded_width(self):
@@ -137,6 +137,13 @@ class TestUt3Norm(unittest.TestCase):
         """By default |s x| = |s| |x| also where the square of the norm overflows or underflows."""
         x, s = random_t3(self.rng, stack=(2,)), np.array([1e200, 1e-200])
         assert_close(ut3_norm(scaled(x, (1.0, s, 1.0)), x.shape) / s, dense_norm(ref.dense(x, None), (2,)))
+
+    def test_refuses_a_vector_of_another_width(self):
+        """A closing vector has an entry for each of the r slots."""
+        x = random_t3(self.rng)
+        for side in ('left', 'right'):
+            with self.subTest(side), self.assertRaisesRegex(ValueError, 'ut3_norm: .*' + side):
+                ut3_norm(x.supercores, x.shape, **{side + '_boundary': np.ones(x.r - 1)})
 
     def test_cores_of_extreme_scale(self):
         """|x| does not change, by either algorithm, when one core is multiplied by 1e200 and the next by 1e-200."""
@@ -228,9 +235,9 @@ class TestUt3Inner(unittest.TestCase):
         y = random_t3(self.rng, r=6, N=x.N)
         for name, boundary in [('open', 'open'), ('matrix', np.ones((y.r, x.r)))]:
             with self.subTest(name):
-                with self.assertRaisesRegex(ValueError, 'left'):
+                with self.assertRaisesRegex(ValueError, 'ut3_inner: left'):
                     ut3_inner(x.supercores, y.supercores, x.shape, boundary)
-                with self.assertRaisesRegex(ValueError, 'right'):
+                with self.assertRaisesRegex(ValueError, 'ut3_inner: right'):
                     ut3_inner(x.supercores, y.supercores, x.shape, 'ones', boundary)
 
 

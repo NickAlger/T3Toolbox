@@ -219,8 +219,9 @@ class TestFrameFactors(unittest.TestCase):
 
     def test_negative_damping_raises(self):
         _, frame, centers = _point_and_frame(_MINIMAL, ())
-        with self.assertRaises(ValueError):
-            fvo.fv_lift_factors(frame, centers, -1e-6)
+        for damping in (-1e-6, np.array(-1e-6)):
+            with self.subTest(type(damping).__name__), self.assertRaisesRegex(ValueError, 'fv_lift_factors: curvature_damping'):
+                fvo.fv_lift_factors(frame, centers, damping)
 
 
 class TestLiftIdentity(unittest.TestCase):

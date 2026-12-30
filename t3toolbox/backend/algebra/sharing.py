@@ -69,6 +69,7 @@ __all__ = [
 def validate_sharing(
         sharing:  Annotated[Sequence, Spec(len='d')],                         # a hashable group label per mode, e.g. (0, 1, 1)
         shape:    Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # modes sharing a label need equal sizes
+        who:      Optional[str] = None,                                       # the caller named in an error; None: this function
 ) -> Tuple[Tuple[int, ...], ...]:  # the groups: the modes of each, ascending, in the order of their first mode
     '''Validate a sharing partition and return its canonical ``groups`` form.
 
@@ -97,7 +98,7 @@ def validate_sharing(
         ...
     ValueError
     '''
-    s = match_types(validate_sharing, locals())
+    s = match_types(validate_sharing, locals(), who=who)
     sharing = tuple(sharing)
     shape = s['N']
     groups = _groups_from_labels(sharing, s['d'])
@@ -105,8 +106,8 @@ def validate_sharing(
         sizes = tuple(shape[ii] for ii in group)
         if len(set(sizes)) > 1:
             raise ValueError(
-                'validate_sharing: modes in a sharing group must have equal mode sizes (one shared factor needs '
-                'one ambient dimension); group %r has sizes %r' % (group, sizes))
+                '%s: modes in a sharing group must have equal mode sizes (one shared factor needs '
+                'one ambient dimension); group %r has sizes %r' % (who or 'validate_sharing', group, sizes))
     return groups
 
 
@@ -757,9 +758,9 @@ def fv_tied_lift_factors(
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],
-        curvature_damping:  Union[float, NDArray],   # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0; shape () or C
-        shared_data:        SharedFrameData,         # the frame's companion (fv_shared_frame_data)
-        rcond:              Optional[float] = None,  # relative clip, per mode and per group
+        curvature_damping:  Annotated[Union[float, NDArray], Spec(shape='() | C')],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        shared_data:        SharedFrameData,                                         # the frame's companion (fv_shared_frame_data)
+        rcond:              Optional[float] = None,                                  # relative clip, per mode and per group
 ) -> fv_operations.LiftFactors:  # with shared_data and one tied filter per nontrivial group
     '''The lift factors of a SHARED point -- :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors` plus,
     per nontrivial sharing group, the damped filter of the group's tied solve -- so that
@@ -937,6 +938,7 @@ def fv_tied_coordinates_residual(
 def _validate_group_tucker_rank_masks(
         tucker_mask:  Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(n,)', value='mn')],
         groups:       Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
+        who:          Optional[str] = None,         # the caller named in an error
 ) -> None:
     '''Structural: tied factors need equal Tucker rank masks within each group (per stack element). Traced masks pass.'''
     if is_traced(tucker_mask):
@@ -945,8 +947,8 @@ def _validate_group_tucker_rank_masks(
         for jj in group[1:]:
             if not np.array_equal(tucker_mask[group[0]], tucker_mask[jj]):
                 raise ValueError(
-                    'Tucker rank masks must be equal within a sharing group (tied factors have one '
-                    'shared rank); group %r differs at modes %d and %d' % (group, group[0], jj))
+                    '%sTucker rank masks must be equal within a sharing group (tied factors have one '
+                    'shared rank); group %r differs at modes %d and %d' % (who + ': ' if who else '', group, group[0], jj))
 
 
 def ut3_sharing_residual(

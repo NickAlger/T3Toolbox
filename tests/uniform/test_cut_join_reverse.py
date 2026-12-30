@@ -162,10 +162,17 @@ class TestSupercoresConcatenate(unittest.TestCase):
         y, _ = random_t3(self.rng, stack=(2,))
         with self.assertRaisesRegex(ValueError, 'concatenate'):
             ut3.UT3Supercores.concatenate([])
-        with self.assertRaisesRegex(ValueError, 'concatenate.*stack'):
+        with self.assertRaisesRegex(ValueError, 'UT3Supercores.concatenate.*stack'):
             ut3.UT3Supercores.concatenate([x, y])
         with self.assertRaisesRegex(TypeError, 'concatenate'):
             ut3.UT3Supercores.concatenate([x, masks])
+
+    def test_refuses_pieces_that_are_not_a_flat_sequence(self):
+        """A nested tuple of pieces, a generator, and a piece by itself."""
+        (x, y, _), _ = fitting_pieces(self.rng)
+        for name, pieces in [('nested', ((x,), y)), ('generator', (piece for piece in (x, y))), ('one piece', x)]:
+            with self.subTest(name), self.assertRaisesRegex(TypeError, 'UT3Supercores.concatenate'):
+                ut3.UT3Supercores.concatenate(pieces)
 
 
 class TestMasksReverse(unittest.TestCase):
@@ -226,7 +233,7 @@ class TestMasksConcatenate(unittest.TestCase):
                             ('a slot past the width', [1, 0, 1, 0, 0, 1])]:
             wrong = np.array([[1, 1, 0, 0, 0, 0], slots], dtype=bool)
             for bond, pieces in [(2, [masks(2, wrong, r=6), y, z]), (4, [x, y, masks(wrong, 3, r=6)])]:
-                with self.subTest(name, bond=bond), self.assertRaisesRegex(ValueError, 'bond %d' % bond):
+                with self.subTest(name, bond=bond), self.assertRaisesRegex(ValueError, 'UT3Masks.concatenate, at bond %d' % bond):
                     ut3.UT3Masks.concatenate(pieces)
 
     def test_refuses_what_does_not_fit(self):
@@ -235,10 +242,17 @@ class TestMasksConcatenate(unittest.TestCase):
         _, stacked = random_t3(self.rng, stack=(2,), legs=(masks.tt_edge_mask[-1], 3))
         with self.assertRaisesRegex(ValueError, 'concatenate'):
             ut3.UT3Masks.concatenate([])
-        with self.assertRaisesRegex(ValueError, 'concatenate.*stack'):
+        with self.assertRaisesRegex(ValueError, 'UT3Masks.concatenate.*stack'):
             ut3.UT3Masks.concatenate([masks, stacked])
         with self.assertRaisesRegex(TypeError, 'concatenate'):
             ut3.UT3Masks.concatenate([masks, x])
+
+    def test_refuses_pieces_that_are_not_a_flat_sequence(self):
+        """A nested tuple of pieces, a generator, and a piece by itself."""
+        _, (x, y, _) = fitting_pieces(self.rng)
+        for name, pieces in [('nested', ((x,), y)), ('generator', (piece for piece in (x, y))), ('one piece', x)]:
+            with self.subTest(name), self.assertRaisesRegex(TypeError, 'UT3Masks.concatenate'):
+                ut3.UT3Masks.concatenate(pieces)
 
 
 if __name__ == '__main__':

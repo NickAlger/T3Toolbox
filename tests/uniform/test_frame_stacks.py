@@ -466,6 +466,13 @@ class TestStackTangents(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'stack'):
                 ut3.stack_tangents(tree, masks)
 
+    def test_refuses_no_element(self):
+        """With the error of the ``stack`` methods."""
+        _, masks = draw(self.rng, VECTOR)
+        for name, tree in [('no element', ()), ('a branch without an element', ((),))]:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'stack_tangents'):
+                ut3.stack_tangents(tree, masks)
+
     def test_refuses_another_class(self):
         """A vector beside a covector, a point beside a vector, and points, of which there is one at a frame."""
         v, masks = draw(self.rng, VECTOR)
@@ -477,7 +484,7 @@ class TestStackTangents(unittest.TestCase):
 
 class TestSumTangents(unittest.TestCase):
     AXES = [  # K, and the argument with the axes of K that it means
-        ((4, 2), [(None, (0, 1)), (0, (0,)), (1, (1,)), (-1, (1,)), (-2, (0,)), ((0, 1), (0, 1)), ([1], (1,)), ((-1, 0), (0, 1)), ((), ())]),
+        ((4, 2), [(None, (0, 1)), (0, (0,)), (1, (1,)), (-1, (1,)), (-2, (0,)), ((0, 1), (0, 1)), ([1], (1,)), (range(2), (0, 1)), ((-1, 0), (0, 1)), ((), ())]),
         ((3,), [(None, (0,)), (0, (0,)), (-1, (0,))]),
         ((), [(None, ())]),
     ]
@@ -513,6 +520,13 @@ class TestSumTangents(unittest.TestCase):
         for axis in (2, -3, (0, 2), (0, 0), (0, -2)):
             with self.subTest(axis=str(axis)), self.assertRaises(ValueError):
                 v.sum_tangents(axis=axis)
+
+    def test_a_refusal_names_the_method(self):
+        for cls in (VECTOR, COVECTOR):
+            v, _ = draw(self.rng, cls, (4, 2))
+            for axis, error in [(2, ValueError), (1.0, TypeError)]:
+                with self.subTest(cls.__name__, axis=axis), self.assertRaisesRegex(error, cls.__name__ + '.sum_tangents'):
+                    v.sum_tangents(axis=axis)
 
 
 if __name__ == '__main__':

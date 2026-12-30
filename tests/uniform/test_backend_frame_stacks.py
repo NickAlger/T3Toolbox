@@ -186,6 +186,15 @@ class TestUfvStack(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'stack'):
                 ufv_stack(tree)
 
+    def test_refuses_an_element_whose_arrays_do_not_fit_each_other(self):
+        """Every element alike, so that they fit one another: one of its arrays without its first mode. Without a stack too."""
+        arrays, _, _ = draw(self.rng)
+        for k in range(len(arrays)):
+            bad = arrays[:k] + (arrays[k][1:],) + arrays[k + 1:]
+            for name, tree in [('no stack', bad), ('a stack', (bad, bad))]:
+                with self.subTest(name, array=k), self.assertRaisesRegex(ValueError, 'ufv_stack'):
+                    ufv_stack(tree)
+
 
 class TestUfvUnstackMasks(unittest.TestCase):
     def setUp(self):
@@ -256,6 +265,23 @@ class TestUfvStackMasks(unittest.TestCase):
         for name, tree in uneven_trees(draw(self.rng)[1]).items():
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'stack'):
                 ufv_stack_masks(tree)
+
+    def test_refuses_an_element_whose_arrays_do_not_fit_each_other(self):
+        """Every element alike, so that they fit one another: one of its arrays without its first mode. Without a stack too."""
+        _, arrays, _ = draw(self.rng)
+        for k in range(len(arrays)):
+            bad = arrays[:k] + (arrays[k][1:],) + arrays[k + 1:]
+            for name, tree in [('no stack', bad), ('a stack', (bad, bad))]:
+                with self.subTest(name, array=k), self.assertRaisesRegex(ValueError, 'ufv_stack_masks'):
+                    ufv_stack_masks(tree)
+
+    def test_refuses_masks_of_integers(self):
+        _, arrays, _ = draw(self.rng)
+        for k in range(len(arrays)):
+            bad = arrays[:k] + (arrays[k].astype(int),) + arrays[k + 1:]
+            for name, tree in [('no stack', bad), ('a stack', (bad, bad))]:
+                with self.subTest(name, mask=k), self.assertRaisesRegex(ValueError, 'ufv_stack_masks'):
+                    ufv_stack_masks(tree)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -417,6 +443,15 @@ class TestUtvStackTangentStack(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'stack'):
                 utv_stack_tangent_stack(tree)
 
+    def test_refuses_an_element_whose_arrays_do_not_fit_each_other(self):
+        """Every element alike, so that they fit one another: one of its arrays without its first mode. Without a stack too."""
+        arrays = draw_pair(self.rng, *draw(self.rng))
+        for k in range(len(arrays)):
+            bad = arrays[:k] + (arrays[k][1:],) + arrays[k + 1:]
+            for name, tree in [('no stack', bad), ('a stack', (bad, bad))]:
+                with self.subTest(name, array=k), self.assertRaisesRegex(ValueError, 'utv_stack_tangent_stack'):
+                    utv_stack_tangent_stack(tree)
+
 
 # --------------------------------------------------------------------------------------------------
 # Sums of coordinates
@@ -428,7 +463,7 @@ class TestUtvSumTangentStack(unittest.TestCase):
     def test_definition(self):
         """The sums of the coordinates over axes of K, the first ``n_tangent`` of the stack. The stack C stays."""
         for K, C, axes in [((4, 2), (3,), [(None, (0, 1)), (0, (0,)), (1, (1,)), (-1, (1,)), (-2, (0,)), ((0, 1), (0, 1)), ([1], (1,)),
-                                       ((-1, 0), (0, 1)), ((), ())]),
+                                       (range(2), (0, 1)), ((-1, 0), (0, 1)), ((), ())]),
                            ((4,), (2, 3), [(None, (0,)), (0, (0,)), (-1, (0,))]),
                            ((4, 2), (), [(None, (0, 1)), (-1, (1,))]),
                            ((), (2, 3), [(None, ())])]:
@@ -445,6 +480,10 @@ class TestUtvSumTangentStack(unittest.TestCase):
         for axis in (2, -3, (0, 2), (0, 0), (0, -2)):
             with self.subTest(axis=str(axis)), self.assertRaises(ValueError):
                 utv_sum_tangent_stack(pair, 2, axis)
+
+    def test_a_refusal_names_the_function(self):
+        with self.assertRaisesRegex(ValueError, 'utv_sum_tangent_stack'):
+            utv_sum_tangent_stack(draw_pair(self.rng, *draw(self.rng), (4, 2)), 2, 2)
 
     def test_refuses_what_is_not_a_number_of_axes(self):
         """More axes in K than the stack has, and fewer than none."""

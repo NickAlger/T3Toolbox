@@ -34,7 +34,7 @@ import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform.masks import UT3Masks, _all_of, _require_smallest_sizes
+from t3toolbox.uniform.masks import UT3Masks, _all_of, _pieces, _require_smallest_sizes
 from t3toolbox.uniform.packed_vectors import PackedVectors, _NO_OPEN_RIGHT_LEG, _sample_notes
 
 if common.jax_available:
@@ -367,10 +367,10 @@ class UT3Supercores(common.ExplicitEquality):
         The masks: :py:meth:`UT3Masks.concatenate <t3toolbox.uniform.masks.UT3Masks.concatenate>`. It raises ``ValueError`` where two legs that
         meet do not have the same real slots. The arrays alone cannot show that, so join the masks too.
         """
-        pieces = _all_of(UT3Supercores, list(pieces), 'UT3Supercores.concatenate')
-        N, n, r = (max((getattr(x, width) for x in pieces), default=0) for width in ('N', 'n', 'r'))    # no piece: refused below
+        pieces = _pieces(UT3Supercores, pieces, 'UT3Supercores.concatenate')
+        N, n, r = (max(getattr(x, width) for x in pieces) for width in ('N', 'n', 'r'))
         cores = [ut3_operations.ut3_widened(x.supercores, n=n, r=r) for x in pieces]
-        return UT3Supercores(*ut3_operations.ut3_concatenate([(ut3_operations._widen_modes(B, N), G) for B, G in cores]),
+        return UT3Supercores(*ut3_operations.ut3_concatenate([(ut3_operations._widen_modes(B, N), G) for B, G in cores], 'UT3Supercores.concatenate'),
                              tuple(N_i for x in pieces for N_i in x.shape))
 
     def widened(
@@ -650,6 +650,7 @@ def to_dense(
     2 3 (2, 4, 5, 6)
     """
     match_types(to_dense, locals())
+    ut3_masking._require_leg_widths('ut3.to_dense', x.stack_shape, left=(left_boundary, x.r), right=(right_boundary, x.r))
     if x.stack_shape and (_is_open(left_boundary) or _is_open(right_boundary)):
         raise ValueError("ut3.to_dense: an open leg is an axis over the leg's real slots, and their number can differ over a stack, so a stack "
                          'with an open leg has no dense array (stack_shape=%s). Convert its elements one at a time: '
@@ -709,6 +710,7 @@ def norm(
     True
     """
     match_types(norm, locals())
+    ut3_masking._require_leg_widths('ut3.norm', x.stack_shape, left=(left_boundary, x.r), right=(right_boundary, x.r))
     return ut3_linalg.ut3_norm(_masked(x, masks), x.shape, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
 
 
@@ -791,15 +793,16 @@ def allclose(
         rtol:  Optional[float] = None,  # None: by the precision of the arrays (safety.comparison_rtol)
         atol:  Optional[float] = None,  # None: 0.0
 
-        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
-        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',  # a vector needs ry = r, a limitation
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',  # as the left one
 ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
     """Whether two tensors of one shape are numerically equal, for each element of the stack: ``||x - y|| <= atol + rtol * max(||x||, ||y||)``. Ranks, padded
     widths and cores may differ. Reduce it with ``.all()``.
 
     By default ``atol`` is zero and ``rtol`` is that of :py:func:`~t3toolbox.safety.comparison_rtol`: 1e-9, or 1e-5 in single precision. The boundary
-    arguments are those of :py:func:`to_dense`, one for both tensors; with ``'open'`` the same slots of the leg must be real in both. For equality of
-    the cores themselves, :py:func:`corewise_equal`.
+    arguments are those of :py:func:`to_dense`, one for both tensors; with ``'open'`` the same slots of the leg must be real in both. Limitation: a
+    closing vector is as wide as the legs of both, so ``x`` and ``y`` need one padded TT width; :py:meth:`UT3Supercores.widened` brings the narrower to
+    that of the other. For equality of the cores themselves, :py:func:`corewise_equal`.
 
     At the zero tensor a relative comparison has nothing to be relative to: two forms of zero, in different cores, compare equal only with an ``atol``.
 
@@ -812,6 +815,8 @@ def allclose(
     True False
     """
     match_types(allclose, locals())
+    for z in (x, y):
+        ut3_masking._require_leg_widths('ut3.allclose', z.stack_shape, left=(left_boundary, z.r), right=(right_boundary, z.r))
     rtol = safety.comparison_rtol(x.supercores + y.supercores) if rtol is None else rtol
     atol = 0.0 if atol is None else atol
     (x, x_masks), (y, y_masks) = (squash_tails(z, m, left_boundary, right_boundary) for z, m in ((x, x_masks), (y, y_masks)))
@@ -916,6 +921,7 @@ def squash_tails(
     [2 4 4 2] [1 4 4 1] True
     """
     match_types(squash_tails, locals())
+    ut3_masking._require_leg_widths('ut3.squash_tails', x.stack_shape, left=(left_boundary, x.r), right=(right_boundary, x.r))
     return (UT3Supercores(*ut3_operations.ut3_squash_tails(_masked(x, masks), left_boundary, right_boundary), x.shape),
             UT3Masks(*ut3_masking.ut3_squash_tails_masks(_given(x, masks).data, left_boundary, right_boundary)))
 

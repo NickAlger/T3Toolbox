@@ -38,6 +38,15 @@ class TestUtvScale(unittest.TestCase):
                 assert_close(scaled[0], np.einsum('...,i...jo->i...jo', s, V))
                 assert_close(scaled[1], np.einsum('...,i...ajb->i...ajb', s, H))
 
+    def test_a_plain_number_without_a_stack(self):
+        """One vector takes one number, a Python one too: element 0 of a stack of one."""
+        V, H = random_pair(self.rng)
+        for s in (2.5, -2):
+            with self.subTest(s=s):
+                stacked = utv_scale((V[:, None], H[:, None]), np.array([float(s)]))
+                for actual, expected in zip(utv_scale((V, H), s), stacked):
+                    assert_close(actual, expected[:, 0])
+
     def test_refuses_numbers_that_are_not_one_for_each_element(self):
         """The numbers have the shape of the stack; what numpy would broadcast to it is refused."""
         pair = random_pair(self.rng, 3, (2, 3))
