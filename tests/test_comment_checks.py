@@ -332,9 +332,6 @@ class TestCallAgainstComment(unittest.TestCase):
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion pinned_mask': 'as pad_safe_svd row_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion seed_mask': 'as pinned_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion row_mask': 'as pinned_mask',
-        **{'t3toolbox.backend.algebra.ut3_orthogonalization:%s_supercores %s_mask' % (function, mask):
-            'handed to pad_safe_svd, so its types: one for the whole stack, or per element with axes of size 1'
-           for function in ('down_orthogonalize_tucker', 'up_orthogonalize_tt') for mask in ('row', 'col', 'out')},
         **{'t3toolbox.backend.sampling.data_preparation:%s_rescale_direction length' % kind:
             'one number, or one per jet variable as a 1-d array or a list of numbers: a list where an array is due is '
             'no form of the language; read by _read_lengths'
@@ -524,9 +521,6 @@ class TestCallsOnAnnotations(unittest.TestCase):
         **{'t3toolbox.backend.algebra.%s like: may be an array, and has no pattern' % function:
             'any array: only its dtype is read, and whether it is a jax array'
            for function in ('ut3_masking:ut3_boundary_vector', 'ut3_linalg:ut3_zipper_boundary')},
-        **{'t3toolbox.backend.algebra.ut3_orthogonalization:%s_supercores %s_mask: may be an array, and has no pattern'
-           % (function, mask): 'unparsed, with the reason in TestCallAgainstComment.UNPARSED'
-           for function in ('down_orthogonalize_tucker', 'up_orthogonalize_tt') for mask in ('row', 'col', 'out')},
         **{'t3toolbox.backend.algebra.tt_orthogonalization:tt_%s_orthogonalize pad_masks: may be an array, and has '
            'no pattern' % side: "the masks of the sweep's steps, made by "
            'ut3_orthogonalization._tt_left_sweep_pad_masks; their widths have no letters in the signature'

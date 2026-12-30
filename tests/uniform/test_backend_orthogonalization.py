@@ -88,9 +88,9 @@ class TestDownOrthogonalizeTuckerSupercores(unittest.TestCase):
                     assert_orthonormal(new_B[index], 0)
 
     def test_with_masks(self):
-        """With zero padding and its masks: the same tensor and orthonormal rows on the real slots, where a core has lower rank as well. ``out_mask``
+        """With masks, and junk in the padding: the same tensor and orthonormal rows on the real slots, where a core has lower rank as well. ``out_mask``
         makes the rows that are not real zero."""
-        for name, cores, shape, masks in inputs(self.rng, junk=0.0):
+        for name, cores, shape, masks in inputs(self.rng):
             n, N = cores[0].shape[-2:]
             in_mode = (np.arange(N) < np.array(shape)[:, None]).reshape((len(shape),) + (1,) * (masks[0].ndim - 2) + (N,))   # one for all elements
             out_mask = np.arange(min(n, N)) < np.minimum(masks[0].sum(axis=-1), in_mode.sum(axis=-1))[..., None]
@@ -121,6 +121,17 @@ class TestDownOrthogonalizeTuckerSupercores(unittest.TestCase):
         self.assertFalse(np.any(new_B[:, 2]))
 
 
+    def test_refuses_masks_that_do_not_fit(self):
+        """Masks are boolean, over the modes, the stack, and the slots of their edge; an axis of the stack may have size 1."""
+        B, G = self.rng.standard_normal((2, 4, 3, 5)), self.rng.standard_normal((2, 4, 3, 3, 2))
+        for name, width in [('row_mask', 5), ('col_mask', 3), ('out_mask', 3)]:
+            orth.down_orthogonalize_tucker_supercores(B, G, **{name: np.ones((2, 1, width), dtype=bool)})
+            for what, mask in [('not boolean', np.ones((2, 4, width))), ('width', np.ones((2, 4, width + 1), dtype=bool)), ('width 1', np.ones((2, 4, 1), dtype=bool)),
+                               ('stack', np.ones((2, 3, width), dtype=bool)), ('no stack', np.ones((2, width), dtype=bool))]:
+                with self.subTest(name, mask=what), self.assertRaisesRegex(ValueError, 'down_orthogonalize_tucker_supercores'):
+                    orth.down_orthogonalize_tucker_supercores(B, G, **{name: mask})
+
+
 class TestUpOrthogonalizeTTSupercores(unittest.TestCase):
     """One step at each mode by itself: ``sum_j G[a, j, b] B[j, o]`` stays, and the slices ``G[:, j, :]`` become orthonormal."""
     def setUp(self):
@@ -138,9 +149,9 @@ class TestUpOrthogonalizeTTSupercores(unittest.TestCase):
                     assert_orthonormal(new_G[index], 1)
 
     def test_with_masks(self):
-        """With zero padding and its masks: the same tensor and orthonormal slices on the real slots, where a core has lower rank as well. ``out_mask``
+        """With masks, and junk in the padding: the same tensor and orthonormal slices on the real slots, where a core has lower rank as well. ``out_mask``
         makes the slices that are not real zero."""
-        for name, cores, shape, masks in inputs(self.rng, junk=0.0):
+        for name, cores, shape, masks in inputs(self.rng):
             pairs = masks[1][:-1][..., :, None] & masks[1][1:][..., None, :]                                    # (d,) + C + (r, r)
             pairs = pairs.reshape(pairs.shape[:-2] + (-1,))
             out_mask = np.arange(min(pairs.shape[-1], masks[0].shape[-1])) < np.minimum(masks[0].sum(axis=-1), pairs.sum(axis=-1))[..., None]
@@ -169,6 +180,17 @@ class TestUpOrthogonalizeTTSupercores(unittest.TestCase):
                 for i in range(2):
                     assert_orthonormal(new_G[i, :, :2], 1)
         self.assertFalse(np.any(new_G[:, :, 2]))
+
+
+    def test_refuses_masks_that_do_not_fit(self):
+        """Masks are boolean, over the modes, the stack, and the slots of their edge, or the pairs of bond slots; an axis of the stack may have size 1."""
+        B, G = self.rng.standard_normal((2, 4, 3, 5)), self.rng.standard_normal((2, 4, 3, 3, 2))
+        for name, width in [('row_mask', 6), ('col_mask', 3), ('out_mask', 3)]:
+            orth.up_orthogonalize_tt_supercores(B, G, **{name: np.ones((2, 1, width), dtype=bool)})
+            for what, mask in [('not boolean', np.ones((2, 4, width))), ('width', np.ones((2, 4, width + 1), dtype=bool)), ('width 1', np.ones((2, 4, 1), dtype=bool)),
+                               ('stack', np.ones((2, 3, width), dtype=bool)), ('no stack', np.ones((2, width), dtype=bool))]:
+                with self.subTest(name, mask=what), self.assertRaisesRegex(ValueError, 'up_orthogonalize_tt_supercores'):
+                    orth.up_orthogonalize_tt_supercores(B, G, **{name: mask})
 
 
 class TestUt3DownOrthogonalizeTuckerCores(unittest.TestCase):

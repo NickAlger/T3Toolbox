@@ -83,8 +83,6 @@
   "t3toolbox.backend.algebra.ut3_operations:ut3_narrowed": "intended: the same real slots at other padded widths, so new masks",
   "t3toolbox.backend.algebra.ut3_operations:ut3_resized": "intended: the ranks asked for; the note ties their letters to the arguments",
   "t3toolbox.backend.algebra.ut3_orthogonalization:_rebased_bond_masks": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
-  "t3toolbox.backend.algebra.ut3_orthogonalization:down_orthogonalize_tucker_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
-  "t3toolbox.backend.algebra.ut3_orthogonalization:up_orthogonalize_tt_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_down_orthogonalize_tucker_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_left_orthogonalize_tt_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_right_orthogonalize_tt_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",

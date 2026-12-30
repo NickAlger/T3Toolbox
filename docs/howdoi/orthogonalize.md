@@ -656,8 +656,8 @@ True
 
 [`down_orthogonalize_tucker_supercores`](#t3toolbox.backend.algebra.ut3_orthogonalization.down_orthogonalize_tucker_supercores)
 and [`up_orthogonalize_tt_supercores`](#t3toolbox.backend.algebra.ut3_orthogonalization.up_orthogonalize_tt_supercores)
-are the bare SVD steps under these: they take and return the two supercores only, and leave the
-masks to the caller.
+are the bare SVD steps under these. They take the two supercores, with a mask for each edge the step works on (a mask left out says
+that every slot is real), and return the two new supercores; the new masks are the caller's to work out.
 
 The uniform frame and the centers come from
 [`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).

@@ -142,22 +142,33 @@ def _tt_left_sweep_pad_masks(
     return xnp.stack(rows), xnp.stack(cols), xnp.stack(outs)
 
 
+def _require_width(
+        mask:   Optional[Annotated[NDArray, Spec(tags='bool', shape='stack+(k,)')]],
+        width:  int,
+        text:   str,  # 'f: the mask', and what its width is, for the error
+) -> None:  # raises ValueError unless k = width
+    if mask is not None and mask.shape[-1] != width:
+        raise ValueError('%s = %d; it has shape %s' % (text, width, tuple(mask.shape)))
+
+
 def down_orthogonalize_tucker_supercores(
-        tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',      real='(mn[i], N[i])')],  # assumed masked
+        tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',      real='(mn[i], N[i])')],
         tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(rL, n, rR)', real='(mrL[i], mn[i], mrR[i+1])')],
 
-        row_mask:  Optional[NDArray] = None,  # bool, broadcastable to (d,)+C+(N,); True = real mode slot
-        col_mask:  Optional[NDArray] = None,  # bool, broadcastable to (d,)+C+(n,); True = real rank slot
-        out_mask:  Optional[NDArray] = None,  # bool, broadcastable to (d,)+C+(min(N,n),); real output slots
+        row_mask:  Optional[Annotated[NDArray, Spec(tags='bool', shape='(d,)+~C+(N,)')]] = None,              # the mode slots, real for o < N[i]
+        col_mask:  Optional[Annotated[NDArray, Spec(tags='bool', shape='(d,)+~C+(n,)', value='mn')]] = None,  # the rank slots
+        out_mask:  Optional[Annotated[NDArray, Spec(tags='bool', shape='(d,)+~C+(m,)', value='mm')]] = None,  # the new rank slots, m = min(N, n)
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',      real='(mm[i], N[i])')],  # m[i] = min(N[i], n[i])
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rL, m, rR)', real='(mrL[i], mm[i], mrR[i+1])')],
 ]:
-    """Bare batched Tucker SVD on supercores (assumes masked input): rows orthonormal over the mode
+    """Bare batched Tucker SVD on supercores: rows orthonormal over the mode
     index, remainder pushed into the TT cores. The SVD core of :py:func:`ut3_down_orthogonalize_tucker_cores`;
     also reused by the T3-SVD sweep (which manages its own truncation masks).
 
-    Each mask left out (``None``) says that every slot is real. With ``row_mask`` or ``col_mask`` the SVD is
+    The cores are read through the masks: what they hold in a slot that is not real does not reach the real slots of
+    the result. Each mask left out (``None``) says that every slot is real. The bonds have no mask here, since each
+    pair of bond slots is worked on by itself: a slot that is padding stays padding. With ``row_mask`` or ``col_mask`` the SVD is
     the **pad-safe** one (:py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd`):
     at a numerically rank-deficient point the sigma~0 completion columns stay OFF the padding (a
     black-box SVD may place them in padded slots, which the masks then erase: a lost tangent
@@ -166,14 +177,16 @@ def down_orthogonalize_tucker_supercores(
     use_jax = tree_contains_jax((tucker_supercore, tt_supercore))
     xnp, _, _ = get_backend(True, use_jax)
     M_o_i = tucker_supercore.swapaxes(-2, -1)
+    _require_width(out_mask, min(M_o_i.shape[-2:]), 'down_orthogonalize_tucker_supercores: the width of out_mask is min(N, n)')
     if row_mask is None and col_mask is None:
         U_o_x, ss, WT_x_i = xnp.linalg.svd(M_o_i, full_matrices=False)
     else:
         row_mask, col_mask = (np.ones(size, dtype=bool) if m is None else m for m, size in zip((row_mask, col_mask), M_o_i.shape[-2:]))
+        M_o_i = M_o_i * (row_mask[..., :, None] & col_mask[..., None, :])
         U_o_x, ss, WT_x_i = linalg.pad_safe_svd(M_o_i, row_mask, col_mask)
     if out_mask is not None:
         U_o_x = U_o_x * out_mask[..., None, :]
-    R_x_i = xnp.einsum('...x,...xi->...xi', ss, WT_x_i)
+    R_x_i = xnp.einsum('...x,...xi->...xi', ss, WT_x_i)     # exactly 0 where i is not real, so tt_supercore needs no masking
     new_tt = xnp.einsum('...aib,...xi->...axb', tt_supercore, R_x_i)
     new_tk = U_o_x.swapaxes(-1, -2)
     return new_tk, new_tt
@@ -226,21 +239,23 @@ def ut3_down_orthogonalize_tucker_cores(
 
 
 def up_orthogonalize_tt_supercores(
-        tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',      real='(mn[i], N[i])')],  # assumed masked
+        tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',      real='(mn[i], N[i])')],
         tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(rL, n, rR)', real='(mrL[i], mn[i], mrR[i+1])')],
 
-        row_mask:  Optional[NDArray] = None,  # bool, broadcastable to (d,)+C+(rL*rR,); True = real (a,b) slot
-        col_mask:  Optional[NDArray] = None,  # bool, broadcastable to (d,)+C+(n,); True = real rank slot
-        out_mask:  Optional[NDArray] = None,  # bool, broadcastable to (d,)+C+(min(rL*rR,n),); real output slots
+        row_mask:  Optional[Annotated[NDArray, Spec(tags='bool', shape='(d,)+~C+(ab,)')]] = None,             # the pairs of bond slots, ab = rL rR
+        col_mask:  Optional[Annotated[NDArray, Spec(tags='bool', shape='(d,)+~C+(n,)', value='mn')]] = None,  # the rank slots
+        out_mask:  Optional[Annotated[NDArray, Spec(tags='bool', shape='(d,)+~C+(m,)', value='mm')]] = None,  # the new rank slots, m = min(rL rR, n)
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', shape='(d,)+C+(m, N)',      real='(mm[i], N[i])')],              # m[i] = min(rL[i] rR[i+1], n[i])
     Annotated[NDArray, Spec(name='U', shape='(d,)+C+(rL, m, rR)', real='(mrL[i], mm[i], mrR[i+1])')],  # up-orthogonal
 ]:
-    """Bare batched TT-up SVD on supercores (assumes masked input): the TT mode index becomes orthonormal
+    """Bare batched TT-up SVD on supercores: the TT mode index becomes orthonormal
     over the bonds, the remainder pushed down into the Tucker core. The SVD core of
     :py:func:`ut3_up_orthogonalize_tt_cores`; also reused by the orthogonal-representation sweep
     (``fv_conversions.t3_orthogonal_representations`` via ``ufv_conversions``), which manages its own ranks/masks afterward.
-    The masks are as in :py:func:`down_orthogonalize_tucker_supercores`; each one left out (``None``) says that every slot is real."""
+    The masks are as in :py:func:`down_orthogonalize_tucker_supercores`: the cores are read through them, and each one left out (``None``) says that
+    every slot is real. ``row_mask`` is over the pairs ``(a, b)`` of bond slots, flattened with ``b`` running fastest. The mode has no mask here: a mode
+    slot that is padding stays padding."""
     match_types(up_orthogonalize_tt_supercores, locals())
     use_jax = tree_contains_jax((tucker_supercore, tt_supercore))
     xnp, _, _ = get_backend(True, use_jax)
@@ -248,17 +263,20 @@ def up_orthogonalize_tt_supercores(
     stack = tt_supercore.shape[1:-3]
     rL, n, rR = tt_supercore.shape[-3:]
     H_ab_i = tt_supercore.swapaxes(-1, -2).reshape((d,) + stack + (rL * rR, n))
+    _require_width(row_mask, rL * rR, 'up_orthogonalize_tt_supercores: the width of row_mask is rL rR')
+    _require_width(out_mask, min(rL * rR, n), 'up_orthogonalize_tt_supercores: the width of out_mask is min(rL rR, n)')
     if row_mask is None and col_mask is None:
         U_ab_x, ss, WT_x_i = xnp.linalg.svd(H_ab_i, full_matrices=False)
     else:
         # pad-safe: sigma~0 completions stay off the padded (a,b)/rank slots
         row_mask, col_mask = (np.ones(size, dtype=bool) if m is None else m for m, size in zip((row_mask, col_mask), H_ab_i.shape[-2:]))
+        H_ab_i = H_ab_i * (row_mask[..., :, None] & col_mask[..., None, :])
         U_ab_x, ss, WT_x_i = linalg.pad_safe_svd(H_ab_i, row_mask, col_mask)
     if out_mask is not None:
         U_ab_x = U_ab_x * out_mask[..., None, :]
     x = ss.shape[-1]
     new_tt = U_ab_x.reshape((d,) + stack + (rL, rR, x)).swapaxes(-1, -2)   # (d,)+stack+(rL,x,rR)
-    C_x_i = xnp.einsum('...x,...xi->...xi', ss, WT_x_i)
+    C_x_i = xnp.einsum('...x,...xi->...xi', ss, WT_x_i)                    # exactly 0 where i is not real, so tucker_supercore needs no masking
     new_tk = xnp.einsum('...xi,...io->...xo', C_x_i, tucker_supercore)     # (d,)+stack+(x,N)
     return new_tk, new_tt
 

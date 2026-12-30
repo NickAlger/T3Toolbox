@@ -835,7 +835,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   frame, a limitation. Vectors at one frame, each sent to a frame of its own, were allowed by the signature and refused by an error about the shape of a mask; the refusal now says
   which stacks fit.
 - **`down_orthogonalize_tucker_supercores` and `up_orthogonalize_tt_supercores` read each mask that is left out as "every slot is real"**, whichever others are given. A `row_mask` without a
-  `col_mask` gave another tensor, and a `col_mask` or an `out_mask` without a `row_mask` was ignored.
+  `col_mask` gave another tensor, and a `col_mask` or an `out_mask` without a `row_mask` was ignored. They read the cores through the masks, where junk in padded slots
+  reached the result unless the caller had zeroed it, and refuse a mask of another dtype or shape.
 - **`utv_corewise_inner` refuses an `n_stack` above the number of stack axes**, with a `ValueError`. It summed one axis too few and could return an array with a core axis in it.
 - **The gauge and orthogonality residuals take an edge of rank 0, or stored at width 0**, on both layers: `gauge_residual`, `is_gauged`, `t3_orthogonality_residual`,
   `ut3_orthogonality_residual`. A maximum over no entries raised.
