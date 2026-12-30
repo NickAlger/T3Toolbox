@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A uniform fit whose end sites cost 1 × n × r: findings and a prototype</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+td.num { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>A uniform fit whose end sites cost 1 × n × r</h1>
+<p class="meta">For Nick. 2026-12-30. What the investigation of the "hybrid" object found, the prototype in
+a scratch folder outside the repository, and what is yours to decide. Nothing in T3Toolbox was changed. Of the files this page names, only
+<code>three_pieces.py</code> is kept in this unit's folder (<code>prototype/background/</code>); the others stayed in the scratch folder.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the three decisions in the <a href="#decisions">last table</a>. The first is
+the important one: I did not build a hybrid object, because the work that grows with the number of samples can be saved
+without one. <strong>Added later the same day:</strong> decisions 2 and 3 were overtaken by your idea of doing this inside the
+engine, which was tried on a copy: <a href="report_engine_2026-12-30.html">report_engine_2026-12-30.html</a>.</p>
+
+<nav><a href="#summary">Summary</a><a href="#idea">The idea</a><a href="#questions">Your questions</a><a href="#built">What was built</a>
+<a href="#messages">The messages</a><a href="#measured">Measurements</a><a href="#geometry">The geometry in pieces</a>
+<a href="#limits">Limitations</a><a href="#noticed">Noticed</a><a href="#decisions">Decisions</a></nav>
+
+<h2 id="summary">Summary</h2>
+<p>You asked for the smallest set of functions that lets manifold Newton-CG fit a T3 whose first and last TT cores are
+<code>1 × n × r</code> and <code>r × n × 1</code>, with a uniform middle, reusing the library on segments that exchange messages.</p>
+<p>In a fit, only the sampling engine's work grows with the number of samples <code>W</code>. The frame, the gauge projection,
+the retraction and the lift cost the same whatever <code>W</code> is. So the point stays an ordinary uniform T3 with its masks, and
+only the engine's query is cut in three: the first site, the middle sites, the last site, as pieces that exchange the engine's
+own messages. That is one function with the contract of <code>fit_variables</code>. The library's <code>newton_cg</code>, its
+geometries and its retraction then run unchanged.</p>
+<p>It works: Gauss-Newton and the exact Hessian, the apply, entries and probe kinds, with jets, under <code>jax.jit</code>, with no
+compilation when ranks change at the same padded widths. The values agree with the library's to rounding (1e-15), and a whole
+fit takes the same steps. At three sites a Hessian product is 2.1 to 3 times faster, at four about 1.6, at six 1.3.</p>
+
+<h2 id="idea">The idea in one picture</h2>
+<pre><code>  the point, as today: a uniform T3 with masks        what the engine is given, inside one call
+  TT supercore (d, r, n, r), legs with one real slot
+
+      G - G G G G G - G                                 A            M               Z
+      |   | | | | |   |                               site 0     sites 1..d-2     site d-1
+      B   B B B B B   B                              1 × n × r     r × n × r      r × n × 1
+                                                     ragged,       uniform        ragged,
+                                                     one site      supercores     one site
+                                                           a →               ← z
+                                                           ← m_l           m_r →          messages, W × r each</code></pre>
+<p>A boundary leg closed with ones is the sum over its slots, so an end core <code>r × n × r</code> with its leg closed is a core
+<code>1 × n × r</code>. The engine never sees masks on either layout: its caller masks what goes in and what comes out. So a
+ragged one-site piece holding padded cores is an ordinary engine input, and its shapes depend on the padded widths alone.
+The pieces are cut from the masked supercores inside the call and exist nowhere else.</p>
+
+<h2 id="questions">Your questions, answered</h2>
+<table>
+<thead><tr><th>Question</th><th>Answer</th><th>How it was checked</th></tr></thead>
+<tbody>
+<tr><td>Can the end pieces be uniform, with a frame of widths <code>rL = 1</code>, <code>rR = r</code>?</td>
+<td>No. Such a frame is a valid chain of length 1, but it is not site 0 of the larger chain. Its doubled core
+<code>[[L, H], [0, R]]</code> has right leg <code>1 ⊕ r</code> and the middle's left leg is <code>r ⊕ r</code>. The second blocks plug
+(the term <code>H[0] R R …</code>). The first block carries <code>L[0] L[1] … H[i] …</code> for every <code>i ≥ 1</code>, and through a
+<code>1 × n × 1</code> core those terms see bond 1 at rank 1. The uniform layout stores <code>L</code> and <code>R</code> square; only
+<code>U</code> and <code>H</code> may be <code>rL × n × rR</code>.</td>
+<td>The engine's own type for a uniform frame (<code>_ARGUMENT_TYPES['widths', …]</code>).</td></tr>
+<tr><td>Ragged end cores have no padded slots; does that force a recompile at every rank change?</td>
+<td>Not for sampling. The engine takes every slot as real on both layouts, so a ragged piece with padded cores, masked by the
+caller, is one program for all ranks. The problem is real only for the QR and SVD functions, which this design does not run on
+pieces.</td>
+<td>One compiled program served two rank patterns (<code>_cache_size() == 1</code>); a fit at other ranks reported 0.00 s of compiling.</td></tr>
+<tr><td>How do real slots match at the seam?</td>
+<td>There is no seam between objects. Bonds 1 and <code>d-1</code> are interior bonds of one uniform frame, masked once before it is
+cut. A message is a <code>W × r</code> array; what it holds at a slot that is not real meets zeros in the next piece.</td>
+<td>Junk in every padded slot changes no output.</td></tr>
+<tr><td>Objective, gradient, Gauss-Newton product</td>
+<td>The engine on three pieces, with messages. For apply and entries the middle piece is called once.</td>
+<td>Against dense tensors, and against the library's <code>fit_variables</code> for every kind and name.</td></tr>
+<tr><td>The full Hessian</td>
+<td>Works. The curvature block <code>Kp</code> is computed on the pieces of the point <code>(D, G)</code> rather than of the frame: an
+outgoing message with a raw direction is defined on a corewise point, and a frame piece's centers are not the point's cores at a
+cut. The lift and its transpose are the library's, on the uniform frame.</td>
+<td><code>Kp</code> against a mixed second difference of dense tensors; exact-mode fits equal to the library's.</td></tr>
+<tr><td>Linear algebra on tangents, gauge projection, orthogonalization</td>
+<td>The library's, unchanged: the objects are uniform.</td><td>—</td></tr>
+<tr><td>The T3-SVD of the retraction in two stages of three steps, with <code>assume_orthogonal=True</code></td>
+<td>Not needed in this design. It does work: both stages are recurrences with a matrix carried along the chain, and the carry
+crosses the two seams. See <a href="#geometry">below</a> for what the library lacks to do it on masked pieces.</td>
+<td>Ragged, numpy: the truncation in three pieces equals the whole chain's <code>t3svd</code> and <code>tv_retract</code> to 3e-15, at a
+truncation error of 9%.</td></tr>
+</tbody>
+</table>
+
+<h2 id="built">What was built, and how to see it working</h2>
+<table>
+<thead><tr><th>File</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>three_pieces.py</code> (320 lines)</td><td>The prototype. <code>fit_variables(frame, batch, want, plan, …)</code> with the library
+function's arguments and values; <code>PiecesPlan</code>, the library's <code>Plan</code> as a subclass that selects it;
+<code>install()</code>, which points the library's fitting module at it for the session (the library's files are untouched).</td></tr>
+<tr><td><code>test_three_pieces.py</code></td><td>Eleven checks: the definition on dense tensors (misfit, gradient, Gauss-Newton product,
+curvature block); the library's values for every kind, name, form of the call and with or without held variables; junk in the padding;
+samples in chunks; whole Newton runs; one compiled program for two rank patterns.</td></tr>
+<tr><td><code>explore/e1</code> to <code>e7</code></td><td>The steps of the investigation, runnable: messages between ragged pieces (e1, e2), a whole
+fit under <code>jit</code> with both plans (e5), timings of single queries (e6, results in the <code>.txt</code> files), the retraction's truncation in
+three pieces (e7).</td></tr>
+<tr><td><code>lib/</code></td><td>A copy of <code>t3toolbox</code> at commit <code>ed08206fc</code>, so that the runs did not depend on a tree other
+sessions were changing. The checks also pass against the repository at <code>9af3710ca</code>.</td></tr>
+</tbody>
+</table>
+<pre><code>cd SCRATCH                                              # the scratch folder, with lib/ a copy of t3toolbox at ed08206fc
+PY=python
+PYTHONPATH=$PWD/lib:$PWD $PY -m pytest test_three_pieces.py -q                              # 11 checks, half a minute
+PYTHONPATH=$PWD/lib:$PWD $PY explore/e5_newton_jax.py 3 30 12 10 20000 apply exact          # a fit under jit, both plans
+PYTHONPATH=$PWD/lib:$PWD $PY explore/e7_retraction_in_pieces.py                             # the truncation in three pieces</code></pre>
+<p>A fit, as a user of the backend writes it. Only the plan differs from today:</p>
+<pre><code>import three_pieces
+three_pieces.install()
+x, stats = newton_cg(UT3ManifoldGeometryOps(shape), batch, (cores, masks),
+                     hessian='exact', use_jit=True, plan=three_pieces.PiecesPlan())</code></pre>
+
+<h2 id="messages">What the function does: the messages</h2>
+<p>A message is the engine's <code>BoundaryMessage</code>: its plain part, and the parts that move with a direction (dot) or with a
+seed (tilde). A piece sends through <code>'outgoing_left'</code> and <code>'outgoing_right'</code>, and receives through
+<code>incoming_right</code> and <code>incoming_left</code>. A and Z are one site each, so their calls are cheap; what matters is how often
+M is called.</p>
+<table>
+<thead><tr><th>Kind</th><th>Query</th><th>Calls, in order</th><th>M is called</th></tr></thead>
+<tbody>
+<tr><td rowspan="3">apply, entries</td><td>the build: <code>f</code>, <code>g</code></td>
+<td>A and Z send their plain parts. M computes <code>f</code>, its block of <code>g</code> and the residual, and sends its plain parts,
+which are kept with the model. A and Z make their blocks from the residual M hands them.</td><td>once</td></tr>
+<tr><td><code>JtJp</code></td><td>A and Z send plain and dot parts. M computes <code>Jp</code>, the seed and its block. A and Z make their
+blocks from that seed and the kept plain parts.</td><td>once, sending nothing</td></tr>
+<tr><td><code>Kp</code></td><td>The same on the pieces of the point, but an end needs M's dot part too, so M sends.</td><td>once</td></tr>
+<tr><td>probe</td><td>a block (<code>g</code>, <code>JtJp</code>, <code>Kp</code>)</td>
+<td>A piece's seed is its own modes' residual, known only once it has the plain and dot parts, and the tilde part carries that
+seed. So: M sends plain and dot parts and keeps what it computed (<code>Jp</code>, or its dot sweeps); A and Z send all their parts; M
+again, with what it kept handed back as <code>held</code>; then A and Z.</td><td>twice, the second time without repeating a sweep</td></tr>
+</tbody>
+</table>
+<p>What the model holds is a tuple: a <code>HeldVariables</code> for each piece, chosen by the plan's <code>hold</code> as the library chooses
+them, and the two plain parts M sent.</p>
+
+<h2 id="measured">Measurements</h2>
+<p>One query of a model under <code>jax.jit</code>, milliseconds, later calls. <code>N = 30</code>, padded widths <code>n = r = 12</code>, ranks 10,
+<code>W = 20000</code>, float64, one CPU thread, each plan in its own process. The laptop was busy with other sessions: repeats agree
+to about 10%, and the figures are for the ratio, not the absolute time.</p>
+<table>
+<thead><tr><th>Kind</th><th>Sites</th><th>Query</th><th>Library</th><th>Three pieces</th><th>Ratio</th><th>If the TT work of the two ends were free of the factor r: d / (d − 2 + 2/r)</th></tr></thead>
+<tbody>
+<tr><td rowspan="9">apply</td><td rowspan="3">3</td><td>build (<code>f</code>, <code>g</code>)</td><td class="num">167</td><td class="num">92</td><td class="num">1.8</td><td class="num" rowspan="3">2.6</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">249</td><td class="num">115</td><td class="num">2.2</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">620</td><td class="num">247</td><td class="num">2.5</td></tr>
+<tr><td rowspan="3">4</td><td>build</td><td class="num">219</td><td class="num">147</td><td class="num">1.5</td><td class="num" rowspan="3">1.85</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">320</td><td class="num">197</td><td class="num">1.6</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">819</td><td class="num">483</td><td class="num">1.7</td></tr>
+<tr><td rowspan="3">6</td><td>build</td><td class="num">316</td><td class="num">277</td><td class="num">1.1</td><td class="num" rowspan="3">1.4</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">448</td><td class="num">347</td><td class="num">1.3</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">1311</td><td class="num">973</td><td class="num">1.35</td></tr>
+<tr><td rowspan="6">probe</td><td rowspan="3">3</td><td>build</td><td class="num">420</td><td class="num">167</td><td class="num">2.5</td><td class="num" rowspan="3">2.6</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">551</td><td class="num">257</td><td class="num">2.1</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">1681</td><td class="num">557</td><td class="num">3.0</td></tr>
+<tr><td rowspan="3">4</td><td>build</td><td class="num">566</td><td class="num">305</td><td class="num">1.9</td><td class="num" rowspan="3">1.85</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">738</td><td class="num">476</td><td class="num">1.55</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">2300 to 2700</td><td class="num">1230 to 1630</td><td class="num">about 1.7</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>What</th><th>Measured</th></tr></thead>
+<tbody>
+<tr><td>A whole fit, 3 sites, apply, 5 Newton steps, after compiling</td><td>Gauss-Newton 4.8 s → 2.6 s (a CG iteration 322 → 150 ms). Exact 11.2 s → 5.2 s (825 → 304 ms). The same final
+loss to seven digits, the same CG iteration counts.</td></tr>
+<tr><td>Other ranks at the same padded widths</td><td>0.00 s of compiling, with either plan.</td></tr>
+<tr><td>The first call of a query (compiling and running), separate processes</td><td>The same to a third more: for apply at 3 sites 1.0, 1.25, 1.9 s against 0.9, 1.15, 1.95 s; at 6 sites 1.1, 1.4, 2.6 s
+against 1.5, 1.75, 3.4 s.</td></tr>
+<tr><td>The geometry, per call</td><td>Retraction 9 to 26 ms, frame 2.5 to 9 ms at these widths (37 ms and 9 ms at widths 20). In the fits above the retraction
+was 1 to 3% of the run and the frame at most 1%.</td></tr>
+</tbody>
+</table>
+<h3>Reading them</h3>
+<p>A step of a sweep at a middle site costs a multiple of <code>W r² n</code>, and at an end site the same multiple of
+<code>W r n</code>; the Tucker work, <code>W N n</code> per site, is the same everywhere. So the gain is largest at three sites and falls
+towards 1 as sites are added, as you expected.</p>
+<p>The prototype stays under the last column for two reasons that come from speaking to the engine only through its public
+names. The plain part of an outgoing message is computed again on every call that sends (one more step through an end of M).
+And when M must send a part to an end, it runs a sweep that the whole chain does not need in that form: the plain right sweep at
+the build, the unseeded right dot sweep for <code>Kp</code> of apply. The first version also did this for <code>JtJp</code> of apply, which
+left almost no gain at six sites (1.1); handing the ends the seed removed it. One ratio is above the last column: the column
+counts multiplications in the TT cores, not memory traffic or the Tucker work.</p>
+<p>The geometry does not depend on <code>W</code>, and a product does. At three sites a retraction costs as much as one
+Gauss-Newton product at about 1,000 samples, where that problem has about 2,000 unknowns; and a Newton step makes many products
+for one retraction. On a
+GPU an SVD is slower relative to a contraction than on a CPU, and that was not measured:
+<code>newton_cg(timing=True)</code> reports <code>trial_retraction</code> and <code>frame</code> for a real run.</p>
+
+<h2 id="geometry">The geometry in pieces: what it would take</h2>
+<p>This is the part I did not build. Its saving is at most the end sites' share of the frame and the retraction, which were
+under 4% of a fit above. What each operation would need:</p>
+<table>
+<thead><tr><th>Operation</th><th>On three pieces</th><th>What the library lacks for it today</th></tr></thead>
+<tbody>
+<tr><td>Retraction (T3-SVD of <code>x + v</code>)</td>
+<td>The doubled chain already cuts into pieces of the same form (<code>utv_to_ut3</code> has both blocks on every leg). Stage 1,
+Z then M then A: orthogonalize, and pass what is left of a piece's first core into the last core of the piece on its left.
+Stage 2, A then M then Z: truncate, and pass the remainder across each seam. M's two stages are the library's
+(<code>tt_right_orthogonalize</code>, <code>t3svd(assume_orthogonal=True)</code>).</td>
+<td>A function on a piece keeps its legs: it does not hand over a remainder, and a T3-SVD never truncates a leg. So the four
+steps at the seams are single-core SVDs written by hand. On the uniform layer they need masks and <code>pad_safe_svd</code> on
+rectangular cores, and the end sites' Tucker steps likewise (the uniform step functions assume <code>r × n × r</code>).</td></tr>
+<tr><td>The frame at a point</td><td>The same two sweeps, left and right, with a carry across each seam, then the up cores.</td>
+<td>As above; and the end step that makes <code>L[d-1]</code> and <code>R[0]</code> belongs to the true ends only.</td></tr>
+<tr><td>Gauge projection</td><td>Site by site.</td>
+<td><code>utv_orthogonal_gauge_projection</code> leaves the last TT coordinate of the chain it is given unprojected. For a piece that
+is not the chain's last, that core must be projected too.</td></tr>
+<tr><td>The lift of the exact Hessian</td><td>Not looked at in detail: its factors are per site, with small inverses on the real slots.</td><td>—</td></tr>
+</tbody>
+</table>
+
+<h2 id="limits">Limitations of the prototype</h2>
+<table>
+<thead><tr><th>Limitation</th><th>What happens</th><th>To lift it</th></tr></thead>
+<tbody>
+<tr><td>No stack of base points or directions (<code>C = K = ()</code>)</td><td>A stacked frame raises.</td><td>Sum and broadcast on the right axes in the cut and the join; small.</td></tr>
+<tr><td>Three sites or more</td><td>With fewer, the library's function runs.</td><td>Two sites: A and Z exchange directly.</td></tr>
+<tr><td>Boundary legs</td><td>Written for any closed leg (the sum over its slots, and a block that is the same on every slot of the leg), tested with one real
+slot, which is what a fit has.</td><td>—</td></tr>
+<tr><td>What an exact model holds</td><td><code>nu_L</code> and the names made from it are not held, whatever the plan's <code>hold</code> says (the default does not hold them either).</td>
+<td>A second record for the point's pieces.</td></tr>
+<tr><td>Not run</td><td>A batch split over devices (<code>mesh</code>), single precision, the first-order optimizers, a regularizer, shared factors. The plan's other
+settings are passed to every engine call; chunks were checked.</td><td>—</td></tr>
+<tr><td>Private names of the library used</td><td><code>fitting._masked_coordinates</code>, <code>_masked_cores</code>, <code>_masked_data</code>, and
+<code>sampling_variables._closure_facts</code> to choose what to hold as the library does.</td><td>In the library these are neighbours.</td></tr>
+</tbody>
+</table>
+
+<h2 id="noticed">Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Why it may matter</th></tr></thead>
+<tbody>
+<tr><td>Through public names, a piece cannot hand its neighbour a seeded sweep for apply (no tilde part is sent for apply and
+entries), and cannot send from held chains without recomputing the plain step.</td>
+<td>These are the prototype's whole overhead. Doing the first and the last step of each sweep on closed end cores inside the
+engine, outside the scan, has none of it, and would serve every caller of the engine, not only fits.</td></tr>
+<tr><td>At minimal ranks with closed legs, <code>n[0] = r[1]</code> and <code>n[d-1] = r[d-1]</code>: both are the rank of the same unfolding.
+<code>L[0]</code> is then a square orthogonal matrix and the gauged <code>H[0]</code> is zero.</td>
+<td>The end TT cores carry nothing the end Tucker cores do not. A format with the end Tucker cores attached directly to the
+chain's legs would cost <code>W N r</code> at an end. It is another object, and it does not cover non-minimal ranks; an observation only.</td></tr>
+<tr><td>The uniform layout cannot hold a one-site piece with legs of different widths as a frame or a point.</td>
+<td>It is why the end pieces are ragged. If uniform end pieces were ever wanted, the type of a uniform frame would have to
+grow, which I would not do for this.</td></tr>
+<tr><td>The laptop timings moved by a factor of two with the other sessions' load.</td>
+<td>Every figure above is from repeats that agree; anything about a GPU is unmeasured.</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Should there be a hybrid object, with its own frame, gauge and retraction in three pieces, or should the point stay
+a uniform T3 and only the engine's queries be cut?</td>
+<td>Keep the point uniform. Every sample-scaling cost is saved, no class or geometry is added, and the optimizers are unchanged.</td>
+<td>The hybrid object. It also saves the end sites' share of the frame and the retraction, under 4% of a fit as measured on a
+CPU. It needs masked single-core steps at the seams for each geometric operation, which the library does not have: several
+hundred lines, in the part of the library where silent wrong answers have come from. Timings on a GPU at three or four sites
+could change this, if the retraction turns out to be a large share there.</td>
+<td>None. The engine part is the same in both, and the geometry could be added on top later.</td></tr>
+<tr><td>2</td><td>Where should the saving live in the library: beside <code>fit_variables</code>, through messages, as prototyped; or
+inside the engine, whose sweeps would take their first and last step on closed end cores?</td>
+<td>Inside the engine, when it is next opened: it gives the full gain with no repeated calls, to every sampling function. If the
+speed is wanted before then, merge the prototype's function as a setting of the plan: it gets most of the possible gain on
+Hessian products, less on the build of a model, and touches no existing code path.</td>
+<td>Only the prototype's route, for good. It keeps the engine as it is, at the price of the overheads above and about 250 lines
+that know the engine's message rules.</td>
+<td>The prototype's route: one function and one setting to delete. The engine's route: a change to its drivers, harder to back out.</td></tr>
+<tr><td>3</td><td>If it is merged as a setting of the plan: what is it called, and is it on by default?</td>
+<td>A boolean field of <code>Plan</code>, off by default. "Pieces" is the library's word for chains that exchange messages, so
+something like <code>ends_as_pieces</code>; the name is yours. It fits the plan's contract: memory and time change, the numbers only
+by rounding.</td>
+<td>On whenever the layout is uniform and there are three sites or more, with no setting. Fewer choices for a user, but it
+changes a default, and compiling a query takes up to a third longer.</td>
+<td>A rename, or flipping a default.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

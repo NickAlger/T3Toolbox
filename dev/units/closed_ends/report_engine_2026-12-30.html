@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closed ends inside the engine: a trial on a copy</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+td.num { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Closed ends inside the engine: a trial on a copy</h1>
+<p class="meta">For Nick. 2026-12-30, second page; the first is <a href="report_2026-12-30.html">report_2026-12-30.html</a>. Your idea of making
+the saving an implementation detail of the sampling engine, tried on a copy of the library in a scratch folder outside the repository. Nothing in T3Toolbox was changed. In this unit's folder the
+change and its scripts are under <code>prototype/</code>: the page's <code>explore/</code> is <code>prototype/</code>, <code>prototype/checks/</code> or
+<code>prototype/timings/</code> here.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the three decisions in the <a href="#decisions">last table</a>: the name of the
+setting, its default, and whether this becomes a unit of work. It works, it is small, and the middle sites run exactly as before.</p>
+
+<nav><a href="#summary">Summary</a><a href="#statement">The statement</a><a href="#change">The change</a><a href="#checks">Checks</a>
+<a href="#timings">Timings</a><a href="#not">Where it does not apply</a><a href="#library">For the library</a><a href="#decisions">Decisions</a></nav>
+
+<h2 id="summary">Summary</h2>
+<p>On the uniform layout, an end of the chain that is closed by one vector for every sample has that vector contracted into the
+cores of its site before the rows run. The site then has a leg of size 1, and the step through it costs <code>W n r</code> where it
+cost <code>W r n r</code>. The middle sites go through the engine's own map and scan, unchanged. No object, class or public function
+is added; one setting turns it off.</p>
+<p>The change is about 120 lines in <code>sampling_variables.py</code>, comments included, nearly all in the driver <code>_run</code> and
+four small helpers. The declared graph, the rules and the steps are untouched. Every public variable of every kind agrees with the
+setting off to rounding, and with the dense reference. A Hessian product is 2.25 to 3.1 times faster at three sites, about 1.6
+at four and 1.3 at six, the same as the three-piece prototype for apply and a little behind it for probe. Compiling one engine
+program takes 1.1 to 1.8 times as long; over a whole Newton run that was 0 to 2.8 s more, and the first run was not slower in
+total in any case measured.</p>
+
+<h2 id="statement">The statement</h2>
+<p>At an end closed by a vector <code>b</code>, the same for every sample, every vector the engine puts on that leg is a multiple of
+<code>b</code>, a different one for each sample: the plain start of a sweep is <code>b</code>, a seeded start is the seed times <code>b</code>, and
+the dot and tilde starts are zero. So <code>b</code> can be taken out of those vectors and put into the end site's cores:</p>
+<pre><code>  a TT core at the end site, its leg on the end bond:   G[0][a, i, c]  →  Σ_a b[a] G[0][a, i, c]        shape 1 × n × r
+  a chain's entry on the end bond:                      v(w) = c(w) b  →  c(w) = v(w) · e,  e = b / (b·b)   shape W × 1
+  a block of the end core, on the way out:              slim block     →  b ⊗ slim block                shape r × n × r</code></pre>
+<p>It reads no mask and no rank, so it holds for a leg with any number of real slots, and a change of ranks or of the leg's real
+size compiles nothing. What is returned keeps the leg: a chain's entry on it is the wide start, as before.</p>
+
+<h2 id="change">The change</h2>
+<table>
+<thead><tr><th>Where</th><th>What</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td><code>_Ends</code>, <code>_closed_end</code></td><td>Which ends qualify, decided from the form of the boundary arguments and from <code>want</code>, and their
+pair <code>(b, e)</code>.</td><td>about 35 lines, half docstring</td></tr>
+<tr><td><code>_on_axis</code>, <code>_at_site</code></td><td>A row's read at site <code>i</code> with an end's vector taken out: a TT core's end leg contracted with
+<code>b</code>, a chain's entry on the end bond with <code>e</code>. Which reads have such a leg is read off the names, with the engine's
+own <code>_letter</code> and <code>_BOND_OFFSET</code>.</td><td>about 35 lines</td></tr>
+<tr><td><code>_run</code>, a sweep</td><td>The first step is taken on the end site's reads; the scan then runs over the other sites, with the same body.</td><td>9 lines</td></tr>
+<tr><td><code>_run</code>, a site row</td><td>The end sites that the row touches are run on their own and the map runs over the others; a block of a TT
+core's shape is multiplied back onto the whole leg. A row that reads nothing on an end bond (<code>xi</code>, <code>z</code>, the Tucker blocks)
+runs over all sites as before.</td><td>19 lines</td></tr>
+<tr><td><code>_run</code>, the step beyond a chain, and the two closing steps of apply</td><td>The same reads; a closing step is given the vector of
+ones of size 1.</td><td>8 lines</td></tr>
+<tr><td>The entry, <code>computed_names</code>, the call in chunks</td><td>The argument <code>close_ends_first=True</code>, passed on to the call made on each
+chunk.</td><td>8 lines</td></tr>
+<tr><td><code>fitting.Plan</code>, <code>fit_variables</code></td><td>A field of the plan, handed to the engine.</td><td>4 lines</td></tr>
+</tbody>
+</table>
+<p>The sweep, as it reads in the copy. <code>start</code> is the wide start, computed as today; <code>at</code> gives the reads at one site:</p>
+<pre><code>end = ends.left if at_start else ends.right
+if end is not None:                                     # the first step on the end site's own cores, then the others
+    site = 0 if at_start else d - 1
+    first = body(_on_axis(start, end[1], -1, xnp), at(site, rule.reads, args))[0]
+    if at_start:
+        rest = [xscan(body, first, tuple(arg[1:-1] for arg in args))[1][0]] if d &gt; 2 else []
+        return xnp.concatenate([start[None], first[None]] + rest)
+    ...
+if at_start:                                            # an end that does not qualify: as before
+    return xprepend(start, xscan(body, start, tuple(arg[:-1] for arg in args))[1][0])</code></pre>
+<p>The whole change is <code>explore/engine_change.diff</code>; <code>explore/make_engine_copy.py</code> applies it to a fresh copy of the snapshot.</p>
+
+<h2 id="checks">How it was checked</h2>
+<table>
+<thead><tr><th>Check</th><th>Against</th><th>Cases</th><th>Largest relative difference</th></tr></thead>
+<tbody>
+<tr><td><code>explore/e9_engine_reference.py</code></td><td>The dense reference module, a function for each variable</td>
+<td>2,406 comparisons of a variable: probe, apply, entries, with jets; 1, 2 and 4 sites; ends closed by ones and by a random vector; <code>rL ≠ rR</code>,
+<code>nD ≠ nU</code></td><td class="num">9e-15</td></tr>
+<tr><td><code>explore/e8_engine_on_off.py</code></td><td>The same engine with the setting off</td>
+<td>6,920 comparisons: every public name of every kind, at a frame and at a point; 1, 2, 3 and 5 sites; a stack of directions, a stack of base points,
+blocks that keep the sample axes</td><td class="num">4e-15</td></tr>
+<tr><td><code>explore/e13_engine_stacks.py</code></td><td>The setting off</td>
+<td>5,190 comparisons: the stacks <code>K</code> and <code>C</code> together, a <code>C</code> stack with one closing vector, two axes of <code>K</code> or of <code>C</code>; and a closing
+vector of zeros, a full weight</td><td class="num">3e-15</td></tr>
+<tr><td><code>e9</code>, second part</td><td>The setting off</td>
+<td>324 comparisons with one end only: a vector for each sample, a message, or an open leg at the other; outgoing messages wanted; held variables made
+with the setting one way and handed back the other</td><td class="num">4e-15</td></tr>
+<tr><td><code>explore/e10_engine_jax.py</code></td><td>The setting off, through <code>fit_variables</code> with masks</td>
+<td>Under <code>jax.jit</code>: plain, sites at once, samples in chunks; two rank patterns at one set of widths; four kinds</td><td class="num">8e-16</td></tr>
+<tr><td>the same script</td><td>A count of compiled programs</td><td>Four plans and two rank patterns: four programs, so a rank change compiles nothing</td><td>—</td></tr>
+<tr><td>the same script</td><td>The library's <code>newton_cg</code> with the setting off</td><td>Apply and probe, Gauss-Newton and exact: the same CG iteration counts and final
+losses</td><td class="num">3e-14 (tensors)</td></tr>
+</tbody>
+</table>
+<p>A counter confirmed that the end sites did run on their own cores in these checks (22,695 contractions of a closing vector).</p>
+
+<h2 id="timings">Timings</h2>
+<p>One query of a model under <code>jax.jit</code>, milliseconds, later calls; <code>N = 30</code>, padded widths 12, ranks 10, <code>W = 20000</code>, float64,
+one CPU thread, each variant in its own process, on a quiet machine. Each figure is the mean of two runs that agree within 3%.</p>
+<table>
+<thead><tr><th>Kind</th><th>Sites</th><th>Query</th><th>Setting off</th><th>Setting on</th><th>Ratio</th><th>Three-piece prototype</th></tr></thead>
+<tbody>
+<tr><td rowspan="9">apply</td><td rowspan="3">3</td><td>build (<code>f</code>, <code>g</code>)</td><td class="num">122</td><td class="num">53</td><td class="num">2.3</td><td class="num">61</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">173</td><td class="num">77</td><td class="num">2.25</td><td class="num">79</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">439</td><td class="num">157</td><td class="num">2.8</td><td class="num">161</td></tr>
+<tr><td rowspan="3">4</td><td>build</td><td class="num">166</td><td class="num">107</td><td class="num">1.55</td><td class="num">105</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">230</td><td class="num">140</td><td class="num">1.65</td><td class="num">141</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">597</td><td class="num">342</td><td class="num">1.75</td><td class="num">325</td></tr>
+<tr><td rowspan="3">6</td><td>build</td><td class="num">240</td><td class="num">185</td><td class="num">1.3</td><td class="num">198</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">331</td><td class="num">256</td><td class="num">1.3</td><td class="num">250</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">913</td><td class="num">676</td><td class="num">1.35</td><td class="num">690</td></tr>
+<tr><td rowspan="9">probe</td><td rowspan="3">3</td><td>build</td><td class="num">308</td><td class="num">116</td><td class="num">2.65</td><td class="num">109</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">397</td><td class="num">167</td><td class="num">2.4</td><td class="num">162</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">1215</td><td class="num">387</td><td class="num">3.1</td><td class="num">378</td></tr>
+<tr><td rowspan="3">4</td><td>build</td><td class="num">426</td><td class="num">274</td><td class="num">1.55</td><td class="num">224</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">538</td><td class="num">348</td><td class="num">1.55</td><td class="num">329</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">1694</td><td class="num">1007</td><td class="num">1.7</td><td class="num">812</td></tr>
+<tr><td rowspan="3">6</td><td>build</td><td class="num">645</td><td class="num">505</td><td class="num">1.3</td><td class="num">470</td></tr>
+<tr><td><code>JtJp</code></td><td class="num">821</td><td class="num">648</td><td class="num">1.25</td><td class="num">617</td></tr>
+<tr><td><code>JtJp</code> and <code>Kp</code></td><td class="num">2632</td><td class="num">1968</td><td class="num">1.35</td><td class="num">1845</td></tr>
+</tbody>
+</table>
+
+<h3>Compiling</h3>
+<table>
+<thead><tr><th>What</th><th>Setting off</th><th>Setting on</th></tr></thead>
+<tbody>
+<tr><td>Compiling one engine program (first call less a later call), apply, 3 sites: build, <code>JtJp</code>, exact</td><td>0.45, 0.50, 0.71 s</td><td>0.51, 0.60, 0.96 s</td></tr>
+<tr><td>The same, apply, 6 sites</td><td>0.47, 0.50, 0.74 s</td><td>0.63, 0.70, 1.19 s</td></tr>
+<tr><td>The same, probe, 4 sites</td><td>0.57, 0.59, 1.11 s</td><td>0.80, 0.99, 1.96 s</td></tr>
+</tbody>
+</table>
+<p>A whole <code>newton_cg</code> run of five Newton steps under <code>use_jit</code>, each setting in its own process:</p>
+<table>
+<thead><tr><th>Problem</th><th>Setting</th><th>First run</th><th>of which compiling</th><th>A later run</th><th>A CG iteration</th></tr></thead>
+<tbody>
+<tr><td rowspan="2">apply, 3 sites, Gauss-Newton, <code>W = 20000</code></td><td>off</td><td class="num">10.2 s</td><td class="num">7.3 s</td><td class="num">2.7 s</td><td class="num">175 ms</td></tr>
+<tr><td>on</td><td class="num">9.4 s</td><td class="num">7.6 s</td><td class="num">1.4 s</td><td class="num">89 ms</td></tr>
+<tr><td rowspan="2">apply, 3 sites, exact, <code>W = 20000</code></td><td>off</td><td class="num">15.8 s</td><td class="num">9.6 s</td><td class="num">5.8 s</td><td class="num">430 ms</td></tr>
+<tr><td>on</td><td class="num">13.3 s</td><td class="num">10.2 s</td><td class="num">2.6 s</td><td class="num">161 ms</td></tr>
+<tr><td rowspan="2">probe, 4 sites, exact, <code>W = 20000</code></td><td>off</td><td class="num">31.5 s</td><td class="num">10.8 s</td><td class="num">20.2 s</td><td class="num">1671 ms</td></tr>
+<tr><td>on</td><td class="num">26.9 s</td><td class="num">13.6 s</td><td class="num">12.7 s</td><td class="num">1029 ms</td></tr>
+<tr><td rowspan="2">apply, 3 sites, Gauss-Newton, <code>W = 500</code></td><td>off</td><td class="num">8.3 s</td><td class="num">7.7 s</td><td class="num">0.4 s</td><td class="num">6.9 ms</td></tr>
+<tr><td>on</td><td class="num">8.3 s</td><td class="num">7.7 s</td><td class="num">0.2 s</td><td class="num">2.6 ms</td></tr>
+</tbody>
+</table>
+<p>The final losses were the same in each pair, and a run at other ranks with the same widths compiled nothing with either setting.</p>
+
+<h3>Reading them</h3>
+<table>
+<thead><tr><th>Question</th><th>What the figures say</th></tr></thead>
+<tbody>
+<tr><td>The gain</td><td>As large as the prototype's for apply. At three sites a product is 2.25 to 3.1 times faster, and the gain falls with the number of sites
+as before, since two sites of <code>d</code> are relieved.</td></tr>
+<tr><td>The cost in compiling</td><td>Real per program: 1.1 to 1.8 times as long, 0.06 to 0.85 s more here, because a row has up to two more instances beside the body of
+its scan. Over a whole run most compiling is the geometry's, so the run compiled 0 to 26% longer (0 to 2.8 s). In these four runs the first run was not
+slower in total with the setting on, even at 500 samples. It would be for a run short enough: a few products at a small <code>W</code> with many sites.</td></tr>
+<tr><td>Behind the prototype for probe at 4 and 6 sites</td><td>By 5 to 25%. I do not know why. I guessed the copies made when the middle sites are sliced out of every
+array a row reads; a variant that read the middle sites by number, with no slice, gave the same times, so that is not it, and the variant is gone. The
+prototype holds the middle's variables as arrays of their own; the engine keeps every variable one array over all sites, which is what was asked.</td></tr>
+</tbody>
+</table>
+
+<h2 id="not">Where it does not apply</h2>
+<table>
+<thead><tr><th>An end that is</th><th>What happens</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>closed by <code>'ones'</code>, or by one vector for all samples</td><td>the vector goes into the end cores first</td><td>—</td></tr>
+<tr><td>closed by a vector for each sample, or given a message</td><td>as before</td><td>there is no one vector to take out</td></tr>
+<tr><td>open</td><td>as before</td><td>what is returned has the leg as an axis, at its width</td></tr>
+<tr><td>asked for an outgoing message</td><td>as before</td><td>the message is a vector on that leg</td></tr>
+</tbody>
+</table>
+<p>Each end is decided on its own, from the form of the arguments, so the decision is part of what a compiled program already depends
+on. The ragged layout and the setting off run the lines that are in the library today. With one site, the site is both ends; with two
+there is no middle; both are among the checks.</p>
+
+<h2 id="library">What a change to the library would still need</h2>
+<table>
+<thead><tr><th>Item</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>The other callers of the engine</td><td>The sampling functions (<code>ut3_apply</code>, <code>ut3_probe</code>, the tangent sampling, the frontend methods) call the engine with its
+default, so they gain as they are. Whether each also takes the setting, as some take <code>compiled=</code>, is a small interface question.</td></tr>
+<tr><td>The plan's own tools</td><td><code>measured_plan</code> tries settings by timing; this one could be among them. The plan's docstring and the plans how-do-I page.</td></tr>
+<tr><td>Tests in the suite</td><td>The two scripts here, as tests: the dense reference with ends closed by a vector and by ones at 1, 2 and 3 sites or more; one end only; the
+count of compiled programs; a case in <code>tests/test_dispatch.py</code>. The tests that count contraction strings should not move: no string is added.</td></tr>
+<tr><td>Docs</td><td>A paragraph in the engine's module docstring (written in the copy), the sampling page's section on how a call runs, the changelog.</td></tr>
+<tr><td>Not looked at</td><td>A batch split over devices; single precision; edge weights.</td></tr>
+</tbody>
+</table>
+<p>If this goes in, the three-piece prototype of the first page is not needed in the library. It remains a second route to the same
+numbers until then.</p>
+
+<h2 id="decisions">Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>What is the setting called? In the copy it is <code>close_ends_first</code>, a working name.</td>
+<td>Keep a name that says what happens in the library's own words: closing a leg is contracting it with its vector, and here that is done first.
+<code>close_ends_first</code> does that.</td>
+<td>A name from the cost side, such as <code>ends_at_their_size</code>. It needs "size" explained, where the leg's real size is exactly what the engine
+does not know.</td>
+<td>A rename of one argument and one field.</td></tr>
+<tr><td>2</td><td>Is it on by default? You asked for a way to turn it off, which I read as on.</td>
+<td>On. Every uniform call with closed legs then runs faster with no change by the user, and the numbers move by rounding only.</td>
+<td>Off, to be asked for in a plan. Nothing changes for anyone until they ask, at the price that most fits never get it.</td>
+<td>Flipping one default; with it on, the first call of each engine program compiles up to 1.8 times as long.</td></tr>
+<tr><td>3</td><td>Does this become a unit of work for the library now, or wait for the next time the engine's drivers are opened?</td>
+<td>A small unit of its own, after the work in progress on the uniform layer: the change is local to <code>_run</code>, the dense reference is its
+oracle, and it does not depend on the other planned engine work.</td>
+<td>Fold it into the later work on running the sites at once, which touches the same driver. One pass over the driver instead of two, and a longer wait.</td>
+<td>None: the copy and its checks stay in the scratch folder either way.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

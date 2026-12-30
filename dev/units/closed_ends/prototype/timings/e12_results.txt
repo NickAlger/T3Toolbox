@@ -1,0 +1,40 @@
+d = 3, N = 30, padded widths n = r = 12, W = 20000, apply, gauss_newton, close_ends_first off
+  first run (compiles)           10.2 s  compile    7.3 s  CG iterations   5  per CG iteration  190.41 ms   final loss 1.817467e+08
+  again (best of 3)               2.7 s  compile    0.0 s  CG iterations   5  per CG iteration  174.60 ms   final loss 1.817467e+08
+  other ranks, same widths        2.6 s  compile    0.0 s  CG iterations   5  per CG iteration  175.93 ms   final loss 4.031113e+07
+     compile seconds at the new ranks: 0.00
+d = 3, N = 30, padded widths n = r = 12, W = 20000, apply, gauss_newton, close_ends_first on
+  first run (compiles)            9.4 s  compile    7.6 s  CG iterations   5  per CG iteration  102.66 ms   final loss 1.817467e+08
+  again (best of 3)               1.4 s  compile    0.0 s  CG iterations   5  per CG iteration   88.68 ms   final loss 1.817467e+08
+  other ranks, same widths        1.4 s  compile    0.0 s  CG iterations   5  per CG iteration   92.50 ms   final loss 4.031113e+07
+     compile seconds at the new ranks: 0.00
+d = 3, N = 30, padded widths n = r = 12, W = 20000, apply, exact, close_ends_first off
+  first run (compiles)           15.8 s  compile    9.6 s  CG iterations   6  per CG iteration  455.48 ms   final loss 3.494464e+08
+  again (best of 3)               5.8 s  compile    0.0 s  CG iterations   6  per CG iteration  430.25 ms   final loss 3.494464e+08
+  other ranks, same widths        6.2 s  compile    0.0 s  CG iterations   7  per CG iteration  430.08 ms   final loss 9.321645e+07
+     compile seconds at the new ranks: 0.00
+d = 3, N = 30, padded widths n = r = 12, W = 20000, apply, exact, close_ends_first on
+  first run (compiles)           13.3 s  compile   10.2 s  CG iterations   6  per CG iteration  184.75 ms   final loss 3.494464e+08
+  again (best of 3)               2.6 s  compile    0.0 s  CG iterations   6  per CG iteration  161.41 ms   final loss 3.494464e+08
+  other ranks, same widths        2.7 s  compile    0.0 s  CG iterations   7  per CG iteration  162.60 ms   final loss 9.321645e+07
+     compile seconds at the new ranks: 0.00
+d = 4, N = 30, padded widths n = r = 12, W = 20000, probe, exact, close_ends_first off
+  first run (compiles)           31.5 s  compile   10.8 s  CG iterations   6  per CG iteration 1712.98 ms   final loss 1.137881e+13
+  again (best of 3)              20.2 s  compile    0.0 s  CG iterations   6  per CG iteration 1671.04 ms   final loss 1.137881e+13
+  other ranks, same widths       18.8 s  compile    0.0 s  CG iterations   5  per CG iteration 1707.58 ms   final loss 2.007487e+12
+     compile seconds at the new ranks: 0.00
+d = 4, N = 30, padded widths n = r = 12, W = 20000, probe, exact, close_ends_first on
+  first run (compiles)           26.9 s  compile   13.6 s  CG iterations   6  per CG iteration 1070.37 ms   final loss 1.137881e+13
+  again (best of 3)              12.7 s  compile    0.0 s  CG iterations   6  per CG iteration 1029.31 ms   final loss 1.137881e+13
+  other ranks, same widths       11.8 s  compile    0.0 s  CG iterations   5  per CG iteration 1053.02 ms   final loss 2.007487e+12
+     compile seconds at the new ranks: 0.00
+d = 3, N = 30, padded widths n = r = 12, W = 500, apply, gauss_newton, close_ends_first off
+  first run (compiles)            8.3 s  compile    7.7 s  CG iterations  23  per CG iteration    9.56 ms   final loss 5.188532e+04
+  again (best of 3)               0.4 s  compile    0.0 s  CG iterations  23  per CG iteration    6.85 ms   final loss 5.188532e+04
+  other ranks, same widths        0.4 s  compile    0.0 s  CG iterations  22  per CG iteration    7.28 ms   final loss 8.704823e+04
+     compile seconds at the new ranks: 0.00
+d = 3, N = 30, padded widths n = r = 12, W = 500, apply, gauss_newton, close_ends_first on
+  first run (compiles)            8.3 s  compile    7.7 s  CG iterations  23  per CG iteration    4.80 ms   final loss 5.188532e+04
+  again (best of 3)               0.2 s  compile    0.0 s  CG iterations  23  per CG iteration    2.64 ms   final loss 5.188532e+04
+  other ranks, same widths        0.2 s  compile    0.0 s  CG iterations  22  per CG iteration    2.69 ms   final loss 8.704823e+04
+     compile seconds at the new ranks: 0.00
