@@ -1296,8 +1296,6 @@ def continuation_ranks(
         n_chunk:      int   = 1,                # rank increment added to each grown edge
         kappa_guard:  float = 1e12,             # absolute safety cap: never grow an edge with kappa_i >= this
         max_grow:     Optional[int] = None,     # cap on #edges grown per call (None = all eligible)
-        rtol:         Optional[float] = None,   # go on from the numerical rank of each edge at this tolerance,
-        atol:         Optional[float] = None,   #   relative or absolute, instead of its structural rank
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
@@ -1308,11 +1306,8 @@ def continuation_ranks(
     ragged function, :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks`, which gives the same ranks.
 
     The edges with room are those whose spectrum is well conditioned beside the worst one, and they grow by ``n_chunk``. If nothing grows there is
-    nothing to go on with: the ranks are maximal, or every edge is worse conditioned than ``kappa_guard``. Without a tolerance, that is so exactly if no new rank is
+    nothing to go on with: the ranks are maximal, or every edge is worse conditioned than ``kappa_guard``. That is so exactly if no new rank is
     larger than that of the masks: minimal ranks then come back unchanged, and surplus ranks lower. The boundary legs keep their sizes.
-
-    With ``rtol`` or ``atol`` the ranks grow from the numerical ranks. Each edge has the singular values ``s`` of the full tensor, as a matrix between the two sides of the
-    edge, and its numerical rank is the least ``k`` whose tail ``||s[k:]||`` is below ``max(atol, rtol * ||s||)``, and at least 1, also for the zero tensor.
 
     New ranks may be larger than the padded widths, ``x.n`` and ``x.r``. Then make room first, with ``x.widened(n=, r=)`` and ``masks.widened(n=, r=)``. :py:func:`resize`
     pads ``x`` with zeros to the new ranks, and :py:func:`~t3toolbox.fitting.augmented_start` makes a better start for the next fit.
@@ -1336,7 +1331,7 @@ def continuation_ranks(
     """
     match_types(continuation_ranks, locals())
     safety.check_numerical_properties(continuation_ranks, locals(), sharing=sharing)
-    return ut3_svd.ut3_continuation_ranks(x.supercores, x.shape, _given(x, masks).data, tau, n_chunk, kappa_guard, max_grow, rtol, atol, sharing)
+    return ut3_svd.ut3_continuation_ranks(x.supercores, x.shape, _given(x, masks).data, tau, n_chunk, kappa_guard, max_grow, sharing)
 
 
 def resize(

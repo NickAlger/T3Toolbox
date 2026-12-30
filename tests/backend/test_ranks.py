@@ -36,23 +36,6 @@ class TestEdgeConditionNumbers(unittest.TestCase):
         self.assertTrue(np.isinf(kappa_tucker[1]))
 
 
-class TestNumericalRank(unittest.TestCase):
-    def test_the_least_rank_whose_tail_is_below_the_tolerance(self):
-        """``||s[r:]|| < max(atol, rtol ||s||)`` holds at the numerical rank ``r`` and not below it."""
-        s = np.array([4.0, 3.0, 0.4, 0.3, 0.01])
-        for rtol, atol in ((0.09, None), (0.11, None), (None, 0.45), (None, 0.55), (0.11, 1e-3), (1e-3, 0.55)):
-            tol = max((rtol or 0.0) * np.linalg.norm(s), atol or 0.0)
-            expected = min(r for r in range(6) if np.linalg.norm(s[r:]) < tol)
-            with self.subTest(rtol=rtol, atol=atol):
-                self.assertEqual(ranks.numerical_rank(s, rtol=rtol, atol=atol), expected)
-
-    def test_the_floor(self):
-        """At least 1, also of zeros and where the tolerance is above everything; without a tolerance, all of them."""
-        s = np.array([4.0, 3.0])
-        self.assertEqual([ranks.numerical_rank(0 * s, rtol=0.1), ranks.numerical_rank(0 * s, atol=0.1), ranks.numerical_rank(s, atol=9.0),
-                          ranks.numerical_rank(s), ranks.numerical_rank(0 * s)], [1, 1, 1, 2, 2])
-
-
 class TestComputeContinuationRanks(unittest.TestCase):
     def test_selective_growth_by_conditioning(self):
         # mode 1 is ill-conditioned (kappa_max) so it is NOT grown; every other edge is far below

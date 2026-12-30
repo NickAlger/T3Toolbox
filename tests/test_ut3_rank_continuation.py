@@ -106,7 +106,7 @@ class TestContinuationRanks(unittest.TestCase):
 
     def test_the_ragged_proposal(self):
         for number, a in enumerate(self.iterates()):
-            for options in ({}, {'tau': 1.5}, {'tau': 1.0, 'max_grow': 1}, {'n_chunk': 2, 'tau': 2.0}, {'kappa_guard': 5.0}, {'rtol': 1e-2}, {'atol': 1e-3, 'tau': 2.0}):
+            for options in ({}, {'tau': 1.5}, {'tau': 1.0, 'max_grow': 1}, {'n_chunk': 2, 'tau': 2.0}, {'kappa_guard': 5.0}):
                 with self.subTest(number=number, options=options):
                     want = a.continuation_ranks(**options)
                     self.assertEqual(ut3.continuation_ranks(*ut3.from_t3(a), **options), want)

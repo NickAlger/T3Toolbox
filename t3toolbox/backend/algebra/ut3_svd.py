@@ -878,8 +878,6 @@ def ut3_continuation_ranks(
         n_chunk:      int = 1,
         kappa_guard:  float = 1e12,
         max_grow:     Optional[int] = None,
-        rtol:         Optional[float] = None,   # go on from the numerical_rank of each edge at this tolerance,
-        atol:         Optional[float] = None,   #   relative or absolute
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
@@ -889,8 +887,6 @@ def ut3_continuation_ranks(
     """The ranks to go on with in a rank continuation, from the spectra of this T3: :py:func:`~t3toolbox.backend.algebra.ranks.compute_continuation_ranks` of its
     T3-SVD, whose padded spectra are read through the masks here. A decision on the host, so the masks must have values. New ranks above the padded widths are
     given as they are: the caller widens.
-
-    With ``rtol`` or ``atol`` each spectrum of the full tensor, but those of the two legs, is first cut to its :py:func:`~t3toolbox.backend.algebra.ranks.numerical_rank`.
 
     Examples
     --------
@@ -909,6 +905,4 @@ def ut3_continuation_ranks(
     _, (tucker_mask, tt_mask), ss_tucker, ss_tt = ut3svd(cores, shape, masks, sharing=sharing)
     ss_tucker = [s[m] for s, m in zip(ss_tucker, tucker_mask)]
     ss_tt = [s[m] for s, m in zip(ss_tt, tt_mask)]
-    ss_tucker = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tucker]
-    ss_tt[1:-1] = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tt[1:-1]]
     return ranks.compute_continuation_ranks(shape, ss_tucker, ss_tt, tau=tau, n_chunk=n_chunk, kappa_guard=kappa_guard, max_grow=max_grow, sharing=sharing)

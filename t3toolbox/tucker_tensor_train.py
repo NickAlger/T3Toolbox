@@ -5357,12 +5357,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def continuation_ranks(
             self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing')],  # no stack: a limitation
 
-            tau:          float = 10.0,            # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
-            n_chunk:      int   = 1,               # rank increment added to each grown edge
-            kappa_guard:  float = 1e12,            # absolute safety cap: never grow an edge with kappa_i >= this
-            max_grow:     Optional[int] = None,    # cap on #edges grown per call (None = all eligible)
-            rtol:         Optional[float] = None,  # go on from the numerical rank of each edge at this tolerance,
-            atol:         Optional[float] = None,  #   relative or absolute, instead of its structural rank
+            tau:          float = 10.0,          # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
+            n_chunk:      int   = 1,             # rank increment added to each grown edge
+            kappa_guard:  float = 1e12,          # absolute safety cap: never grow an edge with kappa_i >= this
+            max_grow:     Optional[int] = None,  # cap on #edges grown per call (None = all eligible)
 
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Tuple[
@@ -5383,15 +5381,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
         The worst edge is the one with the largest condition number. A last singular value of zero, or of the size of
         rounding, makes its edge the worst: that edge keeps its rank, and every other edge below ``kappa_guard`` grows.
 
-        The ranks to grow from are, by default, the minimal ranks of ``self``: its core ranks, if these are minimal. With ``rtol`` or
-        ``atol`` they are the numerical ranks. Each edge has the singular values ``s`` of the full tensor, as a matrix between the two sides
-        of the edge, and its numerical rank is the least ``r`` whose tail ``||s[r:]||`` is below ``max(atol, rtol * ||s||)``, and at least 1,
-        also for the zero tensor. The condition number is then ``s[0] / s[r-1]``.
+        The ranks to grow from are the minimal ranks of ``self``, the largest that cores of these shapes can achieve: its core ranks, if these are
+        minimal. At an edge of minimal rank ``r`` the condition number is ``s[0] / s[r-1]``, where ``s`` are the singular values of the tensor as
+        a matrix between the two sides of the edge. It does not matter that ``self`` stores larger ranks, or that its numerical ranks
+        are smaller. At the zero tensor every condition number counts as 1, so every edge grows.
 
         ``kappa_guard`` is an absolute conditioning safety net (see the backend function): when **no**
-        edge is below it, nothing grows, as when the ranks are already maximal, and the continuation should stop. Without a tolerance, nothing
+        edge is below it, nothing grows, as when the ranks are already maximal, and the continuation should stop. Nothing
         grew exactly if no new rank is larger than that of ``self``. If the ranks of ``self`` are minimal, they then come back unchanged;
-        surplus ranks come back lower. With a tolerance the new ranks do not show it, since they start from lower ones. Defined for
+        surplus ranks come back lower. Defined for
         a single (unstacked) T3 only.
 
         ``max_grow`` caps how many edges grow per call: ``None`` (default) grows every eligible edge at
@@ -5481,13 +5479,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             )
         safety.check_numerical_properties(TuckerTensorTrain.continuation_ranks, locals())
         _, ss_tucker, ss_tt = self.t3svd(sharing=sharing)
-        ss_tucker = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tucker]
-        inner_ss_tt = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tt[1:-1]]
         # The boundary legs keep their sizes: they belong to the environment. The rule reads a rank from the length of its spectrum, and the
         # T3-SVD reports fewer values at a leg that is wider than the network can fill, so the legs' spectra are padded to the legs' sizes.
         left_leg, right_leg = (np.concatenate([np.asarray(s), np.zeros(r - len(s), dtype=np.asarray(s).dtype)])
                                for s, r in ((ss_tt[0], self.tt_ranks[0]), (ss_tt[-1], self.tt_ranks[-1])))
-        ss_tt = [left_leg, *inner_ss_tt, right_leg]
+        ss_tt = [left_leg, *ss_tt[1:-1], right_leg]
         return ranks.compute_continuation_ranks(
             self.shape, ss_tucker, ss_tt,
             tau=tau, n_chunk=n_chunk, kappa_guard=kappa_guard, max_grow=max_grow, sharing=sharing)

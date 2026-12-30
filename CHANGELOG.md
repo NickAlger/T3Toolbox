@@ -68,8 +68,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   edges grow. With legs of size 1 nothing changes.
 - **`continuation_ranks`: an edge whose last singular value is zero is the worst edge**, as one where it is at rounding level was already. It was left out of the comparison, so a point just padded with
   zeros could get either of two proposals. Now every other edge below `kappa_guard` grows.
-- **`continuation_ranks` with `rtol` or `atol` reads the singular values of the full tensor at every edge**, for the numerical ranks and for the condition numbers, on both layers. They came from a
-  truncating sweep, and depended on its direction. New in the backend: `ranks.numerical_rank`.
+- **`continuation_ranks` has no `rtol` and `atol` any more**, on both layers. The ranks to grow from are the minimal ranks, what cores of these shapes can achieve, and the condition number of an edge is
+  `sigma_1 / sigma_r` at that rank. A small `sigma_r` says that the edge is badly conditioned and the others should grow; a tolerance that cut it away hid that.
 - **The raw uniform backend: functions of a uniform T3 without its masks.** `ut3_reverse`, `ut3_segment`, `ut3_concatenate`, `ut3_widened`, `ut3_stack` and `ut3_unstack` take
   and return `cores = (tucker_supercore, tt_supercore)`, in which every slot of the Tucker and TT edges is real, where they took and returned the whole `.data` (`ut3_unstack` returns a tree of
   such pairs, and `ut3_stack` takes one). **A function that reads the mode sizes takes `shape`, static integers, as an argument of its own**, after the arrays: `ut3_norm(cores, shape)`, one `shape`

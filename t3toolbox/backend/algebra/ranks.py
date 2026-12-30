@@ -24,7 +24,6 @@ from t3toolbox.backend.base.type_patterns import Spec, match_types
 __all__ = [
     't3_ranks',
     'compute_minimal_ranks',
-    'numerical_rank',
     'compute_continuation_ranks',
     'manifold_ranks',
     'oversampled_ranks',
@@ -401,31 +400,6 @@ def oversampled_ranks(
     return xnp.maximum(tucker_ranks, min_tucker), xnp.maximum(tt_ranks, min_tt)
 
 
-def numerical_rank(
-        singular_values:  Annotated[NDArray, Spec(shape='(k,)')],  # nonnegative, descending
-        rtol:             Optional[float] = None,                  # relative to ||singular_values||
-        atol:             Optional[float] = None,
-) -> int:
-    '''The numerical rank of a matrix with singular values ``s``: the least ``r`` whose tail ``||s[r:]||`` is below ``max(atol, rtol * ||s||)``.
-
-    This is the rank to which :py:func:`~t3toolbox.backend.base.linalg.truncated_svd` truncates. It is at least 1, also for a matrix of zeros. Without a
-    tolerance it is ``k``.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.algebra.ranks import numerical_rank
-    >>> s = np.array([4.0, 3.0, 0.4, 0.3])                                 # ||s|| is about 5, and the last two have norm 0.5
-    >>> print(numerical_rank(s, atol=0.45), numerical_rank(s, atol=0.55), numerical_rank(s, rtol=0.11), numerical_rank(0 * s, rtol=0.11))
-    3 2 2 1
-    '''
-    s = np.asarray(singular_values, dtype=float)
-    if (rtol is None and atol is None) or s.size == 0:
-        return s.size
-    tails = np.sqrt(np.cumsum(s[::-1] ** 2)[::-1])           # tails[r] = ||s[r:]||
-    if tails[0] == 0.0:
-        return 1
-    return max(1, int(np.sum(tails >= max(atol or 0.0, (rtol or 0.0) * tails[0]))))
-
-
 def _edge_condition_number(
         singular_values: Annotated[NDArray, Spec(shape='(k,)')],  # nonnegative, descending
 ) -> float:  # sigma_1 / sigma_k, with degenerate-edge conventions (see below)
@@ -541,9 +515,8 @@ def compute_continuation_ranks(
 
     The current ranks ``n_i = len(tucker_singular_values[i])`` and ``r_i = len(tt_singular_values[i])``
     are read off the provided singular values. These are meant to be the spectra of one tensor: those of ``t3svd()`` with no
-    truncation. To go on from the numerical ranks at a tolerance, cut each of them to its :py:func:`numerical_rank`, the two legs excepted. (A
-    truncating ``t3svd`` reports the spectra of the tensor as truncated so far, a different one at each edge.) If these ranks are not
-    minimal, as can happen when each edge is cut on its own, their minimal part (:py:func:`compute_minimal_ranks`) is what the rule starts from.
+    truncation. (A truncating ``t3svd`` reports the spectra of the tensor as truncated so far, a different one at each edge.) If these ranks are not
+    minimal, their minimal part (:py:func:`compute_minimal_ranks`) is what the rule starts from.
 
     .. warning::
         **Do not pass uniform (``ut3svd``) singular values here.** This is a ragged, host-side function
@@ -627,7 +600,7 @@ def compute_continuation_ranks(
                         'group has ONE spectrum s_g (t3svd(sharing=...) reports it at every group '
                         'mode); pass the grouped t3svd singular values' % (group, group[0], jj))
 
-    # the current ranks: the lengths of the spectra, without useless rank (numerical ranks can have some)
+    # the current ranks: the lengths of the spectra, without useless rank
     tucker_ranks, tt_ranks = compute_minimal_ranks(shape, s['n'], s['r'], sharing=sharing)
     kappa_tucker, kappa_tt = edge_condition_numbers([ss[:n] for ss, n in zip(tucker_singular_values, tucker_ranks)],
                                                     [ss[:r] for ss, r in zip(tt_singular_values, tt_ranks)])

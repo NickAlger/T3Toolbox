@@ -226,10 +226,9 @@ class TestTuckerTensorTrain(unittest.TestCase):
         np.random.seed(0)
         for tt_ranks in [(9, 2, 2, 1), (2, 2, 2, 7), (9, 2, 2, 7)]:
             x = t3.TuckerTensorTrain.randn((3, 5, 4), (2, 2, 2), tt_ranks)
-            for tolerance in ({}, {'rtol': 1e-8}):
-                with self.subTest(tt_ranks=tt_ranks, **tolerance):
-                    _, new_tt_ranks = x.continuation_ranks(**tolerance)
-                    self.assertEqual((new_tt_ranks[0], new_tt_ranks[-1]), (tt_ranks[0], tt_ranks[-1]))
+            with self.subTest(tt_ranks=tt_ranks):
+                _, new_tt_ranks = x.continuation_ranks()
+                self.assertEqual((new_tt_ranks[0], new_tt_ranks[-1]), (tt_ranks[0], tt_ranks[-1]))
 
     def test_continuation_ranks(self):
         import t3toolbox.backend.algebra.ranks as branks
@@ -3218,39 +3217,20 @@ class TestContinuationRanksOfTheTensor(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(t3.TuckerTensorTrain(*map(tuple, cores)).continuation_ranks(tau=1.5), ((4, 4, 4), (2, 4, 5, 3)))
 
-    def test_numerical_ranks(self):
-        """With a tolerance, the ranks start from the least ``k`` with ``||s[k:]|| < max(atol, rtol ||s||)`` at each edge, and ``kappa = s[0] / s[k-1]``, where
-        ``s`` are the singular values of the full tensor there, whatever is cut at the other edges. The legs are not cut. Modes that share a
-        factor are one edge."""
+    def test_surplus_ranks(self):
+        """Mode 0 stores rank 8, where its size allows 6. Its condition number is ``s[0] / s[5]``, and it starts from 6, which is full."""
         rng = np.random.default_rng(0)
-        n, r, can_grow = (5, 6, 5), (2, 5, 6, 3), np.array([True, True, True, False, True, True, False])
-        B = [np.logspace(0, -2, n[i])[:, None] * rng.standard_normal((n[i], N)) for i, N in enumerate((6, 7))]
-        B, G = (B[0], B[1], B[0]), tuple(rng.standard_normal((r[i], n[i], r[i + 1])) for i in range(3))
-        x = t3.TuckerTensorTrain(B, G)
-        for sharing, groups in ((None, ()), ((0, 1, 0), ((0, 2),))):
-            ss = sum(edge_singular_values(chain(B, G), groups), [])
-            norms = [np.linalg.norm(s) for s in ss]
-            tail = 0.1 * float(norms[1])
-            for rtol, atol in ((0.03, None), (0.1, None), (0.2, None), (None, tail), (1e-3, tail), (0.1, 1e-3 * tail)):
-                tolerances = [max(atol or 0.0, (rtol or 0.0) * norm) for norm in norms]
-                ranks = np.array([sum(np.linalg.norm(s[k:]) >= tol for k in range(len(s))) for s, tol in zip(ss, tolerances)])
-                ranks[[3, 6]] = 2, 3
-                self.assertGreater(np.sum(ranks < np.array(n + r)), 2)
-                kappa = np.array([s[0] / s[k - 1] for s, k in zip(ss, ranks)])
-                worst = kappa[can_grow].max()
-                grown = ranks + (can_grow & (kappa < worst / 1.2))
-                self.assertTrue(np.any(grown > ranks))
-                for name, options, expected in (('the ranks', dict(kappa_guard=1.0), ranks), ('the growth', dict(tau=1.2), grown)):
-                    with self.subTest(name, sharing=sharing, rtol=rtol, atol=atol):
-                        new = x.continuation_ranks(rtol=rtol, atol=atol, sharing=sharing, **options)
-                        np.testing.assert_array_equal(np.concatenate(new), expected)
-
-    def test_numerical_ranks_of_zero(self):
-        """They are 1, though a tensor of zeros has no singular value above the tolerance. No edge may grow here, so they are what comes back."""
-        zero = t3.TuckerTensorTrain.zeros((6, 7, 8), (3, 4, 3), (2, 3, 4, 3))
-        for tolerance in (dict(rtol=0.1), dict(atol=0.1)):
-            with self.subTest(**tolerance):
-                self.assertEqual(zero.continuation_ranks(kappa_guard=1.0, **tolerance), ((1, 1, 1), (2, 1, 1, 3)))
+        n, r = (8, 4, 3), (2, 3, 4, 3)
+        B = tuple(rng.standard_normal((n[i], N)) for i, N in enumerate((6, 7, 8)))
+        G = tuple(rng.standard_normal((r[i], n[i], r[i + 1])) for i in range(3))
+        ranks, can_grow = np.array([6, 4, 3, *r]), np.array([False, True, True, False, True, True, False])
+        kappa = np.array([s[0] / s[k - 1] for s, k in zip(sum(edge_singular_values(chain(B, G)), []), ranks)])
+        in_order = np.sort(kappa[can_grow])
+        self.assertGreater(kappa[0], in_order[-1])                                   # mode 0 is the worst edge
+        for k, cut in enumerate(np.sqrt(in_order[:-1] * in_order[1:]), start=1):
+            with self.subTest(k=k):
+                new = t3.TuckerTensorTrain(B, G).continuation_ranks(tau=kappa[0] / cut)
+                np.testing.assert_array_equal(np.concatenate(new), ranks + (can_grow & (kappa < cut)))
 
 
 class TestEntriesIndexSemantics(unittest.TestCase):

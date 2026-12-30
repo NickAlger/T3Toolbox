@@ -37,7 +37,8 @@ largest to the smallest *retained* singular value:
 
 So **grow only the well-conditioned edges** — those whose `κᵢ` is at least a factor `tau` below the worst
 edge's. An edge whose last singular value is zero or of the size of rounding has an infinite or a huge `κᵢ`: it is the worst edge, it
-keeps its rank, and every other edge below `kappa_guard` grows. (The boundary legs keep their sizes, and are left out of the comparison.) This brings all edges toward comparable conditioning, spending new ranks where they help. The
+keeps its rank, and every other edge below `kappa_guard` grows. (The boundary legs keep their sizes, and are left out of the comparison.) At the zero tensor every `κᵢ` counts as 1, and every edge
+grows. This brings all edges toward comparable conditioning, spending new ranks where they help. The
 proposed ranks are then made non-degenerate ("useless-rank removal", which only uses shape and ranks, no
 linear algebra), with a uniform bump as a fallback when every edge is already comparably conditioned (and
 to get off the ground from rank 1).
@@ -148,14 +149,12 @@ either mode. The default reference does not change — it depends only on the le
 so a cold and a warm start at the same level are measured against the same `‖g₀‖`.
 
 **When to stop.** Nothing grows when the structure is already maximal, or when every edge is too ill conditioned to grow
-safely (`kappa_guard` below). Then the ranks that `continuation_ranks` started from come back. Without a tolerance these are the
-minimal ranks of the point:
+safely (`kappa_guard` below). Then the ranks that `continuation_ranks` started from come back. These are the
+minimal ranks of the point, the largest that cores of its shapes can achieve, whatever its numerical ranks are:
 
 * If the point's ranks are minimal, as every proposal's are, they come back unchanged. The loop above tests for that.
 * A point with surplus ranks gets lower ones back, and `resize` to lower ranks cuts the cores, which can change the tensor. Remove the
   surplus first, with `X = X.t3svd()[0]`. (Of any point: nothing grew exactly if no new rank is larger than the point's.)
-* With `rtol` or `atol` the ranks start from the numerical ones, which can be lower than the point's, and the new ranks do not show
-  whether anything grew. Stop on the validation error or on a number of levels.
 
 ## Parameters
 
@@ -167,7 +166,6 @@ All are optional with sensible defaults; the only one you are likely to touch is
 | `n_chunk` | How much to grow each chosen edge per round (default `1`). |
 | `max_grow` | Cap on how many edges grow per round. `None` (default) grows all eligible edges at once; `max_grow=1` grows **one edge at a time** (the single best-conditioned edge with room) — pair with `tau=1.0` for the most conservative, finest-grained continuation. |
 | `kappa_guard` | An absolute conditioning safety net (default `1e12`): never grow an edge this ill-conditioned. It should fire only on genuine near-degeneracy. |
-| `rtol`, `atol` | By default the ranks grow from the minimal ranks of the iterate. Set these to grow from the numerical ranks instead: at each edge, the least `r` whose tail `‖s[r:]‖` is below `max(atol, rtol‖s‖)`, where `s` are the singular values of the full tensor at that edge. `κᵢ` is then `s[0] / s[r-1]`. A numerical rank is at least 1, also for the zero tensor. |
 
 ## Shared Tucker factors
 
@@ -281,7 +279,7 @@ blocks on both layers), so the round trip does not change where a level stops.
 ## Working on raw `.data` tuples (no frontend)
 
 `continuation_ranks` is a thin wrapper: it computes the iterate's T3-SVD, without truncation, and forwards the singular values
-to the backend, each cut to its `ranks.numerical_rank(s, rtol, atol)` where a tolerance is given. If you bypass the OO frontend, call the backend directly with singular values you already
+to the backend. If you bypass the OO frontend, call the backend directly with singular values you already
 have (e.g. from `t3svd`):
 
 ```python
