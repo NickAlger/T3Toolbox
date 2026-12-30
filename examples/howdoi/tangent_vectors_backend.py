@@ -10,7 +10,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/tangent_vectors.html
 import numpy as np
 import t3toolbox as t3t
 import t3toolbox.backend.base.corewise as cw
-from t3toolbox.backend.algebra import fv_conversions, fv_operations, ranks, t3_constructors, tv_operations
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, ranks, t3_constructors, t3_operations, tv_operations
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
@@ -46,7 +46,8 @@ x_new = tv_operations.tv_retract(frame, centers, cw.corewise_scale(u, 0.1))
 print([core.shape for core in x_new[1]])  # the TT cores keep the ranks of x
 
 new_frame = fv_conversions.t3_orthogonal_representations(x_new)[0]
-u_moved = tv_operations.tv_project_t3_onto_tangent_space(new_frame, tv_operations.tv_to_t3(frame, u))
+z = t3_operations.t3_squash_tails(tv_operations.tv_to_t3(frame, u), *tv_operations.tv_to_t3_boundaries(frame, u))
+u_moved = tv_operations.tv_project_t3_onto_tangent_space(new_frame, z)
 print(tv_operations.tv_gauge_residual(new_frame, u_moved) < 1e-12)
 
 us = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_coordinates_randn(shapes, (3,)))

@@ -5,8 +5,12 @@
 
 The tensor is the sum of the ``2 d`` chains that the reference module draws, each with one core replaced by a coordinate. ``tangent_to_dense`` contracts it.
 ``tangent_to_ut3`` gives it as one chain with two blocks on every edge: ``down`` and ``up`` on a Tucker edge, and on a bond ``left``, where the varied core
-is still to come, and ``right``, where it is passed. So a vector ``a`` on the left leg of the frame is ``(a, 0)`` on the left leg of the chain, and ``b`` on
-the right leg is ``(0, b)`` on the right one. ``tangent_to_ut3_boundaries`` gives these.
+is still to come, and ``right``, where it is passed. It is the coefficient of ε in ``(a + ε a')(X + ε dX)(b + ε b')``, with ``dX`` the tensor of the vector::
+
+    (a, a') chain (b', b)  =  a dX b  +  a' (R ... R) b  +  a (L ... L) b'        with the D under every L and R
+
+So a vector ``a`` on the left leg of the frame is ``(a, 0)`` on the left leg of the chain, and ``b`` on the right leg is ``(0, b)`` on the right one.
+``tangent_to_ut3_boundaries`` gives these.
 
 The tests of the chain close its legs with random vectors. Two sides linear in each vector that agree there agree for every slot of the two legs, with
 probability one.
@@ -150,6 +154,19 @@ class TestTangentToDense(unittest.TestCase):
                     ut3.tangent_to_dense(v, masks, **{side + '_boundary': vector})
 
 
+def dense_with_messages(v, masks, left, right):
+    """a dX b + a' (R ... R) b + a (L ... L) b', with ``left`` = (a, a') and ``right`` = (b', b), of shape ``K + C + (rL + rR,)``."""
+    rL, out = v.frame.rL, np.zeros(v.stack_shape + v.shape)
+    for s in np.ndindex(*v.stack_shape):
+        c = s[len(s) - len(v.frame.stack_shape):]
+        D, _, L, R = ref.frame_blocks(v.frame, masks, c)
+        mL, mR = masks.frame_left_mask[(slice(None),) + c], masks.frame_right_mask[(slice(None),) + c]
+        a, a_dot, b_dot, b = left[s][:rL], left[s][rL:], right[s][:rL], right[s][rL:]
+        out[s] = (ref.dense_tangent_element(v, masks, s, a, b) + np.einsum('a,a...b,b->...', a_dot[mR[0]], ref.chain(D, R), b[mR[-1]])
+                  + np.einsum('a,a...b,b->...', a[mL[0]], ref.chain(D, L), b_dot[mL[-1]]))
+    return out
+
+
 class TestTangentToUt3(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(1)
@@ -169,6 +186,41 @@ class TestTangentToUt3(unittest.TestCase):
         for name, v, masks in random_inputs(self.rng):
             with self.subTest(name):
                 self.assert_has_the_tensor_of(v, masks, masks)
+
+    def random_closing(self, v):
+        """(a, a') and (b', b), random at each place of the stack."""
+        return self.rng.standard_normal((2,) + v.stack_shape + (v.frame.rL + v.frame.rR,))
+
+    def test_messages_of_order_epsilon(self):
+        """Closed by (a, a') and (b', b), a dX b + a' (R ... R) b + a (L ... L) b'."""
+        for name, v, masks in random_inputs(self.rng):
+            with self.subTest(name):
+                left, right = self.random_closing(v)
+                assert_close(ref.dense(*ut3.tangent_to_ut3(v, masks), left, right), dense_with_messages(v, masks, left, right))
+
+    def test_a_message_of_order_epsilon_matters(self):
+        """(a, a') and (a, 0) give different tensors, and so do (b', b) and (0, b)."""
+        frame, masks = ref.random_frame(self.rng, legs=(2, 3))
+        v = ref.random_tangent(self.rng, frame, masks)
+        left, right = self.random_closing(v)
+        a, b = np.where(np.arange(len(left)) < frame.rL, left, 0.0), np.where(np.arange(len(right)) < frame.rL, 0.0, right)
+        y, y_masks = ut3.tangent_to_ut3(v, masks)
+        T = ref.dense(y, y_masks, a, b)
+        for name, other in [('left', ref.dense(y, y_masks, left, b)), ('right', ref.dense(y, y_masks, a, right))]:
+            with self.subTest(name):
+                self.assertGreater(np.linalg.norm(other - T), 0.01 * np.linalg.norm(T))
+
+    def test_pieces(self):
+        """The chains of the two pieces of a vector cut at an inner bond fit each other there, and joined they are the chain of the vector, whatever closes
+        the legs."""
+        frame, masks = ref.random_frame(self.rng, stack=(2,), legs=(2, 3))
+        v = ref.random_tangent(self.rng, frame, masks, (3,))
+        left, right = self.random_closing(v)
+        for cut in (1, 2):
+            with self.subTest(cut=cut):
+                (y0, m0), (y1, m1) = (ut3.tangent_to_ut3(v.segment(*modes), masks.segment(*modes)) for modes in ((0, cut), (cut, 3)))
+                y, y_masks = ut3.UT3Supercores.concatenate([y0, y1]), ut3.UT3Masks.concatenate([m0, m1])
+                assert_close(ref.dense(y, y_masks, left, right), dense_with_messages(v, masks, left, right))
 
     def test_every_slot_real(self):
         """masks=None: the same, where every slot of the arrays is real."""
@@ -198,7 +250,6 @@ class TestTangentToUt3(unittest.TestCase):
                     np.testing.assert_array_equal(bonds[0][..., :frame.rL], left[0])
                     np.testing.assert_array_equal(bonds[-1][..., frame.rL:], right[-1])
 
-    @unittest.expectedFailure   # at each end only the leg's own block is marked: the left leg in the first block, the right leg in the second
     def test_the_legs_have_both_blocks(self):
         """A boundary leg is a bond like any other: it has the real slots of left and of right, so that a message with two parts fits it."""
         frame, masks = ref.random_frame(self.rng, stack=(2,))
@@ -211,6 +262,57 @@ class TestTangentToUt3(unittest.TestCase):
         for name, v, masks, error in misfits(self.rng):
             with self.subTest(name), self.assertRaisesRegex(error, 'tangent_to_ut3'):
                 ut3.tangent_to_ut3(v, masks)
+
+
+class TestTangentToUt3OnPointLegs(unittest.TestCase):
+    """The tensor of the vector on the legs of the point: slot k of each leg is slot k of the frame's leg, and no slot after those is real."""
+
+    def setUp(self):
+        self.rng = np.random.default_rng(3)
+
+    def test_definition(self):
+        """Closed by a and b, the tensor of the vector closed by a and b. What is appended to them to fill the wider legs is junk."""
+        for name, v, masks in random_inputs(self.rng):
+            with self.subTest(name):
+                rL, rR = v.frame.rL, v.frame.rR
+                a, b = self.rng.standard_normal((2,) + v.stack_shape + (rL + rR,))
+                expected = np.zeros(v.stack_shape + v.shape)
+                for s in np.ndindex(*v.stack_shape):
+                    expected[s] = ref.dense_tangent_element(v, masks, s, a[s][:rL], b[s][:rR])
+                assert_close(ref.dense(*ut3.tangent_to_ut3_on_point_legs(v, masks), a, b), expected)
+
+    def test_masks(self):
+        """The legs have the real slots of the point's legs, and the other edges those of tangent_to_ut3."""
+        frame, masks = ref.random_frame(self.rng, stack=(2,), rL=5, rR=6)
+        v = ref.random_tangent(self.rng, frame, masks, (3,))
+        (_, chain_masks), (_, y_masks) = ut3.tangent_to_ut3(v, masks), ut3.tangent_to_ut3_on_point_legs(v, masks)
+        np.testing.assert_array_equal(y_masks.tucker_edge_mask, chain_masks.tucker_edge_mask)
+        np.testing.assert_array_equal(y_masks.tt_edge_mask[1:-1], chain_masks.tt_edge_mask[1:-1])
+        for leg, real in [(0, masks.frame_left_mask[0]), (-1, masks.frame_right_mask[-1])]:
+            np.testing.assert_array_equal(y_masks.tt_edge_mask[leg], np.broadcast_to(np.pad(real, ((0, 0), (0, 11 - real.shape[-1]))), (3, 2, 11)))
+
+    def test_open_legs(self):
+        """With open legs it is the dense tensor of the vector with open legs."""
+        frame, masks = ref.random_frame(self.rng, legs=(2, 3))
+        v = ref.random_tangent(self.rng, frame, masks)
+        assert_close(ut3.to_dense(*ut3.tangent_to_ut3_on_point_legs(v, masks), 'open', 'open'), ut3.tangent_to_dense(v, masks, 'open', 'open'))
+
+    def test_added_to_the_point(self):
+        """The point plus it is the T3 of x + dX, in one environment a, b."""
+        x, x_masks = ref.random_t3(self.rng, stack=(2,), legs=(2, 3))
+        p, masks = ut3.MANIFOLD.base_point(x, x_masks)
+        v = ut3.MANIFOLD.randn(p.frame, masks)
+        y, y_masks = ut3.tangent_to_ut3_on_point_legs(v, masks)
+        a, b = self.rng.standard_normal((2, y.r))
+        z, z_masks = x.direct_sum(y), x_masks.direct_sum(y_masks)
+        T = ref.dense(z, z_masks, np.concatenate([a[:x.r], a]), np.concatenate([b[:x.r], b]))
+        assert_close(T, ref.dense(x, x_masks, a[:x.r], b[:x.r]) + ref.dense_tangent(v, masks, a[:p.frame.rL], b[:p.frame.rR]))
+
+    def test_refuses_what_does_not_fit(self):
+        """v is a tangent vector, and the masks are those of its frame."""
+        for name, v, masks, error in misfits(self.rng):
+            with self.subTest(name), self.assertRaisesRegex(error, 'tangent_to_ut3_on_point_legs'):
+                ut3.tangent_to_ut3_on_point_legs(v, masks)
 
 
 class TestTangentToUt3Boundaries(unittest.TestCase):
@@ -245,6 +347,12 @@ class TestTangentToUt3Boundaries(unittest.TestCase):
         left, right = ut3.tangent_to_ut3_boundaries(ref.random_tangent(self.rng, frame, masks))
         assert_close(left, np.array([1.0, 1, 1, 0, 0, 0, 0]))
         assert_close(right, np.array([0.0, 0, 0, 1, 1, 1, 1]))
+
+    def test_default_closes_the_chain(self):
+        """Closed with the default vectors, the T3 of a vector is the tensor of the vector closed with ones."""
+        for name, v, masks in random_inputs(self.rng):
+            with self.subTest(name):
+                assert_close(ref.dense(*ut3.tangent_to_ut3(v, masks), *ut3.tangent_to_ut3_boundaries(v)), ref.dense_tangent(v, masks))
 
     def test_refuses_what_does_not_fit(self):
         """A closing vector has the width of the frame's leg, not of the chain's, and is one for all or one for each frame: not one for each vector. v is a

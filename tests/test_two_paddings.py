@@ -50,7 +50,8 @@ class TestTwoPaddings(unittest.TestCase):
         expected = manifold.MANIFOLD.retract(ragged, v).to_dense()
         x = UT3.from_t3(self.a, n=6, r=5, N=9)
         point = manifold.MANIFOLD.base_point(x)
-        moved = manifold.MANIFOLD.retract(point, manifold.MANIFOLD.project_ambient(point.frame, UT3.from_t3(v.to_t3())))
+        moved = manifold.MANIFOLD.retract(point, manifold.MANIFOLD.project_ambient(
+            point.frame, UT3.from_t3(v.to_t3().squash_tails(*v.to_t3_boundaries()))))
         np.testing.assert_allclose(moved.to_dense(), expected, atol=1e-10)
 
     def test_packed_vectors(self):

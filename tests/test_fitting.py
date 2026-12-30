@@ -159,7 +159,8 @@ def _dense(geometry, p, model):
     the pushforward at the point."""
     if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
         return p.to_dense()
-    return _at(model).pushforward(p).to_dense()
+    x = _at(model)
+    return x.pushforward(p).to_dense(*x.pushforward_boundaries(p))
 
 
 def _backend_geometry(geometry, x):
@@ -1375,7 +1376,7 @@ class TestExactLocalModel(unittest.TestCase):
 
                 def grad_at(t):                     # P_x grad f(R_x(t p)), as gauged coordinates at x's frame
                     g = t3m.MANIFOLD.riesz(model_at(m.retract(p * t)).gradient)      # the Riemannian gradient
-                    return t3m.MANIFOLD.project_ambient(m.frame, g.to_t3())
+                    return t3m.MANIFOLD.project_ambient(m.frame, g.to_t3().squash_tails(*g.to_t3_boundaries()))
 
                 fd = (grad_at(h) - grad_at(-h)) * (1.0 / (2.0 * h))
                 exact_err = _relerr_trees(_raw(t3m.MANIFOLD.riesz(m.hessian(p))), _raw(fd))   # covectors, by
@@ -1651,8 +1652,8 @@ class TestFiniteDifferenceHessianCheckInSafeMode(unittest.TestCase):
             Hp = M.riesz(mx.hessian(p))                                          # the covector's Riesz image
             for h in (1e-4, 1e-6):
                 with self.subTest(direction=name, h=h):
-                    gp = M.project_ambient(mx.frame, grad(model_at(M.retract(mx.base_point, p * h))).to_t3())
-                    gm = M.project_ambient(mx.frame, grad(model_at(M.retract(mx.base_point, p * (-h)))).to_t3())
+                    gp = M.transport(grad(model_at(M.retract(mx.base_point, p * h))), mx.frame)
+                    gm = M.transport(grad(model_at(M.retract(mx.base_point, p * (-h)))), mx.frame)
                     D = (gp - gm) * (1.0 / (2 * h)) - Hp
                     self.assertLess(float(_norm(D) / _norm(Hp)), 1e-5)     # FD agrees
                     # discriminating: self-relative, the difference looks ungauged (what the gauge check used to read)

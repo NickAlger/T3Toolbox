@@ -341,8 +341,9 @@ class _Open(_Layers):
                 draw = lambda: bvf.T3Tangent(frame, fvo.fv_coordinates_randn(frame.coordinate_shapes, (), False))
                 v, w = draw(), draw()
                 V = sum(_slot_terms(frame.data, v.coordinates))
-                np.testing.assert_allclose(v.to_t3().to_dense(left_boundary='open', right_boundary='open'), V,
-                                           atol=1e-10 * np.max(np.abs(V)))
+                blocks = v.to_t3().to_dense(left_boundary='open', right_boundary='open')
+                E_left, E_right = v.to_t3_boundaries('open', 'open')                      # (I, 0) and (0, I): onto the frame's own legs
+                np.testing.assert_allclose(np.einsum('pa,a...b,qb->p...q', E_left, blocks, E_right), V, atol=1e-10 * np.max(np.abs(V)))
                 np.testing.assert_allclose(v.to_dense(), _ones_closed(V), atol=1e-10 * np.max(np.abs(V)))
                 a, b = v.gauged(), w.gauged()
                 A, B = sum(_slot_terms(frame.data, a.coordinates)), sum(_slot_terms(frame.data, b.coordinates))

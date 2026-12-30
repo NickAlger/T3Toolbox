@@ -334,6 +334,9 @@ class TestDispatch(unittest.TestCase):
         frame = self.frame  # close over the fixed frame (aux_data); never a traced arg
         self.assert_jit_jax(lambda a: a.to_dense(), self.v)
         self.assert_jit_jax(lambda a: a.to_t3(), self.v)
+        self.assert_jit_jax(lambda a: a.to_t3_on_point_legs(), self.v)
+        self.assert_jit_jax(lambda a: a.to_t3_boundaries(), self.v)
+        self.assert_jit_jax(lambda a, b: a.to_t3_boundaries(b, 'open'), self.v, jnp.ones(self.v.frame.left_ranks[0]))
         self.assert_jit_jax(lambda a: t3m.MANIFOLD.retract(self.p, a), self.v)
         self.assert_jit_jax(lambda a, b: a.coordinate_dot(b), self.v, self.w)   # binary op; same-frame guard skips under the trace
         self.assert_jit_jax(lambda a: a.coordinate_norm(), self.v)
@@ -2300,6 +2303,7 @@ class TestDispatch(unittest.TestCase):
             v = t3m.COREWISE.randn(x, (2,))
             g = x.apply_corewise_transpose(ww, jnp.ones(2))
             self.assert_jit_jax(lambda y, u: y.pushforward(u), x, v)
+            self.assert_jit_jax(lambda y, u: y.pushforward_boundaries(u), x, v)
             self.assert_jit_jax(lambda y, u: t3m.COREWISE.retract(y, u), x, v)
             self.assert_jit_jax(lambda y: y.pushforward(type(v).zeros(y)), x)
             self.assert_jit_jax(lambda u: t3m.COREWISE.inner(u, 2.0 * u - u), v)
@@ -2307,6 +2311,7 @@ class TestDispatch(unittest.TestCase):
             self.assert_jit_jax(lambda c, u: t3m.COREWISE.riesz(c).coordinate_dot(u), g, t3m.COREWISE.randn(x))
             self.assert_jit_jax(lambda c, u: c.pair(u), g, t3m.COREWISE.randn(x))
             self.assert_jit_jax(lambda c: t3m.shared(t3m.COREWISE, (0, 1, 2)).riesz(c).coordinate_norm(), g)
+        self.assert_jit_jax(lambda y, u: y.pushforward_on_point_legs(u), self.x, t3m.COREWISE.randn(self.x, (2,)))
         v, a = t3m.COREWISE.randn(self.ux, (2,)), jnp.arange(1.0, self.ux.r + 1)
         w = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(self.ux).frame, (2,))                 # beside pushforward, and the same of a tangent
         self.assert_jit_jax(lambda y, u: y.pushforward_boundaries(u, 'open', 'open'), self.ux, v)
@@ -3646,7 +3651,6 @@ class TestDispatch(unittest.TestCase):
         backend-dependent). Generic hints, so the content determines the subspaces. A truncating step, a shared
         two-colour half (right and up transported), the zero tensor's empty frame, and a stack C = (2,)."""
         self.addCleanup(_release_jax_programs)
-        import t3toolbox.backend.algebra.t3_conversions as t3c
         np.random.seed(4)
         r = np.random.default_rng(4)
         x_old = t3.TuckerTensorTrain.randn((4, 5, 6, 3), (2, 2, 2, 2), (1, 2, 2, 2, 1))
@@ -3667,7 +3671,7 @@ class TestDispatch(unittest.TestCase):
 
         def tangent_projection(frame, Y):                                  # P_{T_F} Y, dense, in float64
             frame = jax.tree_util.tree_map(lambda a: np.asarray(a, dtype=float), frame)
-            return t3c.t3_to_dense(tops.tv_to_t3(frame, tops.tv_project_dense_onto_tangent_space(frame, Y)))
+            return tops.tv_to_dense(frame, tops.tv_project_dense_onto_tangent_space(frame, Y))
 
         f = jax.jit(augmented_frames.tv_align_augmented_frame,
                     static_argnames=('old_tucker_ranks', 'old_tt_ranks', 'tucker_ranks', 'tt_ranks', 'sharing', 'update'))

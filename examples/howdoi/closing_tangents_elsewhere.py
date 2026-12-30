@@ -20,15 +20,14 @@ G = z.tt_cores[1]                                      # an interior core: (left
 i, j = frame.left_ranks[1], frame.left_ranks[2]        # where the second block begins, on its two bonds
 print(np.any(G[i:, :, :j]), np.any(G[:i, :, j:]))      # lower left, upper right
 
-def exchange_blocks(tt_cores, sizes):  # sizes: that of the first block, for each interior bond
-    tt_cores = list(tt_cores)
-    for k, r in enumerate(sizes):
-        tt_cores[k] = np.concatenate([tt_cores[k][:, :, r:], tt_cores[k][:, :, :r]], axis=2)
-        tt_cores[k + 1] = np.concatenate([tt_cores[k + 1][r:], tt_cores[k + 1][:r]], axis=0)
-    return tuple(tt_cores)
+def exchange(c, axis, r):  # r: the size of the first block
+    first, second = np.split(c, [r], axis=axis)
+    return np.concatenate([second, first], axis=axis)
 
-other = t3t.TuckerTensorTrain(z.tucker_cores, exchange_blocks(z.tt_cores, frame.left_ranks[1:-1]))
+r = frame.left_ranks  # the first block of each bond, legs included
+other = t3t.TuckerTensorTrain(z.tucker_cores, tuple(exchange(exchange(G, 0, r[k]), 2, r[k + 1]) for k, G in enumerate(z.tt_cores)))
 G = other.tt_cores[1]
 i, j = frame.right_ranks[1], frame.right_ranks[2]
 print(np.any(G[i:, :, :j]), np.any(G[:i, :, j:]))      # now the zeros are at the upper right
-print(np.allclose(other.to_dense(a, b), u.to_dense(a, b)))
+left, right = u.to_t3_boundaries(a, b)
+print(np.allclose(other.to_dense(exchange(left, 0, r[0]), exchange(right, 0, r[-1])), u.to_dense(a, b)))

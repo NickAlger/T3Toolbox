@@ -493,7 +493,7 @@ def step_case(shape, old_ranks, work_ranks, sharing=None, stack_shape=(), seed=0
     start = augmented_frames.fv_augmented_frame(old, *work_ranks, sharing=sharing)
     S = rng.standard_normal(stack_shape + shape)
     if tangent:
-        T = t3c.t3_to_dense(tvo.tv_to_t3(old, tvo.tv_project_dense_onto_tangent_space(old, rng.standard_normal(shape))))
+        T = tvo.tv_to_dense(old, tvo.tv_project_dense_onto_tangent_space(old, rng.standard_normal(shape)))
         S = S / np.linalg.norm(S) + tangent * T / np.linalg.norm(T)
     return old, old_ranks, X_old, start, S
 
@@ -533,7 +533,7 @@ class StepAsserts(unittest.TestCase):
     def assert_matches_dense(self, start, coordinates, old, F, movement, stores, update=('D', 'U', 'L', 'R'), groups=(),
                              tol=1e-9):
         """Frames and movement against the dense per-edge pass from the same start (unstacked)."""
-        Z = t3c.t3_to_dense(tvo.tv_to_t3(start, coordinates))
+        Z = tvo.tv_to_dense(start, coordinates)
         ref, ref_movement = oracles.dense_pass(oracles.dense_frames(old), oracles.dense_frames(start), Z, stores,
                                                update, groups)
         self.assertLessEqual(max(oracles.distances(oracles.dense_frames(F), ref).values()), tol)
@@ -600,7 +600,7 @@ class TestStepAgainstDense(StepAsserts):
     def test_the_tangent_projection_is_the_dense_one(self):
         """The setup's tangent vector is the dense orthogonal projection onto the augmented frame's tangent space."""
         old, old_ranks, X_old, start, S = step_case((5, 6, 5), ((2, 3, 2), (1, 2, 2, 1)), ((3, 5, 3), (1, 3, 3, 1)))
-        Z = t3c.t3_to_dense(tvo.tv_to_t3(start, tvo.tv_project_dense_onto_tangent_space(start, S)))
+        Z = tvo.tv_to_dense(start, tvo.tv_project_dense_onto_tangent_space(start, S))
         self.assertLessEqual(np.linalg.norm(Z - oracles.dense_project(oracles.dense_frames(start), S)),
                              1e-12 * np.linalg.norm(Z))
 
@@ -650,7 +650,7 @@ class TestStepInvariances(StepAsserts):
             V[i] = V[i] + Mm @ D[i]
             H[i] = H[i] - np.einsum('amb,mn->anb', U[i], Mm)
         ungauged = (tuple(V), tuple(H))
-        Z, Zu = (t3c.t3_to_dense(tvo.tv_to_t3(self.start, v)) for v in (self.coordinates, ungauged))
+        Z, Zu = (tvo.tv_to_dense(self.start, v) for v in (self.coordinates, ungauged))
         self.assertLessEqual(np.linalg.norm(Zu - Z), 1e-12 * np.linalg.norm(Z))        # the same tangent vector
         self.assertGreater(min(np.linalg.norm(a - b) for a, b in zip(V, self.coordinates[0])), 1e-1)
         F, movement = augmented_frames.tv_align_augmented_frame(self.start, ungauged, *self.old_ranks)
@@ -674,7 +674,7 @@ class TestStepInvariances(StepAsserts):
         for _ in range(4):                                               # a few passes: the frame carries information
             F0, _ = augmented_frames.tv_align_augmented_frame(
                 F0, tvo.tv_project_dense_onto_tangent_space(F0, rng.standard_normal(shape)), *self.old_ranks)
-        T_old = lambda Y: t3c.t3_to_dense(tvo.tv_to_t3(self.old, tvo.tv_project_dense_onto_tangent_space(self.old, Y)))
+        T_old = lambda Y: tvo.tv_to_dense(self.old, tvo.tv_project_dense_onto_tangent_space(self.old, Y))
         S = rng.standard_normal(shape)
         N = S - T_old(S)
         N /= np.linalg.norm(N)

@@ -22,7 +22,7 @@ objects hold (`.data`); `rng` is a `np.random.Generator`.
 | Random tangent vector | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn) | [`fv_coordinates_randn`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_randn), then [`tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | `np.random.randn` supercores, then [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
 | Draw from your own generator | [build from your cores](#use-your-own-generator): [`TuckerTensorTrain(B, G)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain), [`T3Cotangent`](#t3toolbox.tangent_vectors.T3Cotangent) then `MANIFOLD.riesz` | tuples of `rng` draws | `rng` supercores, with the masks from a template |
 | Compare a T3 from elsewhere | [`x.allclose(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose), not `corewise_equal` | [the relative distance](checking.md#ragged-cores) | [the relative distance](checking.md#uniform-supercores) |
-| Compare a tangent vector from elsewhere | [`u.to_t3().allclose(v.to_t3())`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) ([more](checking.md#compare-two-tangent-vectors)); uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)`.allclose(v.to_ut3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) ([more](checking.md#uniform-tangent-vectors)) |
+| Compare a tangent vector from elsewhere | their T3s, [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3), closed, with `allclose` ([more](checking.md#compare-two-tangent-vectors)); uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3), [closed too](checking.md#uniform-tangent-vectors) | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) ([more](checking.md#uniform-tangent-vectors)) |
 | Keep a result exactly | [`save`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save), [`load`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.load); a tangent vector keeps its frame; uniform: the same | [`save_core_families`](#t3toolbox.backend.base.common.save_core_families) of `x`, or of `frame + u` ([more](create.md#ragged-frame-and-coordinates)) | [`ut3_save`](#t3toolbox.backend.algebra.ut3_constructors.ut3_save); [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame and the coordinates ([more](create.md#uniform-frame-and-coordinates)) |
 
 Optimizers that draw minibatches take a `np.random.Generator` of their own, `rng`; see
@@ -256,7 +256,8 @@ A frame at a point is not unique: it is fixed only up to an orthogonal change of
 edge, which depends on the cores it was computed from. So the same coordinates in another frame are
 another tangent vector. Keep a vector's frame with it, or move the vector to the new frame with
 [`MANIFOLD.transport`](#t3toolbox.manifold.ManifoldGeometry.transport). Vectors in different
-frames compare as tensors, through [`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3);
+frames compare as tensors, through [`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3), closed with
+[`to_t3_boundaries`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries);
 [`allclose`](#t3toolbox.tangent_vectors.T3Tangent.allclose) on the vectors raises:
 
 ```python
@@ -271,7 +272,8 @@ print(t3t.safety.frames_equal(frame_z.data, frame.data))  # ... but another fram
 
 wrong = t3t.T3Tangent(frame_z, u.coordinates)
 moved = t3t.MANIFOLD.transport(u, frame_z)
-print(wrong.to_t3().allclose(u.to_t3()), moved.to_t3().allclose(u.to_t3()))
+as_t3 = lambda w: w.to_t3().squash_tails(*w.to_t3_boundaries())
+print(as_t3(wrong).allclose(as_t3(u)), as_t3(moved).allclose(as_t3(u)))
 try:
     moved.allclose(u)
 except ValueError:

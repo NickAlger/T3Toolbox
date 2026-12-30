@@ -33,4 +33,5 @@ frame = point.data                             # (down, up, left, right) cores
 u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates)
 U = tv_operations.tv_to_dense(frame, u)
 
-print(np.isclose(t3_operations.t3_sum(tv_operations.tv_to_t3(frame, u)), U.sum()))
+z, (left, right) = tv_operations.tv_to_t3(frame, u), tv_operations.tv_to_t3_boundaries(frame, u)
+print(np.isclose(t3_operations.t3_sum(z, left_boundary=left, right_boundary=right), U.sum()))

@@ -44,7 +44,7 @@ corewise twin is `shared(COREWISE, sharing)`, also for both layers. In the backe
 | Inner product, norm | [`geom.inner(u, v)`](#t3toolbox.manifold.SharedManifoldGeometry.inner), [`geom.norm(u)`](#t3toolbox.manifold.SharedManifoldGeometry.norm): unchanged by sharing | as without sharing ([Arithmetic](arithmetic.md#tangent-vectors)) | as without sharing |
 | Step to a new point, keeping the ties | [`geom.retract(p, u)`](#t3toolbox.manifold.SharedManifoldGeometry.retract) | [`tv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u, shape, frame_masks, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
 | A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.coordinates, shared_data=`[`geom.shared_frame_data(p)`](#t3toolbox.manifold.SharedManifoldGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
-| Move a vector to another tangent space | [`geom.transport(u, new_p)`](#t3toolbox.manifold.SharedManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space` as in [Tangent vectors](tangent_vectors.md), with `shared_data=new_sd` |
+| Move a vector to another tangent space | [`geom.transport(u, new_p)`](#t3toolbox.manifold.SharedManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, z, shared_data=new_sd)` as in [Tangent vectors](tangent_vectors.md), `z = t3_squash_tails(tv_to_t3(frame, u), *tv_to_t3_boundaries(frame, u))` | `utv_project_ut3_onto_tangent_space` as in [Tangent vectors](tangent_vectors.md), with `shared_data=new_sd` |
 | Corewise geometry: the tied vector of a covector | [`shared(COREWISE, sharing).riesz(g)`](#t3toolbox.manifold.CorewiseGeometry.riesz) | [`fv_share_tucker_coordinates_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.fv_share_tucker_coordinates_corewise) | [`ufv_share_tucker_coordinates_corewise(g, shape, masks, groups)`](#t3toolbox.backend.algebra.sharing.ufv_share_tucker_coordinates_corewise), with `masks = ufv_corewise_coordinate_masks(masks)` (of the point's two masks) |
 
 An optimizer takes a shared geometry wherever it takes `MANIFOLD`, and keeps every iterate tied
@@ -519,7 +519,7 @@ print(u.to_t3().tucker_ranks)
 
 sd = geom.shared_frame_data(p)
 tied = t3t.TuckerTensorTrain(*tv_operations.tv_to_t3(frame.data, u.coordinates, shared_data=sd))
-print(tied.tucker_ranks, tied.tucker_cores[0] is tied.tucker_cores[1], np.allclose(tied.to_dense(), U))
+print(tied.tucker_ranks, tied.tucker_cores[0] is tied.tucker_cores[1], np.allclose(tied.to_dense(*u.to_t3_boundaries()), U))
 ```
 
 ```text
@@ -714,7 +714,8 @@ print(x_new[0][0] is x_new[0][1], bool(sharing.tucker_factors_shared(x_new[0], l
 
 x_plus_u = (u[0], u[1][:-1] + (u[1][-1] + centers[1][-1],))  # add Hc[d-1] to the last TT slot
 shifted = tv_operations.tv_to_t3(frame, x_plus_u, shared_data=sd)  # x + u, tied
-print(shifted[0][0] is shifted[0][1], np.allclose(t3_to_dense(shifted), t3_to_dense(x) + tv_operations.tv_to_dense(frame, u)))
+closed = t3_to_dense(shifted, *tv_operations.tv_to_t3_boundaries(frame, x_plus_u))
+print(shifted[0][0] is shifted[0][1], np.allclose(closed, t3_to_dense(x) + tv_operations.tv_to_dense(frame, u)))
 ```
 
 ```text

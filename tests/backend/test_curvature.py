@@ -90,6 +90,7 @@ import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_constructors as t3k
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.t3_linalg as t3la
+import t3toolbox.backend.algebra.t3_operations as t3ops
 import t3toolbox.backend.algebra.tt_operations as tto
 import t3toolbox.backend.algebra.tv_operations as tv
 from t3toolbox.backend.sampling import apply as bapply
@@ -850,6 +851,11 @@ def _deriv_sample(kind, shape, W, rng):
     return first, [rng.standard_normal(W + (N,)) for N in shape]
 
 
+def _t3_of_a_tangent(frame, v):
+    """A tangent's tensor as a T3 whose boundary legs have size 1, as the frame's do."""
+    return t3ops.t3_squash_tails(tv.tv_to_t3(frame, v), *tv.tv_to_t3_boundaries(frame, v))
+
+
 class TestFlatSlotsAndVerticalDirections(unittest.TestCase):
     """T20 (backend half) and the Lagrangian null space (F7), through the lift and the T3-T3 term against
     the dense multilinear Hessian of an ambient R (standing in for A^T r)."""
@@ -864,7 +870,7 @@ class TestFlatSlotsAndVerticalDirections(unittest.TestCase):
         theta = fvo.fv_point_cores(frame, centers)                 # the point's cores (D, L[:-1] + Hc[-1:])
         R = rng.standard_normal(struct[0])                         # an ambient tensor (A^T r)
         g = tv.tv_project_dense_onto_tangent_space(frame, R)       # P_X R, gauged coordinates
-        Zg = tv.tv_to_t3(frame, g)                                 # ... as a doubled-rank T3
+        Zg = _t3_of_a_tangent(frame, g)                            # ... as a doubled-rank T3
         return frame, centers, theta, R, Zg
 
     def test_normal_curvature_vanishes_on_flat_structures(self):
@@ -936,7 +942,7 @@ class TestFlatSlotsAndVerticalDirections(unittest.TestCase):
         self.assertGreater(_norm_flat(plain), 1e-3)
         self.assertLess(_norm_flat(lag), 1e-11 * _norm_flat(plain))
         # and its curvature part is the T3-T3 term at Z = P_X A^T r beside the dense one at A^T r
-        Zg = tv.tv_to_t3(frame, tv.tv_project_dense_onto_tangent_space(frame, Atr))
+        Zg = _t3_of_a_tangent(frame, tv.tv_project_dense_onto_tangent_space(frame, Atr))
         a = _directions(theta, (), rng)
         J = oracles.dense_core_jacobian(theta)
         gn = J.T @ (A.T @ (A @ (J @ oracles.flatten(a))))
@@ -1765,7 +1771,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
 
                 def grad_at(t):                    # P_x grad_sh f(R(t v)): the ambient gradient, projected at x
                     lm_y = prob.local_model(lm.retract(cw.corewise_scale(v, t)))
-                    return tv.tv_project_t3_onto_tangent_space(frame, tv.tv_to_t3(lm_y.frame, lm_y.riesz(lm_y.gradient)),
+                    return tv.tv_project_t3_onto_tangent_space(frame, _t3_of_a_tangent(lm_y.frame, lm_y.riesz(lm_y.gradient)),
                                                                 shared_data=aux)
 
                 h = 1e-4
@@ -2342,7 +2348,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 def grad_at(t):                    # P_x grad_sh f(R(t v)): the ambient gradient, projected at x
                     y = lm.retract(cw.corewise_scale(v, t))
                     lm_y = prob.local_model(y)
-                    return tv.tv_project_t3_onto_tangent_space(frame, tv.tv_to_t3(lm_y.frame, lm_y.riesz(lm_y.gradient)),
+                    return tv.tv_project_t3_onto_tangent_space(frame, _t3_of_a_tangent(lm_y.frame, lm_y.riesz(lm_y.gradient)),
                                                                 shared_data=aux)
 
                 h = 1e-4

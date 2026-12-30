@@ -4,7 +4,7 @@
 import numpy as np
 import unittest
 
-from _masking_caller import orthogonal_representations, retracted, tangent_chain
+from _masking_caller import closed_chain, orthogonal_representations, retracted
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
@@ -82,7 +82,7 @@ def _zero(geom, start):
 
 def _dense(geom, start, v):
     """The dense tensor of the vector ``v`` at ``start``: a manifold tangent's own, a core-space vector's pushforward."""
-    return v.to_dense() if _is_manifold(geom) else start.pushforward(v).to_dense()
+    return v.to_dense() if _is_manifold(geom) else start.pushforward(v).to_dense(*start.pushforward_boundaries(v))
 
 class TestValidateSharing(unittest.TestCase):
     def setUp(self):
@@ -921,7 +921,7 @@ class TestSharedGeometry(unittest.TestCase):
         tied_w = sharing.fv_share_tucker_coordinates(w.coordinates, sfd_new)
         for A, B in zip(tied_w[0], w.tucker_coordinates):
             self.assertTrue(np.allclose(np.asarray(A), np.asarray(B), atol=1e-9))
-        w2 = geom.project_ambient(new_p, v.to_t3())
+        w2 = geom.project_ambient(new_p, v.to_t3().squash_tails(*v.to_t3_boundaries()))
         for A, B in zip(w2.tucker_coordinates, w.tucker_coordinates):
             self.assertTrue(np.allclose(np.asarray(A), np.asarray(B)))
 
@@ -1206,7 +1206,7 @@ class TestUniformSharedTangent(unittest.TestCase):
 
     @staticmethod
     def _tvdense(frame_d, var_d):
-        return np.asarray(t3.TuckerTensorTrain(*tvo.tv_to_t3(frame_d, var_d)).to_dense())
+        return np.asarray(tvo.tv_to_dense(frame_d, var_d))
 
     def test_companion_matches_ragged_and_dense(self):
         # svd_s (gauge-invariant) == the ragged companion's == the dense concatenated-matricization spectrum
@@ -2020,15 +2020,13 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
         for shift in (False, True):   # shift: x + v, the point's coordinates (Hc[d-1] in the last TT slot) added
             shifted_u = (self.utvo._add_point_coordinates(self.centers_u, proj_u)
                          if shift else proj_u)
-            emb = tangent_chain(self.frame_u.data, shifted_u, shared_data=self.sfd_u)
-            import t3toolbox.uniform_tangent_vectors as ubv
-            de = np.asarray(ubv._ut3_from_data(emb).to_dense())
+            de = closed_chain(self.frame_u.data, shifted_u, self.sfd_u)
             for (k, c), vr in tied_leaves.items():
                 fr = self.frames_r[c].data
                 vr_shifted = (tvo._add_point_coordinates(self.centers_r[c], vr)
                               if shift else vr)
                 dr = np.asarray(t3.TuckerTensorTrain(*tvo.tv_to_t3(
-                    fr, vr_shifted, shared_data=self.sfd_r[c])).to_dense())
+                    fr, vr_shifted, shared_data=self.sfd_r[c])).to_dense(*tvo.tv_to_t3_boundaries(fr, vr_shifted)))
                 with self.subTest(shift=shift, k=k, c=c):
                     self.assertLess(float(np.linalg.norm(de[k, c] - dr)), 1e-10 * np.linalg.norm(dr))
 

@@ -5,7 +5,7 @@
 of the 2026-08-22 review, finding R4-15; promoted from ``repros/R4/r4_02_tv_stacks.py`` and
 ``r4_03_oblique.py``): the four ``tv_{stack,unstack}_{tangent,frame}_stack`` converters at multi-axis
 ``K``/``C`` stacks, the frontend ``T3Tangent.stack_tangents``/``stack_frame`` round-trips, and the
-projection properties of ``tv_oblique_gauge_projection``."""
+projection properties of ``tv_oblique_gauge_projection``. And the T3 of a tangent, ``tv_to_t3``, over both blocks of its boundary legs."""
 import unittest
 import numpy as np
 
@@ -13,7 +13,9 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.tv_operations as tv
+from t3toolbox.backend.algebra.t3_operations import t3_on_point_legs
 
 _STRUCT = ((5, 6, 7), (3, 2, 4), (1, 2, 3, 1))               # asymmetric everywhere
 _NONMIN = ((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))               # over-ranked Tucker: nD != nU slack
@@ -105,31 +107,86 @@ class TestStackConverters(unittest.TestCase):
         self.assertIsInstance(v.unstack_frame(), bvf.T3Tangent)  # frontend: C=() unstack is the tangent
 
 
-class TestTheBlocksOfTheT3(unittest.TestCase):
-    def test_not_yet_passed_first(self):
-        """``[L, H; 0, R]`` at every site, as ``t3_pushforward`` and the uniform layer have it: ``L`` leads from first block to first block, ``R`` from
-        second to second, and nothing from second to first. The legs are the frame's. That the tensor is right is tested elsewhere, against the dense sum."""
-        rng = np.random.default_rng(0)
-        for d, K in ((1, ()), (2, ()), (4, ()), (3, (2,))):
-            N, r = (4, 5, 6, 3)[:d], ((2,) + (3, 4, 2)[:d - 1] + (3,))
-            nD, nU, rR = (2, 3, 2, 3)[:d], (3, 2, 4, 2)[:d], tuple(k + 1 for k in r[:-1]) + (3,)
-            draw = lambda *shapes: tuple(rng.standard_normal(s) for s in shapes)
-            D, V = draw(*zip(nD, N)), draw(*(K + s for s in zip(nU, N)))
-            U, L, R = draw(*zip(r[:-1], nU, rR[1:])), draw(*zip(r[:-1], nD, r[1:])), draw(*zip(rR[:-1], nD, rR[1:]))
-            H = draw(*(K + s for s in zip(r[:-1], nD, rR[1:])))
-            with self.subTest(d=d, K=K):
-                tucker, tt = tv.tv_to_t3((D, U, L, R), (V, H))
-                self.assertEqual([G.shape[-3] for G in tt] + [tt[-1].shape[-1]], [r[0]] + [a + b for a, b in zip(r[1:-1], rR[1:-1])] + [rR[-1]])
-                for i in range(d):
-                    a, b = (0 if i == 0 else r[i]), (0 if i == d - 1 else r[i + 1])         # where the second blocks begin
-                    G = tt[i]
-                    if i < d - 1:
-                        np.testing.assert_array_equal(G[..., :r[i], :nD[i], :b], np.broadcast_to(L[i], K + L[i].shape))
-                        self.assertFalse(G[..., :, nD[i]:, :b].any())
-                    if i > 0:
-                        self.assertFalse(G[..., a:, :nD[i], :b].any() or G[..., a:, nD[i]:, :].any())
-                        if i < d - 1:
-                            np.testing.assert_array_equal(G[..., a:, :nD[i], b:], np.broadcast_to(R[i], K + R[i].shape))
+def _network(tucker, tt, a, b):
+    """The tensor of one chain, unstacked, closed with ``a`` on the left and ``b`` on the right."""
+    for B, G in zip(tucker, tt):
+        a = np.einsum('...a,anb,nN->...Nb', a, G, B)
+    return a @ b
+
+
+class TestTheT3OfATangent(unittest.TestCase):
+    """``tv_to_t3`` is the chain ``[L_i, H_i; 0, R_i]`` at every site, the two ends included, so that a boundary leg has the blocks of the two families.
+    Closed with ``(a, a')`` and ``(b', b)`` it is
+
+        a dX b  +  a' (R_0 ... R_(d-1)) b  +  a (L_0 ... L_(d-1)) b'
+
+    ``dX`` the sum of the ``2d`` networks with one slot filled. The frame here is any four families of arrays, with four different sizes at the ends."""
+
+    def setUp(self):
+        self.rng = np.random.default_rng(0)
+
+    def cases(self):
+        """A frame, coordinates of size 1000 at it, and vectors ``a, a', b', b``, one for each frame."""
+        for d, K, C in ((1, (), ()), (2, (), ()), (4, (), ()), (3, (2,), ()), (3, (), (2,)), (3, (3,), (2,))):
+            N, nD, nU = (4, 5, 6, 3)[:d], (2, 3, 2, 3)[:d], (3, 2, 4, 2)[:d]
+            rL, rR = (2, 3, 4, 2)[:d] + (4,), (1, 4, 2, 3)[:d] + (3,)
+            draw = lambda stack, *sizes: tuple(self.rng.standard_normal(stack + s) for s in zip(*sizes))
+            frame = draw(C, nD, N), draw(C, rL[:-1], nU, rR[1:]), draw(C, rL[:-1], nD, rL[1:]), draw(C, rR[:-1], nD, rR[1:])
+            coordinates = tuple(tuple(1e3 * c for c in part) for part in (draw(K + C, nU, N), draw(K + C, rL[:-1], nD, rR[1:])))
+            ends = [self.rng.standard_normal(C + (r,)) for r in (rL[0], rR[0], rL[-1], rR[-1])]
+            with self.subTest(d=d, K=K, C=C):
+                yield K, C, frame, coordinates, ends
+
+    def three_terms(self, K, C, frame, coordinates, ends):
+        for k, c in ((k, c) for k in np.ndindex(K) for c in np.ndindex(C)):
+            D, U, L, R = (tuple(A[c] for A in part) for part in frame)
+            V, H = (tuple(A[k + c] for A in part) for part in coordinates)
+            a, a_dot, b_dot, b = (e[c] for e in ends)
+            sites = range(len(D))
+            yield k + c, (sum(_network(D[:i] + (V[i],) + D[i + 1:], L[:i] + (U[i],) + R[i + 1:], a, b) for i in sites)
+                          + sum(_network(D, L[:i] + (H[i],) + R[i + 1:], a, b) for i in sites)
+                          + _network(D, R, a_dot, b) + _network(D, L, a, b_dot))
+
+    def closed(self, K, frame, coordinates, a, a_dot, b_dot, b):
+        """The T3 closed with ``(a, a')`` and ``(b', b)``."""
+        both = lambda *blocks: np.concatenate([np.broadcast_to(e, K + e.shape) for e in blocks], axis=-1)
+        return t3c.t3_to_dense(tv.tv_to_t3(frame, coordinates), both(a, a_dot), both(b_dot, b))
+
+    def test_closed_over_both_blocks(self):
+        for K, C, frame, coordinates, ends in self.cases():
+            got = self.closed(K, frame, coordinates, *ends)
+            for index, want in self.three_terms(K, C, frame, coordinates, ends):
+                self.assertLess(np.linalg.norm(got[index] - want), 1e-12 * np.linalg.norm(want))
+
+    def test_the_order_epsilon_part_of_a_closing_vector_counts(self):
+        """``(a, a')`` and ``(a, 0)`` give two tensors, and so do ``(b', b)`` and ``(0, b)``."""
+        for K, C, frame, coordinates, (a, a_dot, b_dot, b) in self.cases():
+            zero = self.closed(K, frame, coordinates, a, 0 * a_dot, 0 * b_dot, b)
+            for a1, b1 in ((a_dot, 0 * b_dot), (0 * a_dot, b_dot)):
+                self.assertGreater(np.linalg.norm(self.closed(K, frame, coordinates, a, a1, b1, b) - zero), 1e-2)
+
+    def test_the_closing_vectors_of_the_tangents_tensor(self):
+        """``(a, 0)`` and ``(0, b)`` close it to ``a dX b``; with nothing said, ``a`` and ``b`` are ones."""
+        for K, C, frame, coordinates, (a, a_dot, b_dot, b) in self.cases():
+            chain = tv.tv_to_t3(frame, coordinates)
+            for given in ((), (a, b)):
+                x, y = given or (np.ones_like(a), np.ones_like(b))
+                got = t3c.t3_to_dense(chain, *tv.tv_to_t3_boundaries(frame, coordinates, *given))
+                for index, want in self.three_terms(K, C, frame, coordinates, (x, 0 * a_dot, 0 * b_dot, y)):
+                    self.assertLess(np.linalg.norm(got[index] - want), 1e-12 * np.linalg.norm(want))
+            left, right = tv.tv_to_t3_boundaries(frame, coordinates, a, b)
+            E_left, E_right = tv.tv_to_t3_boundaries(frame, coordinates, 'open', 'open')      # (I, 0) and (0, I)
+            np.testing.assert_array_equal(np.einsum('...p,...pq->...q', a, E_left), left)
+            np.testing.assert_array_equal(np.einsum('...p,...pq->...q', b, E_right), right)
+
+    def test_on_the_legs_of_the_point(self):
+        """With ``[I, 0]`` and ``[0; I]`` contracted into its legs it has the legs of the point, and ``a``, ``b`` close it to ``a dX b``."""
+        for K, C, frame, coordinates, (a, a_dot, b_dot, b) in self.cases():
+            dX = t3_on_point_legs(tv.tv_to_t3(frame, coordinates), a.shape[-1], b.shape[-1])
+            self.assertEqual((dX[1][0].shape[-3], dX[1][-1].shape[-1]), (a.shape[-1], b.shape[-1]))
+            got = t3c.t3_to_dense(dX, *(np.broadcast_to(e, K + e.shape) for e in (a, b)))
+            for index, want in self.three_terms(K, C, frame, coordinates, (a, 0 * a_dot, 0 * b_dot, b)):
+                self.assertLess(np.linalg.norm(got[index] - want), 1e-12 * np.linalg.norm(want))
 
 
 class TestObliqueGaugeProjection(unittest.TestCase):

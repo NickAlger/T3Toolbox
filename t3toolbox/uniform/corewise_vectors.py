@@ -84,8 +84,8 @@ if common.jax_available:
 __all__ = [
     'UT3CorewiseTangentSupercores', 'UT3CorewiseCotangentSupercores', 'corewise_apply_masks', 'coordinate_dot',
     'coordinate_norm', 'pair', 'corewise_allclose', 'from_t3corewisetangent', 'to_t3corewisetangent',
-    'from_t3corewisecotangent', 'to_t3corewisecotangent', 'pushforward', 'pushforward_boundaries', 'entries_corewise_tangent',
-    'apply_corewise_tangent', 'probe_corewise_tangent', 'entries_corewise_transpose', 'apply_corewise_transpose',
+    'from_t3corewisecotangent', 'to_t3corewisecotangent', 'pushforward', 'pushforward_boundaries', 'pushforward_on_point_legs',
+    'entries_corewise_tangent', 'apply_corewise_tangent', 'probe_corewise_tangent', 'entries_corewise_transpose', 'apply_corewise_transpose',
     'probe_corewise_transpose', 'entries_corewise_hessian', 'apply_corewise_hessian', 'probe_corewise_hessian',
 ]
 
@@ -258,7 +258,7 @@ class UT3CorewiseTangentSupercores(_CorewiseCoordinates):
     >>> v = ut3.UT3CorewiseTangentSupercores((dB, dG), x.shape)
     >>> print(ut3.coordinate_norm(v, masks) > 1.0)
     True
-    >>> print(np.allclose(ut3.to_dense(*ut3.pushforward(x, v, masks)), 0.0))
+    >>> print(np.allclose(ut3.to_dense(*ut3.pushforward(x, v, masks), *ut3.pushforward_boundaries(x, v)), 0.0))
     True
     """
     coordinates: Tuple[
@@ -505,7 +505,7 @@ def corewise_allclose(
     >>> G = np.zeros_like(x.tt_supercore)
     >>> G[0], G[1] = x.tt_supercore[0], -x.tt_supercore[1]
     >>> v = u + ut3.UT3CorewiseTangentSupercores((np.zeros_like(x.tucker_supercore), G), x.shape)
-    >>> tensors = [ut3.to_dense(*ut3.pushforward(x, w, masks)) for w in (u, v)]
+    >>> tensors = [ut3.to_dense(*ut3.pushforward(x, w, masks), *ut3.pushforward_boundaries(x, w)) for w in (u, v)]
     >>> points = [ut3.to_dense(*ut3.COREWISE.retract(x, w, masks)) for w in (u, v)]
     >>> print(ut3.corewise_allclose(u, v, masks), np.allclose(*tensors), np.allclose(*points))
     False True False
@@ -542,7 +542,7 @@ def from_t3corewisetangent(
     >>> v = t3t.COREWISE.randn(a)
     >>> x, masks = ut3.from_t3(a)
     >>> uv = ut3.from_t3corewisetangent(v, x, masks)
-    >>> print(np.allclose(ut3.to_dense(*ut3.pushforward(x, uv, masks)), a.pushforward(v).to_dense()))
+    >>> print(np.allclose(ut3.to_dense(*ut3.pushforward(x, uv, masks), *ut3.pushforward_boundaries(x, uv)), a.pushforward_on_point_legs(v).to_dense()))
     True
     """
     match_types(from_t3corewisetangent, locals())
@@ -619,27 +619,29 @@ def pushforward(
     Annotated[
         UT3Supercores,
         Spec(name='tucker_supercore', shape='(d,)+K+C+(n+n, N)',    real='(mn[i]⊕mn[i], N[i])'),
-        Spec(name='tt_supercore',     shape='(d,)+K+C+(q, n+n, q)', real='(mq[i], mn[i]⊕mn[i], mq[i+1])'),
+        Spec(name='tt_supercore',     shape='(d,)+K+C+(q, n+n, q)', real='(mr[i]⊕mr[i], mn[i]⊕mn[i], mr[i+1]⊕mr[i+1])'),
         Spec(name='shape',            value='(N[0],...,N[d-1])')
     ],
     Annotated[
         UT3Masks,
-        Spec(properties='squashed if masks'),
         Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
-        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mr⊕mr')
     ],
-]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = False⊕mr[d]
+]:  # q = r+r
     """The tensor of the vector ``v`` of the core space at ``x``, which is the derivative of the tensor of ``x`` as its cores move along ``v``. A uniform T3
     of doubled ranks, and its masks.
 
     It is the sum of the ``2 d`` T3s with one core of ``x`` replaced by its direction, ``B[i]`` by ``dB[i]`` or ``G[i]`` by ``dG[i]``. With the Tucker
-    cores contracted into the TT cores, ``A[i] = G[i] B[i]`` and ``dA[i] = dG[i] B[i] + G[i] dB[i]``, it is the chain::
+    cores contracted into the TT cores, ``A[i] = G[i] B[i]`` and ``dA[i] = dG[i] B[i] + G[i] dB[i]``, and closed, it is the chain::
 
         [a, 0] [A[0], dA[0]] [A[1], dA[1]]  ...  [A[d-1], dA[d-1]] [0]
                [ 0  ,  A[0]] [ 0  ,  A[1]]       [  0   ,  A[d-1]] [b]
 
-    where ``a``, ``b`` close the legs of ``x``. So the left leg of the result is in the first block of its bond and the right leg in the second. Closed
-    with ones, the default everywhere, nothing needs care; for other closing vectors use :py:func:`pushforward_boundaries`.
+    where ``a``, ``b`` close the legs of ``x``. **Close the result with the vectors** ``(a, 0)`` **and** ``(0, b)`` **of** :py:func:`pushforward_boundaries`;
+    without boundary arguments they are those for ones. A boundary leg has two blocks like every bond, and the zeros say that ``a`` and ``b`` do not move.
+    Where they move too, along ``a'`` and ``b'``, the closing vectors are ``(a, a')`` and ``(b', b)``, and the tensor has the terms ``a' X b + a X b'``
+    besides. Ones on the whole leg, the default of :py:func:`~t3toolbox.uniform.tucker_tensor_train.to_dense`, would add such terms. More:
+    :doc:`/boundary_legs`.
 
     To sample the tensor of ``v``, :py:func:`apply_corewise_tangent` and its siblings are cheaper than sampling this.
 
@@ -652,21 +654,70 @@ def pushforward(
     >>> v = ut3.COREWISE.randn(x, masks)
     >>> z, z_masks = ut3.pushforward(x, v, masks)
     >>> print(z_masks.tucker_ranks, z_masks.tt_ranks)
-    [4 6 4] [1 4 6 1]
+    [4 6 4] [2 4 6 2]
     >>> moved = lambda s: ut3.to_dense(*ut3.COREWISE.retract(x, s * v, masks))
-    >>> print(np.allclose(ut3.to_dense(z, z_masks), (moved(1e-4) - moved(-1e-4)) / 2e-4, atol=1e-5))
+    >>> print(np.allclose(ut3.to_dense(z, z_masks, *ut3.pushforward_boundaries(x, v)), (moved(1e-4) - moved(-1e-4)) / 2e-4, atol=1e-5))
     True
 
     A stack of vectors at one point gives a stack of tensors:
 
-    >>> z, z_masks = ut3.pushforward(x, ut3.COREWISE.randn(x, masks, (3,)), masks)
-    >>> print(ut3.to_dense(z, z_masks).shape)
+    >>> w = ut3.COREWISE.randn(x, masks, (3,))
+    >>> z, z_masks = ut3.pushforward(x, w, masks)
+    >>> print(ut3.to_dense(z, z_masks, *ut3.pushforward_boundaries(x, w)).shape)
     (3, 4, 5, 6)
     """
     match_types(pushforward, locals())
     K = v.stack_shape[:len(v.stack_shape) - len(x.stack_shape)]
     return (UT3Supercores(*ut3_operations.ut3_pushforward(x.supercores, v.coordinates), x.shape),
             UT3Masks(*ut3_masking.ut3_pushforward_masks(_given(x, masks).data, K)))
+
+
+def pushforward_on_point_legs(
+        x: UT3Supercores,
+        v: Annotated[
+            UT3CorewiseTangentSupercores,
+            Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',          value='(N[0],...,N[d-1])')
+        ],
+        masks: Union[UT3Masks, None],  # x's and v's; required; None: every slot is real
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(name='tucker_supercore', shape='(d,)+K+C+(n+n, N)',    real='(mn[i]⊕mn[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+K+C+(q, n+n, q)', real='(mq[i], mn[i]⊕mn[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
+    ],
+]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = mr[d]⊕False
+    """The derivative of :py:func:`pushforward` as a uniform T3 with the boundary legs of ``x``, and its masks. It can be added to ``x``.
+
+    It is :py:func:`pushforward` with ``[I, 0]`` contracted into the left leg and ``[0; I]`` into the right one: slot ``k`` of each leg is slot ``k`` of
+    the leg of ``x``. What closes ``x`` closes it, with anything appended to a vector to make it ``q`` long (:doc:`/boundary_legs`).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 3))                   # legs of sizes 2 and 3
+    >>> v, a, b = ut3.COREWISE.randn(x, masks), np.random.randn(x.r), np.random.randn(x.r)
+    >>> y, y_masks = ut3.pushforward_on_point_legs(x, v, masks)
+    >>> print(y_masks.tt_ranks)
+    [2 4 6 3]
+    >>> closed = ut3.to_dense(*ut3.pushforward(x, v, masks), *ut3.pushforward_boundaries(x, v, a, b))
+    >>> wide = lambda c: np.concatenate([c, np.zeros(x.r)])                        # q = 2 r slots
+    >>> print(np.allclose(ut3.to_dense(y, y_masks, wide(a), wide(b)), closed))
+    True
+    """
+    match_types(pushforward_on_point_legs, locals())
+    y, y_masks = pushforward(x, v, masks)
+    return (UT3Supercores(*ut3_operations.ut3_on_point_legs(y.supercores, x.r), x.shape),
+            UT3Masks(*ut3_masking.ut3_on_point_legs_masks(y_masks.data, x.r)))
 
 
 def pushforward_boundaries(
@@ -750,7 +801,7 @@ def entries_corewise_tangent(
     >>> v = ut3.COREWISE.randn(x, masks)
     >>> idx = (np.array([3, 0, 9]), np.array([5, 1, 10]), np.array([7, 2, 11]))                # three entries
     >>> Jv = ut3.entries_corewise_tangent(x, np.stack(idx), v, masks)
-    >>> print(np.allclose(Jv, ut3.to_dense(*ut3.pushforward(x, v, masks))[idx]))
+    >>> print(np.allclose(Jv, ut3.to_dense(*ut3.pushforward(x, v, masks), *ut3.pushforward_boundaries(x, v))[idx]))
     True
     """
     match_types(entries_corewise_tangent, locals(), notes=_notes(x, (), index=index))
@@ -860,7 +911,7 @@ def probe_corewise_tangent(
     >>> v = ut3.COREWISE.randn(x, masks)
     >>> ww = [np.random.randn(N) for N in x.shape]
     >>> Jv = ut3.probe_corewise_tangent(x, ut3.PackedVectors.pack(ww), v, masks).unpack()      # three vectors, of sizes 10, 11, 12
-    >>> dT = ut3.to_dense(*ut3.pushforward(x, v, masks))
+    >>> dT = ut3.to_dense(*ut3.pushforward(x, v, masks), *ut3.pushforward_boundaries(x, v))
     >>> print(np.allclose(Jv[1], np.einsum('ijk,i,k->j', dT, ww[0], ww[2])))
     True
     """

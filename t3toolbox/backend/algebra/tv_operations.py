@@ -5,7 +5,7 @@
 """Tangent-coordinates operations on raw (frame, coordinates) data.
 
 ``tv_to_t3`` (the tangent SUM over coordinate terms -- vs ``fv_conversions.fv_to_t3``'s single
-term), ``tv_to_dense``, the orthogonal/oblique gauge projections, the tangent-space projections
+term), its closing vectors ``tv_to_t3_boundaries``, ``tv_to_dense``, the orthogonal/oblique gauge projections, the tangent-space projections
 of t3/dense operands, ``tv_retract``, ``tv_gauge_residual``, the lift of frame coordinates to raw
 core variations and its transpose (``tv_corewise_lift[_transpose]``, the exact Hessian's), and the
 tangent/frame stack converters.
@@ -21,6 +21,7 @@ import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
+import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.backend.algebra.t3_svd as ragged_t3svd
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.stacking as stacking
@@ -34,6 +35,7 @@ if jax_available:          # stop_gradient needs jax itself, not only jnp
 __all__ = [
     'tv_to_dense',
     'tv_to_t3',
+    'tv_to_t3_boundaries',
     'tv_orthogonal_gauge_projection',
     'tv_oblique_gauge_projection',
     'tv_project_t3_onto_tangent_space',
@@ -295,21 +297,30 @@ def tv_to_t3(
 ) -> Annotated[
     Tuple[
         Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(rL[i]+rR[i], n[i], rL[i+1]+rR[i+1])')],
     ],
     Spec(properties='tied if shared_data')
-]:
+]:  # n[i] = nD[i] + nU[i], but nD[i] + nD[i] at a tied mode
     """Doubled-rank Tucker tensor train representing a frame-coordinates tangent vector.
 
-    Its ranks are doubled: ``n[i] = nD[i] + nU[i]`` (``nD[i] + nD[i]`` at a tied mode), and ``r[i] = rL[i] + rR[i]``
-    for ``0 < i < d``, with ``r[0] = rL[0]`` and ``r[d] = rR[d]``.
+    With the Tucker cores left out, every site is the block core ``M_i = [[L_i, H_i], [0, R_i]]``, the first and the last too: on a
+    bond, the first block is "the varied core is not yet passed" and the second "passed". The Tucker cores are ``[D_i; V_i]``, stacked
+    along the Tucker-rank axis, and ``U_i``, which meets ``V_i``, stands beside ``H_i``.
 
-    The Tucker cores become ``[D_i; V_i / s]`` (stacked along the Tucker-rank axis); the TT cores are the blocks ``[L, H/s; 0, R]``,
-    and the last one is multiplied by ``s``. On a bond, the first block is "the varied core is not yet passed" and the second "passed", the order of
-    :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_pushforward` and of the uniform layer. The first core keeps its top row and the last its
-    right column, so the boundary legs are the frame's, and what closes the point closes the result.
-    ``s`` is the size of the coordinates (a power of 2 near their largest entry, one for each tangent of the stack), so the blocks
-    of a core have comparable sizes, and a truncation of the result is accurate whatever the norm of the tensor.
+    The boundary legs have two blocks as well, of sizes ``rL[0] + rR[0]`` and ``rL[d] + rR[d]``. A closing vector is given over
+    both, ``(a, a')`` on the left and ``(b', b)`` on the right, and the result closed with them is, each chain with the Tucker
+    cores ``D``,
+
+        ``a dX b  +  a' (R_0 ... R_(d-1)) b  +  a (L_0 ... L_(d-1)) b'``
+
+    where ``dX`` is the tangent's tensor with its legs open. So ``a`` and ``b`` close the tangent as ``(a, 0)`` and ``(0, b)``:
+    :py:func:`tv_to_t3_boundaries` gives these, and ones in place of all of it gives another tensor (:doc:`/boundary_legs`).
+    A cut at a bond leaves two chains of this same form.
+
+    The blocks of a core are brought to comparable sizes, so that a truncation of the result is accurate whatever the norm of the
+    tensor. That is a change of basis on the inner bonds, ``M_i -> S_i M_i S_(i+1)^(-1)`` with ``S_k = diag(I, s I)``, and on the
+    Tucker edges ``V_i / s``; at the two legs it is the identity, so no closing sees it. ``s`` is the size of the coordinates (a power
+    of 2 near their largest entry, one for each tangent of the stack).
     Stack-aware. For the point plus the tangent, add ``Hc[d-1]`` to the last TT coordinate first.
 
     With ``shared_data`` (the frame's SF-T3 companion), the embedding is built TIED: per
@@ -347,10 +358,10 @@ def tv_to_t3(
     use_jax = tree_contains_jax((frame, coordinates))
     xnp, _, _ = get_backend(False, use_jax)
 
-    # The tensor is linear in the coordinates: their size goes to the last TT core, and every core is balanced inside.
+    # The basis diag(I, s I) on every edge but the two legs: H / s, U and R on an inner site, with V / s in the Tucker cores.
     size = _power_of_2_scale(tuple(tucker_coordinates) + tuple(tt_coordinates), KC)
     tucker_coordinates = [V / size[..., None, None] for V in tucker_coordinates]
-    tt_coordinates = [H / size[..., None, None, None] for H in tt_coordinates]
+    size = size[..., None, None, None]
 
     # The output is a single uniformly-stacked doubled-rank T3 (one per (v, g) pair). Its full stack
     # K+C comes from the coordinates; the frame cores carry only C (the shared base point), so broadcast
@@ -371,22 +382,72 @@ def tv_to_t3(
             for ii in group[1:]:
                 x_tucker_cores[ii] = x_tucker_cores[group[0]]
 
-    # Every site is [L, H; 0, R] at the slots of D and [0, U; 0, 0] at those of V. The first block of a bond: the varied core is not yet
-    # passed. The left leg is in the first block and the right leg in the second, so the first core keeps its top row and the last its right column.
+    # Every site is [L, H; 0, R] at the slots of D and [0, U; 0, 0] at those of V.
     def zeros(ii, a, n, b):
         return xnp.zeros(KC + (a, n, b), dtype=up_tt_cores[ii].dtype)
 
     x_tt_cores = []
     for ii in range(num_cores):
         L, R, U, H = left_tt_cores[ii], right_tt_cores[ii], up_tt_cores[ii], tt_coordinates[ii]
+        if ii < num_cores - 1:
+            H = H / size                                             # U meets V / s: U s / s
+        else:
+            U, R = U * size, R * size                                # the right leg is in its own basis
+        if ii == 0:
+            R = R / size                                             # and so is the left one
         top    = [xnp.concatenate([L, zeros(ii, rL[ii], nV[ii], rL[ii + 1])], axis=-2), xnp.concatenate([H, U], axis=-2)]
         bottom = [zeros(ii, rR[ii], nD[ii] + nV[ii], rL[ii + 1]),
                   xnp.concatenate([R, zeros(ii, rR[ii], nV[ii], rR[ii + 1])], axis=-2)]
-        rows = [xnp.concatenate(row[1:] if ii == num_cores - 1 else row, axis=-1) for row in ((top,) if ii == 0 else (top, bottom))]
-        x_tt_cores.append(xnp.concatenate(rows, axis=-3))
-    x_tt_cores[-1] = x_tt_cores[-1] * size[..., None, None, None]
+        x_tt_cores.append(xnp.concatenate([xnp.concatenate(row, axis=-1) for row in (top, bottom)], axis=-3))
 
     return tuple(x_tucker_cores), tuple(x_tt_cores)
+
+
+def tv_to_t3_boundaries(
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(rL[0],) if left_open]+(rL[0]+rR[0],)')],   # (a, 0); open: (I, 0)
+    Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(rR[d],) if right_open]+(rL[d]+rR[d],)')],  # (0, b); open: (0, I)
+]:
+    """The closing vectors of :py:func:`tv_to_t3`'s result, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of the
+    frame's legs ``rL[0]``, ``rR[d]``: closed with them, it is the tangent's tensor closed with ``a``, ``b``.
+
+    ``'open'`` gives the identity in place of a vector, ``(I, 0)`` or ``(0, I)``: row ``k`` closes the result where the environment is
+    slot ``k`` of the frame's leg. Of the frame and the coordinates only the boundary legs and the stacks are read.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.manifold as t3m
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+    >>> import t3toolbox.backend.algebra.tv_operations as tv_operations
+    >>> np.random.seed(0)
+    >>> frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1))).frame
+    >>> v = t3m.MANIFOLD.randn(frame).coordinates
+    >>> a = np.array([2.0, 3.0])
+    >>> left, right = tv_operations.tv_to_t3_boundaries(frame.data, v, a)
+    >>> print(left, right)
+    [2. 3. 0. 0.] [0. 1.]
+    >>> closed = t3_conversions.t3_to_dense(tv_operations.tv_to_t3(frame.data, v), left, right)
+    >>> bool(np.allclose(closed, tv_operations.tv_to_dense(frame.data, v, a)))
+    True
+    """
+    s = match_types(tv_to_t3_boundaries, locals())
+    d, rL, rR = s['d'], s['rL'], s['rR']
+    return t3_operations._two_block_boundaries(left_boundary, right_boundary, (rL[0], rR[0]), (rL[d], rR[d]), s['K'], s['C'], coordinates[1][0])
 
 
 def _over_stack(
@@ -410,7 +471,8 @@ def _require_the_frames_legs(
     for side, a, b in zip(('left', 'right'), x, frame):
         if a != b:
             raise ValueError('%s: the %s boundary leg of the tensor has size %d and that of the frame %d. The projection contracts the two '
-                             'with each other, so they need one size; to close a leg of the tensor, squash it first (squash_tails).' % (who, side, a, b))
+                             'with each other, so they need one size; to close a leg of the tensor, squash it first (squash_tails). The legs of the T3 of '
+                             'a tangent have two blocks: use MANIFOLD.transport, or the T3 on the legs of its point, to_t3_on_point_legs().' % (who, side, a, b))
 
 
 def tv_project_t3_onto_tangent_space(
@@ -1047,7 +1109,7 @@ def tv_retract(
 
     ``x + v`` is the tangent whose coordinates are ``v``'s with ``Hc[d-1]`` added to the last TT slot (the point's
     coordinates, :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_coordinates`), as a doubled-rank T3
-    (:py:func:`tv_to_t3`). The implicit T3-SVD truncates it to the Tucker ranks of ``D`` and the interior TT ranks
+    (:py:func:`tv_to_t3`) whose boundary legs are reduced to the frame's own. The implicit T3-SVD truncates it to the Tucker ranks of ``D`` and the interior TT ranks
     of the point's cores (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`). The boundary legs
     are kept open: the result has the point's legs, and a leg wider than one is neither closed nor truncated.
 
@@ -1081,7 +1143,8 @@ def tv_retract(
     '''
     s = match_types(tv_retract, locals())
     d = s['d']
-    doubled = tv_to_t3(frame, _add_point_coordinates(centers, coordinates), shared_data=shared_data)
+    doubled = t3_operations.t3_on_point_legs(
+        tv_to_t3(frame, _add_point_coordinates(centers, coordinates), shared_data=shared_data), s['rL'][0], s['rR'][d])
     sharing_labels = (None if shared_data is None
                       else sharing_module.groups_to_labels(shared_data.groups))
     retracted, _, _ = ragged_t3svd.t3svd(doubled, max_tucker_ranks=s['nD'],      # the point's ranks: rL, then rR at d

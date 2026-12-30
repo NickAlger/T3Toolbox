@@ -42,8 +42,21 @@ All notable changes to T3Toolbox are documented here. The format follows
     each: the closing vectors (`UT3Tangent.to_ut3_boundaries`, `UniformTuckerTensorTrain.pushforward_boundaries`, `utv_to_ut3_boundaries`, `ut3_pushforward_boundaries`; the last two take the supercores of the frame or of the T3). With `'open'`
     they give the matrices `(I, 0)` and `(0, I)`, which join the chain to an object on the point's legs: `project_ambient` of a uniform T3 and `utv_project_ut3_onto_tangent_space` take them as
     `left_boundary=`, `right_boundary=`, new there.
-  - **The ragged T3 of a tangent (`T3Tangent.to_t3`, `tv_to_t3`) orders its bond blocks as the uniform one and `pushforward` do**, `[[L, H], [0, R]]`, where it had `[[R, 0], [H, L]]`. The tensor,
-    the ranks and the boundary legs are the same. Only code that reads the two blocks of an interior bond by position sees it.
+  - **On the uniform layer, the boundary legs of the T3 of a tangent and of a pushforward have both blocks real, like every bond** (`tangent_to_ut3`, `pushforward`, `utv_to_ut3_masks`,
+    `ut3_pushforward_masks`). The chain is the coefficient of `ε` in `(a + ε a')(X + ε dX)(b + ε b')`: closed with `(a, a')` and `(b', b)` it is `a dX b + a' X b + a X b'`, so a message with a part of
+    order `ε` can be handed to it. Closed with ones by default, `ut3.to_dense(y, y_masks)`, it was the tensor of the vector; now ones would close both blocks. Write
+    `ut3.to_dense(y, y_masks, *ut3.tangent_to_ut3_boundaries(v))`, or `*ut3.pushforward_boundaries(x, v)`. The numerical scale of `utv_to_ut3` is now a change of basis of the inner bonds, and
+    multiplied the terms of order `ε` before. (`docs/boundary_legs.md`, "The T3 of a tangent")
+  - **The ragged T3 of a tangent (`T3Tangent.to_t3`, `tv_to_t3`) orders its bond blocks as the uniform one and `pushforward` do**, `[[L, H], [0, R]]`, where it had `[[R, 0], [H, L]]`. The tensor
+    is the same.
+  - **The ragged T3 of a tangent and `TuckerTensorTrain.pushforward` have two blocks at every bond, the two boundary legs included** (`T3Tangent.to_t3`, `tv_to_t3`, `t3_pushforward`): the
+    legs of the T3 of a tangent have sizes `rL[0] + rR[0]` and `rL[d] + rR[d]`, where they were `rL[0]` and `rR[d]`; those of `pushforward` are twice the T3's. The point's left leg is the first
+    block on the left, and its right leg the second block on the right; the other two are for the message of a neighbouring piece. **`v.to_t3().to_dense()` is therefore no longer the tensor of
+    `v`, also where the legs of the point have size 1, and nothing raises**: take `v.to_dense()`, or close it as `v.to_t3().to_dense(*v.to_t3_boundaries())`, or first `v.to_t3().squash_tails(*v.to_t3_boundaries())` to add
+    it, compare it or project it. New: `T3Tangent.to_t3_boundaries`, `TuckerTensorTrain.pushforward_boundaries`, and in the backend `tv_to_t3_boundaries`, `t3_pushforward_boundaries`, which take the
+    closing vectors of the point (default: ones). `v.to_dense`, the samplings, `retract` and `transport` give what they gave.
+  - **New: the T3 of a tangent and of a pushforward on the legs of the point**, the T3 to add to `x`: `T3Tangent.to_t3_on_point_legs`, `TuckerTensorTrain.pushforward_on_point_legs`, and on the
+    uniform layer `ut3.tangent_to_ut3_on_point_legs`, `ut3.pushforward_on_point_legs`; in the backend `t3_on_point_legs`, `ut3_on_point_legs` and `ut3_on_point_legs_masks`, which take the two-block chain.
   - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths; only the masks say what the ranks are. So do the
     functions built on them: the frame of `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, the start of a uniform fit.
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an

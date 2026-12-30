@@ -32,4 +32,5 @@ print(np.allclose(ut3_to_dense(z, shape), tangent.to_dense()))  # ones on both b
 masks = utv_operations.utv_to_ut3_masks(frame_masks)
 print(masks[1][0].astype(int).tolist(), masks[1][-1].astype(int).tolist())  # the left leg, the right leg
 masked = ut3_apply_masks(z, shape, masks)
+print(np.allclose(ut3_to_dense(masked, shape, left, right), tangent.to_dense(a, b)))
 print(np.allclose(ut3_to_dense(masked, shape), tangent.to_dense()))

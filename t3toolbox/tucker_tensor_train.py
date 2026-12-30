@@ -4696,20 +4696,22 @@ class TuckerTensorTrain(common.ExplicitEquality):
             v: 'cv.T3CorewiseTangent',
     ) -> Annotated[
         'TuckerTensorTrain',
-        Spec(properties='squashed if self'),
         Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i]+n[i], N[i])'),
-        Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], n[i]+n[i], q[i+1])')
-    ]:  # q[i] = 2 r[i] for 0 < i < d; q[0] = r[0], q[d] = r[d]
+        Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i]+r[i], n[i]+n[i], r[i+1]+r[i+1])')
+    ]:
         """The tensor of the core-space vector ``v`` at this point: the derivative of ``(B, G) ↦`` the tensor along
-        ``v``, as a T3 of doubled ranks.
+        ``v``, as a T3 of doubled ranks. Close it with :py:meth:`pushforward_boundaries`.
 
         It is the sum of the ``2d`` T3s that each have one core of ``self`` replaced by its direction in ``v``::
 
             J v  =  Σ_i  x with B[i] replaced by dB[i]   +   Σ_i  x with G[i] replaced by dG[i]
 
-        and the first-order term of ``x + s v`` as a tensor. It keeps this tensor's boundary legs (``r0``, ``rd``): close
-        them in ``to_dense`` as for any T3. The corewise sampling methods agree with it: ``x.apply_corewise_tangent(ww,
-        v)`` is ``x.pushforward(v).apply(ww)``. ``v`` must be a
+        and the first-order term of ``x + s v`` as a tensor. With the Tucker cores left out it is a chain of the cores ``[[G, dG], [0, G]]``.
+        Its boundary legs have two blocks, like its bonds: this tensor's left leg is the first block on the left, and its right leg the
+        second block on the right. So where ``a`` and ``b`` close this tensor, ``(a, 0)`` and ``(0, b)`` close the result. Closed with
+        ``(a, a')`` and ``(b', b)`` it is ``a (J v) b + a' x b + a x b'``, so ones on both blocks, the default of ``to_dense``, is not
+        ``J v`` (:doc:`/boundary_legs`). The corewise sampling methods agree with it: ``x.apply_corewise_tangent(ww, v)`` is
+        ``x.pushforward(v)``, closed so, applied to ``ww``. ``v`` must be a
         :py:class:`~t3toolbox.corewise_vectors.T3CorewiseTangent` of this tensor's core shapes, its stack ``K`` in front
         of this tensor's; anything else raises (a covector is a ``TypeError``: it has no tensor).
 
@@ -4723,15 +4725,84 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> v = t3m.COREWISE.randn(x)
         >>> Jv = x.pushforward(v)
         >>> print(Jv.tucker_ranks, Jv.tt_ranks)
-        (4, 6, 4) (1, 4, 6, 1)
+        (4, 6, 4) (2, 4, 6, 2)
         >>> s = 1e-6                                     # the derivative of the tensor of x + s v at s = 0
         >>> fd = (t3m.COREWISE.retract(x, s * v).to_dense() - x.to_dense()) / s
-        >>> bool(np.allclose(Jv.to_dense(), fd, atol=1e-4))
+        >>> bool(np.allclose(Jv.to_dense(*x.pushforward_boundaries(v)), fd, atol=1e-4))
         True
         """
         match_types(TuckerTensorTrain.pushforward, locals())
         return TuckerTensorTrain(*ragged_operations.t3_pushforward(self.data, v.coordinates))
 
+    def pushforward_on_point_legs(
+            self,
+            v: 'cv.T3CorewiseTangent',
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i]+n[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], n[i]+n[i], q[i+1])')
+    ]:  # q[i] = r[i] + r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
+        """The derivative of :py:meth:`pushforward` as a T3 with this tensor's own boundary legs, which can be added to this tensor.
+
+        It is :py:meth:`pushforward` with ``[I, 0]`` contracted into the left leg and ``[0; I]`` into the right one, so what closes this
+        tensor closes it (:doc:`/boundary_legs`).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2))               # a right leg of size 2
+        >>> v = t3m.COREWISE.randn(x)
+        >>> dX = x.pushforward_on_point_legs(v)
+        >>> print(dX.tt_ranks)
+        (1, 4, 6, 2)
+        >>> b = np.array([3.0, 4.0])
+        >>> closed = x.pushforward(v).to_dense(*x.pushforward_boundaries(v, right_boundary=b))
+        >>> bool(np.allclose(dX.to_dense(right_boundary=b), closed))
+        True
+        """
+        match_types(TuckerTensorTrain.pushforward_on_point_legs, locals())
+        return TuckerTensorTrain(*ragged_operations.t3_on_point_legs(
+            ragged_operations.t3_pushforward(self.data, v.coordinates), self.tt_ranks[0], self.tt_ranks[-1]))
+
+    def pushforward_boundaries(
+            self,
+            v: 'cv.T3CorewiseTangent',
+
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+    ) -> Tuple[
+        Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(r[0],) if left_open]+(r[0]+r[0],)')],   # (a, 0); open: (I, 0)
+        Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(r[d],) if right_open]+(r[d]+r[d],)')],  # (0, b); open: (0, I)
+    ]:
+        """What closes :py:meth:`pushforward`, where ``left_boundary`` and ``right_boundary``, ``a`` and ``b``, close this tensor:
+        ``(a, 0)`` and ``(0, b)``. Closed with them, it is the derivative of this tensor closed with ``a`` and ``b``. With no
+        arguments they are ones on this tensor's own legs and zeros on the other blocks.
+
+        ``'open'`` gives a matrix, ``(I, 0)`` or ``(0, I)``. Its row ``k`` closes the result where slot ``k`` of this tensor's leg is
+        meant, so it joins the result to something that stands on that leg (:doc:`/boundary_legs`). Of ``v`` only the stack is read.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2))               # a right leg of size 2
+        >>> v = t3m.COREWISE.randn(x)
+        >>> b = np.array([3.0, 4.0])
+        >>> left, right = x.pushforward_boundaries(v, right_boundary=b)
+        >>> print(left, right)
+        [1. 0.] [0. 0. 3. 4.]
+        >>> s = 1e-6
+        >>> fd = (t3m.COREWISE.retract(x, s * v) - x).to_dense(right_boundary=b) / s
+        >>> bool(np.allclose(x.pushforward(v).to_dense(left, right), fd, atol=1e-3))
+        True
+        """
+        match_types(TuckerTensorTrain.pushforward_boundaries, locals())
+        return ragged_operations.t3_pushforward_boundaries(self.data, v.coordinates, left_boundary, right_boundary)
 
     def probe_corewise_tangent(
             self,
@@ -4752,7 +4823,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Tuple[NDArray, ...], Spec(name='J v', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')
     ]:
         """The corewise forward derivative of :py:meth:`probe`: ``J v``, the derivative of ``self.probe(ww)``
-        along the core-space vector ``core_directions``, which is ``self.pushforward(v).probe(ww)``.
+        along the core-space vector ``core_directions``, which is ``self.pushforward(v)`` probed with the closing
+        vectors of :py:meth:`pushforward_boundaries`.
 
         The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
         sample), or left open (``'open'``): an open leg is an axis of the result, the left one before the value's own axes

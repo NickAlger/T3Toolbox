@@ -38,7 +38,8 @@ Everything below is importable directly from ``t3toolbox``.
 - :py:class:`~t3toolbox.corewise_vectors.T3CorewiseTangent` / :py:class:`~t3toolbox.corewise_vectors.T3CorewiseCotangent`
   -- a vector and a covector of the core space: arrays of a T3's core shapes, no frame (their uniform mirrors
   :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent`, :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseCotangent`).
-  The tensor of one at ``x`` is :py:meth:`x.pushforward(v) <t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward>`.
+  The tensor of one at ``x`` is :py:meth:`x.pushforward(v) <t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward>`,
+  closed with :py:meth:`x.pushforward_boundaries(v) <t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward_boundaries>`.
 
 **Geometries**
 

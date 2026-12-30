@@ -16,7 +16,7 @@ frame = t3t.MANIFOLD.base_point(ux).frame
 u = t3t.MANIFOLD.randn(frame)
 U = u.to_dense()
 print(u.frame)
-print(np.allclose(u.to_ut3().to_dense(), U))
+print(np.allclose(u.to_ut3().to_dense(*u.to_ut3_boundaries()), U))  # as a uniform T3, with what closes it
 
 u.save('u.npz')
 u_loaded = t3t.UT3Tangent.load('u.npz')

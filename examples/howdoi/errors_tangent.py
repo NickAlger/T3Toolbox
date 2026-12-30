@@ -32,7 +32,7 @@ u2_moved = t3t.MANIFOLD.transport(u2, frame)
 w = u + u2_moved
 print(w.frame is u.frame, np.allclose(u2_moved.to_dense(), u2.to_dense()))  # u2 changed
 
-t = u.to_t3() + u2.to_t3()
+t = u.to_t3().squash_tails(*u.to_t3_boundaries()) + u2.to_t3().squash_tails(*u2.to_t3_boundaries())
 print(np.allclose(t.to_dense(), u.to_dense() + u2.to_dense()))
 
 # --- The frame stack and the tangent stack ---

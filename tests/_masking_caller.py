@@ -75,6 +75,12 @@ def tangent_chain(frame, coordinates, shared_data=None):
     return (*cores, frame[4], utvo.utv_to_ut3_masks(frame[5], S[:len(S) - len(C)], None if shared_data is None else shared_data.groups))
 
 
+def closed_chain(frame, coordinates, shared_data=None):
+    """The dense tensor of that chain, closed as ones close the tangent vector: by ``(1, 0)`` and ``(0, 1)``."""
+    left, right = utvo.utv_to_ut3_boundaries(tuple(frame[:4]), coordinates)
+    return dense_of(tangent_chain(frame, coordinates, shared_data), left_boundary=left, right_boundary=right)
+
+
 def retracted(frame, centers, coordinates, shared_data=None):
     """``utv_retract`` at a frame with masks, given as its ``.data``: the ``.data`` of the new point."""
     cores, masks = utvo.utv_retract(tuple(frame[:4]), centers, coordinates, *frame[4:], shared_data=shared_data)

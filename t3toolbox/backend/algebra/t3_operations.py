@@ -20,6 +20,8 @@ __all__ = [
     't3_absorb_tucker_into_tt',
     't3_squash_tails',
     't3_pushforward',
+    't3_pushforward_boundaries',
+    't3_on_point_legs',
     't3_segment',
     't3_concatenate',
     'tucker_change_core_shapes',
@@ -82,19 +84,19 @@ def t3_pushforward(
             Annotated[Sequence[NDArray], Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
         ],
-) -> Annotated[
-    Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i]+n[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], n[i]+n[i], q[i+1])')],
-    ],
-    Spec(properties='squashed if x')
-]:  # q[i] = 2r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i]+n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i]+r[i], n[i]+n[i], r[i+1]+r[i+1])')],
+]:
     """The derivative of ``(B, G) ↦ the tensor of (B, G)`` along ``(dB, dG)``, as a T3 of doubled ranks.
 
-    It is the sum of the ``2d`` T3s that each have one core of ``x`` replaced by its direction. Site ``i`` is the
-    block core of :py:func:`_jet_cores`; the first TT core keeps its top block row and the last its right block
-    column, so the result has ``x``'s boundary legs ``r0`` and ``rd``. The direction may carry a stack ``K`` in front
-    of ``x``'s stack ``C``. The uniform twin is :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_pushforward`.
+    It is the sum of the ``2d`` T3s that each have one core of ``x`` replaced by its direction. With the Tucker cores left
+    out, every site is ``[[G, dG], [0, G]]``, the first and the last too, so each boundary leg has two blocks, like the bonds:
+    ``x``'s left leg is the first block on the left, and its right leg the second block on the right. Closed with ``(a, a')``
+    and ``(b', b)`` it is ``a dX b + a' X b + a X b'``, where ``X`` is the tensor of ``x`` and ``dX`` the derivative, so ``a`` and
+    ``b`` close the derivative as ``(a, 0)`` and ``(0, b)`` (:py:func:`t3_pushforward_boundaries`, :doc:`/boundary_legs`). The
+    direction may carry a stack ``K`` in front of ``x``'s stack ``C``. The uniform twin is
+    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_pushforward`.
 
     Examples
     --------
@@ -105,23 +107,129 @@ def t3_pushforward(
     >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)) for _ in range(2))
     >>> J = t3.TuckerTensorTrain(*t3_operations.t3_pushforward(x.data, y.data))
     >>> print(J.tucker_ranks, J.tt_ranks)
-    (4, 6, 4) (1, 4, 6, 1)
+    (4, 6, 4) (2, 4, 6, 2)
+    >>> left, right = t3_operations.t3_pushforward_boundaries(x.data, y.data)
+    >>> print(left, right)
+    [1. 0.] [0. 1.]
     >>> s = 1e-6                                        # the tensor is multilinear in the cores
     >>> step = t3.TuckerTensorTrain(*[tuple(a + s * b for a, b in zip(p, q)) for p, q in zip(x.data, y.data)])
-    >>> bool(np.allclose(J.to_dense(), (step.to_dense() - x.to_dense()) / s, atol=1e-4))
+    >>> bool(np.allclose(J.to_dense(left, right), (step.to_dense() - x.to_dense()) / s, atol=1e-4))
     True
     """
-    s = match_types(t3_pushforward, locals())
+    match_types(t3_pushforward, locals())
     tucker_cores, tt_cores = x
     dB, dG = directions
     xnp, _, _ = get_backend(False, tree_contains_jax((x, directions)))
     sites = [_jet_cores(B, G, b, g, xnp) for B, G, b, g in zip(tucker_cores, tt_cores, dB, dG)]
-    new_tucker = tuple(site[0] for site in sites)
-    new_tt = [site[1] for site in sites]
+    return tuple(site[0] for site in sites), tuple(site[1] for site in sites)
+
+
+def t3_pushforward_boundaries(
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        directions: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(r[0],) if left_open]+(r[0]+r[0],)')],   # (a, 0); open: (I, 0)
+    Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(r[d],) if right_open]+(r[d]+r[d],)')],  # (0, b); open: (0, I)
+]:
+    """The closing vectors of :py:func:`t3_pushforward`'s result, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of ``x``:
+    closed with them, it is the derivative of the tensor of ``x`` closed with ``a``, ``b``.
+
+    ``'open'`` gives the identity in place of a vector, ``(I, 0)`` or ``(0, I)``: row ``k`` closes the result where the environment is
+    slot ``k`` of ``x``'s leg. Of ``x`` and the directions only the boundary legs and the stacks are read.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.t3_operations as t3_operations
+    >>> np.random.seed(0)
+    >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2)) for _ in range(2))
+    >>> left, right = t3_operations.t3_pushforward_boundaries(x.data, y.data, right_boundary=np.array([5.0, 6.0]))
+    >>> print(left, right)
+    [1. 0.] [0. 0. 5. 6.]
+    """
+    s = match_types(t3_pushforward_boundaries, locals())
     r0, rd = s['r'][0], s['r'][s['d']]
-    new_tt[0] = new_tt[0][..., :r0, :, :]               # [1 0] closes the block rows at bond 0
-    new_tt[-1] = new_tt[-1][..., :, :, rd:]             # [0 1] closes the block columns at bond d
-    return new_tucker, tuple(new_tt)
+    return _two_block_boundaries(left_boundary, right_boundary, (r0, r0), (rd, rd), s['K'], s['C'], x[1][0])
+
+
+def _two_block_boundaries(
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(p0,) | C+(p0,)')]],
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(q1,) | C+(q1,)')]],
+        left_leg:        Annotated[Tuple[int, int], Spec(value='(p0, p1)')],  # the sizes of its two blocks
+        right_leg:       Annotated[Tuple[int, int], Spec(value='(q0, q1)')],  # of its two
+        K:               Annotated[Tuple[int, ...], Spec(value='K')],         # the stack of vectors at one point
+        C:               Annotated[Tuple[int, ...], Spec(value='C')],         # and of points
+        like:            NDArray,                                             # its dtype; numpy or jax
+) -> Tuple[
+    Annotated[NDArray, Spec(name='(a, 0)', shape='K+C+[(p0,) if left_open]+(p0+p1,)')],
+    Annotated[NDArray, Spec(name='(0, b)', shape='K+C+[(q1,) if right_open]+(q0+q1,)')],
+]:
+    """The closing vectors ``(a, 0)`` and ``(0, b)`` of a chain whose legs have two blocks; for an open leg the identity stands for
+    the vector."""
+    xnp, _, _ = get_backend(False, tree_contains_jax((like, left_boundary, right_boundary)))
+
+    def beside_zeros(boundary, size, other, own_first):
+        is_open = isinstance(boundary, str) and boundary == 'open'
+        own = (xnp.eye(size, dtype=like.dtype) if is_open else
+               xnp.ones(size, dtype=like.dtype) if isinstance(boundary, str) else boundary)
+        lead = K + C + ((size,) if is_open else ())
+        blocks = [xnp.broadcast_to(own, lead + (size,)), xnp.zeros(lead + (other,), dtype=like.dtype)]
+        return xnp.concatenate(blocks if own_first else blocks[::-1], axis=-1)
+
+    return (beside_zeros(left_boundary, left_leg[0], left_leg[1], True),
+            beside_zeros(right_boundary, right_leg[1], right_leg[0], False))
+
+
+def t3_on_point_legs(
+        chain: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='S+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='S+(r[i], n[i], r[i+1])')],
+        ],  # r[0] = r0 + the second block, r[d] = the first block + rd
+        r0:  int,  # the point's left leg: the size of the first block on the left
+        rd:  int,  # its right leg: of the second block on the right
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='S+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='S+(q[i], n[i], q[i+1])')],
+]:  # q = r, but q[0] = r0 and q[d] = rd
+    """The T3 of a tangent, or of a pushforward, with the boundary legs of the point: ``[I, 0]`` is contracted into its left leg and
+    ``[0; I]`` into its right leg.
+
+    The result is the derivative ``dX`` with open legs. What closes the point closes it, and it can be added to the point.
+    :py:func:`t3_pushforward_boundaries` closes the two-block legs and keeps them. The uniform twin is
+    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_on_point_legs`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.t3_operations as t3_operations
+    >>> np.random.seed(0)
+    >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 1)) for _ in range(2))
+    >>> chain = t3_operations.t3_pushforward(x.data, y.data)
+    >>> dX = t3.TuckerTensorTrain(*t3_operations.t3_on_point_legs(chain, 2, 1))
+    >>> print(dX.tt_ranks)
+    (2, 4, 6, 1)
+    >>> a = np.array([3.0, 4.0])
+    >>> left, right = t3_operations.t3_pushforward_boundaries(x.data, y.data, a)
+    >>> bool(np.allclose(dX.to_dense(a), t3.TuckerTensorTrain(*chain).to_dense(left, right)))
+    True
+    """
+    match_types(t3_on_point_legs, locals())
+    tucker_cores, tt_cores = chain
+    tt_cores = list(tt_cores)
+    tt_cores[0] = tt_cores[0][..., :r0, :, :]
+    tt_cores[-1] = tt_cores[-1][..., tt_cores[-1].shape[-1] - rd:]
+    return tuple(tucker_cores), tuple(tt_cores)
 
 
 def t3_squash_tails(

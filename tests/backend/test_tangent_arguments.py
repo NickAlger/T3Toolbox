@@ -179,9 +179,9 @@ class TestAccepted(unittest.TestCase):
         rng = np.random.default_rng(6)
         frame, _ = _frame_and_centers(rng, stack=(2,), tt_ranks=(2, 3, 2, 3))
         v = _coordinates(rng, frame, K=(4,))
-        legs = dict(left_boundary='open', right_boundary='open')
-        np.testing.assert_allclose(t3c.t3_to_dense(tvo.tv_to_t3(frame, v), **legs), tvo.tv_to_dense(frame, v, **legs),
-                                   rtol=1e-12, atol=1e-12)
+        closing = rng.standard_normal(2), rng.standard_normal(3)
+        np.testing.assert_allclose(t3c.t3_to_dense(tvo.tv_to_t3(frame, v), *tvo.tv_to_t3_boundaries(frame, v, *closing)),
+                                   tvo.tv_to_dense(frame, v, *closing), rtol=1e-12, atol=1e-12)
 
 
 if __name__ == '__main__':

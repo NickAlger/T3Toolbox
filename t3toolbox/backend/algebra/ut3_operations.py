@@ -28,6 +28,7 @@ __all__ = [
     'ut3_corewise_add',
     'ut3_pushforward',
     'ut3_pushforward_boundaries',
+    'ut3_on_point_legs',
     'ut3_reverse',
     'ut3_segment',
     'ut3_concatenate',
@@ -131,16 +132,15 @@ def ut3_pushforward(
     :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_pushforward_masks`.
 
     The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_pushforward`. Every site is the full block core
-    ``[[G, dG], [0, G]]``, the end sites included, as in :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`: the left leg
-    is in the first block and the right leg in the second. Closing vectors ``a``, ``b`` of the T3 become ``(a, 0)`` and
-    ``(0, b)`` (:py:func:`ut3_pushforward_boundaries`).
+    ``[[G, dG], [0, G]]``, the end sites included, as in :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`: every bond has two
+    blocks, the legs too. With ``X`` the tensor of the T3 and ``dX`` its derivative, the chain closed with ``(a, a')`` and ``(b', b)`` is
+    ``a dX b + a' X b + a X b'``. Closing vectors ``a``, ``b`` of the T3 are thus ``(a, 0)`` and ``(0, b)`` (:py:func:`ut3_pushforward_boundaries`).
 
     Examples
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-    >>> import t3toolbox.backend.algebra.t3_operations as t3_operations
     >>> import t3toolbox.backend.algebra.ut3_masking as ut3_masking
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
@@ -150,9 +150,10 @@ def ut3_pushforward(
     >>> masks = ut3_masking.ut3_pushforward_masks(ux.masks.data)
     >>> J = ut3.UniformTuckerTensorTrain(*cores, ux.shape, ut3.UT3Masks(*masks))
     >>> print(J.tt_ranks.tolist())
-    [1, 4, 6, 1]
-    >>> ragged = t3.TuckerTensorTrain(*t3_operations.t3_pushforward(x.data, y.data))
-    >>> bool(np.allclose(J.to_dense(), ragged.to_dense()))
+    [2, 4, 6, 2]
+    >>> moved = lambda s: t3.TuckerTensorTrain(*([a + s * da for a, da in zip(*pair)] for pair in zip(x.data, y.data))).to_dense()
+    >>> closed = J.to_dense(*ut3_operations.ut3_pushforward_boundaries(ux.supercores, uy.supercores))
+    >>> bool(np.allclose(closed, (moved(1e-4) - moved(-1e-4)) / 2e-4, atol=1e-5))
     True
     """
     s = match_types(ut3_pushforward, locals())
@@ -204,19 +205,37 @@ def ut3_pushforward_boundaries(
     return _two_block_boundaries(left_boundary, right_boundary, r, r, s['K'], s['C'], x[1])
 
 
-def _on_point_legs(
+def ut3_on_point_legs(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)')],
-        ],  # the left leg in the first block, the right leg in the second
+        ],  # two blocks on every bond
         width: int,  # of the first block
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)')],
 ]:
-    """A two-block chain with ``(I, 0)`` contracted into its left leg and ``(0, I)`` into its right leg: what is left of each leg is its own
-    block, at slots ``0, 1, ...``. It is the point that a retraction makes of its chain, not a two-block chain any more. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking._on_point_legs_masks`."""
-    match_types(_on_point_legs, locals())
+    """The uniform T3 of a tangent, or of a pushforward, with the boundary legs of the point: ``[I, 0]`` is contracted into its left leg and
+    ``[0; I]`` into its right leg. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_on_point_legs_masks`.
+
+    The result is the derivative ``dX`` with open legs. Slot ``k`` of each leg is the point's slot ``k``, so it can be added to the point, and
+    what closes the point closes it, with anything appended to a vector: the widths stay. The ragged twin is :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_on_point_legs`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> from t3toolbox.backend.algebra import ut3_masking, ut3_operations
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 1))
+    >>> chain, chain_masks = ut3.pushforward(x, ut3.COREWISE.randn(x, masks), masks)
+    >>> chain_masks.tt_edge_mask[[0, -1]].astype(int).tolist()
+    [[1, 1, 0, 1, 1, 0], [1, 0, 0, 1, 0, 0]]
+    >>> cores = ut3_operations.ut3_on_point_legs(chain.supercores, x.r)
+    >>> ut3_masking.ut3_on_point_legs_masks(chain_masks.data, x.r)[1][[0, -1]].astype(int).tolist()
+    [[1, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0]]
+    """
+    match_types(ut3_on_point_legs, locals())
     tk, tt = cores
     xnp, _, _ = get_backend(True, tree_contains_jax(tt))
     r, none = tt.shape[-1], ((0, 0),)
@@ -238,8 +257,7 @@ def _two_block_boundaries(
     Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(a,) if left_open]+(q,)')],
     Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(b,) if right_open]+(q,)')],
 ]:  # q = a+b
-    """The closing vectors ``(left, 0)`` and ``(0, right)`` of a chain whose left leg is in the first block and right leg in the second;
-    for an open leg the identity stands for the vector."""
+    """The closing vectors ``(left, 0)`` and ``(0, right)`` of a two-block chain; for an open leg the identity stands for the vector."""
     ut3_masking._require_leg_width(left_boundary, width_left, C, 'left')
     ut3_masking._require_leg_width(right_boundary, width_right, C, 'right')
     xnp, _, _ = get_backend(False, tree_contains_jax((like, left_boundary, right_boundary)))

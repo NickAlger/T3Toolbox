@@ -6,7 +6,7 @@ Close it with the vectors that close its base point: `u.to_dense(a, b)`. If `x.t
 work with, then `u.to_dense(a, b)` is the direction in which that tensor moves when `x` moves along `u`.
 
 **If the TT ranks of your T3 start and end with 1, you can stop here.** There is nothing to close, and every method does the right thing by
-default. You need this page when a T3 is a piece of a larger network, so that its first and last TT ranks, its
+default, but for one: the T3 of a tangent vector, `u.to_t3()`, is closed with the vectors of [`u.to_t3_boundaries()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries). You need this page when a T3 is a piece of a larger network, so that its first and last TT ranks, its
 [boundary legs](../boundary_legs.md), are larger than 1, and the rest of the network supplies the vectors `a` and `b` at its two ends.
 
 | To do | [Frontend](#close-a-tangent-vector) | [Ragged backend](#backend-ragged-frames-and-coordinates) | [Uniform backend](#backend-uniform-frames-and-coordinates) |
@@ -16,10 +16,10 @@ default. You need this page when a T3 is a piece of a larger network, so that it
 | Sample it, closed, with no dense tensor | [`u.apply(ww, incoming_left=a, incoming_right=b)`](#t3toolbox.tangent_vectors.T3Tangent.apply); `probe` and `entries` likewise | [`tv_apply(frame, u, ww, incoming_left=a, incoming_right=b)`](#t3toolbox.backend.sampling.apply.tv_apply) | [`utv_apply(frame, u, ww, incoming_left=a, incoming_right=b)`](#t3toolbox.backend.sampling.utv_sampling.utv_apply) |
 | Contract `a` and `b` into the vector | [`u.squash_tails(a, b)`](#t3toolbox.tangent_vectors.T3Tangent.squash_tails) | [`tv_squash_tails(frame, u, a, b)`](#t3toolbox.backend.algebra.tv_operations.tv_squash_tails) | [`utv_squash_tails(frame, u, a, b)`](#t3toolbox.backend.algebra.utv_operations.utv_squash_tails) |
 | Convert to a T3 | ragged: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3); uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
-| What closes that T3 | ragged: `a`, `b`; uniform: [`u.to_ut3_boundaries(a, b)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries) | `a`, `b` | [`utv_to_ut3_boundaries(frame, u, a, b)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_boundaries) |
+| What closes that T3 | ragged: [`u.to_t3_boundaries(a, b)`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries); uniform: [`u.to_ut3_boundaries(a, b)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries) | [`tv_to_t3_boundaries(frame, u, a, b)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3_boundaries) | [`utv_to_ut3_boundaries(frame, u, a, b)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_boundaries) |
 
-The last row is the trap: on the **uniform** layer the T3 of a tangent vector is *not* closed by `a` and `b` themselves
-([why](#uniform-tangent-vectors)).
+The last row is the trap: the T3 of a tangent vector is *not* closed by `a` and `b` themselves
+([why](#split-a-tangent-vector-into-two-pieces)).
 
 Other tasks on this page: [the closing vectors change too](#when-the-closing-vectors-change-too),
 [inner products and projections for the closed tensor](#inner-products-and-projections-for-the-closed-tensor),
@@ -149,21 +149,23 @@ This is also what to do before a fit: the optimizers take a T3 whose legs have s
 
 ### Split a tangent vector into two pieces
 
-To compute with the two halves of a chain separately, convert to a T3 and cut that. Close each piece at its own end, leave the cut open, and
-join the results along it:
+To compute with the two halves of a chain separately, convert to a T3 and cut that. Its legs are not those of `u`, so let
+[`to_t3_boundaries`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries) make its closing vectors from yours. Close each piece
+at its own end, leave the cut open, and join the results along it:
 
 ```python
 z = u.to_t3()
-print(np.allclose(z.to_dense(a, b), U))  # a ragged T3 of a tangent is closed by a and b
+left, right = u.to_t3_boundaries(a, b)
+print(z.tt_ranks, np.allclose(z.to_dense(left, right), U))
 
 first, second = z.segment(0, 1), z.segment(1, 3)
-F, S = first.to_dense(a, 'open'), second.to_dense('open', b)
+F, S = first.to_dense(left, 'open'), second.to_dense('open', right)
 print(F.shape, S.shape)
 print(np.allclose(np.einsum('iq,qjk->ijk', F, S), U))
 ```
 
 ```text
-True
+(4, 6, 8, 6) True
 (10, 6) (6, 11, 12)
 True
 ```
@@ -184,14 +186,37 @@ print(np.allclose(moves_later + moved_before, U))
 True
 ```
 
-Cutting the tangent vector itself, `u.segment(0, 1)`, is something else: it is a tangent vector of the first piece alone. The derivative of the
-whole needs the point on the other side as well, one term for each piece that moves.
+The two ends of `z` are cuts like any other, between this chain and the rest of the network, so they have the same two halves. At the left end nothing
+of this chain has moved yet, so `a` goes in the first half, and at the right end something has, so `b` goes in the second. The other halves are for a
+movement of the rest of the network, here zero:
+
+```python
+print(np.array_equal(left, [*a, 0, 0]), np.array_equal(right, [0, 0, 0, *b]))
+print(np.allclose(z.to_dense(), u.to_dense()))  # ones on both halves: wrong, and nothing raises
+```
+
+```text
+True True
+False
+```
+
+The pieces of the vector itself, `u.segment(0, 1)` and `u.segment(1, 3)`, are tangent vectors of the two pieces of the point. Their T3s have the same
+two halves at the cut, and join to the same tensor:
+
+```python
+F, S = u.segment(0, 1).to_t3().to_dense(left, 'open'), u.segment(1, 3).to_t3().to_dense('open', right)
+print(np.allclose(np.einsum('iq,qjk->ijk', F, S), U))
+```
+
+```text
+True
+```
 
 ## Uniform tangent vectors
 
 Complete program: [closing_tangents_uniform.py](../../examples/howdoi/closing_tangents_uniform.py)
 
-Everything above works the same on uniform objects. Two things differ. A closing vector has an entry for every slot of the padded leg, so pad a
+Everything above works the same on uniform objects. One thing differs: a closing vector has an entry for every slot of the padded leg, so pad a
 ragged one:
 
 ```python
@@ -219,7 +244,7 @@ True
 (10, 11, 12)
 ```
 
-And the T3 of a tangent vector, `u.to_ut3()`, has legs that are two blocks wide. Let
+The T3 of a tangent vector, `u.to_ut3()`, has legs that are two blocks wide, as on the ragged layer. Let
 [`to_ut3_boundaries`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries) make its closing vectors from yours:
 
 ```python
@@ -243,21 +268,25 @@ before, at and after the one that moves (Tucker cores left out),
 ```
 
 A chain starts in the first block, where nothing has moved, and must end in the second, where something has. With both vectors in the first
-block the result is not a tangent vector at all, and **nothing raises**:
+block, or with ones on both blocks, which is what `z.to_dense()` closes with, the result is another tensor, and **nothing raises**:
 
 ```python
 r = u.frame.rL
 print(np.array_equal(left[:r], ua), np.array_equal(right[r:], ub))
 wrong = np.concatenate([ub, np.zeros(r)])
-print(np.allclose(z.to_dense(left, wrong), U), np.allclose(z.to_dense(left, wrong), 0.0))
+print(np.allclose(z.to_dense(left, wrong), U))
+print(np.allclose(z.to_dense(), u.to_dense()))
 ```
 
 ```text
 True True
-False True
+False
+False
 ```
 
-With masks, as here, the wrong closing gives zero, since the end masks mark only the leg's own block.
+The other block of each leg is in use too. It is for a change of the closing vector: where `a` and `b` move as well, along `da` and `db`
+([above](#when-the-closing-vectors-change-too)), the chain is closed by `(a, da)` and `(db, b)`. In `(a, 0)` and `(0, b)` the zeros say that they do not
+move. For the dense tensor alone, `u.to_dense(a, b)` takes `a` and `b` and does this itself.
 
 ### Join it to something else
 
@@ -320,21 +349,20 @@ print(np.any(G[i:, :, :j]), np.any(G[:i, :, j:]))      # lower left, upper right
 False True
 ```
 
-To convert, exchange the blocks of every interior bond, on both cores that share it:
+To convert, exchange the blocks of every bond, the two legs included:
 
 ```python
-def exchange_blocks(tt_cores, sizes):  # sizes: that of the first block, for each interior bond
-    tt_cores = list(tt_cores)
-    for k, r in enumerate(sizes):
-        tt_cores[k] = np.concatenate([tt_cores[k][:, :, r:], tt_cores[k][:, :, :r]], axis=2)
-        tt_cores[k + 1] = np.concatenate([tt_cores[k + 1][r:], tt_cores[k + 1][:r]], axis=0)
-    return tuple(tt_cores)
+def exchange(c, axis, r):  # r: the size of the first block
+    first, second = np.split(c, [r], axis=axis)
+    return np.concatenate([second, first], axis=axis)
 
-other = t3t.TuckerTensorTrain(z.tucker_cores, exchange_blocks(z.tt_cores, frame.left_ranks[1:-1]))
+r = frame.left_ranks  # the first block of each bond, legs included
+other = t3t.TuckerTensorTrain(z.tucker_cores, tuple(exchange(exchange(G, 0, r[k]), 2, r[k + 1]) for k, G in enumerate(z.tt_cores)))
 G = other.tt_cores[1]
 i, j = frame.right_ranks[1], frame.right_ranks[2]
 print(np.any(G[i:, :, :j]), np.any(G[:i, :, j:]))      # now the zeros are at the upper right
-print(np.allclose(other.to_dense(a, b), u.to_dense(a, b)))
+left, right = u.to_t3_boundaries(a, b)
+print(np.allclose(other.to_dense(exchange(left, 0, r[0]), exchange(right, 0, r[-1])), u.to_dense(a, b)))
 ```
 
 ```text
@@ -342,8 +370,8 @@ True False
 True
 ```
 
-The closing vectors did not change here, because the end cores of a ragged T3 keep only the block that their leg is in. Code that keeps the
-end cores whole, as the uniform layer does, has its vectors exchanged too: `(0, a)` and `(b, 0)`.
+The closing vectors are exchanged too: `(0, a)` and `(b, 0)`. Code that keeps only the block that `a` or `b` is in, at each end, is closed by `a` and
+`b` themselves.
 
 ## Backend, ragged frames and coordinates
 
@@ -366,8 +394,9 @@ u = t3t.MANIFOLD.randn(point).coordinates      # (tucker_coordinates, tt_coordin
 U = tv_operations.tv_to_dense(frame, u, a, b)
 print(U.shape, tv_operations.tv_to_dense(frame, u, 'open', b).shape)
 
-z = tv_operations.tv_to_t3(frame, u)           # closed by a and b themselves
-print(np.allclose(t3_to_dense(z, a, b), U))
+z = tv_operations.tv_to_t3(frame, u)
+left, right = tv_operations.tv_to_t3_boundaries(frame, u, a, b)  # (a, 0) and (0, b)
+print(np.allclose(t3_to_dense(z, left, right), U))
 
 ww = [np.random.randn(5, N) for N in x.shape]
 print(np.allclose(tv_apply(frame, u, ww, incoming_left=a, incoming_right=b), np.einsum('ijk,wi,wj,wk->w', U, *ww)))
@@ -390,7 +419,7 @@ After `tv_squash_tails` the frame is no longer orthonormal. For inner products, 
 
 Complete program: [closing_tangents_backend_uniform.py](../../examples/howdoi/closing_tangents_backend_uniform.py)
 
-The raw cores that [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) returns know no masks, and both blocks of a leg are in use.
+The raw cores that [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) returns have two blocks on every leg, and both are in use.
 Close them with the vectors of [`utv_to_ut3_boundaries`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_boundaries), and
 never with the default ones, which would add up both blocks:
 
@@ -423,19 +452,21 @@ print(np.allclose(ut3_to_dense(z, shape), tangent.to_dense()))  # ones on both b
 False
 ```
 
-The masks of `z`, from [`utv_to_ut3_masks`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_masks), say which block each leg is in. Once they
-are applied, ones are right again:
+The masks of `z`, from [`utv_to_ut3_masks`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_masks), mark both blocks of each leg as well. So with the
+masks applied it is closed by the same vectors, and not by ones:
 
 ```python
 masks = utv_operations.utv_to_ut3_masks(frame_masks)
 print(masks[1][0].astype(int).tolist(), masks[1][-1].astype(int).tolist())  # the left leg, the right leg
 masked = ut3_apply_masks(z, shape, masks)
+print(np.allclose(ut3_to_dense(masked, shape, left, right), tangent.to_dense(a, b)))
 print(np.allclose(ut3_to_dense(masked, shape), tangent.to_dense()))
 ```
 
 ```text
-[1, 1, 0, 0, 0, 0, 0, 0] [0, 0, 0, 0, 1, 1, 1, 0]
+[1, 1, 0, 0, 1, 1, 0, 0] [1, 1, 1, 0, 1, 1, 1, 0]
 True
+False
 ```
 
 ## See also
@@ -450,6 +481,7 @@ True
 Frontend. [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`to_dense`](#t3toolbox.tangent_vectors.T3Tangent.to_dense),
 [`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3),
+[`to_t3_boundaries`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries),
 [`apply`](#t3toolbox.tangent_vectors.T3Tangent.apply),
 [`squash_tails`](#t3toolbox.tangent_vectors.T3Tangent.squash_tails),
 [`segment`](#t3toolbox.tangent_vectors.T3Tangent.segment).
@@ -469,6 +501,7 @@ Frontend. [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 Backend. [`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
 [`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense),
 [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3),
+[`tv_to_t3_boundaries`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3_boundaries),
 [`tv_squash_tails`](#t3toolbox.backend.algebra.tv_operations.tv_squash_tails).
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),

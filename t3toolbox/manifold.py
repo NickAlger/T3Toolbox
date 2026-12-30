@@ -619,7 +619,8 @@ class ManifoldGeometry:
         function it gives the Riemannian gradient. On the uniform layer ``z`` is a ``UniformTuckerTensorTrain``: there
         is no dense input, and ``method=`` raises.
 
-        A T3 ``z`` has boundary legs, which are contracted with the frame's, so their sizes must agree. Uniform legs
+        A T3 ``z`` has boundary legs, which are contracted with the frame's, so their sizes must agree. (For a tangent vector use
+        :py:meth:`transport`: the legs of ``v.to_t3()`` have two blocks, and are not the frame's.) Uniform legs
         meet slot ``k`` with slot ``k``, so the same slots must be real in the left leg of ``z`` and in the frame's ``left[0]``, and in its right leg and
         in ``right[d]`` (``ValueError`` otherwise); the widths may differ. A uniform ``z`` that is attached to the environment in another way takes a
         matrix at each end, whose row ``k`` closes the leg of ``z`` where the environment is slot ``k`` of the frame's: for the chain of a tangent,
@@ -707,7 +708,7 @@ class ManifoldGeometry:
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged')]:
         """Projective transport: ``v``'s tensor projected onto the tangent space at ``frame``.
 
-        ``v`` is read through its tensor (``to_t3``), which asks nothing of its frame. Its boundary legs
+        ``v`` is read through its tensor, which asks nothing of its frame. Its boundary legs
         must have the sizes of the new frame's (on the uniform layer the same real slots, at any two widths,
         ``ValueError`` otherwise); close them first with ``v.squash_tails(a, b)``.
 
@@ -733,7 +734,7 @@ class ManifoldGeometry:
         safety.check_numerical_properties(ManifoldGeometry.transport, locals())
         if uniform:
             return _transport_uniform(v, frame, None, 'ManifoldGeometry.transport')
-        return _project_ambient(frame, v.to_t3(), 'contraction', None, 'ones', 'ones',
+        return _project_ambient(frame, v.to_t3_on_point_legs(), 'contraction', None, 'ones', 'ones',
                                 'ManifoldGeometry.transport')
 
     @overload
@@ -1186,7 +1187,7 @@ class SharedManifoldGeometry:
         safety.check_numerical_properties(SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         if uniform:
             return _transport_uniform(v, x.frame, self._companion(x, shared_data), who)
-        return _project_ambient(x.frame, v.to_t3(), 'contraction', self._companion(x, shared_data),
+        return _project_ambient(x.frame, v.to_t3_on_point_legs(), 'contraction', self._companion(x, shared_data),
                                 'ones', 'ones', who)
 
     @overload

@@ -32,8 +32,7 @@ shapes = ufv_operations.ufv_coordinate_shapes(frame)
 print(shapes)
 
 def dense(t):  # the dense tensor of coordinates t at frame
-    K = t[0].shape[1:1 + t[0].ndim - frame[0].ndim]  # the stack of t over the frame's
-    return ut3_dense(utv_operations.utv_to_ut3(frame, t), utv_operations.utv_to_ut3_masks(frame_masks, K))
+    return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, t, shape, frame_masks), shape)
 
 g = tuple(np.random.randn(*s) for s in shapes)  # not gauged
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shape, frame_masks)

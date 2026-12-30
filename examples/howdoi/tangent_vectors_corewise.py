@@ -17,7 +17,7 @@ X = x.to_dense()
 
 g = t3t.COREWISE.randn(x)
 print(type(g).__name__, [B.shape for B in g.tucker_coordinates])
-G = x.pushforward(g).to_dense()  # the tensor of g at x
+G = x.pushforward(g).to_dense(*x.pushforward_boundaries(g))  # the tensor of g at x
 print(np.isclose(t3t.COREWISE.norm(g), np.linalg.norm(g.to_vector())), np.isclose(t3t.COREWISE.norm(g), np.linalg.norm(G)))
 
 x_new = t3t.COREWISE.retract(x, g)

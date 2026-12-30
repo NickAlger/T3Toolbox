@@ -210,9 +210,9 @@ class _Anchors:
             X, frame, _ = self.ragged_frame(d)
             v = self.random_tangent(frame)
             T = self.dense(v)
-            doubled = v.to_ut3() if self.uniform else v.to_t3()
+            doubled = v.to_ut3().to_dense(*v.to_ut3_boundaries()) if self.uniform else v.to_t3().to_dense(*v.to_t3_boundaries())
             np.testing.assert_allclose(v.to_dense(), T, atol=1e-10, err_msg='to_dense, d=%d' % d)
-            np.testing.assert_allclose(doubled.to_dense(), T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
+            np.testing.assert_allclose(doubled, T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
 
     def test_shifted_tangent_dense(self):
         """The tensor ``x + v``: ``x.as_tangent() + v``."""
@@ -221,9 +221,9 @@ class _Anchors:
             v = self.random_tangent(frame)
             T = self.dense(v)
             s = self.base_point(frame, centers).as_tangent() + v
-            doubled, shifted = (s.to_ut3() if self.uniform else s.to_t3()), s.to_dense()
+            doubled, shifted = (s.to_ut3().to_dense(*s.to_ut3_boundaries()) if self.uniform else s.to_t3().to_dense(*s.to_t3_boundaries())), s.to_dense()
             np.testing.assert_allclose(shifted, X + T, atol=1e-10, err_msg='d=%d' % d)
-            np.testing.assert_allclose(doubled.to_dense(), X + T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
+            np.testing.assert_allclose(doubled, X + T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
 
     # -- the gauge projections
     def test_oblique_projection(self, legs=_dense):

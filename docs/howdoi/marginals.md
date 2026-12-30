@@ -20,7 +20,7 @@ uniform backend it is the supercores alone, with `shape` and the masks beside it
 | Mean | `x.sum() / math.prod(x.shape)`; `x.sum(axis=1) / x.shape[1]` ragged only | the sum divided by the mode sizes | the sum divided by the mode sizes |
 | Weight each mode | scale the Tucker cores, or [`x * W`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__); ragged only (uniform: via `to_t3`) | `(tuple(B * w for B, w in zip(x[0], ws)), x[1])` | multiply the Tucker supercore by the weights, zero-padded to `(d, N)` |
 | Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(ut3_apply_masks(x, shape, masks), ut3_apply_masks(W, shape, W_masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
-| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
+| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3), with its [legs closed](#tangent-vectors)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first, with its legs closed |
 
 On uniform objects the frontend partial sum raises; convert with `to_t3` first. In the backend, `W`
 is the raw data of a rank-1 T3, from
@@ -292,8 +292,11 @@ True
 Complete program: [marginals_tangent.py](../../examples/howdoi/marginals_tangent.py)
 
 A tangent vector has no `sum`. Convert it to a T3 with
-[`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (twice the ranks of the point), then sum. The
-uniform twin [`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) gives the full sum:
+[`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (twice the ranks of the point), close its two ends, which
+are [two blocks wide](closing_tangents.md), with the vectors of
+[`to_t3_boundaries`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries), then sum. The uniform twins
+[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) and
+[`to_ut3_boundaries`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries) give the full sum:
 
 ```python
 import numpy as np
@@ -304,12 +307,14 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)  # a tangent vector at x
 U = u.to_dense()
 
-print(np.allclose(u.to_t3().sum(axis=0).to_dense(), U.sum(axis=0)))
-print(np.isclose(u.to_t3().sum(), U.sum()))
+z = u.to_t3().squash_tails(*u.to_t3_boundaries())
+print(np.allclose(z.sum(axis=0).to_dense(), U.sum(axis=0)))
+print(np.isclose(z.sum(), U.sum()))
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 uu = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)
-print(np.isclose(uu.to_ut3().sum(), uu.to_dense().sum()))
+t = uu.to_ut3().squash_tails(*uu.to_ut3_boundaries())  # a uniform T3 with the tensor of uu
+print(np.isclose(t.sum(), uu.to_dense().sum()))
 ```
 
 ```text
@@ -325,7 +330,7 @@ ws = [np.random.rand(N) for N in x.shape]
 uW = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws]))
 integral = np.einsum('ijk,i,j,k->', uu.to_dense(), *ws)
-print(np.isclose(uu.to_ut3().inner(uW), integral))
+print(np.isclose(t.inner(uW), integral))
 ```
 
 ```text
@@ -377,7 +382,7 @@ True
 ```
 
 For a tangent vector, [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) gives the cores of
-a T3 first:
+a T3 first, and [`tv_to_t3_boundaries`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3_boundaries) the vectors that close it:
 
 ```python
 point = t3t.MANIFOLD.base_point(x_object).frame
@@ -385,7 +390,8 @@ frame = point.data                             # (down, up, left, right) cores
 u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates)
 U = tv_operations.tv_to_dense(frame, u)
 
-print(np.isclose(t3_operations.t3_sum(tv_operations.tv_to_t3(frame, u)), U.sum()))
+z, (left, right) = tv_operations.tv_to_t3(frame, u), tv_operations.tv_to_t3_boundaries(frame, u)
+print(np.isclose(t3_operations.t3_sum(z, left_boundary=left, right_boundary=right), U.sum()))
 ```
 
 ```text
@@ -406,7 +412,7 @@ every mode padded to the largest size `N` (and stack axes after `d`, if any), so
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, utv_operations
+from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, utv_operations
 from t3toolbox.backend.sampling import ut3_sampling
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
@@ -444,13 +450,15 @@ True
 ```
 
 For a tangent vector, [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) gives the
-supercores of a uniform T3 first:
+supercores of a uniform T3 first. Close its boundary legs with the vectors of
+[`utv_to_ut3_boundaries`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_boundaries):
 
 ```python
 point = t3t.MANIFOLD.base_point(x_object).frame
 frame, frame_masks = point.supercores, point.masks.data  # frame: (down, up, left, right)
 u = t3t.MANIFOLD.randn(point).coordinates                # (tucker_coordinates, tt_coordinates)
 t = ut3_apply_masks(utv_operations.utv_to_ut3(frame, u), shape, utv_operations.utv_to_ut3_masks(frame_masks))
+t = ut3_operations.ut3_squash_tails(t, *utv_operations.utv_to_ut3_boundaries(frame, u))  # its legs closed
 U = ut3_to_dense(t, shape)
 
 print(np.isclose(ut3_sampling.ut3_full_sum(t), U.sum()))
@@ -504,6 +512,7 @@ Everything used on this page.
 Tangent vectors: [`T3Tangent.to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3),
 [`T3Tangent.to_dense`](#t3toolbox.tangent_vectors.T3Tangent.to_dense),
 [`UT3Tangent.to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3),
+[`UT3Tangent.to_ut3_boundaries`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries),
 [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn)
 
@@ -529,4 +538,7 @@ Backend, uniform. [`ut3_sampling`](#t3toolbox.backend.sampling.ut3_sampling):
 [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
-[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),
+[`utv_to_ut3_boundaries`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_boundaries).
+[`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails)

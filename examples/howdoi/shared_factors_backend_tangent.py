@@ -34,7 +34,8 @@ print(x_new[0][0] is x_new[0][1], bool(sharing.tucker_factors_shared(x_new[0], l
 
 x_plus_u = (u[0], u[1][:-1] + (u[1][-1] + centers[1][-1],))  # add Hc[d-1] to the last TT slot
 shifted = tv_operations.tv_to_t3(frame, x_plus_u, shared_data=sd)  # x + u, tied
-print(shifted[0][0] is shifted[0][1], np.allclose(t3_to_dense(shifted), t3_to_dense(x) + tv_operations.tv_to_dense(frame, u)))
+closed = t3_to_dense(shifted, *tv_operations.tv_to_t3_boundaries(frame, x_plus_u))
+print(shifted[0][0] is shifted[0][1], np.allclose(closed, t3_to_dense(x) + tv_operations.tv_to_dense(frame, u)))
 
 y = t3t.TuckerTensorTrain.randn((10, 10, 12), (2, 2, 2), (1, 2, 2, 1)).data
 p = tv_operations.tv_project_t3_onto_tangent_space(frame, y, shared_data=sd)

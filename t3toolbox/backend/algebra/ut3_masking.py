@@ -37,6 +37,7 @@ __all__ = [
     'ut3_direct_sum_stack_masks',
     'ut3_corewise_add_masks',
     'ut3_pushforward_masks',
+    'ut3_on_point_legs_masks',
     'ut3_widened_masks',
     'ut3_unstack_masks',
     'ut3_stack_masks',
@@ -375,34 +376,28 @@ def ut3_pushforward_masks(
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
         K: Annotated[Tuple[int, ...], Spec(value='K')] = (),  # the stack of the directions
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn')],
-        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')],
-    ],
-    Spec(properties='squashed if masks')
-]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = False⊕mr[d]
-    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_pushforward`: every edge twice, the left leg in the first
-    block and the right leg in the second."""
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn')],
+    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mr⊕mr')],
+]:  # q = r+r
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_pushforward`: every edge twice, the two legs included."""
     match_types(ut3_pushforward_masks, locals())
-    tkm, ttm = ut3_corewise_add_masks(masks, K)
-    first, second = with_entry(ttm, -1, False), with_entry(ttm, 0, False)
     xnp = mask_numpy(masks)
-    return xnp.concatenate([tkm, tkm], axis=-1), xnp.concatenate([first, second], axis=-1)
+    return tuple(xnp.concatenate([m, m], axis=-1) for m in ut3_corewise_add_masks(masks, K))
 
 
-def _on_point_legs_masks(
+def ut3_on_point_legs_masks(
         masks: Tuple[
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+S+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+S+(r,)', value='mr')],
-        ],  # the left leg in the first block, the right leg in the second
+        ],  # two blocks on every bond
         width: int,  # of the first block
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+S+(n,)',   value='mn')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+S+(r,)', value='mq')],
-]:  # mq = mr, but mq[0] and mq[d] are the leg's block of mr[0] and mr[d], followed by False
-    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations._on_point_legs`."""
-    match_types(_on_point_legs_masks, locals())
+]:  # mq = mr, but mq[0] is the first block of mr[0] and mq[d] the second of mr[d], followed by False
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_on_point_legs`."""
+    match_types(ut3_on_point_legs_masks, locals())
     tkm, ttm = masks
     r, none = ttm.shape[-1], ((0, 0),)
     xnp = mask_numpy(masks)

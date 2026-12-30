@@ -42,4 +42,5 @@ g_gauged = g.gauged()  # the same vector, gauged
 print(np.allclose(g.to_dense(), g_gauged.to_dense()))
 print(g.allclose(g_gauged))                  # compares vectors
 print(np.isclose((g - g_gauged).coordinate_norm(), 0.0))   # the coordinates differ
-print(u.to_t3().allclose(u2.to_t3()))        # different frames: no error
+as_t3 = lambda w: w.to_t3().squash_tails(*w.to_t3_boundaries())
+print(as_t3(u).allclose(as_t3(u2)))          # different frames: no error

@@ -273,7 +273,8 @@ A, Z = a.to_dense(), z.to_dense()
 
 def matvec(c):
     u = t3t.T3Tangent.from_vector(c, frame)
-    return t3t.MANIFOLD.project_ambient(frame, a * u.to_t3()).to_vector()
+    u_t3 = u.to_t3().squash_tails(*u.to_t3_boundaries())
+    return t3t.MANIFOLD.project_ambient(frame, a * u_t3).to_vector()
 
 b = t3t.MANIFOLD.project_ambient(frame, z).to_vector()
 M = LinearOperator((b.size, b.size), matvec=matvec)
@@ -702,7 +703,7 @@ nU, N = u[0].shape[-2:]
 rL, nD, rR = u[1].shape[-3:]
 u_again = ufv_conversions.t3coordinates_to_ut3coordinates(
     fv_operations.fv_coordinates_from_vector(c, shapes), N=N, nD=nD, nU=nU, rL=rL, rR=rR)
-dense_tangent = lambda u: dense(utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3_masks(frame_masks))
+dense_tangent = lambda u: utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, u, shape, frame_masks), shape)
 print(c.shape, np.allclose(dense_tangent(u_again), dense_tangent(u)))
 print(np.isclose(c @ c, utv_operations.utv_corewise_inner(u, u, shape, masks, 0)))  # 0: no stack axes
 ```
@@ -794,4 +795,5 @@ Backend: [`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions)
 [`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks),
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations)
 ([`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
-[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3))
+[`utv_to_dense`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense),
+[`utv_apply_masks`](#t3toolbox.backend.algebra.utv_operations.utv_apply_masks))

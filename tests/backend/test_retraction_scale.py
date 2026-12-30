@@ -9,7 +9,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of, masked_chain, retracted, tangent_chain, uniform_frame
+from _masking_caller import closed_chain, dense_of, masked_chain, retracted, tangent_chain, uniform_frame
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
@@ -97,9 +97,10 @@ class TestScale(unittest.TestCase):
                 with self.subTest(d=d, tied=tied, c=c):
                     companion_c = companion and sharing.fv_shared_frame_data(frame, _scaled(c, centers), companion.groups)
                     y = tvo.tv_to_t3(frame, _scaled(c, p), companion_c)
-                    uy = tangent_chain(uframe, _uniform(_scaled(c, p)), _companion(uframe, _scaled(c, centers), companion))
-                    self.assert_close(t3c.t3_to_dense(y), c * truth, 1e-12)
-                    self.assert_close(dense_of(uy), c * truth, 1e-12)
+                    at_uframe = uframe, _uniform(_scaled(c, p)), _companion(uframe, _scaled(c, centers), companion)
+                    uy = tangent_chain(*at_uframe)
+                    self.assert_close(t3c.t3_to_dense(y, *tvo.tv_to_t3_boundaries(frame, p)), c * truth, 1e-12)
+                    self.assert_close(closed_chain(*at_uframe), c * truth, 1e-12)
                     if d > 1:
                         self.assert_balanced(y[0], TUCKER)
                         self.assert_balanced(uy[0], (WIDTHS['nD'],) * d)
@@ -149,8 +150,8 @@ class TestScale(unittest.TestCase):
             ucompanion = _companion(uframe, centers, companion)
             point = np.broadcast_to(t3c.t3_to_dense(fvc.fv_to_t3((True, 3), frame, centers)), K + C + SHAPE)
             with self.subTest(tied=tied):
-                for x in (t3c.t3_to_dense(tvo.tv_to_t3(frame, zero, companion)),
-                          dense_of(tangent_chain(uframe, _uniform(zero), ucompanion))):
+                for x in (t3c.t3_to_dense(tvo.tv_to_t3(frame, zero, companion), *tvo.tv_to_t3_boundaries(frame, zero)),
+                          closed_chain(uframe, _uniform(zero), ucompanion)):
                     np.testing.assert_array_equal(x, np.zeros(K + C + SHAPE))
                 self.assert_close(t3c.t3_to_dense(tvo.tv_retract(frame, centers, zero, companion)), point, 1e-12)
                 self.assert_close(dense_of(retracted(uframe, ucenters, _uniform(zero), ucompanion)), point, 1e-12)
@@ -170,8 +171,9 @@ class TestScale(unittest.TestCase):
         x = x * (1.0 / float(x.norm()))
         point = t3m.MANIFOLD.base_point(x)
         p = t3m.MANIFOLD.randn(point.frame)
-        p = p * (1.0 / float(p.to_t3().norm()))
-        np.testing.assert_allclose((p * 1e17).to_t3().norm(), 1e17 * p.to_t3().norm(), rtol=1e-9)
+        ends = p.to_t3_boundaries()
+        p = p * (1.0 / float(p.to_t3().norm(*ends)))
+        np.testing.assert_allclose((p * 1e17).to_t3().norm(*ends), 1e17 * p.to_t3().norm(*ends), rtol=1e-9)
 
         far = t3m.MANIFOLD.base_point(x * 1e17)     # its frame may differ from the point's, so the step is carried by its tensor
         step = t3m.MANIFOLD.project_ambient(far.frame, p.to_dense()) * 1e17

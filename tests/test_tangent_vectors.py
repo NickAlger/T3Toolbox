@@ -472,6 +472,32 @@ class TestTangentVectors(unittest.TestCase):
         terms += [dense(D, L[:i] + (H[i],) + R[i + 1:]) for i in range(d)]
         return terms, terms[-1]
 
+    def test_the_t3s_of_the_pieces_join_to_the_t3_of_the_whole(self):
+        """A piece of a tangent is a tangent, so its T3 has the form of the whole's, and the pieces' T3s join at both blocks of the cut bond."""
+        x = t3.TuckerTensorTrain.randn((4, 5, 6, 3), (3, 4, 3, 2), (2, 3, 4, 3, 5), stack_shape=(2,))
+        p = bvf.t3_orthogonal_representations(x)
+        v = 1e3 * t3m.MANIFOLD.randn(p.frame, (3,), entrywise=True)
+        whole = v.to_t3().to_dense(left_boundary='open', right_boundary='open')
+        for bond in (1, 2, 3):
+            with self.subTest(bond=bond):
+                joined = t3.TuckerTensorTrain.concatenate([v.segment(0, bond).to_t3(), v.segment(bond).to_t3()])
+                np.testing.assert_allclose(joined.to_dense(left_boundary='open', right_boundary='open'), whole, atol=1e-12 * np.linalg.norm(whole))
+
+    def test_the_t3_on_the_points_legs(self):
+        """``v.to_t3_on_point_legs()`` is the tensor of ``v`` with its legs open, on the legs of ``x``, so ``x`` plus it is ``x + v``."""
+        OPEN = dict(left_boundary='open', right_boundary='open')
+        x = t3.TuckerTensorTrain.randn((4, 5, 6, 3), (3, 4, 3, 2), (2, 3, 4, 3, 5), stack_shape=(2,))
+        frame = t3m.MANIFOLD.base_point(x).frame
+        for K in ((), (3,)):
+            with self.subTest(K=K):
+                v = t3m.MANIFOLD.randn(frame, K, entrywise=True)
+                dX = v.to_t3_on_point_legs()
+                self.assertEqual((dX.tt_ranks[0], dX.tt_ranks[-1], dX.stack_shape), (2, 5, K + (2,)))
+                self.check_relerr(v.to_dense(**OPEN), dX.to_dense(**OPEN))
+        v = t3m.MANIFOLD.randn(frame, entrywise=True)
+        a, b = np.random.randn(2), np.random.randn(5)
+        self.check_relerr(x.to_dense(a, b) + v.to_dense(a, b), (x + v.to_t3_on_point_legs()).to_dense(a, b))
+
     def test_consistency_residual_is_the_dense_definition(self):
         # max over the 2d centers of ||T_i - P||, per stack element, P = Hc[d-1] in its slot: on
         # random frames and centers (tails in both stores), against dense tensors formed here.

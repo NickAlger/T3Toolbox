@@ -11,8 +11,8 @@ pair, read as the linear functional ``v ↦ Σ ⟨g, v⟩`` over all entries (:p
 geometry of this space is :py:data:`~t3toolbox.manifold.COREWISE`: its metric is the coordinate dot, its Riesz map the
 identity (on tied factors, the group mean), its retraction the addition of cores.
 
-The tensor of a vector at ``x`` is ``x.pushforward(v)``; the corewise sampling methods of the tensor classes take a
-vector as a direction and return a covector from a transpose or a Hessian product.
+The tensor of a vector at ``x`` is ``x.pushforward(v)``, closed with ``x.pushforward_boundaries(v)``; the corewise sampling
+methods of the tensor classes take a vector as a direction and return a covector from a transpose or a Hessian product.
 """
 import functools as ft
 import os
@@ -333,9 +333,9 @@ class T3CorewiseTangent(_CorewiseCoordinates):
 
     ``dB[i]`` has shape ``S + (n[i], N[i])`` and ``dG[i]`` shape ``S + (r[i], n[i], r[i+1])``, with one stack ``S``
     (:py:attr:`stack_shape`) on every array. At a point ``x`` of stack ``C`` the stack is ``K + C``: ``K`` vectors at
-    each point. Its tensor at ``x`` is ``x.pushforward(v)``, the derivative of ``(B, G) ↦`` the tensor along ``v``;
-    two vectors with the same tensor differ by a gauge direction of the cores, and are still different vectors
-    here, since the core space has no gauge. The metric is the coordinate dot (:py:meth:`coordinate_dot`,
+    each point. Its tensor at ``x`` is ``x.pushforward(v)``, closed with ``x.pushforward_boundaries(v)``: the derivative of
+    ``(B, G) ↦`` the tensor along ``v``; two vectors with the same tensor differ by a gauge direction of the cores, and are
+    still different vectors here, since the core space has no gauge. The metric is the coordinate dot (:py:meth:`coordinate_dot`,
     ``COREWISE.inner``). A covector is a :py:class:`T3CorewiseCotangent`.
 
     Examples

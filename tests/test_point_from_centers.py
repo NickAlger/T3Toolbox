@@ -14,7 +14,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of, masked_chain, retracted, tangent_chain, uniform_frame
+from _masking_caller import closed_chain, dense_of, retracted, uniform_frame
 from _uniform_legs import at_slots
 
 import t3toolbox.tucker_tensor_train as t3
@@ -23,6 +23,7 @@ import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.t3_operations as t3ops
 import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_masking as ufm
 import t3toolbox.backend.algebra.ufv_operations as ufo
@@ -163,7 +164,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
                 'fv_lift_factors':                  lambda f: fvo.fv_lift_factors(f, centers, 1e-3),
                 'fv_centers_consistency_residual':  lambda f: fvo.fv_centers_consistency_residual(f, centers),
                 'tv_retract':                       lambda f: tvo.tv_retract(f, centers, v),
-                'tv_to_t3':                         lambda f: tvo.tv_to_t3(f, v),
+                "tv_to_t3, on the point's legs":    lambda f: t3ops.t3_on_point_legs(tvo.tv_to_t3(f, v), f[2][0].shape[-3], f[3][-1].shape[-1]),
                 'tv_to_dense':                      lambda f: tvo.tv_to_dense(f, v),
             }
             for junk in (_with_junk(frame, self.rng), _with_reshaped_junk(frame, self.rng)):
@@ -203,7 +204,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             }
             if len(CASES[case][0]) > 1:          # the uniform doubled-rank tangent does not exist at d = 1
                 functions['utv_retract'] = lambda f: retracted(f, ucenters, uv)[:2]
-                functions['utv_to_ut3'] = lambda f: masked_chain(tangent_chain(f, uv))   # the end cores are at slots not real
+                functions['utv_to_ut3'] = lambda f: (closed_chain(f, uv),)     # the end cores stand under the zeros of the closing vectors
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, junk, name)
@@ -227,7 +228,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             }
             if len(CASES[case][0]) > 1:
                 functions['utv_retract'] = lambda f: retracted(f, ucenters, uv)[:2]
-                functions['utv_to_ut3'] = lambda f: masked_chain(tangent_chain(f, uv))
+                functions['utv_to_ut3'] = lambda f: (closed_chain(f, uv),)
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, ujunk, name)
@@ -293,7 +294,7 @@ class TestThePointFromItsCenters(unittest.TestCase):
                 v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), C)
                 shifted = tuple(tuple(a + b for a, b in zip(p, q))
                                 for p, q in zip(v, fvo.fv_point_coordinates(centers)))
-                got = t3c.t3_to_dense(tvo.tv_to_t3(frame, shifted))
+                got = t3c.t3_to_dense(tvo.tv_to_t3(frame, shifted), *tvo.tv_to_t3_boundaries(frame, shifted))
                 for c in np.ndindex(*C):
                     expected = X[c] + _tangent_dense(_element(frame, c), _element(v, c))
                     np.testing.assert_allclose(got[c], expected, atol=1e-10 * np.abs(expected).max())
@@ -373,7 +374,7 @@ class TestThePointPlusAStackOfTangents(unittest.TestCase):
         expected = [X + _tangent_dense(frame, _element(v, k)) for k in range(2)]
         shifted = utvo._add_point_coordinates(ucenters, uv)
         tangent = bvf.T3Tangent(bvf.T3Frame(*frame), tuple(v))
-        got = {'utv_to_ut3 after the shift': dense_of(tangent_chain(uframe, shifted)),
+        got = {'utv_to_ut3 after the shift': closed_chain(uframe, shifted),
                'x.as_tangent() + v, uniform': np.asarray((ubv.UT3Tangent.stack_tangents(
                    [ubv.UT3BasePoint.from_t3basepoint(bvf.T3BasePoint(bvf.T3Frame(*frame), centers),
                                                       **_widths(frame)).as_tangent()] * 2)

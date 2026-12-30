@@ -17,7 +17,7 @@ u = t3t.MANIFOLD.randn(frame)  # a random tangent vector at x
 print(u)
 
 U = u.to_dense()
-print(U.shape, np.allclose(u.to_t3().to_dense(), U))
+print(U.shape, np.allclose(u.to_t3().to_dense(*u.to_t3_boundaries()), U))
 print(u.to_t3().ranks)
 print(u.frame)
 

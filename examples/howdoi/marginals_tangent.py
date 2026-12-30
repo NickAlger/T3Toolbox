@@ -15,15 +15,17 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)  # a tangent vector at x
 U = u.to_dense()
 
-print(np.allclose(u.to_t3().sum(axis=0).to_dense(), U.sum(axis=0)))
-print(np.isclose(u.to_t3().sum(), U.sum()))
+z = u.to_t3().squash_tails(*u.to_t3_boundaries())
+print(np.allclose(z.sum(axis=0).to_dense(), U.sum(axis=0)))
+print(np.isclose(z.sum(), U.sum()))
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 uu = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)
-print(np.isclose(uu.to_ut3().sum(), uu.to_dense().sum()))
+t = uu.to_ut3().squash_tails(*uu.to_ut3_boundaries())  # a uniform T3 with the tensor of uu
+print(np.isclose(t.sum(), uu.to_dense().sum()))
 
 ws = [np.random.rand(N) for N in x.shape]
 uW = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws]))
 integral = np.einsum('ijk,i,j,k->', uu.to_dense(), *ws)
-print(np.isclose(uu.to_ut3().inner(uW), integral))
+print(np.isclose(t.inner(uW), integral))

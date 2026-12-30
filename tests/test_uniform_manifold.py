@@ -171,14 +171,12 @@ def _expected_doubled_masks(frame):
     """Independently build the doubled (tucker_edge_mask, tt_edge_mask) from the BASE ranks + the block
     rule of the doubled-rank cores -- a different derivation than utv_to_ut3's concat, so the comparison is
     non-circular. Tucker = prefix-pair [down | up]; TT bond = [L-block | R-block] of
-    ranks left_rank_i, right_rank_i; the left leg is in the L-block only, the right leg in the R-block only."""
+    ranks left_rank_i, right_rank_i, the two legs included."""
     nD, nU, rL, rR = frame.nD, frame.nU, frame.rL, frame.rR
     down_r, up_r = np.asarray(frame.down_ranks), np.asarray(frame.up_ranks)        # (d,)  +C
     left_r, right_r = np.asarray(frame.left_ranks), np.asarray(frame.right_ranks)  # (d+1,)+C
     tucker = np.concatenate([np.arange(nD) < down_r[..., None],
                              np.arange(nU) < up_r[..., None]], axis=-1)            # (d,)+C+(nD+nU,)
-    left_r, right_r = left_r.copy(), right_r.copy()
-    left_r[-1], right_r[0] = 0, 0
     tt = np.concatenate([np.arange(rL) < left_r[..., None],
                          np.arange(rR) < right_r[..., None]], axis=-1)             # (d+1,)+C+(rL+rR,)  [L | R]
     return tucker, tt
@@ -735,12 +733,9 @@ class TestDoubledRankToDense(unittest.TestCase):
         self.assertIsInstance(du, ut3.UniformTuckerTensorTrain)
         self.assertEqual(du.n, B.nD + B.nU)                                # doubled Tucker padding
         self.assertEqual(du.r, B.rL + B.rR)                                # doubled TT bond padding
-        # honest masks (eqs 50-53): doubled Tucker rank = down + up; TT bonds = left + right INTERIOR, but
-        # the two boundary bonds stay rank 1 (the global "1" is in one block; the free block has rank 0).
+        # honest masks (eqs 50-53): doubled Tucker rank = down + up; TT bonds = left + right, the two boundary bonds included.
         lr, rr = np.asarray(B.left_ranks), np.asarray(B.right_ranks)       # (d+1,)
-        expected_tt = lr + rr
-        expected_tt[0] = lr[0]; expected_tt[-1] = rr[-1]                   # boundaries: free block has no rank
-        self.assertTrue(np.array_equal(np.asarray(du.tt_ranks), expected_tt))
+        self.assertTrue(np.array_equal(np.asarray(du.tt_ranks), lr + rr))
         self.assertTrue(np.array_equal(np.asarray(du.tucker_ranks),
                                        np.asarray(B.down_ranks) + np.asarray(B.up_ranks)))
 
@@ -1565,7 +1560,7 @@ class TestKStackedTransportAndProjection(unittest.TestCase):
                 ufr, ufr2 = M.base_point(ux).frame, M.base_point(uy).frame
                 v = M.randn(fr, tangent_stack_shape=(3,))                              # K = 3 tangents at fr
                 # the same K-stacked ambient gradient on both layers: projected, then transported
-                grad = v.to_t3()                                                   # K+C stacked T3
+                grad = v.to_t3().squash_tails(*v.to_t3_boundaries())               # K+C stacked T3
                 ugrad = ut3.UniformTuckerTensorTrain.from_t3(grad, N=ufr.N)
                 p_r = M.project_ambient(fr, grad)
                 p_u = M.project_ambient(ufr, ugrad)
@@ -1587,7 +1582,7 @@ class TestKStackedTransportAndProjection(unittest.TestCase):
         fr, fr2 = M.base_point(x).frame, M.base_point(y).frame
         v = M.randn(fr, tangent_stack_shape=(3,))
         want_transport = np.asarray(M.transport(v, fr2).to_dense())
-        want_projection = np.asarray(M.project_ambient(fr2, v.to_t3()).to_dense())
+        want_projection = np.asarray(M.project_ambient(fr2, v.to_t3().squash_tails(*v.to_t3_boundaries())).to_dense())
         for N_v, N_frame in [(5, 5), (8, 5), (5, 7), (6, 9)]:
             with self.subTest(N_v=N_v, N_frame=N_frame):
                 uv = ubv.UT3Tangent.from_t3tangent(v, N=N_v)
@@ -1595,7 +1590,7 @@ class TestKStackedTransportAndProjection(unittest.TestCase):
                 got = M.transport(uv, ufr2)
                 self.assertEqual(got.frame.N, N_frame)
                 self.assertLess(float(np.max(np.abs(np.asarray(got.to_dense()) - want_transport))), 1e-12)
-                uz = ut3.UniformTuckerTensorTrain.from_t3(v.to_t3(), N=N_v)
+                uz = ut3.UniformTuckerTensorTrain.from_t3(v.to_t3().squash_tails(*v.to_t3_boundaries()), N=N_v)
                 got = M.project_ambient(ufr2, uz)
                 self.assertLess(float(np.max(np.abs(np.asarray(got.to_dense()) - want_projection))), 1e-12)
         if common.jax_available:

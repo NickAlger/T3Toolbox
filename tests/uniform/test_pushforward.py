@@ -67,6 +67,19 @@ class TestPushforward(unittest.TestCase):
                 z, z_masks = ut3.pushforward(x, v, masks)
                 assert_close(ref.dense(z, z_masks, left, right), derivative(x, v, masks, left[..., :x.r], right[..., x.r:]))
 
+    def test_messages_of_order_epsilon(self):
+        """Closed by (a, a') and (b', b), the coefficient of ε in (a + ε a')(X + ε dX)(b + ε b'): a dX b + a' X b + a X b'."""
+        for name, (K, options) in INPUTS.items():
+            with self.subTest(name):
+                x, masks = ref.random_t3(self.rng, **options)
+                v = random_vector(self.rng, x, masks, K)
+                a, a_dot, b_dot, b = self.rng.standard_normal((4,) + v.stack_shape + (x.r,))
+                expected = derivative(x, v, masks, a, b)
+                for k in np.ndindex(*K):
+                    expected[k] += ref.dense(x, masks, a_dot[k], b[k]) + ref.dense(x, masks, a[k], b_dot[k])
+                z, z_masks = ut3.pushforward(x, v, masks)
+                assert_close(ref.dense(z, z_masks, np.concatenate([a, a_dot], axis=-1), np.concatenate([b_dot, b], axis=-1)), expected)
+
     def test_every_slot_real(self):
         """masks=None: the same, where every slot of the arrays is real."""
         x, masks = ref.random_t3(self.rng, stack=(2,), junk=1.0)
@@ -92,7 +105,6 @@ class TestPushforward(unittest.TestCase):
                     np.testing.assert_array_equal(z_masks.tucker_edge_mask[(slice(None),) + k], expected_n)
                     np.testing.assert_array_equal(z_masks.tt_edge_mask[(slice(None),) + k][1:-1], expected_r[1:-1])
 
-    @unittest.expectedFailure   # at each end only the leg's own block is marked: the left leg in the first block, the right leg in the second
     def test_the_legs_have_both_blocks(self):
         """A boundary leg is a bond like any other: its real slots stand in both blocks, so that a message with two parts fits it."""
         x, masks = ref.random_t3(self.rng, stack=(2,))
@@ -123,6 +135,23 @@ class TestPushforward(unittest.TestCase):
         ]:
             with self.subTest(name), self.assertRaisesRegex(error, 'pushforward'):
                 ut3.pushforward(x, w, w_masks)
+
+
+class TestPushforwardOnPointLegs(unittest.TestCase):
+    def test_definition(self):
+        """The derivative of the tensor of x along v on the legs of x: closed by a and b, the derivative closed by a and b. Slot k of each leg is slot k of
+        the leg of x, and what is appended to a and b to fill the wider legs is junk."""
+        rng = np.random.default_rng(2)
+        for name, (K, options) in INPUTS.items():
+            with self.subTest(name):
+                x, masks = ref.random_t3(rng, **options)
+                v = random_vector(rng, x, masks, K)
+                a, b = rng.standard_normal((2,) + v.stack_shape + (2 * x.r,))
+                z, z_masks = ut3.pushforward_on_point_legs(x, v, masks)
+                assert_close(ref.dense(z, z_masks, a, b), derivative(x, v, masks, a[..., :x.r], b[..., :x.r]))
+                for leg in (0, -1):
+                    np.testing.assert_array_equal(z_masks.tt_edge_mask[leg][..., :x.r], np.broadcast_to(masks.tt_edge_mask[leg], v.stack_shape + (x.r,)))
+                    self.assertFalse(z_masks.tt_edge_mask[leg][..., x.r:].any())
 
 
 class TestPushforwardBoundaries(unittest.TestCase):

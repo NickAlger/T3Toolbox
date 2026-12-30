@@ -175,7 +175,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     q = geom.randn(at, **junk)
     Pp, Pq = p, q            # randn draws in the (tied, on the manifold gauged) space already
     dense_v = (dense_of if geom_name == 'manifold' else          # the tensor of a vector: corewise, its pushforward
-               lambda v: np.asarray(pt.pushforward(v).to_dense()))
+               lambda v: np.asarray(pt.pushforward(v).to_dense(*pt.pushforward_boundaries(v))))
     # 2. jacobian vs S_lin(dense(Πp))
     Jp_lib = model.jacobian(p)
     if kind.startswith('probe') and not isinstance(Jp_lib, (list, tuple)):   # uniform: a PackedVectors

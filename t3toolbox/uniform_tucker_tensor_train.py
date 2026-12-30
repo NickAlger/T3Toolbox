@@ -1194,10 +1194,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> v = t3m.COREWISE.randn(x, (2,))
         >>> Jv = x.pushforward(v)
         >>> print(Jv.stack_shape, Jv.tt_ranks[:, 0].tolist())
-        (2,) [1, 4, 6, 1]
+        (2,) [2, 4, 6, 2]
         >>> s = 1e-6
         >>> fd = (t3m.COREWISE.retract(x, s * v).to_dense() - x.to_dense()) / s
-        >>> bool(np.allclose(Jv.to_dense(), fd, atol=1e-4))
+        >>> bool(np.allclose(Jv.to_dense(*x.pushforward_boundaries(v)), fd, atol=1e-4))
         True
         """
         directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward', 'v')

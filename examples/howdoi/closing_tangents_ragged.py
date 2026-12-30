@@ -57,10 +57,11 @@ print(np.allclose(uc.to_dense(), U), np.isclose(MANIFOLD.inner(uc, vc), np.sum(U
 # --- Split a tangent vector into two pieces ---
 
 z = u.to_t3()
-print(np.allclose(z.to_dense(a, b), U))  # a ragged T3 of a tangent is closed by a and b
+left, right = u.to_t3_boundaries(a, b)
+print(z.tt_ranks, np.allclose(z.to_dense(left, right), U))
 
 first, second = z.segment(0, 1), z.segment(1, 3)
-F, S = first.to_dense(a, 'open'), second.to_dense('open', b)
+F, S = first.to_dense(left, 'open'), second.to_dense('open', right)
 print(F.shape, S.shape)
 print(np.allclose(np.einsum('iq,qjk->ijk', F, S), U))
 
@@ -69,3 +70,9 @@ print(r, p.frame.right_ranks[1])
 moves_later = np.einsum('iq,qjk->ijk', F[:, :r], S[:r])
 moved_before = np.einsum('iq,qjk->ijk', F[:, r:], S[r:])
 print(np.allclose(moves_later + moved_before, U))
+
+print(np.array_equal(left, [*a, 0, 0]), np.array_equal(right, [0, 0, 0, *b]))
+print(np.allclose(z.to_dense(), u.to_dense()))  # ones on both halves: wrong, and nothing raises
+
+F, S = u.segment(0, 1).to_t3().to_dense(left, 'open'), u.segment(1, 3).to_t3().to_dense('open', right)
+print(np.allclose(np.einsum('iq,qjk->ijk', F, S), U))

@@ -46,7 +46,7 @@ it lacks, you get by building a ragged T3 and converting it
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-coordinates) | [Uniform backend](#uniform-frame-and-coordinates) |
 |---|---|---|---|
 | Make one | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), and [more ways](tangent_vectors.md#make-tangent-vectors) | [more ways](tangent_vectors.md#backend-ragged-frames-and-coordinates) | [more ways](tangent_vectors.md#backend-uniform-frames-and-coordinates) |
-| Dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `z, m = utv_to_ut3(frame, u), utv_to_ut3_masks(frame_masks)`, then `ut3_to_dense(ut3_apply_masks(z, shape, m), shape)` |
+| Dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_dense(*utv_apply_masks(frame, u, shape, frame_masks), shape)`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense) |
 | Frame and coordinates | `u.frame`, [`u.coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates) | two separate tuples | two separate tuples |
 | Save | [`u.save('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.save) | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame, `np.savez` the coordinates |
 | Load | [`T3Tangent.load('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.load) (uniform: [`UT3Tangent.load`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.load)) | `load_core_families('u.npz')` | [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) each |
@@ -490,18 +490,19 @@ print(u)
 T3Tangent(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1), tangent_stack=(), frame_stack=())
 ```
 
-Read it back as a dense tensor, as a T3 of doubled ranks, or as its frame and coordinates:
+Read it back as a dense tensor, as a T3 of doubled ranks (closed with the vectors of
+[`to_t3_boundaries`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries)), or as its frame and coordinates:
 
 ```python
 U = u.to_dense()
-print(U.shape, np.allclose(u.to_t3().to_dense(), U))
+print(U.shape, np.allclose(u.to_t3().to_dense(*u.to_t3_boundaries()), U))
 print(u.to_t3().ranks)
 print(u.frame)
 ```
 
 ```text
 (10, 11, 12) True
-((6, 10, 4), (1, 6, 4, 1))
+((6, 10, 4), (2, 6, 4, 2))
 T3Frame(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1))
 ```
 
@@ -555,7 +556,7 @@ frame = t3t.MANIFOLD.base_point(ux).frame
 u = t3t.MANIFOLD.randn(frame)
 U = u.to_dense()
 print(u.frame)
-print(np.allclose(u.to_ut3().to_dense(), U))
+print(np.allclose(u.to_ut3().to_dense(*u.to_ut3_boundaries()), U))  # as a uniform T3, with what closes it
 
 u.save('u.npz')
 u_loaded = t3t.UT3Tangent.load('u.npz')
@@ -787,8 +788,6 @@ plain arrays:
 import numpy as np
 import t3toolbox as t3t
 from t3toolbox.backend.algebra import ufv_operations, utv_operations
-from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -797,8 +796,7 @@ frame, shape, masks = point.supercores, point.shape, point.masks.data  # frame: 
 u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
 
 def dense(frame, u, shape, frame_masks):  # the tensor of the vector u at frame
-    cores, masks = utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3_masks(frame_masks)
-    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
+    return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, u, shape, frame_masks), shape)
 
 U = dense(frame, u, shape, masks)
 
@@ -953,7 +951,8 @@ Backend, uniform T3s. [`ut3_constructors`](#t3toolbox.backend.algebra.ut3_constr
 Backend, tangent vectors. [`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
 [`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense).
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
-[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3).
+[`utv_to_dense`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense),
+[`utv_apply_masks`](#t3toolbox.backend.algebra.utv_operations.utv_apply_masks).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save),
 [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load).

@@ -19,7 +19,7 @@ u = t3t.MANIFOLD.randn(frame)
 U = u.to_dense()
 
 print(u.to_t3().tucker_ranks, u.to_t3().tt_ranks)
-print(np.allclose((p.as_tangent() + u).to_t3().to_dense(), X + U))
+print(np.allclose((p.as_tangent() + u).to_dense(), X + U))
 
 # --- Retract ---
 

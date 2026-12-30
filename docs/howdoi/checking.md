@@ -26,10 +26,10 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 
 | To check | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
 |---|---|---|---|
-| The dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `z, m = utv_to_ut3(frame, u), utv_to_ut3_masks(frame_masks)`, then `ut3_to_dense(ut3_apply_masks(z, shape, m), shape)` |
+| The dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_dense(*utv_apply_masks(frame, u, shape, frame_masks), shape)`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense) |
 | Distance (same frame) | [`MANIFOLD.norm(u - v)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_err(u, v)`](#t3toolbox.backend.base.corewise.corewise_err) | `utv_corewise_inner(w, w, 0) ** 0.5`, `w` the difference |
 | Same vector, to a tolerance (same frame) | [`u.allclose(v)`](#t3toolbox.tangent_vectors.T3Tangent.allclose) | `corewise_err(u, v) <= rtol * max(corewise_norm(u), corewise_norm(v))` | as for the distance |
-| Same tensor, any gauge or frame | `u.to_t3().allclose(v.to_t3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
+| Same tensor, any gauge or frame | [their T3s](#compare-two-tangent-vectors), closed, with `allclose` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 | Same stored arrays | `corewise_equal(u.data, v.data)` | `corewise_equal(u, v)` | `corewise_equal(u, v)` |
 
 On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.to_ut3()`.
@@ -361,7 +361,8 @@ Second, `allclose` compares the **vectors**: it gauges both first, so the same t
 two sets of coordinates is `allclose`. The bare
 [`coordinate_dot`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_dot) and
 [`coordinate_norm`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_norm) compare coordinates.
-For vectors at different frames, compare the tensors with `to_t3()`:
+For vectors at different frames, compare the tensors, as T3s closed with the vectors of
+[`to_t3_boundaries`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries):
 
 ```python
 g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
@@ -369,7 +370,8 @@ g_gauged = g.gauged()  # the same vector, gauged
 print(np.allclose(g.to_dense(), g_gauged.to_dense()))
 print(g.allclose(g_gauged))                  # compares vectors
 print(np.isclose((g - g_gauged).coordinate_norm(), 0.0))   # the coordinates differ
-print(u.to_t3().allclose(u2.to_t3()))        # different frames: no error
+as_t3 = lambda w: w.to_t3().squash_tails(*w.to_t3_boundaries())
+print(as_t3(u).allclose(as_t3(u2)))          # different frames: no error
 ```
 
 ```text
@@ -388,7 +390,9 @@ Complete program: [checking_uniform_tangent.py](../../examples/howdoi/checking_u
 
 The uniform twin is [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent), and the geometry
 `MANIFOLD` is the same. Everything above is spelled the same, with
-[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) in place of `to_t3`. Like the
+[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) in place of `to_t3`. The T3 it gives has
+[closing vectors of its own](closing_tangents.md#uniform-tangent-vectors), so for vectors at different frames compare
+`u.to_ut3().squash_tails(*u.to_ut3_boundaries())` with the same of `v`. Like the
 ragged `allclose`, the uniform one compares vectors and ignores the padding:
 
 ```python
@@ -722,8 +726,6 @@ import numpy as np
 import t3toolbox as t3t
 from t3toolbox import safety
 from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operations
-from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
@@ -733,9 +735,7 @@ frame, shape, frame_masks = point.supercores, point.shape, point.masks.data  # f
 masks = ufv_masking.ufv_coordinate_masks(frame_masks)  # what the coordinates are read through
 u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
 v = t3t.MANIFOLD.randn(point).coordinates
-z_u, z_v = utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3(frame, v)  # uniform T3s
-z_masks = utv_operations.utv_to_ut3_masks(frame_masks)                                # the masks of both
-U, V = (ut3_to_dense(ut3_apply_masks(z, shape, z_masks), shape) for z in (z_u, z_v))
+U, V = (utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, t, shape, frame_masks), shape) for t in (u, v))
 
 print(ufv_operations.ufv_frame_orthogonality_residual(frame, shape, frame_masks) < 1e-12)
 print(utv_operations.utv_gauge_residual(frame, u, shape, frame_masks) < 1e-12)
@@ -873,6 +873,8 @@ Backend, tangent vectors.
 [`tv_gauge_residual`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual).
 [`fv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual).
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+[`utv_to_dense`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense),
+[`utv_apply_masks`](#t3toolbox.backend.algebra.utv_operations.utv_apply_masks),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
 [`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual).

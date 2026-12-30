@@ -43,6 +43,6 @@ nU, N = u[0].shape[-2:]
 rL, nD, rR = u[1].shape[-3:]
 u_again = ufv_conversions.t3coordinates_to_ut3coordinates(
     fv_operations.fv_coordinates_from_vector(c, shapes), N=N, nD=nD, nU=nU, rL=rL, rR=rR)
-dense_tangent = lambda u: dense(utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3_masks(frame_masks))
+dense_tangent = lambda u: utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, u, shape, frame_masks), shape)
 print(c.shape, np.allclose(dense_tangent(u_again), dense_tangent(u)))
 print(np.isclose(c @ c, utv_operations.utv_corewise_inner(u, u, shape, masks, 0)))  # 0: no stack axes

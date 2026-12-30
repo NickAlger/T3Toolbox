@@ -66,6 +66,18 @@ class TestUt3Pushforward(unittest.TestCase):
                 z = ut3_pushforward(cores, directions)
                 assert_close(dense(z, np.concatenate([a, 0 * a], axis=-1), np.concatenate([0 * b, b], axis=-1)), derivative(cores, directions, K, a, b))
 
+    def test_messages_of_order_epsilon(self):
+        """Closed by (a, a') and (b', b), the coefficient of ε in (a + ε a')(X + ε dX)(b + ε b'): a dX b + a' X b + a X b'."""
+        for name, (d, K, C) in INPUTS.items():
+            with self.subTest(name):
+                cores, directions = random_cores(self.rng, d, C), random_cores(self.rng, d, K + C)
+                a, a_dot, b_dot, b = self.rng.standard_normal((4,) + K + C + (5,))
+                expected = derivative(cores, directions, K, a, b)
+                for k in np.ndindex(*K):
+                    expected[k] += dense(cores, a_dot[k], b[k]) + dense(cores, a[k], b_dot[k])
+                z = ut3_pushforward(cores, directions)
+                assert_close(dense(z, np.concatenate([a, a_dot], axis=-1), np.concatenate([b_dot, b], axis=-1)), expected)
+
     def test_read_through_its_masks(self):
         """With masks of the T3, and those of ut3_pushforward_masks for the result: the derivative of the tensor of the real slots."""
         cores, directions = random_cores(self.rng, 3, (2,)), random_cores(self.rng, 3, (3, 2))
@@ -145,7 +157,6 @@ class TestUt3PushforwardMasks(unittest.TestCase):
                     np.testing.assert_array_equal(got_n[(slice(None),) + k], expected_n)
                     np.testing.assert_array_equal(got_r[(slice(None),) + k][1:-1], expected_r[1:-1])
 
-    @unittest.expectedFailure   # at each end only the leg's own block is marked: the left leg in the first block, the right leg in the second
     def test_the_legs_have_both_blocks(self):
         """A boundary leg is a bond like any other: its real slots stand in both blocks, so that a message with two parts fits it."""
         mn, mr = ref.random_masks(self.rng, 3, (2,), 4), ref.random_masks(self.rng, 4, (2,), 5)

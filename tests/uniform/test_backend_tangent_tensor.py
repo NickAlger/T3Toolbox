@@ -122,7 +122,6 @@ class TestUtvToUt3(unittest.TestCase):
                 v, masks = random_vector(self.rng, K, **options)
                 self.assert_has_the_tensor_of(utv_to_ut3(v.frame.supercores, v.coordinates), v, masks)
 
-    @unittest.expectedFailure   # a' X b + a X b' comes out times the size of the coordinates, a power of 2 that is moved into the last TT core
     def test_messages_of_order_epsilon(self):
         """Closed by (a, a') and (b', b), the coefficient of ε above, a dX b + a' X b + a X b'."""
         v, masks = random_vector(self.rng)
@@ -131,6 +130,22 @@ class TestUtvToUt3(unittest.TestCase):
         chain = ut3.UT3Supercores(*utv_to_ut3(v.frame.supercores, v.coordinates), v.shape)
         X_R, X_L = np.einsum('a,axyzb,b->xyz', a_dot, ref.chain(D, R), b), np.einsum('a,axyzb,b->xyz', a, ref.chain(D, L), b_dot)
         assert_close(ref.dense(chain, None, np.concatenate([a, a_dot]), np.concatenate([b_dot, b])), ref.dense_tangent(v, masks, a, b) + X_R + X_L)
+
+    def test_vectors_of_any_size(self):
+        """The tensor of each pair of blocks of the two legs, whatever the size of the vector: a dX b, a' (R ... R) b, a (L ... L) b', and 0."""
+        for shape in [(4, 5, 6), (4, 5), (5,)]:
+            v, masks = random_vector(self.rng, shape=shape)
+            D, _, L, R = ref.frame_blocks(v.frame, masks)
+            (a, b_dot), (a_dot, b) = self.rng.standard_normal((2, 5)), self.rng.standard_normal((2, 6))
+            order_1, order_eps = [np.append(a, 0 * b), np.append(0 * a, b)], [np.append(0 * a, a_dot), np.append(b_dot, 0 * b)]
+            X_R, X_L = np.einsum('a,a...b,b->...', a_dot, ref.chain(D, R), b), np.einsum('a,a...b,b->...', a, ref.chain(D, L), b_dot)
+            for size in (2.0 ** -40, 1.0, 2.0 ** 40):
+                with self.subTest(shape=shape, size=size):
+                    chain = ut3.UT3Supercores(*utv_to_ut3(v.frame.supercores, tuple(size * A for A in v.coordinates)), v.shape)
+                    assert_close(ref.dense(chain, None, order_1[0], order_1[1]), size * ref.dense_tangent(v, masks, a, b))
+                    assert_close(ref.dense(chain, None, order_eps[0], order_1[1]), X_R)
+                    assert_close(ref.dense(chain, None, order_1[0], order_eps[1]), X_L)
+                    assert_close(ref.dense(chain, None, order_eps[0], order_eps[1]), 0 * X_R, scale=np.abs(X_R).max())
 
     def test_tied(self):
         """With the companion, the same tensor, and Tucker cores that are equal within each group. An up edge is narrower and wider than a down one, which
@@ -216,7 +231,6 @@ class TestUtvToUt3Masks(unittest.TestCase):
         for with_groups, without in zip(utv_to_ut3_masks(masks, groups=((0,), (1,), (2,))), utv_to_ut3_masks(masks)):
             np.testing.assert_array_equal(with_groups, without)
 
-    @unittest.expectedFailure   # at each end only the leg's own block is marked: the left leg in the first block, the right leg in the second
     def test_the_legs_have_both_blocks(self):
         """A boundary leg is a bond like any other: it has the real slots of left and of right, so that a message with two parts fits it."""
         _, _, left, right = masks = self.random_masks(3, (2,))

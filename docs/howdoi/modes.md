@@ -381,7 +381,8 @@ True True
 
 To take a segment of a tangent vector or join it to something, convert it to a T3 with
 [`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (uniform:
-[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) first.
+[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) first. Its two ends are closed by vectors of their own:
+[How do I close the boundary legs of a tangent vector?](closing_tangents.md#split-a-tangent-vector-into-two-pieces)
 
 ## Backend: Tucker tensor trains
 
@@ -541,8 +542,6 @@ frame's:
 ```python
 import numpy as np
 from t3toolbox.backend.algebra import ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, utv_operations
-from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 shape = (10, 11, 12)
@@ -552,8 +551,7 @@ g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(fram
 v = utv_operations.utv_orthogonal_gauge_projection(frame, g, shape, frame_masks)  # a gauged tangent vector
 
 def dense(frame, v, shape, frame_masks):  # the tensor of the vector v at frame
-    cores, masks = utv_operations.utv_to_ut3(frame, v), utv_operations.utv_to_ut3_masks(frame_masks)
-    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
+    return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, v, shape, frame_masks), shape)
 
 V = dense(frame, v, shape, frame_masks)
 
@@ -662,4 +660,6 @@ Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 [`utv_oblique_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection),
 [`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual),
+[`utv_to_dense`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense),
+[`utv_apply_masks`](#t3toolbox.backend.algebra.utv_operations.utv_apply_masks),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)

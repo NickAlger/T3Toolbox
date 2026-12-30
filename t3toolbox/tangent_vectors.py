@@ -18,6 +18,7 @@ import functools as ft
 from dataclasses import dataclass
 
 import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
@@ -95,8 +96,10 @@ class T3Frame(common.ExplicitEquality):
     its two bond legs are each the identity (:py:meth:`is_orthogonal`). The coordinate metric, the Riesz map and the
     gauge need an orthonormal frame, and are those of the tensors with their boundary legs (:doc:`/boundary_legs`).
 
-    The last left core ``L[d-1]`` and the first right core ``R[0]`` appear in no slot's network, so no tangent reads
-    them; their outer legs ``rL[d]`` and ``rR[0]`` are the frame's second size at each end (:doc:`/boundary_legs`). In
+    The last left core ``L[d-1]`` and the first right core ``R[0]`` appear in no slot's network, so no value of a tangent reads
+    them. They are what a message from a neighbouring piece passes through, where that piece holds the varied core: they stand in
+    the T3 of a tangent (:py:meth:`T3Tangent.to_t3`), and their outer legs ``rL[d]`` and ``rR[0]`` are the second block of its
+    boundary legs, which may be smaller than the tensor's own leg (:doc:`/boundary_legs`). In
     a frame made by :py:func:`t3_orthogonal_representations` they are orthonormal like the others. At boundary size
     1 the left chain ``D, L[0], ..., L[d-1]``, closed, is ``x / ||x||``, as is the right chain; so scaling the cores of
     ``x`` by a positive number gives the same frame, and negating them negates these two cores only.
@@ -1152,7 +1155,7 @@ class T3BasePoint(common.ExplicitEquality):
     ) -> Annotated['T3Tangent', Spec(frame='F', properties='gauged')]:
         """The point as a vector of its own tangent space: zero coordinates except ``Hc[d-1]`` in the last TT slot.
 
-        These coordinates are gauged. ``(x.as_tangent() + v).to_t3()`` is the tensor ``x + v``.
+        These coordinates are gauged. ``(x.as_tangent() + v).to_t3()`` is the tensor ``x + v``, closed as in :py:meth:`T3Tangent.to_t3`.
 
         Examples
         --------
@@ -1911,14 +1914,113 @@ class T3Tangent(_CoordinatesAtFrame):
             self,
     ) -> Annotated[
         't3.TuckerTensorTrain',
-        Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
-        Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
-    ]:  # m[i] = nD[i] + nU[i]; q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
-        """The vector's tensor as a Tucker tensor train of doubled ranks, with stack ``K + C``.
+        Spec(name='tucker_cores', len='d', elm_shape='K+C+(nD[i]+nU[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='K+C+(rL[i]+rR[i], nD[i]+nU[i], rL[i+1]+rR[i+1])')
+    ]:
+        """The vector's tensor as a Tucker tensor train of doubled ranks, with stack ``K + C``. Close it with
+        :py:meth:`to_t3_boundaries`.
 
-        The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
-        vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_t3()``, with ``x`` the base point."""
+        With the Tucker cores left out it is a chain with one form of core at every site, whose bonds have two blocks, the varied core
+        ``H`` not yet passed and passed::
+
+            [L0, H0] [L1, H1] ... [L(d-1), H(d-1)]
+            [ 0, R0] [ 0, R1]     [   0,   R(d-1)]
+
+        The boundary legs have the two blocks as well: the frame's left leg ``rL[0]`` is the first block on the left, and its right
+        leg ``rR[d]`` the second block on the right. So where ``a`` and ``b`` close the vector, ``(a, 0)`` and ``(0, b)`` close
+        this T3. The other two blocks are for the message of a neighbouring piece, whose core may be the varied one: closed with
+        ``(a, a')`` and ``(b', b)``, the T3 is ``a V b + a' (R0 ... R(d-1)) b + a (L0 ... L(d-1)) b'``, with ``V`` the vector's tensor.
+        Ones on both blocks, the default of the T3's own ``to_dense``, is therefore not the vector's tensor; where that is all that is
+        wanted, :py:meth:`to_dense` of the vector gives it. See :doc:`/boundary_legs`.
+
+        The cores hold blocks of comparable size, whatever the norm of the vector. The tensor ``x + v`` is
+        ``(x.as_tangent() + v).to_t3()``, with ``x`` the base point, closed the same way. For a T3 with the legs of ``x``:
+        :py:meth:`to_t3_on_point_legs`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+        >>> v = t3m.MANIFOLD.randn(x.frame)
+        >>> z = v.to_t3()
+        >>> print(z.tucker_ranks, z.tt_ranks)
+        (4, 6, 4) (2, 4, 4, 2)
+        >>> print(bool(np.allclose(z.to_dense(*v.to_t3_boundaries()), v.to_dense())))
+        True
+        >>> y = (x.as_tangent() + v).to_t3().squash_tails(*v.to_t3_boundaries())       # x + v, with legs of size 1
+        >>> print(y.tt_ranks, bool(np.allclose(y.to_dense(), x.to_t3().to_dense() + v.to_dense())))
+        (1, 4, 4, 1) True
+        """
         return t3.TuckerTensorTrain(*tv_operations.tv_to_t3(self.frame.data, self.coordinates))
+
+    def to_t3_on_point_legs(
+            self,
+    ) -> Annotated[
+        't3.TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='K+C+(nD[i]+nU[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], nD[i]+nU[i], q[i+1])')
+    ]:  # q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
+        """The vector's tensor as a T3 with the boundary legs of the point ``x``: the T3 to add to ``x``.
+
+        It is :py:meth:`to_t3` with ``[I, 0]`` contracted into the left leg and ``[0; I]`` into the right one, so what closes ``x``
+        closes it. :py:meth:`to_t3` has a second block on each leg, for the message of a neighbouring piece (:doc:`/boundary_legs`).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 1))              # a left leg of size 2
+        >>> v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame)
+        >>> dX = v.to_t3_on_point_legs()
+        >>> print(dX.tt_ranks)
+        (2, 4, 4, 1)
+        >>> a = np.array([3.0, 4.0])
+        >>> bool(np.allclose((x + dX).to_dense(a), x.to_dense(a) + v.to_dense(a)))
+        True
+        """
+        return t3.TuckerTensorTrain(*t3_operations.t3_on_point_legs(
+            tv_operations.tv_to_t3(self.frame.data, self.coordinates), self.frame.left_ranks[0], self.frame.right_ranks[-1]))
+
+    def to_t3_boundaries(
+            self,
+            left_boundary: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]
+            ] = 'ones',
+    ) -> Tuple[
+        Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+[(rL[0],) if left_open]+(rL[0]+rR[0],)')],   # (a, 0); open: (I, 0)
+        Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(rR[d],) if right_open]+(rL[d]+rR[d],)')],  # (0, b); open: (0, I)
+    ]:
+        """What closes :py:meth:`to_t3`, where ``left_boundary`` and ``right_boundary``, ``a`` and ``b``, close the vector: ``(a, 0)``
+        and ``(0, b)``. With no arguments they are ones on the vector's own legs and zeros on the other blocks.
+
+        ``'open'`` gives a matrix, ``(I, 0)`` or ``(0, I)``. Its row ``k`` closes the T3 where slot ``k`` of the vector's leg is meant, so it
+        joins the T3 to something that stands on that leg (:doc:`/boundary_legs`).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 1))              # a left leg of size 2
+        >>> v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame)
+        >>> a = np.array([3.0, 4.0])
+        >>> left, right = v.to_t3_boundaries(a)
+        >>> print(left, right)
+        [3. 4. 0. 0.] [0. 1.]
+        >>> bool(np.allclose(v.to_t3().to_dense(left, right), v.to_dense(a)))
+        True
+        """
+        match_types(T3Tangent.to_t3_boundaries, locals())
+        return tv_operations.tv_to_t3_boundaries(self.frame.data, self.coordinates, left_boundary, right_boundary)
 
     def to_dense(
             self,

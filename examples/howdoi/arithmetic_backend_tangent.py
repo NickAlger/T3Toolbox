@@ -35,4 +35,4 @@ print(np.isclose(cw.corewise_dot(u, g_gauged), np.sum(U * G)))
 
 Vc, Hc = centers
 s = tv_operations.tv_to_t3(frame, (u[0], u[1][:-1] + (u[1][-1] + Hc[-1],)))
-print(np.allclose(t3_to_dense(s), X + U))
+print(np.allclose(t3_to_dense(s, *tv_operations.tv_to_t3_boundaries(frame, u)), X + U))

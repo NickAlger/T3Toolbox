@@ -34,7 +34,8 @@ families:
 
 Each family has **`d` cores** (`D0…D(d-1)`, `L0…L(d-1)`, …), but the TT **bonds** run `rL0 … rLd` and
 `rR0 … rRd` — **`d+1`** of them. In the diagrams above, **`L(d-1)` and `R0` appear in no term** (the rightmost
-term needs no left core after its slot, the leftmost none before it), so no tangent reads them.
+term needs no left core after its slot, the leftmost none before it), so no tangent reads them. What does pass through them is
+a [change of what stands beyond the legs](boundary_legs.md#the-t3-of-a-tangent).
 
 They are kept, and are cores like the others: the orthogonalization that builds a frame runs each sweep one step
 further, so `L(d-1)` is left-orthonormal and `R0` right-orthonormal. At boundary size 1 that step is a
@@ -47,10 +48,12 @@ normalization, `L(d-1) = Hc(d-1) / ‖Hc(d-1)‖` and `R0 = Hc0 / ‖Hc0‖`, wi
   `d − 1`-core store would bring, and lets a chain be cut and joined at any bond.
 
 The point itself is not in the frame: a `T3BasePoint` holds it beside the frame as its centers, and
-`x + v` is `(x.as_tangent() + v).to_t3()`.
+`x + v` is `(x.as_tangent() + v).to_t3()`, closed with the vectors of `v.to_t3_boundaries()`.
 
 **Takeaway for reading the code:** `left_ranks` / `right_ranks` have length `d+1`. The tensor's own boundary
-legs are `rL0` and `rRd`; `rLd` and `rR0` are the outer legs of the two end cores. At boundary size 1 all four
+legs are `rL0` and `rRd`; `rLd` and `rR0` are the outer legs of the two end cores, through which [the T3 of a
+tangent](boundary_legs.md#the-t3-of-a-tangent) takes what a neighbouring piece sends when that piece holds the
+varied core. At boundary size 1 all four
 are 1 (0 at rank 0). With a boundary leg wider than the rest of the network can fill, the two bases at
 that end differ in size ([Boundary legs](boundary_legs.md#frames-of-tensors-with-wide-legs)).
 

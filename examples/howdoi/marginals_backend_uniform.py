@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/marginals.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, utv_operations
+from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, utv_operations
 from t3toolbox.backend.sampling import ut3_sampling
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
@@ -42,6 +42,7 @@ point = t3t.MANIFOLD.base_point(x_object).frame
 frame, frame_masks = point.supercores, point.masks.data  # frame: (down, up, left, right)
 u = t3t.MANIFOLD.randn(point).coordinates                # (tucker_coordinates, tt_coordinates)
 t = ut3_apply_masks(utv_operations.utv_to_ut3(frame, u), shape, utv_operations.utv_to_ut3_masks(frame_masks))
+t = ut3_operations.ut3_squash_tails(t, *utv_operations.utv_to_ut3_boundaries(frame, u))  # its legs closed
 U = ut3_to_dense(t, shape)
 
 print(np.isclose(ut3_sampling.ut3_full_sum(t), U.sum()))

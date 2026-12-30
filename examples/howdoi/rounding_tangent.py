@@ -15,7 +15,7 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 p = t3t.MANIFOLD.base_point(x)
 u = 0.1 * t3t.MANIFOLD.randn(p.frame)
 
-shifted = (p.as_tangent() + u).to_t3()  # x + u
+shifted = (p.as_tangent() + u).to_t3_on_point_legs()  # x + u
 print(shifted.ranks)
 
 x_new = t3t.MANIFOLD.retract(p, u)

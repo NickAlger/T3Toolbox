@@ -744,8 +744,6 @@ takes no frame takes those masks over the whole stack `K + C`
 import numpy as np
 import t3toolbox as t3t
 from t3toolbox.backend.algebra import ufv_masking, utv_operations
-from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 xs = t3t.UniformTuckerTensorTrain.from_t3(
@@ -757,9 +755,7 @@ masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, (2,), (4, 2))  
 
 
 def dense(frame, u, frame_masks=frame_masks):  # the tensors of the vectors u at frame
-    K = u[0].shape[1:1 + u[0].ndim - frame[0].ndim]  # the stack of u over the frame's
-    cores, masks = utv_operations.utv_to_ut3(frame, u), utv_operations.utv_to_ut3_masks(frame_masks, K)
-    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
+    return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, u, shape, frame_masks), shape)
 
 
 U = dense(frame, u)
@@ -917,4 +913,5 @@ Backend, tangent vectors. [`corewise`](#t3toolbox.backend.base.corewise):
 [`utv_stack_frame_stack`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack),
 [`utv_sum_tangent_stack`](#t3toolbox.backend.algebra.utv_operations.utv_sum_tangent_stack),
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
-[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)
+[`utv_to_dense`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense),
+[`utv_apply_masks`](#t3toolbox.backend.algebra.utv_operations.utv_apply_masks)

@@ -78,6 +78,7 @@ from t3toolbox.backend.algebra import ufv_operations
 from t3toolbox.backend.algebra import ufv_masking
 from t3toolbox.backend.algebra import sharing as sharing_module
 from t3toolbox.backend.algebra import t3_linalg
+from t3toolbox.backend.algebra import t3_operations
 from t3toolbox.backend.algebra import ut3_linalg
 from t3toolbox.backend.algebra import ut3_operations
 from t3toolbox.backend.algebra import ut3_masking
@@ -167,7 +168,7 @@ class ManifoldCurvatureData:
     # The fields hold either layer's data (the point and z a T3's .data, ragged or uniform): no one pattern per field.
     lift_factors:  fv_operations.LiftFactors   # the frame's damped lift factors (fv_lift_factors); eps a leaf
     point:         Tuple                       # the point's cores: fv_point_cores(frame, centers) (uniform: ufv_)
-    z:             Tuple                       # grad f as a doubled-rank T3, tv_to_t3 of the Riemannian gradient
+    z:             Tuple                       # grad f as a doubled-rank T3, tv_to_t3 of the Riemannian gradient, on the point's legs
     z_sweep:       Tuple                       # t3_precompute_inner_product_sweep(z, point)
     sigma_min:     NDArray                     # the smallest lift singular value (Tucker, bond; s_g if shared), per C
 
@@ -231,7 +232,7 @@ def _manifold_curvature_data(
     else:
         lift_factors = sharing_module.fv_tied_lift_factors(frame, centers, curvature_damping, shared_data)
     point = fv_operations.fv_point_cores(frame, centers)
-    z = tops.tv_to_t3(frame, misfit_riemannian_gradient)
+    z = t3_operations.t3_on_point_legs(tops.tv_to_t3(frame, misfit_riemannian_gradient), frame[2][0].shape[-3], frame[3][-1].shape[-1])
     z_sweep = t3_linalg.t3_precompute_inner_product_sweep(z, point)
     return ManifoldCurvatureData(lift_factors, point, z, z_sweep, _lift_sigma_min(lift_factors))
 
@@ -1219,8 +1220,10 @@ def _uniform_manifold_curvature_data(
         lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data[:4], centers, frame_data[4], frame_data[5], curvature_damping, shared_data)
     shape, frame_masks = frame_data[4:]
     gradient = ufv_masking.ufv_apply_coordinates_masks(tuple(misfit_riemannian_gradient), shape, ufv_masking.ufv_coordinate_masks(frame_masks))
-    z_masks = utv_ops.utv_to_ut3_masks(frame_masks)
-    z = (*ut3_masking.ut3_apply_masks(utv_ops.utv_to_ut3(frame_data[:4], gradient), shape, z_masks), shape, z_masks)
+    rL = frame_data[2].shape[-1]
+    z_masks = ut3_masking.ut3_on_point_legs_masks(utv_ops.utv_to_ut3_masks(frame_masks), rL)      # on the point's legs, which ones close
+    z = ut3_operations.ut3_on_point_legs(utv_ops.utv_to_ut3(frame_data[:4], gradient), rL)
+    z = (*ut3_masking.ut3_apply_masks(z, shape, z_masks), shape, z_masks)
     point_masks = ufv_masking.ufv_point_cores_masks(frame_masks)
     point = ut3_masking.ut3_apply_masks(ufv_operations.ufv_point_cores(frame_data[:4], centers), shape, point_masks)
     point = (*point, shape, point_masks)

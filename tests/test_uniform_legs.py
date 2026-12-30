@@ -461,8 +461,7 @@ def power_of_2_size(blocks):
 
 
 class TestTheChainOfATangent(unittest.TestCase):
-    """``utv_to_ut3`` and ``pushforward``: a two-block chain, ``[[L, H], [0, R]]`` at every site, the left leg in the first block of a bond and
-    the right leg in the second, closed by ``(a, 0)`` and ``(0, b)``, and joined to an object on the point's legs by ``(I, 0)`` and ``(0, I)``.
+    """``utv_to_ut3`` and ``pushforward``: a two-block chain, ``[[L, H], [0, R]]`` at every site, with both blocks on the two legs as well, closed by ``(a, 0)`` and ``(0, b)``, and joined to an object on the point's legs by ``(I, 0)`` and ``(0, I)``.
 
     The expected tensors are the ragged ones, of the vector cut out by the masks, put back into the slots of the point's legs."""
     def cases(self):
@@ -490,7 +489,7 @@ class TestTheChainOfATangent(unittest.TestCase):
         companion = {} if geometry is t3m.MANIFOLD else dict(shared_data=geometry.shared_frame_data(p))
         shifted = utv_operations._add_point_coordinates(p.centers, v.coordinates)
         elements, frame = list(self.ragged(x, p, v)), p.frame.data
-        V = {e: dense(w.to_t3()) for e, _, _, w in elements}
+        V = {e: w.to_dense(*OPEN) for e, _, _, w in elements}
         shifted_V = {e: V[e] + dense(q.to_t3()) for e, _, q, _ in elements}
         for what, u, tensors in (('v', v.coordinates, V), ('p + v', shifted, shifted_V)):
             yield (what, ut3._from_data(tangent_chain(frame, u, **companion)),
@@ -505,7 +504,8 @@ class TestTheChainOfATangent(unittest.TestCase):
                 dB, dG = entries(e)
                 directions = (tuple(dB[i][np.ix_(kn[i], np.arange(N))] for i, N in enumerate(x.shape)),
                               tuple(dG[i][np.ix_(kr[i], kn[i], kr[i + 1])] for i in range(x.d)))
-                ragged[e] = dense(t3.TuckerTensorTrain(*t3_operations.t3_pushforward(cut_out(x, c).data, directions)))
+                blocks = dense(t3.TuckerTensorTrain(*t3_operations.t3_pushforward(cut_out(x, c).data, directions)))
+                ragged[e] = blocks[:len(kr[0]), ..., len(kr[-1]):]                      # the point's own legs
             yield ('pushforward', x.pushforward(w), lambda *ab: x.pushforward_boundaries(w, *ab), ragged, x.r)
 
     def assert_close(self, got, want, tol=1e-9):
@@ -538,9 +538,9 @@ class TestTheChainOfATangent(unittest.TestCase):
                     core = lambda A, a, m, b: a[:, None, None] * A * m[:, None] * b
                     rL, rR, nD, nU = len(l), len(r), len(n), len(u)
                     want = np.zeros((rL + rR, nD + nU, rL + rR))
-                    want[:rL, :nD, :rL], want[:rL, :nD, rL:] = core(at(L), l, n, l1), core(at(H), l, n, r1) / size
-                    want[rL:, :nD, rL:], want[:rL, nD:, rL:] = core(at(R), r, n, r1), core(at(U), l, u, r1)
-                    want *= size if i == x.d - 1 else 1.0                                       # the size of v is in the last core
+                    s, s1 = (size if 0 < k < x.d else 1.0 for k in (i, i + 1))                  # bond k is in the basis diag(I, s_k I)
+                    want[:rL, :nD, :rL], want[:rL, :nD, rL:] = core(at(L), l, n, l1), core(at(H), l, n, r1) / s1
+                    want[rL:, :nD, rL:], want[:rL, nD:, rL:] = core(at(R), r, n, r1) * s / s1, core(at(U), l, u, r1) * size / s1
                     left, right = np.concatenate([l, r]), np.concatenate([l1, r1])
                     got = core(np.asarray(z.tt_supercore)[(i,) + e], left, np.concatenate([n, u]), right)
                     np.testing.assert_allclose(got, want, rtol=1e-14, atol=0)
@@ -557,7 +557,6 @@ class TestTheChainOfATangent(unittest.TestCase):
                                    (p.frame.masks.frame_left_mask, p.frame.masks.frame_right_mask))
                     masks = np.concatenate([left, right], axis=-1)
                     self.assertEqual((y.r, left.shape[-1]), (masks.shape[-1], k))
-                    masks[0, ..., k:], masks[-1, ..., :k] = False, False                          # mrL[0]+False, False+mrR[d]
                     np.testing.assert_array_equal(y.masks.tt_edge_mask, np.broadcast_to(
                         masks.reshape(masks.shape[:1] + (1,) * len(case[3].tangent_stack_shape) + masks.shape[1:]), y.masks.tt_edge_mask.shape))
 
@@ -578,8 +577,7 @@ class TestTheChainOfATangent(unittest.TestCase):
                             W = self.on_the_points_legs(x, W, c)
                             A, B = (u[c] if S else u for u in (a, b))
                             self.assert_close(closed[e], np.einsum('a,a...b,b->...', A, W, B))
-                            for T in (ones, y.to_dense()):
-                                self.assert_close(T[e], W.sum(axis=(0, -1)))
+                            self.assert_close(ones[e], W.sum(axis=(0, -1)))
 
     def test_joined_to_the_points_legs(self):
         """``(I, 0)`` and ``(0, I)``: row ``k`` closes the chain where the environment is slot ``k``."""
@@ -599,7 +597,7 @@ class TestTheChainOfATangent(unittest.TestCase):
             if case[0] is t3m.MANIFOLD:
                 for e, _, _, w in self.ragged(x, case[2], v):
                     c = self.element(x, e)
-                    self.assert_close(self.read(x, v.to_dense(*OPEN)[e], c), self.on_the_points_legs(x, dense(w.to_t3()), c))
+                    self.assert_close(self.read(x, v.to_dense(*OPEN)[e], c), self.on_the_points_legs(x, w.to_dense(*OPEN), c))
 
     def test_cut_in_two(self):
         """``([a, 0] M ... M)(M ... M [0; b])``: each piece is closed at its own end as the whole is, and meets the other with both blocks."""
@@ -697,7 +695,7 @@ class TestTheChainOfATangent(unittest.TestCase):
                               lambda T, at: geometry.project_ambient(at, T, left_boundary='open', right_boundary='open')))
             for got, sources, f in pairs:
                 for e, c, at, _ in self.ragged(x, q, v):
-                    want = dense(f(sources[e], at.frame if unshared else at).to_t3())
+                    want = f(sources[e], at.frame if unshared else at).to_dense(*OPEN)
                     self.assert_close(self.read(x, got.to_dense(*OPEN)[e], c), self.on_the_points_legs(x, want, c))
 
 
@@ -852,7 +850,10 @@ class TestCutting(unittest.TestCase):
 def legs_as_modes_truncation(p, v):
     """``p + v`` truncated to ``p``'s ranks by the T3-SVD of the T3 whose first and last modes are the legs, with the identity
     for their cores: a tensor whose first and last axes are the legs."""
-    z = p.to_t3() + v.to_t3()
+    z = (p.as_tangent() + v).to_t3()
+    left, right = v.to_t3_boundaries(*OPEN)                                       # onto the point's own legs
+    z = t3.TuckerTensorTrain(z.tucker_cores, (np.einsum('pa,anb->pnb', left, z.tt_cores[0]),) + z.tt_cores[1:])
+    z = t3.TuckerTensorTrain(z.tucker_cores, z.tt_cores[:-1] + (np.einsum('anb,qb->anq', z.tt_cores[-1], right),))
     k, l = z.tt_ranks[0], z.tt_ranks[-1]
     extended = t3.TuckerTensorTrain((np.eye(k),) + z.tucker_cores + (np.eye(l),),
                                     (np.eye(k)[None],) + z.tt_cores + (np.eye(l)[..., None],))
@@ -997,7 +998,7 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
                 x.inner(y, M[:, :x.r], 'open', use_orthogonalization=stable)
 
     def test_the_t3_of_a_tangent(self):
-        """The chain of a tangent has its right leg in the second block, past the frame's slots: refused as it is, and attached by
+        """The legs of the chain of a tangent have a second block, past the frame's slots: refused as it is, and attached by
         ``(I, 0)`` and ``(0, I)`` it is the tangent."""
         for name in ('wide', 'stacked', 'one slot'):
             x = uniform(name, tied=False)
@@ -1005,7 +1006,7 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
                 with self.subTest(name, legs=u.tt_ranks[[0, -1]].tolist()):
                     frame = self.M.base_point(u).frame
                     v = self.M.randn(frame)
-                    with self.assertRaisesRegex(ValueError, r'the right leg of the T3 and right\[d\] of the frame do not fit.*to_ut3_boundaries'):
+                    with self.assertRaisesRegex(ValueError, r'the left leg of the T3 and left\[0\] of the frame do not fit.*to_ut3_boundaries'):
                         self.M.project_ambient(frame, v.to_ut3())
                     left, right = v.to_ut3_boundaries('open', 'open')
                     self.assertTrue(np.all(self.M.project_ambient(frame, v.to_ut3(), left_boundary=left, right_boundary=right).allclose(v)))

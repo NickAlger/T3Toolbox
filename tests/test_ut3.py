@@ -243,7 +243,7 @@ class TestSampling(unittest.TestCase):
         for x, m, v, kinds in self.cases():
             J = dense_derivative(x, v, m)
             z, z_m = ut3.pushforward(x, v, m)
-            np.testing.assert_allclose(dense(z, z_m), J, atol=1e-8 * np.abs(J).max())
+            np.testing.assert_allclose(ut3.to_dense(z, z_m, *ut3.pushforward_boundaries(x, v)), J, atol=1e-8 * np.abs(J).max())
             for kind, (sample, of) in kinds.items():
                 self.assert_values(getattr(ut3, kind + '_corewise_tangent')(x, sample, v, m), of(J))
 
@@ -577,7 +577,7 @@ class TestTangents(unittest.TestCase):
             x, x_m = ut3.tangent_to_ut3(v, m)
             a, b = ut3.tangent_to_ut3_boundaries(v, A[0], B[:, 0])
             self.assert_close(ut3.to_dense(x, x_m, a, b), T.squeeze((k, k + 4)))
-            self.assert_close(ut3.to_dense(x, x_m), dense_tangent(v, m, np.ones_like(A), np.ones_like(B)).squeeze((k, k + 4)))
+            self.assert_close(ut3.to_dense(x, x_m, *ut3.tangent_to_ut3_boundaries(v)), dense_tangent(v, m, np.ones_like(A), np.ones_like(B)).squeeze((k, k + 4)))
             w, w_m = ut3.tangent_squash_tails(v, m, A[0], B[:, 0])
             self.assertTrue(np.all(w_m.left_ranks[0] == 1) and np.all(w_m.right_ranks[-1] == 1))
             self.assert_close(dense_tangent(w, w_m, np.ones_like(A), np.ones_like(B)), T)
@@ -877,7 +877,7 @@ class TestCorewiseVectors(unittest.TestCase):
         x, m = ut3.from_t3(a, n=4, r=3)
         w = ut3.from_t3corewisetangent(v, x, m)
         np.testing.assert_allclose(ut3.coordinate_norm(w, m), v.coordinate_norm())
-        np.testing.assert_allclose(ut3.to_dense(*ut3.pushforward(x, w, m)), a.pushforward(v).to_dense(), atol=1e-10)
+        np.testing.assert_allclose(ut3.to_dense(*ut3.pushforward(x, w, m), *ut3.pushforward_boundaries(x, w)), a.pushforward_on_point_legs(v).to_dense(), atol=1e-10)
 
     def test_refusals(self):
         g = ut3.UT3CorewiseCotangentSupercores(self.u.coordinates, self.x.shape)

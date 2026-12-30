@@ -1861,8 +1861,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """The vector's tensor as a uniform Tucker tensor train of doubled ranks, with stack ``K + C``.
 
         Every TT core is ``[[L, H], [0, R]]``, so every bond has two blocks, and so have the legs: the vector's left leg, the
-        frame's ``left[0]``, is in the first block of the chain's, and its right leg, ``right[d]``, in the second block. Closed with ones,
-        the default, it is the vector's tensor closed with ones; :py:meth:`to_ut3_boundaries` gives its closing vectors from others.
+        frame's ``left[0]``, is the first block of the chain's, and its right leg, ``right[d]``, the second block. The other block of each is
+        real too, for a change of what closes the leg. So the chain is closed by the vectors of :py:meth:`to_ut3_boundaries`, and not by ones.
         :py:meth:`to_dense` takes and gives legs of the frame's widths.
 
         The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the

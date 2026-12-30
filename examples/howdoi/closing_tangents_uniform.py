@@ -32,7 +32,8 @@ print(np.allclose(z.to_dense(left, right), U))
 r = u.frame.rL
 print(np.array_equal(left[:r], ua), np.array_equal(right[r:], ub))
 wrong = np.concatenate([ub, np.zeros(r)])
-print(np.allclose(z.to_dense(left, wrong), U), np.allclose(z.to_dense(left, wrong), 0.0))
+print(np.allclose(z.to_dense(left, wrong), U))
+print(np.allclose(z.to_dense(), u.to_dense()))
 
 # --- Join it to something else ---
 

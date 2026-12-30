@@ -21,7 +21,8 @@ A, Z = a.to_dense(), z.to_dense()
 
 def matvec(c):
     u = t3t.T3Tangent.from_vector(c, frame)
-    return t3t.MANIFOLD.project_ambient(frame, a * u.to_t3()).to_vector()
+    u_t3 = u.to_t3().squash_tails(*u.to_t3_boundaries())
+    return t3t.MANIFOLD.project_ambient(frame, a * u_t3).to_vector()
 
 b = t3t.MANIFOLD.project_ambient(frame, z).to_vector()
 M = LinearOperator((b.size, b.size), matvec=matvec)

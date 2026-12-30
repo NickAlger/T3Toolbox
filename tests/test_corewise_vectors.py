@@ -11,7 +11,7 @@ import unittest
 
 import numpy as np
 
-from _uniform_legs import dense as dense_at_slots
+from _uniform_legs import at_slots
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -93,7 +93,8 @@ def real_entries(v, stack):
 
 class TestPushforward(unittest.TestCase):
     '''``x.pushforward(v)`` is the derivative of the tensor along ``v``: the sum of the one-core-switched tensors, and
-    the limit of the difference quotient, with ``x``'s boundary legs.'''
+    the limit of the difference quotient. ``x``'s left leg is the first block of its left leg, and ``x``'s right leg the second
+    block of its right one.'''
 
     def setUp(self):
         self.rng = np.random.default_rng(0)
@@ -106,8 +107,13 @@ class TestPushforward(unittest.TestCase):
                 v = C.randn(x, K)
                 Jv = x.pushforward(v)
                 self.assertEqual(Jv.stack_shape, K + stack)
-                self.assertEqual((Jv.tt_ranks[0], Jv.tt_ranks[-1]), (x.tt_ranks[0], x.tt_ranks[-1]))   # x's legs
-                got = Jv.to_dense(left_boundary='open', right_boundary='open')
+                r0, rd = x.tt_ranks[0], x.tt_ranks[-1]
+                self.assertEqual((Jv.tt_ranks[0], Jv.tt_ranks[-1]), (2 * r0, 2 * rd))
+                blocks = Jv.to_dense(left_boundary='open', right_boundary='open')      # a J v b + a' x b + a x b', as a matrix of blocks
+                first, second = (np.take(blocks, np.arange(s, s + r0), axis=len(K + stack)) for s in (0, r0))
+                got, X = first[..., rd:], x.to_dense(left_boundary='open', right_boundary='open')
+                for block, want in ((first[..., :rd], X), (second[..., rd:], X), (second[..., :rd], 0.0 * X)):
+                    np.testing.assert_allclose(block, np.broadcast_to(want, K + X.shape), rtol=1e-12, atol=1e-12)
                 for kk in stack_indices(K):
                     for cc in stack_indices(stack):
                         B, G = element(x.data, cc)
@@ -118,8 +124,22 @@ class TestPushforward(unittest.TestCase):
                         fd = (dense_open(*element(C.retract(x, h * v).data, kk + cc))
                               - dense_open(*element(C.retract(x, -h * v).data, kk + cc))) / (2 * h)
                         np.testing.assert_allclose(want, fd, rtol=1e-6, atol=1e-6 * np.abs(want).max())
-                np.testing.assert_allclose(Jv.to_dense(), got.sum(axis=(len(K + stack), -1)),   # closed with ones
+                np.testing.assert_allclose(Jv.to_dense(*x.pushforward_boundaries(v)), got.sum(axis=(len(K + stack), -1)),
                                            rtol=1e-12, atol=1e-12)
+
+    def test_on_the_legs_of_the_point(self):
+        # the same derivative with x's own legs: closed by a and b, the sum of the switched tensors closed by a and b
+        for d, (stack, K) in itertools.product(STRUCTS, [((), ()), ((2,), (3,))]):
+            with self.subTest(d=d, C=stack, K=K):
+                x = t3.TuckerTensorTrain.randn(*STRUCTS[d], stack_shape=stack)
+                v = C.randn(x, K)
+                dX = x.pushforward_on_point_legs(v)
+                self.assertEqual((dX.tt_ranks[0], dX.tt_ranks[-1]), (x.tt_ranks[0], x.tt_ranks[-1]))
+                got = dX.to_dense(left_boundary='open', right_boundary='open')
+                for kk in stack_indices(K):
+                    for cc in stack_indices(stack):
+                        want = dense_switched_sum(*element(x.data, cc), *element(v.coordinates, kk + cc))
+                        np.testing.assert_allclose(got[kk + cc], want, rtol=1e-12, atol=1e-12)
 
     def test_uniform_with_junk_in_the_padding(self):
         for d, (stack, K) in itertools.product(STRUCTS, [((), ()), ((2,), (3,))]):
@@ -127,7 +147,10 @@ class TestPushforward(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(*STRUCTS[d], stack_shape=stack)
                 ux = uniform_with_junk(x, d, self.rng)
                 uv = vector_with_junk(C.randn(ux, K), self.rng)
-                got = dense_at_slots(ux.pushforward(uv), 'open', 'open')
+                T = ux.pushforward(uv).to_dense('open', 'open')
+                T = np.take(T, range(ux.r), axis=len(K + stack))[..., ux.r:]            # x's legs: the first block on the left, the second on the right
+                left, right = ux.masks.tt_edge_mask[0], ux.masks.tt_edge_mask[-1]
+                got = at_slots(at_slots(T, right, -1, len(K)), left, len(K + stack), len(K))
                 directions = real_entries(uv, K + stack)
                 for kk in stack_indices(K):
                     for cc in stack_indices(stack):
@@ -135,12 +158,12 @@ class TestPushforward(unittest.TestCase):
                         np.testing.assert_allclose(got[kk + cc], want, rtol=1e-12, atol=1e-10)
 
     def test_the_corewise_tangent_methods_are_its_samples(self):
-        # x.apply_corewise_tangent(ww, v) == x.pushforward(v).apply(ww), and the same for probe and entries
+        # x.apply_corewise_tangent(ww, v) == x.pushforward(v).apply(ww), closed as x is, and the same for probe and entries
         x = t3.TuckerTensorTrain.randn(*STRUCTS[4], stack_shape=(2,))
         v = C.randn(x, (3,))
         ww = [np.random.randn(5, N) for N in x.shape]
         index = tuple(np.random.randint(0, N, 5) for N in x.shape)
-        Jv = x.pushforward(v)
+        Jv = x.pushforward(v).squash_tails(*x.pushforward_boundaries(v))
         np.testing.assert_allclose(x.apply_corewise_tangent(ww, v), Jv.apply(ww), rtol=1e-12, atol=1e-12)
         np.testing.assert_allclose(x.entries_corewise_tangent(index, v), Jv.entries(index), rtol=1e-12, atol=1e-12)
         for a, b in zip(x.probe_corewise_tangent(ww, v), Jv.probe(ww)):
@@ -188,10 +211,10 @@ class TestTheTransposes(unittest.TestCase):
                 index = tuple(np.random.randint(0, N, W) for N in x.shape)
                 ca, ce = np.random.randn(W), np.random.randn(W)
                 cp = [np.random.randn(W, N) for N in x.shape]
-                za, zp, ze = self._samples(x.pushforward(v).to_dense(), ww, index)
+                za, zp, ze = self._samples(x.pushforward(v).to_dense(*x.pushforward_boundaries(v)), ww, index)
                 ux = uniform_with_junk(x, d, self.rng)
                 uv = vector_with_junk(C.randn(ux), self.rng)
-                uza, uzp, uze = self._samples(ux.pushforward(uv).to_dense(), ww, index)
+                uza, uzp, uze = self._samples(ux.pushforward(uv).to_dense(*ux.pushforward_boundaries(uv)), ww, index)
                 pw, pc = ut3.PackedVectors.pack(ww, N=ux.N), ut3.PackedVectors.pack(cp, N=ux.N)
                 cases = [
                     ('apply', x.apply_corewise_transpose(ww, ca), v, np.sum(ca * za)),
@@ -216,7 +239,7 @@ class TestTheTransposes(unittest.TestCase):
         g = x.apply_corewise_transpose(ww, c, sum_over_samples=False)
         self.assertEqual(g.stack_shape, (4, 2))
         v = C.randn(x)
-        z = x.pushforward(v).to_dense()                                     # C + shape
+        z = x.pushforward(v).to_dense(*x.pushforward_boundaries(v))       # C + shape
         want = np.einsum('wc,cab,wa,wb->wc', c, z, *ww)
         vv = cv.T3CorewiseTangent(tuple(tuple(np.broadcast_to(a, (4,) + a.shape) for a in fam) for fam in v.coordinates))
         np.testing.assert_allclose(g.pair(vv), want, rtol=1e-10)
@@ -545,7 +568,8 @@ class TestBetweenTheLayers(unittest.TestCase):
                 self.assertFalse(bool(np.all(ux.masks.tt_edge_mask == np.sort(ux.masks.tt_edge_mask)[..., ::-1])))
                 v = C.randn(x, K)
                 uv = cv.UT3CorewiseTangent.from_t3corewisetangent(v, ux)
-                np.testing.assert_allclose(ux.pushforward(uv).to_dense(), x.pushforward(v).to_dense(),
+                np.testing.assert_allclose(ux.pushforward(uv).to_dense(*ux.pushforward_boundaries(uv)),
+                                           x.pushforward(v).to_dense(*x.pushforward_boundaries(v)),
                                            rtol=1e-10, atol=1e-10)
                 back = uv.to_t3corewisetangent()
                 ug = vector_with_junk(cv.UT3CorewiseCotangent(uv.coordinates, ux.shape, ux.masks), self.rng)

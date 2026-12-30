@@ -33,7 +33,8 @@ that act on a plain tensor train, which has no class of its own.
 spelling of the first two rows is `UniformTuckerTensorTrain.from_t3(TuckerTensorTrain.from_tensor_train(tt))`
 and `x.to_t3().to_tensor_train()`; on a stacked one, `TuckerTensorTrain.stack(x.to_t3()).to_tensor_train()`
 ([Uniform Tucker tensor trains](#uniform-tucker-tensor-trains)). A tangent vector `u` becomes a T3
-with [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3), and then a tensor train.
+with [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3), closed with
+[`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails)`(*`[`u.to_t3_boundaries()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries)`)`, and then a tensor train.
 
 **Plain tensor trains** (a tuple of TT cores `(r_i, N_i, r_{i+1})`, no Tucker cores; backend only):
 

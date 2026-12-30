@@ -10,8 +10,6 @@ https://nickalger.github.io/T3Toolbox/howdoi/arithmetic.html
 import numpy as np
 import t3toolbox as t3t
 from t3toolbox.backend.algebra import ufv_masking, utv_operations
-from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
@@ -26,8 +24,7 @@ v = t3t.MANIFOLD.randn(point).coordinates
 g = t3t.MANIFOLD.randn(point, entrywise=True).coordinates  # not gauged
 X = x.to_dense()
 def dense(t):  # the tensor of coordinates t at frame
-    cores, masks = utv_operations.utv_to_ut3(frame, t), utv_operations.utv_to_ut3_masks(frame_masks)
-    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
+    return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, t, shape, frame_masks), shape)
 
 U, V, G = (dense(t) for t in (u, v, g))
 

@@ -309,13 +309,16 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
 - **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; uniform: `UT3Tangent.to_ut3`). The tangent as one
   T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (uniform: `.to_ut3()`; in the
-  backend: add `fv_point_coordinates` to the coordinates first). On the uniform layer each leg is
-  [in one block of a doubled leg](boundary_legs.md#the-t3-of-a-tangent). [Frame-coordinates](frame_variations.md)
+  backend: add `fv_point_coordinates` to the coordinates first). Its boundary legs have two blocks like its bonds, one for a
+  message of order 1 and one for a message of order `ε`, so closing vectors `a`, `b` of the tangent are
+  [`(a, 0)` and `(0, b)`](boundary_legs.md#the-t3-of-a-tangent) there (`to_t3_boundaries`; uniform: `to_ut3_boundaries`). `to_t3_on_point_legs` keeps
+  the point's own legs instead. [Frame-coordinates](frame_variations.md)
 - **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the tensor's
   boundary legs `rL0` and `rRd`, so every slot of an augmented frame built from it is a completion.
   [The zero point](aligned_augmented_frame.md#the-zero-point)
 - **end cores** (`left[d-1]`, `right[0]`; also: `L(d-1)` / `R0`; formerly carriers). The last left and the first
-  right frame cores, which no slot's network contains. Orthonormal like the others: the orthogonalization runs each
+  right frame cores, which enter no tangent whose environment does not move. In [the T3 of a tangent](boundary_legs.md#the-t3-of-a-tangent)
+  they carry the message of order `ε` of a neighbouring piece. Orthonormal like the others: the orthogonalization runs each
   sweep one step further (at boundary size 1, `Hc[d-1] / ‖Hc[d-1]‖` and `Hc[0] / ‖Hc[0]‖`). Their outer legs `rLd`,
   `rR0` are the frame's second size at each end. [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds-and-the-two-end-cores)
 - **fixed point** (of the alignment). Every store's completion spans the leading new directions of its own content,
@@ -393,8 +396,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Why a QR](contributor/augmented_frame_internals.md#the-start-the-pad-safe-pinned-completion-and-why-a-qr)
 - **pushforward** (`TuckerTensorTrain.pushforward`, `UniformTuckerTensorTrain.pushforward`; backend `t3_pushforward`,
   `ut3_pushforward`; also: `J v`, the tensor of a corewise vector). The derivative of `(B, G) ↦` the tensor along a
-  corewise vector `v`: the sum of the `2d` T3s with one core replaced by its direction, as a T3 of doubled ranks with
-  the point's boundary legs (uniform: [each in one block of a doubled leg](boundary_legs.md#the-t3-of-a-tangent)). [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
+  corewise vector `v`: the sum of the `2d` T3s with one core replaced by its direction, as a T3 of doubled ranks, the
+  [boundary legs](boundary_legs.md#the-t3-of-a-tangent) too, closed by `(a, 0)` and `(0, b)` (`pushforward_boundaries`). [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
 - **representation dependence**. The hint-free start depends on how `x_old`'s frame is represented, slot signs and
   bases at singular-value ties included, so layers and BLAS builds differ; the aligned frame does not, up to `tol`.
   [Representation dependence](aligned_augmented_frame.md#representation-dependence)

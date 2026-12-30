@@ -30,7 +30,8 @@ print(t3t.safety.frames_equal(frame_z.data, frame.data))  # ... but another fram
 
 wrong = t3t.T3Tangent(frame_z, u.coordinates)
 moved = t3t.MANIFOLD.transport(u, frame_z)
-print(wrong.to_t3().allclose(u.to_t3()), moved.to_t3().allclose(u.to_t3()))
+as_t3 = lambda w: w.to_t3().squash_tails(*w.to_t3_boundaries())
+print(as_t3(wrong).allclose(as_t3(u)), as_t3(moved).allclose(as_t3(u)))
 try:
     moved.allclose(u)
 except ValueError:

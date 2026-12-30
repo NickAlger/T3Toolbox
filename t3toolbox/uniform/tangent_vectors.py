@@ -24,6 +24,8 @@ import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.corewise as corewise
@@ -48,7 +50,7 @@ __all__ = [
     'tangent_space_dimension', 'frame_has_tangent_space_ranks', 'frame_orthonormalized', 'frame_squash_tails',
     'base_point_squash_tails', 'base_point_orthonormalized', 'tangent_apply_masks', 'tangent_unit', 'tangent_squash_tails',
     'tangent_orthonormalized', 'tangent_to_ut3',
-    'tangent_to_ut3_boundaries', 'tangent_to_dense', 'tangent_add', 'stack_tangents', 'gauged', 'gauge_residual',
+    'tangent_to_ut3_boundaries', 'tangent_to_ut3_on_point_legs', 'tangent_to_dense', 'tangent_add', 'stack_tangents', 'gauged', 'gauge_residual',
     'is_gauged', 'tangent_coordinate_dot', 'tangent_coordinate_norm', 'normalized', 'tangent_allclose', 'tangent_pair',
     'cotangent_add', 'cotangent_coordinate_dot', 'cotangent_allclose',
 ]
@@ -83,7 +85,8 @@ class UT3FrameSupercores(common.ExplicitEquality):
     Left of the slot stand left cores, right of it right cores, and below them down cores. At a Tucker slot the up core takes the place of the TT
     core. So an edge is of one of four kinds, each with its mask and its padded width: ``left`` (``rL``), ``right`` (``rR``), ``down`` (``nD``) and
     ``up`` (``nU``). The ``1`` at each end closes a boundary leg with ones; the boundary legs are ``left[0]`` and ``right[d]``
-    (:doc:`/boundary_legs`). The last left core and the first right core stand in no network.
+    (:doc:`/boundary_legs`). The last left core and the first right core stand in none of these networks. What passes through them is a change of what
+    stands beyond the legs (:py:func:`tangent_to_ut3`).
 
     A frame is orthonormal when each of its cores, as a matrix from the edge towards the slot to its other edges, is an isometry
     (:py:func:`frame_orthogonality_residual`). The gauge and the metric need that. :py:func:`orthogonal_representations` makes an orthonormal frame at
@@ -1829,25 +1832,31 @@ def tangent_to_ut3(
 ) -> Tuple[
     Annotated[
         UT3Supercores,
-        Spec(name='tucker_supercore', shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
-        Spec(name='tt_supercore',     shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='tucker_supercore', shape='(d,)+K+C+(m, N)',    real='(mnD[i]⊕mnU[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+K+C+(q, m, q)', real='(mrL[i]⊕mrR[i], mnD[i]⊕mnU[i], mrL[i+1]⊕mrR[i+1])'),
         Spec(name='shape',            value='(N[0],...,N[d-1])')
     ],
     Annotated[
         UT3Masks,
-        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mm'),
-        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mnD⊕mnU'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mrL⊕mrR')
     ],
-]:  # m = nD+nU, q = rL+rR; mm = mnD⊕mnU, mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = False⊕mrR[d]
+]:  # m = nD+nU, q = rL+rR
     """The tensor of a tangent vector as a uniform T3, and its masks. The ranks are doubled.
 
     Every TT core is ``[[L, H], [0, R]]`` over the edge ``down``, and ``[[0, U], [0, 0]]`` over the edge ``up``; the Tucker cores are ``[D; V]``. A
-    bond is thus ``left`` and ``right`` side by side. The left boundary leg is in the first block and the right one in the second. Closed with ones,
-    the result is the vector's tensor closed with ones; for other closings see :py:func:`tangent_to_ut3_boundaries`.
+    bond is thus ``left`` and ``right`` side by side, and so is a boundary leg. With ``dX`` the tensor of the vector, the result is the coefficient of
+    ``ε`` in ``(a + ε a')(X + ε dX)(b + ε b')``, where the chains of the frame stand for ``X``. Closed with ``(a, a')`` and ``(b', b)`` it is::
+
+        a dX b  +  a' (R[0] ... R[d-1]) b  +  a (L[0] ... L[d-1]) b'          the down cores under every L and R
+
+    **To close it as the vector is closed, use the vectors** ``(a, 0)`` **and** ``(0, b)`` **of** :py:func:`tangent_to_ut3_boundaries`; without arguments they
+    are those for ones. Ones on the whole leg, the default of :py:func:`~t3toolbox.uniform.tucker_tensor_train.to_dense`, would add the other two terms.
+    For a T3 with the legs of the point: :py:func:`tangent_to_ut3_on_point_legs`. More: :doc:`/boundary_legs`.
 
     Examples
     --------
-    The point plus the vector, as one T3:
+    The point plus the vector, as one T3. Each boundary leg has a slot for a message of order 1 and a slot for one of order ``ε``:
 
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
@@ -1856,14 +1865,59 @@ def tangent_to_ut3(
     >>> v = ut3.MANIFOLD.randn(p.frame, masks)
     >>> y, y_masks = ut3.tangent_to_ut3(ut3.tangent_add(p.as_tangent(), v, masks), masks)
     >>> print(y_masks.tucker_ranks, y_masks.tt_ranks)
-    [4 6 4] [1 4 4 1]
+    [4 6 4] [2 4 4 2]
     >>> x = ut3.to_dense(*ut3.base_point_to_ut3(p, masks))
-    >>> print(np.allclose(ut3.to_dense(y, y_masks), x + ut3.tangent_to_dense(v, masks)))
+    >>> left, right = ut3.tangent_to_ut3_boundaries(v)
+    >>> print(np.allclose(ut3.to_dense(y, y_masks, left, right), x + ut3.tangent_to_dense(v, masks)))
     True
     """
     match_types(tangent_to_ut3, locals())
     return (UT3Supercores(*utv_operations.utv_to_ut3(*_masked(v, masks)), v.shape),
             UT3Masks(*utv_operations.utv_to_ut3_masks(_given(v.frame, masks).data, v.tangent_stack_shape)))
+
+
+def tangent_to_ut3_on_point_legs(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(name='tucker_supercore', shape='(d,)+K+C+(m, N)',    real='(mnD[i]⊕mnU[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+K+C+(q, m, q)', real='(mq[i], mnD[i]⊕mnU[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mnD⊕mnU'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
+    ],
+]:  # m = nD+nU, q = rL+rR; mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, but mq[0] = mrL[0]⊕False and mq[d] = mrR[d]⊕False
+    """The tensor of a tangent vector as a uniform T3 with the boundary legs of the point ``x``, and its masks: the T3 to add to ``x``.
+
+    It is :py:func:`tangent_to_ut3` with ``[I, 0]`` contracted into the left leg and ``[0; I]`` into the right one: slot ``k`` of each leg is slot ``k`` of
+    the leg of ``x``. What closes ``x`` closes it, with anything appended to a vector to make it ``q`` long. :py:func:`tangent_to_ut3` has a second block on
+    each leg, for a message of order ``ε`` (:doc:`/boundary_legs`).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (3, 2, 2, 1))                          # a left leg of size 3
+    >>> p, masks = ut3.MANIFOLD.base_point(x, x_masks)
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks)
+    >>> y, y_masks = ut3.tangent_to_ut3_on_point_legs(v, masks)
+    >>> print(y_masks.tt_ranks)
+    [3 4 4 1]
+    >>> z, z_masks = x.direct_sum(y), x_masks.direct_sum(y_masks)                           # x + v
+    >>> print(np.allclose(ut3.to_dense(z, z_masks), ut3.to_dense(x, x_masks) + ut3.tangent_to_dense(v, masks)))
+    True
+    """
+    match_types(tangent_to_ut3_on_point_legs, locals())
+    y, y_masks = tangent_to_ut3(v, masks)
+    rL = v.frame.left_tt_supercore.shape[-1]
+    return (UT3Supercores(*ut3_operations.ut3_on_point_legs(y.supercores, rL), v.shape),
+            UT3Masks(*ut3_masking.ut3_on_point_legs_masks(y_masks.data, rL)))
 
 
 def tangent_to_ut3_boundaries(
@@ -1876,7 +1930,7 @@ def tangent_to_ut3_boundaries(
     Annotated[NDArray, Spec(name='right_boundary', shape='K+C+[(rR,) if right_open]+(q,)')],  # (0, b); open: (0, I)
 ]:  # q = rL+rR
     """The vectors that close the T3 of :py:func:`tangent_to_ut3` where ``left_boundary`` and ``right_boundary``, ``a`` and ``b``, close the tangent
-    vector: ``(a, 0)`` and ``(0, b)``.
+    vector: ``(a, 0)`` and ``(0, b)``. By default ``a`` and ``b`` are ones. The zeros stand in real slots of the legs, those for a message of order ``ε``.
 
     ``'open'`` gives a matrix, ``(I, 0)`` or ``(0, I)``. Its row ``k`` closes the T3 where slot ``k`` of the vector's leg is meant, so it joins the T3
     to something that stands on that leg (:doc:`/boundary_legs`).

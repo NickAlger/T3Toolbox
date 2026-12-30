@@ -31,5 +31,6 @@ print(g.is_gauged(), g_gauged.is_gauged())
 print(np.isclose(t3t.MANIFOLD.inner(u, g), np.sum(U * G)))
 print(np.isclose(u.coordinate_dot(g), np.sum(U * G)))  # the bare dot: wrong
 
-s = (p.as_tangent() + u).to_ut3()  # x + u as a uniform T3
+s = p.as_tangent() + u  # x + u, as a vector
 print(np.allclose(s.to_dense(), X + U))
+print(np.allclose(s.to_ut3().to_dense(*s.to_ut3_boundaries()), X + U))  # and as a uniform T3

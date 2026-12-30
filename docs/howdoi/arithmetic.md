@@ -513,20 +513,22 @@ True
 ### Add a tangent vector to a T3
 
 Convert it with [`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3). A tangent vector is a T3 of
-doubled ranks; adding the point as a vector,
+doubled ranks, the first and the last TT rank included; adding the point as a vector,
 [`p.as_tangent()`](#t3toolbox.tangent_vectors.T3BasePoint.as_tangent), gives `x + u` at those
-same doubled ranks:
+same doubled ranks. Close the two ends with the vectors of
+[`to_t3_boundaries`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries), which leaves TT ranks of 1 there
+([why](closing_tangents.md#split-a-tangent-vector-into-two-pieces)):
 
 ```python
 print(u.to_t3().tucker_ranks, u.to_t3().tt_ranks)
 
-s = (p.as_tangent() + u).to_t3()
+s = (p.as_tangent() + u).to_t3().squash_tails(*u.to_t3_boundaries())
 print(s.tucker_ranks, s.tt_ranks)
 print(np.allclose(s.to_dense(), X + U))
 ```
 
 ```text
-(6, 10, 4) (1, 6, 4, 1)
+(6, 10, 4) (2, 6, 4, 2)
 (6, 10, 4) (1, 6, 4, 1)
 True
 ```
@@ -558,7 +560,8 @@ Complete program: [arithmetic_uniform_tangent.py](../../examples/howdoi/arithmet
 
 The uniform twin is [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent), and the geometry
 `MANIFOLD` is the same. Everything above is spelled the same, with
-[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) in place of `to_t3`:
+[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) in place of `to_t3`; the T3 it gives has
+[closing vectors of its own](closing_tangents.md#uniform-tangent-vectors):
 
 ```python
 import numpy as np
@@ -585,8 +588,9 @@ print(g.is_gauged(), g_gauged.is_gauged())
 print(np.isclose(t3t.MANIFOLD.inner(u, g), np.sum(U * G)))
 print(np.isclose(u.coordinate_dot(g), np.sum(U * G)))  # the bare dot: wrong
 
-s = (p.as_tangent() + u).to_ut3()  # x + u as a uniform T3
+s = p.as_tangent() + u  # x + u, as a vector
 print(np.allclose(s.to_dense(), X + U))
+print(np.allclose(s.to_ut3().to_dense(*s.to_ut3_boundaries()), X + U))  # and as a uniform T3
 ```
 
 ```text
@@ -596,6 +600,7 @@ True
 False True
 True
 False
+True
 True
 ```
 
@@ -789,12 +794,13 @@ True
 ```
 
 [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) converts a tangent vector to the cores of
-a T3. For `x + u`, add the last TT center `Hc[d-1]` to the last TT slot of `u` first:
+a T3, and [`tv_to_t3_boundaries`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3_boundaries) gives
+the vectors that close it. For `x + u`, add the last TT center `Hc[d-1]` to the last TT slot of `u` first:
 
 ```python
 Vc, Hc = centers
 s = tv_operations.tv_to_t3(frame, (u[0], u[1][:-1] + (u[1][-1] + Hc[-1],)))
-print(np.allclose(t3_to_dense(s), X + U))
+print(np.allclose(t3_to_dense(s, *tv_operations.tv_to_t3_boundaries(frame, u)), X + U))
 ```
 
 ```text
@@ -820,8 +826,6 @@ frame take the masks the coordinates are read through,
 import numpy as np
 import t3toolbox as t3t
 from t3toolbox.backend.algebra import ufv_masking, utv_operations
-from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
@@ -836,8 +840,7 @@ v = t3t.MANIFOLD.randn(point).coordinates
 g = t3t.MANIFOLD.randn(point, entrywise=True).coordinates  # not gauged
 X = x.to_dense()
 def dense(t):  # the tensor of coordinates t at frame
-    cores, masks = utv_operations.utv_to_ut3(frame, t), utv_operations.utv_to_ut3_masks(frame_masks)
-    return ut3_to_dense(ut3_apply_masks(cores, shape, masks), shape)
+    return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, t, shape, frame_masks), shape)
 
 U, V, G = (dense(t) for t in (u, v, g))
 
@@ -994,5 +997,7 @@ Backend, ragged tangent vectors. [`corewise`](#t3toolbox.backend.base.corewise):
 Backend, uniform tangent vectors. [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
 [`utv_oblique_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection),
+[`utv_to_dense`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense),
+[`utv_apply_masks`](#t3toolbox.backend.algebra.utv_operations.utv_apply_masks),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),
 [`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks)

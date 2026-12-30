@@ -66,7 +66,6 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
             return tuple(randn(*B.shape[:-1]) for B in x[0]), tuple(randn(*G.shape[:-2]) for G in x[1]) + (randn(*x[1][-1][..., 0, 0, :].shape),)
         for function, call in (
                 (t3la.t3_scale,          lambda x: t3la.t3_scale(x, 2.5)),
-                (t3ops.t3_pushforward,   lambda x: t3ops.t3_pushforward(x, x)),
                 (t3ops.t3_segment,       lambda x: t3ops.t3_segment(x, 0, 2)),
                 (t3ops.t3_segment,       lambda x: t3ops.t3_segment(x, 1)),
                 (t3ops.t3_sum,           lambda x: t3ops.t3_sum(x, (0,))),
@@ -102,8 +101,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                 ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x), N=7, n=8, r=4).data
                 yield from (masks for *_, masks in (ux, _with_gaps(ux)))
         for function, args in ((ut3m.ut3_widened_masks, (9, 6)), (ut3m.ut3_segment_masks, (0, 2)), (ut3m.ut3_segment_masks, (1,)),
-                               (ut3m.ut3_reverse_masks, ()), (ut3m.ut3_squash_tails_masks, ()), (ut3m.ut3_corewise_add_masks, ((3,),)),
-                               (ut3m.ut3_pushforward_masks, ((3,),))):
+                               (ut3m.ut3_reverse_masks, ()), (ut3m.ut3_squash_tails_masks, ()), (ut3m.ut3_corewise_add_masks, ((3,),))):
             with self.subTest(function=function.__name__, args=args):
                 self._check(function, lambda m: function(m, *args), points())
 

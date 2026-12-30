@@ -56,7 +56,7 @@ print(u.to_t3().tucker_ranks)
 
 sd = geom.shared_frame_data(p)
 tied = t3t.TuckerTensorTrain(*tv_operations.tv_to_t3(frame.data, u.coordinates, shared_data=sd))
-print(tied.tucker_ranks, tied.tucker_cores[0] is tied.tucker_cores[1], np.allclose(tied.to_dense(), U))
+print(tied.tucker_ranks, tied.tucker_cores[0] is tied.tucker_cores[1], np.allclose(tied.to_dense(*u.to_t3_boundaries()), U))
 
 new_p = geom.base_point(x_new)
 v = geom.transport(u, new_p)

@@ -101,7 +101,7 @@ to `1e-8` of itself, has the right norm in safe mode. (The backend `tv_gauge_res
 >>> model = fitting.local_model(M, batch, x0.to_t3(), hessian='exact', base_point=x0)
 >>> p = M.randn(model.frame)
 >>> p = p / float(M.norm(p))
->>> grad_at = lambda t: M.project_ambient(model.frame, M.riesz(model_at(M.retract(x0, p * t)).gradient).to_t3())
+>>> grad_at = lambda t: M.transport(M.riesz(model_at(M.retract(x0, p * t)).gradient), model.frame)
 >>> h = 1e-5
 >>> H_fd = (grad_at(h) - grad_at(-h)) / (2 * h)     # central difference of the Riemannian gradient
 >>> Hp = M.riesz(model.hessian(p))                   # the covector H p, as the vector that represents it

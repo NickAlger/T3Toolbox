@@ -714,9 +714,9 @@ class TestManifold(unittest.TestCase):
                     frame = p.frame
                     v = t3m.MANIFOLD.randn(frame, entrywise=True)
 
-                    self.check_relerr(v.to_dense(), v.to_t3().to_dense())
+                    self.check_relerr(v.to_dense(), v.to_t3().to_dense(*v.to_t3_boundaries()))
                     self.check_relerr(np.asarray(x.to_dense()) + np.asarray(v.to_dense()),
-                                      (p.as_tangent() + v).to_t3().to_dense())
+                                      (p.as_tangent() + v).to_t3().to_dense(*v.to_t3_boundaries()))
 
     def test_retract(self):
         # Dense correctness: retract(0) == base point; retract(v) == best rank-(frame) T3-SVD of (base point + v).
@@ -765,7 +765,7 @@ class TestManifold(unittest.TestCase):
 
                     # idempotency: projecting a tangent vector (its unshifted embedding) recovers it
                     v = t3m.MANIFOLD.randn(frame, entrywise=True)
-                    proj_v = t3m.MANIFOLD.project_ambient(frame, v.to_t3())
+                    proj_v = t3m.MANIFOLD.project_ambient(frame, v.to_t3().squash_tails(*v.to_t3_boundaries()))
                     self.check_relerr(v.to_dense(), proj_v.to_dense())
 
                     # orthogonality: the residual x - proj_x is perpendicular to the tangent space
@@ -793,10 +793,10 @@ class TestManifold(unittest.TestCase):
                 n_frame = len(FRAME_STACK)
 
                 dense = np.asarray(v.to_dense())
-                t3_dense = np.asarray(v.to_t3().to_dense())
+                t3_dense = np.asarray(v.to_t3().to_dense(*v.to_t3_boundaries()))
                 point_coordinates = bvf.T3Tangent.zeros(frame, V).coordinates[0], tuple(
                     np.broadcast_to(c, V + c.shape) for c in p.as_tangent().tt_coordinates)
-                shifted = np.asarray((bvf.T3Tangent(frame, point_coordinates) + v).to_t3().to_dense())
+                shifted = np.asarray((bvf.T3Tangent(frame, point_coordinates) + v).to_t3().to_dense(*v.to_t3_boundaries()))
                 retr = np.asarray(t3m.MANIFOLD.retract(p, v).to_dense())
                 self.assertEqual(full + STRUCT[0], dense.shape)
 
@@ -806,7 +806,7 @@ class TestManifold(unittest.TestCase):
                     ps = bvf.t3_orthogonal_representations(_slice_t3(x, g_idx))   # the same frame and centers
                     self.check_relerr(s.to_dense(), dense[idx])
                     self.check_relerr(s.to_dense(), t3_dense[idx])  # to_t3 round-trips to to_dense
-                    self.check_relerr((ps.as_tangent() + s).to_t3().to_dense(), shifted[idx])
+                    self.check_relerr((ps.as_tangent() + s).to_t3().to_dense(*s.to_t3_boundaries()), shifted[idx])
                     self.check_relerr(t3m.MANIFOLD.retract(ps, s).to_dense(), retr[idx])
 
     def test_project_tangent_stacked(self):

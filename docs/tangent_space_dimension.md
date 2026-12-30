@@ -25,7 +25,8 @@ dim T(F)  =    sum_i nU_i N_i   +  sum_i rL_i nD_i rR_(i+1)          the coordin
 
 Full rank means: the rows of `D_i` are independent; the `nU_i` slices `U_i[:, c, :]` are independent; `L_i`, as a
 matrix of shape `(rL_i nD_i) x rL_(i+1)`, has independent columns; `R_i`, as a matrix of shape
-`rR_i x (nD_i rR_(i+1))`, has independent rows. The cores `R_0` and `L_(d-1)` are in no tangent, so nothing is asked of
+`rR_i x (nD_i rR_(i+1))`, has independent rows. The cores `R_0` and `L_(d-1)` enter no tangent's tensor (they pass
+on what [a neighbouring piece of a longer chain](boundary_legs.md#the-t3-of-a-tangent) sends), so nothing is asked of
 them and their outer ranks do not enter.
 
 In the library, `T3Frame.tangent_space_dimension` returns this count, at the ranks of `T3Frame.orthonormal_ranks` (the

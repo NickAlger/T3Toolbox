@@ -123,7 +123,7 @@ Tucker factors, `shared(COREWISE, s).riesz(g)` is their mean over each group).
   tensor. Wrapping it in a `TuckerTensorTrain` would invite `X − lr·grad`, which silently does
   tensor-space arithmetic (rank concatenation), not the core-wise step you want. The core-wise step is
   `COREWISE.retract(X, -lr * COREWISE.riesz(g))`, and the tensor of a core direction `v` at `X` is
-  `X.pushforward(v)`.
+  `X.pushforward(v)`, closed with `X.pushforward_boundaries(v)`.
 - **Its derivative is the exact Hessian's sampling term.** Differentiating the corewise transpose along a
   core direction `θ̂` — the core-coordinate Hessian of `θ ↦ ⟨c, apply(Φ(θ))⟩` applied to `θ̂` — is
   `X.apply_corewise_hessian(ww, c, v)`, a covector again, from

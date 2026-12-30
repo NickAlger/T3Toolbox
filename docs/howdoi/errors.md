@@ -629,14 +629,15 @@ ValueError: +: other.frame.down_tucker_cores[0] and self.frame.down_tucker_cores
 There are two fixes, and they give different results.
 [`MANIFOLD.transport`](#t3toolbox.manifold.ManifoldGeometry.transport) projects `u2` onto the
 tangent space at `frame`, which changes the tensor it represents; use it when you need a tangent
-vector at `frame`. To add the tensors exactly, add them as T3s:
+vector at `frame`. To add the tensors exactly, add them as T3s, each closed with the vectors of its
+[`to_t3_boundaries`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries):
 
 ```python
 u2_moved = t3t.MANIFOLD.transport(u2, frame)
 w = u + u2_moved
 print(w.frame is u.frame, np.allclose(u2_moved.to_dense(), u2.to_dense()))  # u2 changed
 
-t = u.to_t3() + u2.to_t3()
+t = u.to_t3().squash_tails(*u.to_t3_boundaries()) + u2.to_t3().squash_tails(*u2.to_t3_boundaries())
 print(np.allclose(t.to_dense(), u.to_dense() + u2.to_dense()))
 ```
 

@@ -47,7 +47,7 @@ print(np.isclose(u.coordinate_dot(g_gauged), np.sum(U * G)))
 
 print(u.to_t3().tucker_ranks, u.to_t3().tt_ranks)
 
-s = (p.as_tangent() + u).to_t3()
+s = (p.as_tangent() + u).to_t3().squash_tails(*u.to_t3_boundaries())
 print(s.tucker_ranks, s.tt_ranks)
 print(np.allclose(s.to_dense(), X + U))
 
