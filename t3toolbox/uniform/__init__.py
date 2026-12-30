@@ -68,7 +68,9 @@ True False
 Fits are made by the functions of :py:mod:`t3toolbox.optimizers` and :py:mod:`t3toolbox.fitting`, with a geometry of this package and the pair ``(x, masks)`` as the point:
 ``(x, masks), stats = newton_cg(ut3.MANIFOLD, batch, (x, masks))``.
 
-Vectors to sample with, one for each mode, are packed into one array too, a :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors`.
+Vectors to sample with, one for each mode, are packed into one array too, a :py:class:`~t3toolbox.uniform.packed_vectors.PackedVectors`. What a neighbouring
+piece of a chain contributes at a cut, for ``incoming_left=`` and ``incoming_right=``, is a
+:py:class:`~t3toolbox.backend.sampling.sampling_variables.BoundaryMessage`, also here as ``ut3.BoundaryMessage``.
 """
 from t3toolbox.uniform.augmented_frames import *
 from t3toolbox.uniform.augmented_frames import __all__ as _augmented_frames
@@ -85,5 +87,7 @@ from t3toolbox.uniform.tangent_vectors import __all__ as _tangent_vectors
 from t3toolbox.uniform.tucker_tensor_train import *
 from t3toolbox.uniform.tucker_tensor_train import __all__ as _tucker_tensor_train
 from t3toolbox.tucker_tensor_train import map_over_stack
+from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
 
-__all__ = _tucker_tensor_train + _corewise_vectors + _tangent_vectors + _tangent_sampling + _manifold + _augmented_frames + _saving + ['map_over_stack']
+__all__ = (_tucker_tensor_train + _corewise_vectors + _tangent_vectors + _tangent_sampling + _manifold + _augmented_frames + _saving
+           + ['map_over_stack', 'BoundaryMessage'])
