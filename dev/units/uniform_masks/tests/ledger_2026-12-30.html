@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The ledger of the older tests, 2026-12-30</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>The ledger: what the older tests hold that the new ones do not</h1>
+<p class="meta">For Nick. 2026-12-30. Nine readers went through the 112 older test files that touch the uniform layer, test by test:
+about 2,500 tests, of which about 1,500 touch the layer. For each they recorded the claim in a line, where a test of
+<code>tests/uniform/</code> holds it, and what should happen to it. This page is the result. It was made by reading; no faults were planted.</p>
+
+<p class="ask"><strong>What I need from you:</strong> a yes, or changes, on <a href="#drops">what is dropped</a> (128 claims, sorted by reason);
+answers to <a href="#questions">seven questions</a>; and your word on <a href="#next">the order of the work that follows</a>.
+Everything else is kept and needs no decision: 224 claims become new tests, 451 are moved to the new objects, and 247 stay as they are.</p>
+
+<nav>
+<a href="#summary">Summary</a>
+<a href="#numbers">The numbers</a>
+<a href="#gaps">What only older tests hold</a>
+<a href="#drops">What is dropped</a>
+<a href="#questions">Questions</a>
+<a href="#library">Found in the library</a>
+<a href="#sure">How sure</a>
+<a href="#next">Next</a>
+</nav>
+
+<h2 id="summary">Summary</h2>
+<table>
+<thead><tr><th>Finding</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td><strong>The mathematics of the layer is held.</strong></td><td>Of 2,073 claims, 1,226 are held in full by a new test, mostly in a stronger form: against dense tensors where the older test compared with the ragged layer, and on harder inputs (junk in the padding, gaps in the masks, wide legs, stacks).</td></tr>
+<tr><td><strong>No new test file tests a fit.</strong></td><td>The local model, the four optimizers, the augmented start and the backend geometries under them are held for the new package only by a few earlier files outside <code>tests/uniform/</code>, and those compare with the ragged layer or with the old classes. This is the largest gap, and several readers found it independently.</td></tr>
+<tr><td><strong>The rest of what would be lost is at the edges.</strong></td><td>That functions run under jax and <code>jit</code>; refusals of an object of the wrong layer; fits whose boundary legs have their real slot elsewhere than slot 0; fits on shared geometries; and single missing cases.</td></tr>
+<tr><td><strong>Many "older" tests are not old.</strong></td><td>247 claims stand in tests that name no old class: they call the backend on raw arrays, or the new package. Nothing in them changes when the old modules go, and for many no new file holds the claim. So files cannot be removed whole.</td></tr>
+<tr><td><strong>Three helper modules come first.</strong></td><td><code>tests/_properties.py</code>, <code>tests/_fits.py</code> and <code>tests/_corewise.py</code> use old classes inside. CI's check of signatures against values stands on the first, also for the new package, so it has to be rewritten before anything is removed.</td></tr>
+</tbody>
+</table>
+
+<h2 id="numbers">The numbers</h2>
+<p>One row of the ledger is one claim; a test with several claims has several rows.</p>
+<table><thead><tr><th>Group of older test files</th><th>Claims</th><th>Held by a new test</th><th>Partly</th><th>Not held</th><th>Needs nothing</th><th>Stays as it is</th><th>Convert</th><th>Carry over</th><th>Drop</th><th>Ask</th></tr></thead><tbody>
+<tr><td>The jax and jit table</td><td>285</td><td>74</td><td>56</td><td>155</td><td>74</td><td>0</td><td>201</td><td>0</td><td>10</td><td>0</td></tr>
+<tr><td>The uniform T3</td><td>309</td><td>265</td><td>14</td><td>30</td><td>234</td><td>26</td><td>11</td><td>28</td><td>10</td><td>0</td></tr>
+<tr><td>The chain: legs, joins, widths</td><td>213</td><td>150</td><td>23</td><td>40</td><td>82</td><td>68</td><td>21</td><td>33</td><td>9</td><td>0</td></tr>
+<tr><td>Frames, base points, tangents</td><td>226</td><td>181</td><td>12</td><td>33</td><td>152</td><td>31</td><td>18</td><td>9</td><td>15</td><td>1</td></tr>
+<tr><td>Geometries, core-space vectors, packed vectors</td><td>325</td><td>237</td><td>26</td><td>62</td><td>210</td><td>26</td><td>33</td><td>27</td><td>28</td><td>1</td></tr>
+<tr><td>Sampling</td><td>190</td><td>90</td><td>31</td><td>69</td><td>83</td><td>51</td><td>40</td><td>4</td><td>12</td><td>0</td></tr>
+<tr><td>Curvature and augmented frames</td><td>141</td><td>68</td><td>26</td><td>47</td><td>63</td><td>5</td><td>16</td><td>46</td><td>9</td><td>2</td></tr>
+<tr><td>Fitting and optimizers</td><td>126</td><td>14</td><td>34</td><td>78</td><td>12</td><td>1</td><td>34</td><td>55</td><td>23</td><td>1</td></tr>
+<tr><td>Sharing, weights, the rest</td><td>258</td><td>147</td><td>42</td><td>69</td><td>104</td><td>39</td><td>77</td><td>22</td><td>12</td><td>4</td></tr>
+<tr><td><strong>All</strong></td><td><strong>2073</strong></td><td><strong>1226</strong></td><td><strong>264</strong></td><td><strong>583</strong></td><td><strong>1014</strong></td><td><strong>247</strong></td><td><strong>451</strong></td><td><strong>224</strong></td><td><strong>128</strong></td><td><strong>9</strong></td></tr>
+</tbody></table>
+<table>
+<thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Needs nothing</td><td>A new test holds the claim in full. The older test can go.</td></tr>
+<tr><td>Stays as it is</td><td>The older test names no old class. It is not touched, and not removed.</td></tr>
+<tr><td>Convert</td><td>The claim is about something else (jax, a tool, an optimizer's logic), or stands on raw arrays; an old class is only what it is tried on. The same test, on the new objects.</td></tr>
+<tr><td>Carry over</td><td>True of the new package, worth holding, and in no new test, or only in part. A new test, checked against the mathematics.</td></tr>
+<tr><td>Drop</td><td>Proposed to go without a successor. <strong>Needs your yes.</strong></td></tr>
+<tr><td>Ask</td><td>The reader could not tell what is meant. The questions below.</td></tr>
+</tbody>
+</table>
+<p>Every row that is not simply held is on <a href="ledger_rows_2026-12-30.html">the second page</a>. The full table is <code>ledger/ledger.tsv</code>, and the nine readers' reports are in <code>ledger/reports/</code>.</p>
+
+<h2 id="gaps">What only older tests hold</h2>
+<table>
+<thead><tr><th>Theme</th><th>What is held only by older tests</th><th>Where it would go</th></tr></thead>
+<tbody>
+<tr><td><strong>Fits</strong> (the largest)</td><td>
+The local model against dense values for a random direction, with jets, weights, regularizers and stacks: the newer tests take the gradient itself as the direction, so a Hessian that is wrong elsewhere passes.
+The exact Hessian and its curvature term, also where the frame has fewer real slots than the point, and with shared factors at a point where a lift made mode by mode is wrong.
+That each optimizer finds the tensor, shared geometries included. The augmented start. The backend geometries of the new package. The reduction of a start to minimal ranks.</td>
+<td>Four new files in <code>tests/uniform/</code>: the local model, fits, the backend geometries, the augmented start. And the conversion of <code>tests/backend/test_newton_system.py</code>, which already has the dense truth and uses an old class only to build its input.</td></tr>
+<tr><td><strong>jax</strong></td><td>201 cases of the table of functions under jax and <code>jit</code> are on old classes. That the new classes pass through jax as pytrees. Packed vectors under <code>jit</code> and <code>vmap</code>. The gradient of the norm and of the inner product, which has a hand-written rule in the library.</td><td>The same table, with the new objects; a few new rows.</td></tr>
+<tr><td><strong>Refusals</strong></td><td>A ragged object given to a uniform function, and the reverse. Masks of another width, stack or number of modes. That no public function gives its masks a default. All pieces of a join of the wrong class.</td><td>One shared table of refusals, over every public function.</td></tr>
+<tr><td><strong>Legs in a fit</strong></td><td>A fit, a given base point and an augmented start whose boundary legs have their one real slot anywhere, with gaps: the legs stay in their slots.</td><td>The new files for fits.</td></tr>
+<tr><td><strong>The sampling engine</strong></td><td>The objective, the gradient and the Hessian products on raw arrays; the messages that a piece <em>sends</em>, where the new tests build the incoming ones from the dense definitions.</td><td>Mostly stays as it is; a few inputs rebuilt.</td></tr>
+<tr><td><strong>The edge weights</strong></td><td>Joins, products, square roots, round trips and several refusals are tested only through old objects, which mostly just supply the widths.</td><td>Converted in place. The weights stay in <code>experimental/</code>.</td></tr>
+<tr><td><strong>Tools</strong></td><td>The type patterns, the plan of the engine, the transformation laws, the run without jax.</td><td>Converted in place.</td></tr>
+<tr><td><strong>Single cases</strong></td><td>A capped T3-SVD in three situations (caps on many edges; at extreme sizes; with <code>assume_orthogonal</code>). <code>allclose</code> at extreme sizes and for a stack of very different sizes. The zero tensor. Refusals of single arguments.</td><td>One case each in a file that exists.</td></tr>
+<tr><td><strong>Two claims about the ragged layer</strong></td><td>That the ragged <code>t3svd(assume_orthogonal=True)</code> and <code>t3_orthogonal_representations(already_left_orthogonal=True)</code> check their input in safe mode only. They live in an old uniform test file.</td><td>The ragged test files.</td></tr>
+</tbody>
+</table>
+
+<h2 id="drops">What is dropped</h2>
+<p>128 claims, each with its reason in <a href="ledger_rows_2026-12-30.html#drop">the rows</a>, numbered D1 to D128. A yes for a whole reason is enough; name a row if you want it kept.</p>
+<table><thead><tr><th>Reason</th><th>Rows</th><th>Examples</th><th>The rows</th></tr></thead><tbody>
+<tr><td>About an old bundled class as such</td><td>72</td><td>the masks inside a tangent returned from jit are host arrays; the masks inside a T3 returned from jit are host arrays</td><td><a href="ledger_rows_2026-12-30.html#drop-old">D1 to D72</a></td></tr>
+<tr><td>Asserts equal bits</td><td>7</td><td>the values are, bit by bit, those of the gauged raw draw of numpy with the same seed; the values are, bit by bit, the raw draw of numpy with the same seed</td><td><a href="ledger_rows_2026-12-30.html#drop-bits">D73 to D79</a></td></tr>
+<tr><td>Asserts something about padding</td><td>6</td><td>an open leg of apply is zero at the slots that are not real; an open leg of tangent_apply is zero at the slots that are not real</td><td><a href="ledger_rows_2026-12-30.html#drop-padding">D80 to D85</a></td></tr>
+<tr><td>Compares optimization paths, or the ragged layer with the uniform one</td><td>13</td><td>the uniform function has as many parameters as the ragged one, and shape last; objective, length and tensor of the gradient agree between the layers</td><td><a href="ledger_rows_2026-12-30.html#drop-path">D86 to D98</a></td></tr>
+<tr><td>Single or mixed precision</td><td>6</td><td>by default two objects 1e-7 apart are close in single precision; no operation makes float64 numbers of a float32 uniform T3</td><td><a href="ledger_rows_2026-12-30.html#drop-precision">D99 to D104</a></td></tr>
+<tr><td>A stronger test beside it holds the claim</td><td>13</td><td>the result of tangent_add, and of gauged, holds the very frame object of its first argument; every core of the chain of a tangent, entry by entry, with the place of the power of 2</td><td><a href="ledger_rows_2026-12-30.html#drop-covered">D105 to D117</a></td></tr>
+<tr><td>About which object is held in memory</td><td>3</td><td>every vector of the unstacked K holds the very frame object, and so does the stack; the unstacked vectors hold the very same frame object</td><td><a href="ledger_rows_2026-12-30.html#drop-identity">D118 to D120</a></td></tr>
+<tr><td>A test of the test file itself</td><td>2</td><td>a check of the test file&#x27;s own helper that puts junk in the padding; the helper of these tests, which puts a ragged frame into padded arrays, reads back</td><td><a href="ledger_rows_2026-12-30.html#drop-selftest">D121 to D122</a></td></tr>
+<tr><td>Other reasons, each given in its row</td><td>6</td><td>the uniform t3svd takes no rtol or atol; five names removed after release 2026.5.0 are not in the backend modules</td><td><a href="ledger_rows_2026-12-30.html#drop-other">D123 to D128</a></td></tr>
+</tbody></table>
+<p><strong>One row to look at:</strong> D117, "the frame of the zero tensor is orthonormal, its end cores the first unit vector, its centers zero", is proposed to go as a choice of gauge. It depends on question 5: if the canonical frame at zero is a promise, this row is carried over and not dropped.</p>
+
+<h2 id="questions">Questions</h2>
+<table>
+<thead><tr><th>#</th><th>The question</th><th>Background</th><th>What I would do</th><th>The alternative, and what it costs</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>May a manifold fit return narrower arrays than its start?</strong></td>
+<td>With a Tucker width stored above the mode width (9 where the mode has 8), a manifold fit on the new package returns width 8. A corewise fit keeps 9, the old class kept it, and a docstring says the padded widths stay. No real slot is lost, since a Tucker rank cannot exceed the mode size.</td>
+<td>Keep the widths of the start. The design's aim is that ranks change while shapes stay, and a second fit from the result would otherwise compile once more. I have not yet looked at what it takes.</td>
+<td>Accept it and correct the docstring. Nothing to build.</td></tr>
+<tr><td>2</td><td><strong>Is it a theorem that an alignment pass does not lower what the frame captures?</strong></td>
+<td>An older test asserts that the aligned frame captures more of a general hint than the start it came from. It is what the loop is for, and no new test says it: they check one pass as a step, and a hint that fits exactly.</td>
+<td>If it is a theorem, test it as a bound, pass by pass. If not, keep one seeded case and call it an observation.</td>
+<td>Drop it. Then nothing tests that the loop improves a frame.</td></tr>
+<tr><td>3</td><td><strong>Is an alignment step defined for a frame with numbers in the new slots of its two end cores?</strong></td>
+<td>An older test gives such a frame and asserts that those numbers are dropped. The library never makes such a frame, and the signature does not say what happens to it.</td>
+<td>Not carry it: it is an input the function is not defined for.</td>
+<td>Say that it is part of the definition; then a line in the signature and one test.</td></tr>
+<tr><td>4</td><td><strong>A fit written with the names of <code>import t3toolbox</code> alone.</strong></td>
+<td>An older test writes a uniform fit that names no backend module. What that import offers for the uniform layer is still to be decided, in the step on the uniform pages.</td>
+<td>Decide it there, and keep the test until then.</td>
+<td>None now.</td></tr>
+<tr><td>5</td><td><strong>Is the frame at the zero tensor a promise?</strong></td>
+<td><code>docs/fitting_and_optimization.md</code>, section 4.11, says that the canonical frame at zero, and so the reference |g0| of a stopping rule, is the same on both layers. Two older tests hold it by comparing the layers, which the test guidelines rule out.</td>
+<td>State the canonical frame in each layer's own test (which frame it is), so that the equality follows and no test compares the layers.</td>
+<td>Keep one test that compares the layers, as a promise between them and an exception to the guideline. Or withdraw the sentence from the docs.</td></tr>
+<tr><td>6</td><td><strong>Do four named type patterns go with the old classes?</strong></td>
+<td><code>UNIFORM_T3</code>, <code>UNIFORM_FRAME</code>, <code>UNIFORM_CENTERS</code> and <code>UNIFORM_COREWISE_COORDINATES</code> describe the data of the old classes: arrays with shape and masks in one tuple. No library module but the one that defines them names them.</td>
+<td>Let them go with the classes: the new design has no such tuple.</td>
+<td>Keep them for users who pass raw data in the old form. Four definitions to maintain.</td></tr>
+<tr><td>7</td><td><strong>Should the functions of <code>t3toolbox.uniform</code> be paired with the ragged methods?</strong></td>
+<td><code>tests/test_ragged_twins.py</code> checks that a uniform signature is the ragged one of the same name but for listed differences. Its pairs of backend functions stay. Its pairs of classes go with the old classes, with 28 listed differences.</td>
+<td>Not pair them: the layers are defined independently, and a pairing of signatures brings back the reading of one as the twin of the other.</td>
+<td>Pair them, as a guard that the two frontends do not drift apart in the names of their arguments. A list of differences to maintain.</td></tr>
+</tbody>
+</table>
+<p>The ninth row marked "ask" needs no answer now: what the signatures state of the uniform frame weights is converted with the other tests of the weights, which stay.</p>
+
+<h2 id="library">Found in the library on the way</h2>
+<p>Not matters of the tests. Each was tried by the reader who found it.</p>
+<table>
+<thead><tr><th>What</th><th>Kind</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td><code>adam</code> gives no warning on the manifold geometry of the new package, or on a shared one. The docstring promises it and you decided that the warning stays; the check names only the geometries of the older module.</td><td>a fault</td><td>A failing test, then the repair: a few lines.</td></tr>
+<tr><td>The optimizers' returns state "prefix masks". That is false of a start whose leg has a gap: the leg keeps its slot.</td><td>a false statement in a signature</td><td>Correct the statement. CI did not see it, since every tested start is made by <code>from_t3</code>.</td></tr>
+<tr><td>A new test never runs: <code>tests/uniform/test_corewise_geometry.py</code> defines <code>test_a_sharing_that_does_not_fit</code> twice in one class, so the first is lost. Under another name it passes.</td><td>a fault in a new test</td><td>Rename it.</td></tr>
+<tr><td>Errors that advise what does not exist. A ragged join given a new uniform frame advises <code>frame.to_t3frame()</code>; the new way is <code>ut3.to_t3frame(frame, masks)</code>. A ragged <code>x + ux</code> says <code>t3_plus_scalar: s must be one array</code>, and <code>x.inner(ux)</code> raises <code>NotImplementedError</code>.</td><td>messages</td><td>With the removal, when the ragged layer's messages lose the old classes anyway.</td></tr>
+<tr><td><code>docs/frame_variations.md</code> speaks of the frames of <code>x</code> and <code>2x</code>. They agree for the factor 2; for 3.7 and 0.001 they differ in up to 10 of 40 draws, mostly where the ranks are not minimal.</td><td>wording of a docs page</td><td>Read the passage and bring you the wording if it claims more than a factor of 2.</td></tr>
+<tr><td>The new package no longer refuses a start with surplus ranks: the frontend reduces it. The project guide's sentence on that refusal describes the old geometry.</td><td>wording of the guide</td><td>Bring you the wording with the removal.</td></tr>
+<tr><td>A few dozen older tests look wrong in themselves: a comparison of a call with the same call, <code>is False or True</code>, a loop variable that is never used, classes after <code>unittest.main()</code>.</td><td>faults in older tests</td><td>Most go with their files. The readers' reports list them.</td></tr>
+</tbody>
+</table>
+
+<h2 id="sure">How sure this is</h2>
+<table>
+<thead><tr><th>What</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>That a new test holds a claim</td><td>Judged after reading the new test. Where a family repeats one pattern for entries, applies and probes, one was read in full and the others by their inputs. Of the 2,073 rows, 1840 are marked sure, 226 likely and 7 unsure.</td></tr>
+<tr><td>In doubt</td><td>The readers were told to mark a claim as not held: a row wrongly marked held loses a test for good, one wrongly marked not held costs a few minutes.</td></tr>
+<tr><td>Tests that do not touch the uniform layer</td><td>In several long files about the ragged layer, about 550 tests were set aside by a search for the names of the uniform layer, and not read.</td></tr>
+<tr><td>Not done</td><td>No test file was run, and no faults were planted. Whether one group's "not held" is held by a file of another group was not cross-checked, except for the earlier fitting file.</td></tr>
+</tbody>
+</table>
+<p>Where the reading leaves doubt, the remedy is the one we used for the new tests: plant a fault in the library and see which tests fail. I would do that for the fits, once their new tests exist.</p>
+
+<h2 id="next">What comes next</h2>
+<table>
+<thead><tr><th>Step</th><th>What</th><th>Size</th><th>Needs you</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>The three helper modules stop building old classes.</td><td>small, and everything after stands on it</td><td>no</td></tr>
+<tr><td>2</td><td>The new tests for fits: the local model, fits, the backend geometries, the augmented start; the Newton system file converted.</td><td>the largest piece: about 150 claims</td><td>no</td></tr>
+<tr><td>3</td><td>The other claims carried over: the table of refusals, the jax rows, the single cases.</td><td>about 120 claims</td><td>no</td></tr>
+<tr><td>4</td><td>The conversions in place: the jax table, the weights, the tools, the engine's inputs.</td><td>about 400 claims, 201 of them cases of the jax table; mostly mechanical</td><td>no</td></tr>
+<tr><td>5</td><td>The examples and how-do-I pages that run the old classes.</td><td>56 files and 22 pages</td><td>no</td></tr>
+<tr><td>6</td><td>The removal: the dropped claims, the tests that need nothing, the old code.</td><td></td><td>your yes on the drops, and on the removal</td></tr>
+</tbody>
+</table>
+<p>Steps 2 to 5 are independent of each other and of your answers, but for the rows the questions touch.</p>
+
+</main>
+</body>
+</html>
