@@ -179,7 +179,8 @@ def fv_coordinates_unit(
     '''Canonical unit coordinate: all-zero cores except a single entry set to 1.
 
     ``index = (use_tt_coordinate, i, within_index)`` selects the family (tt if ``use_tt_coordinate``
-    else tucker), the core position ``i``, and the within-core entry (broadcast over the stack).
+    else tucker), the core position ``i``, and the within-core entry (broadcast over the stack). Both are counted from 0;
+    one that is out of range raises ``ValueError``, a negative one too.
     '''
     s = match_types(fv_coordinates_unit, locals())
     use_tt_coordinate, i, within_index = index
@@ -189,7 +190,11 @@ def fv_coordinates_unit(
     if len(within_index) != (3 if use_tt_coordinate else 2):
         raise ValueError('fv_coordinates_unit: the index within a %s slot has %d entries, one for each axis; got %r'
                          % (('TT', 3, within_index) if use_tt_coordinate else ('Tucker', 2, within_index)))
-    (tt if use_tt_coordinate else tucker)[i][(Ellipsis,) + tuple(within_index)] = 1.0
+    cores = tt if use_tt_coordinate else tucker
+    if not (0 <= i < d and all(0 <= k < size for k, size in zip(within_index, coordinate_shapes[bool(use_tt_coordinate)][i]))):
+        raise ValueError('fv_coordinates_unit: the index %r is out of range; the core and the entry are counted from 0, and the shapes are %s'
+                         % (index, tuple(core.shape[len(stack):] for core in cores)))
+    cores[i][(Ellipsis,) + tuple(within_index)] = 1.0
     if use_jax:
         tucker = [to_jax(c) for c in tucker]
         tt = [to_jax(c) for c in tt]

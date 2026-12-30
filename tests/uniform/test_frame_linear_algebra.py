@@ -268,6 +268,17 @@ class TestTangentUnit(unittest.TestCase):
             with self.subTest(index=str(index)), self.assertRaisesRegex(ValueError, 'tangent_unit'):
                 ut3.tangent_unit(frame, index, None)
 
+    def test_refuses_an_index_out_of_range(self):
+        """The site and each index within its slot are from 0 to the size of its axis: neither the size itself nor a negative number."""
+        frame, _ = ref.random_frame(self.rng, stack=(2,))
+        for use_tt, (_, *slot) in enumerate(frame.coordinate_shapes):
+            for axis, size in enumerate([frame.d] + slot):
+                for k in (size, -1):
+                    index = [0] * (1 + len(slot))
+                    index[axis] = k
+                    with self.subTest(use_tt=bool(use_tt), index=str(index)), self.assertRaisesRegex(ValueError, 'tangent_unit'):
+                        ut3.tangent_unit(frame, (bool(use_tt), index[0], tuple(index[1:])), None)
+
 
 class TestSums(unittest.TestCase):
     """``tangent_add`` and ``cotangent_add``."""

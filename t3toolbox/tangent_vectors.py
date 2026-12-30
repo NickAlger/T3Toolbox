@@ -1705,7 +1705,8 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
             index:  Tuple[bool, int, Sequence[int]],  # use_tt_coordinate, the site i, the index within the slot
     ) -> Annotated['_CoordinatesAtFrame', Spec(frame='F')]:  # of this class, K = ()
         """Coordinates zero except one entry, 1: in the TT slot ``i`` if ``use_tt_coordinate``, else the Tucker
-        slot ``i``, at the index within it. The units are the standard basis of the coordinates."""
+        slot ``i``, at the index within it. Both are counted from 0; one that is out of range raises ``ValueError``, a negative
+        one too. The units are the standard basis of the coordinates."""
         match_types(_CoordinatesAtFrame.unit, locals(), who='%s.unit' % cls.__name__)
         return cls(frame, fv_operations.fv_coordinates_unit(frame.coordinate_shapes, index, frame.stack_shape,
                                                            frame.contains_jax))

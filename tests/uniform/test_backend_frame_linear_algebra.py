@@ -93,13 +93,15 @@ class TestUfvCoordinatesUnit(unittest.TestCase):
                     ufv_coordinates_unit(frame.supercores, frame.shape, masks.data, index)
 
     def test_what_a_refusal_names(self):
-        """An index of another length, one in the padding, and a mask of another width are refused in the name of the function, or of the caller that ``who``
+        """An index of another length, one in the padding, one past the width, a negative one, and a mask of another width are refused in the name of the function, or of the caller that ``who``
         names."""
         frame, masks = ref.random_frame(self.rng)
         mD, mU, mL, mR = masks.data
         padded = int(np.flatnonzero(~mD[0])[0])
         for name, given, index in [('two indices for H', masks.data, (True, 0, (0, 0))), ('three indices for V', masks.data, (False, 0, (0, 0, 0))),
-                                   ('padding', masks.data, (True, 0, (0, padded, 0))), ('the down width', (mD[:, 1:], mU, mL, mR), (True, 0, (0, 0, 0)))]:
+                                   ('padding', masks.data, (True, 0, (0, padded, 0))), ('past the width', masks.data, (True, 0, (0, mD.shape[-1], 0))),
+                                   ('a negative index', masks.data, (True, 0, (0, 0, -1))), ('a negative site', masks.data, (False, -1, (0, 0))),
+                                   ('the down width', (mD[:, 1:], mU, mL, mR), (True, 0, (0, 0, 0)))]:
             for options, named in [(dict(), 'ufv_coordinates_unit'), (dict(who='the caller'), 'the caller')]:
                 with self.subTest(name, named=named), self.assertRaisesRegex(ValueError, named):
                     ufv_coordinates_unit(frame.supercores, frame.shape, given, index, **options)

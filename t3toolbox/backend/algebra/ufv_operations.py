@@ -181,7 +181,8 @@ def ufv_coordinates_unit(
     Annotated[NDArray, Spec(name='H', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
 ]:
     """Coordinates zero except one entry, 1, on every stack element: the uniform twin of
-    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_coordinates_unit`. An entry that is not real raises ``ValueError``."""
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_coordinates_unit`. The site and the entry are counted from 0, in the padded
+    arrays, and one that is not real raises ``ValueError``, a negative one too."""
     s = match_types(ufv_coordinates_unit, locals(), who=who)
     who = 'ufv_coordinates_unit' if who is None else who
     frame_masks = host_masks(frame_masks, who, 'the masks')
@@ -191,7 +192,12 @@ def ufv_coordinates_unit(
                          % ((who,) + (('TT', 3, within) if use_tt else ('Tucker', 2, within))))
     nD, N = frame[0].shape[-2:]
     V, H = (np.zeros((s['d'],) + s['C'] + slot, dtype=U.dtype) for slot in ((U.shape[-2], N), (L.shape[-1], nD, R.shape[-1])))
-    (H if use_tt else V)[(i, Ellipsis) + tuple(within)] = 1.0        # i = site (leading axis); ... = stack
+    A = H if use_tt else V
+    sizes = (s['d'],) + A.shape[-len(within):]
+    if not all(0 <= k < size for k, size in zip((i, *within), sizes)):
+        raise ValueError('%s: the index %r is out of range; the site and the entry are counted from 0, and the sizes are %s'
+                         % (who, index, sizes))
+    A[(i, Ellipsis) + tuple(within)] = 1.0                           # i = site (leading axis); ... = stack
     masked = ufv_masking.ufv_apply_coordinates_masks((V, H), shape, ufv_masking.ufv_coordinate_masks(frame_masks))
     if not all(np.array_equal(a, b) for a, b in zip(masked, (V, H))):
         raise ValueError('%s: the index %r is in the padding at some stack element; an entry is a real slot of its frame' % (who, index))

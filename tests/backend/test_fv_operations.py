@@ -57,6 +57,22 @@ class TestCoordinatesConstructors(unittest.TestCase):
                     tng2 = bvf.T3Tangent.from_vector(tng.to_vector(), frame, tangent_stack_shape=K)
                     self.assertEqual(_tree_relerr(tng.coordinates, tng2.coordinates), 0.0)
 
+    def test_unit_refuses_an_index_out_of_range(self):
+        """The core and each index within it are from 0 to the size: neither the size itself nor a negative number. The method of a tangent too."""
+        frame = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))).frame
+        shapes = frame.coordinate_shapes
+        for use_tt in (False, True):
+            for axis, size in enumerate((3,) + tuple(shapes[use_tt][0])):
+                for k in (size, -1):
+                    entry = [0] * (1 + len(shapes[use_tt][0]))
+                    entry[axis] = k
+                    index = (use_tt, entry[0], tuple(entry[1:]))
+                    with self.subTest(index=index):
+                        with self.assertRaises(ValueError):
+                            fvo.fv_coordinates_unit(shapes, index)
+                        with self.assertRaises(ValueError):
+                            bvf.T3Tangent.unit(frame, index)
+
 
 class TestFrameReverse(unittest.TestCase):
     def setUp(self):

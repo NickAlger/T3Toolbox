@@ -1717,7 +1717,7 @@ def tangent_unit(
     """The vector with one coordinate equal to 1 and the others 0, for every element of the stack.
 
     ``index = (True, i, (a, j, b))`` is the entry ``(a, j, b)`` of ``H[i]``, and ``index = (False, i, (j, o))`` the entry ``(j, o)`` of ``V[i]``. The
-    entries are counted in the padded arrays, and one that is not real raises ``ValueError``.
+    site and the entry are counted from 0, in the padded arrays, and one that is not real raises ``ValueError``, a negative one too.
 
     Examples
     --------
