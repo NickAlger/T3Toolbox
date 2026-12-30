@@ -417,7 +417,8 @@ arguments as they were passed. Its messages start with the function's qualified 
 
 - `given=`, for what needs arithmetic first (the jet axes `F` from `order`);
 - `notes={'cores': 'Make them with ...'}`, a sentence added to the refusals of that argument, for a way out that
-  only you know;
+  only you know; a key may also be an equation of the signature without its condition, `notes={'C=()': 'Unstack first.'}`, and the
+  sentence is then added only where the refusal comes from the equation;
 - `who=`, the name messages start with, where a function speaks for its caller;
 - `first=('sample',)`, arguments to read before the others: where numbers of axes contradict each other, the refusal
   names the argument read later, so the reference that the others are checked against is read first;
@@ -545,7 +546,7 @@ no other. It takes the conditions that the words take. The shapes keep the lette
 ...         X:     Annotated[NDArray, Spec(shape='C+(m, n)'), Spec(limitations='C=() if rtol')],
 ...         rtol:  Optional[float] = None,
 ... ):
-...     return match_types(total, locals(), notes={'X': 'Take the elements one at a time.'})['C']
+...     return match_types(total, locals(), notes={'C=()': 'Take the elements one at a time.'})['C']
 >>> total(np.zeros((7, 4, 5))), total(np.zeros((4, 5)), rtol=0.1)
 ((7,), ())
 >>> total(np.zeros((7, 4, 5)), rtol=0.1)

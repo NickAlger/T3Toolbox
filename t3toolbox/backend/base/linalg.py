@@ -235,7 +235,7 @@ def truncated_svd(
         ...
     ValueError
     '''
-    s = match_types(truncated_svd, locals(), notes={'A': _NO_TOLERANCE_ON_A_STACK})
+    s = match_types(truncated_svd, locals(), notes={'stack=()': _NO_TOLERANCE_ON_A_STACK})
     xnp, _, _ = get_backend(False, is_jax_ndarray(A))
 
     #

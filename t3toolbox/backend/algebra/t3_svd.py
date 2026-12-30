@@ -792,7 +792,7 @@ def dense_t3svd(
         ...
     ValueError
     '''
-    s = match_types(dense_t3svd, locals(), notes={'stack_shape': linalg._NO_TOLERANCE_ON_A_STACK})
+    s = match_types(dense_t3svd, locals(), notes={'C=()': linalg._NO_TOLERANCE_ON_A_STACK})
     stack_shape, shape = s['C'], s['N']
     use_jax = common.is_jax_ndarray(T)
     xnp, xmap, xscan = common.get_backend(False, use_jax)

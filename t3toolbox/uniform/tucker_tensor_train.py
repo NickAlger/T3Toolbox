@@ -1347,8 +1347,8 @@ def continuation_ranks(
     >>> print(y_masks.tucker_ranks, np.allclose(ut3.to_dense(y, y_masks), a.to_dense()))
     [2 3 3] True
     """
-    match_types(continuation_ranks, locals(), notes={'x': 'The elements of a stack could continue to different ranks. Take them one at a time, '
-                                                          'with ut3.map_over_stack.'})
+    match_types(continuation_ranks, locals(), notes={'C=()': 'The elements of a stack could continue to different ranks. Take them one at a time, '
+                                                             'with ut3.map_over_stack.'})
     safety.check_numerical_properties(continuation_ranks, locals(), sharing=sharing)
     return ut3_svd.ut3_continuation_ranks(x.supercores, x.shape, _given(x, masks).data, tau, n_chunk, kappa_guard, max_grow, sharing)
 

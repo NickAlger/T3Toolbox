@@ -1905,6 +1905,26 @@ class TestAGroupThatIsEmpty(unittest.TestCase):
             with self.subTest(tolerance), self.assertRaisesRegex(ValueError, r'^tensors: X has shape \(5, 2, 3\)(.|\n)*one at a time'):
                 tensors(zeros(5, 2, 3), zeros(4, 5), **tolerance)
 
+    def test_a_note_under_the_equation(self):
+        def f(x:     Annotated[np.ndarray, Spec(shape='C+(3, n)'), Spec(limitations='C=() if rtol')],
+              y:     Annotated[np.ndarray, Spec(shape='C+(n,)')],
+              key:   str,
+              rtol:  typ.Optional[float] = None):
+            return match_types(f, {'x': x, 'y': y, 'rtol': rtol}, notes={key: 'A way out.'})
+        x, y = zeros(3, 4), zeros(4)
+        for what, args, rtol, from_the_equation in (
+                ('a stack',                                (zeros(7, 3, 4), zeros(7, 4)), 0.1,  True),
+                ('another size',                           (zeros(2, 4), y),              0.1,  False),
+                ('too few axes',                           (zeros(4), y),                 0.1,  False),
+                ('two stacks, where the equation is off',  (zeros(7, 3, 4), zeros(8, 4)), None, False)):
+            for key, printed in (('C=()', from_the_equation), ('x', True)):
+                with self.subTest(what, key=key), self.assertRaises(ValueError) as raised:
+                    f(*args, key, rtol)
+                self.assertEqual('A way out.' in str(raised.exception), printed)
+        with self.assertRaises(ValueError) as raised:                        # x has no stack: y does not fit it, equation or not
+            f(x, zeros(7, 4), 'C=()', 0.1)
+        self.assertNotIn('A way out.', str(raised.exception))
+
     def test_a_negated_condition(self):
         def f(x: Annotated[np.ndarray, Spec(shape='C+(n,)'), Spec(limitations='C=() if not stacked')], stacked: bool):
             return match_types(f, locals())
