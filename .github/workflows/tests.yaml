@@ -93,6 +93,12 @@ jobs:
       - name: Signature comments against the suite's values
         if: ${{ !cancelled() && matrix.type_test_mode }}
         run: python tools/signature_comments.py check-findings "$RUNNER_TEMP/type_test_mode"
+      # The stack census of the same run: is every function called with each stack its signature writes (W, K, C) empty,
+      # and nonempty? A gap not on tests/stack_census_gaps.json fails, a listed one that is closed is a note. To resolve
+      # one, test the function so; or add the printed key to the list (write-stacks FOLDER rewrites it from a run).
+      - name: Stack census
+        if: ${{ !cancelled() && matrix.type_test_mode }}
+        run: python tools/signature_comments.py check-stacks "$RUNNER_TEMP/type_test_mode"
 
   # The examples are the most user-facing code in the repo -- the thing a reader runs first -- and they
   # exercise compositions the suite does not assemble: rank continuation, held-out validation, custom

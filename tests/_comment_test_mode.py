@@ -38,8 +38,13 @@ readings of one call take one kind. Outcomes, keyed by function and the first li
 | ``unsplit`` | (beside ``fit``) the parse left a block of groups unsplit |
 
 Results are remembered by function and by what the matcher reads of the values (containers, shapes, dtype kinds,
-integers), so a call on shapes seen before costs a lookup. :py:func:`write_records` writes them at the end of a
-session, one file per process.
+integers), so a call on shapes seen before costs a lookup.
+
+**The stack census.** Of each call whose inputs fit and which returned, it also records whether each stack ``W``, ``K``,
+``C`` that the match solved was empty, and whether a file under ``tests/`` made the call or the library did.
+``tools/signature_comments.py`` compares that with what the signature admits (``_signature_comments.admitted_stacks``).
+
+:py:func:`write_records` writes both at the end of a session, one file per process.
 """
 import collections
 import dataclasses
@@ -51,6 +56,7 @@ import json
 import os
 import pkgutil
 import re
+import sys
 import types
 import typing as typ
 
@@ -64,13 +70,15 @@ from t3toolbox.backend.base.type_patterns import (Alternatives, BOUNDARY_ARGUMEN
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
 MAX_COMBINATIONS = 64
+_TESTS = os.path.dirname(os.path.abspath(__file__)) + os.sep
 _SKIP_MODULES = ('t3toolbox.backend.base.type_patterns',)           # the matcher itself
 _UNDETERMINED = ('do not determine', 'which of', 'depends on the number of axes')
 
 _RECORDS: typ.Dict[typ.Tuple[str, str, str], list] = {}            # (function, outcome, first line) -> [count, example]
 _CALLS: typ.Counter = collections.Counter()                         # function -> calls
 _INPUTS: typ.Dict = {}                                              # (function, key) -> (status, message, ...)
-_JOINT: typ.Dict = {}                                               # (function, key) -> (status, message, unsplit)
+_JOINT: typ.Dict = {}                                               # (function, key) -> (status, message, unsplit, stacks)
+_STACKS: typ.Set[typ.Tuple[str, str, str, bool]] = set()            # (function, letter, case, called from tests/)
 WRAPPED: typ.Dict[str, '_Spec'] = {}                                # function -> its spec
 NOT_REACHED: typ.Dict[str, str] = {}                                # function -> why it was not wrapped
 
@@ -212,8 +220,9 @@ def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) ->
             for spec, state in states:
                 _after(spec, state, raised=True)
             raise
+        from_tests = sys._getframe(1).f_code.co_filename.startswith(_TESTS)
         for spec, state in states:
-            _after(spec, state, result=result)
+            _STACKS.update((name, letter, case, from_tests) for letter, case in _after(spec, state, result=result))
         if stated:
             _ask_properties(func, checks[0][0] if checks else spec_of(None), stated, args, kwargs, result)
         return result
@@ -448,13 +457,22 @@ def _before(spec: _Spec, args, kwargs):
         if any(r[0] == 'fit' for r in results) and not spec.returns:
             s = next(r[2] for r in results if r[0] == 'fit')
             unsplit = tuple(sorted(name for name in s.sizes if '+' in name))
-            _INPUTS[key] = ('fit', '', fitting, unsplit)
+            _INPUTS[key] = ('fit', '', fitting, unsplit, _stacks_of(s))
         elif fitting:
-            _INPUTS[key] = ('fit', '', fitting, None)
+            _INPUTS[key] = ('fit', '', fitting, None, _stacks_of(results[fitting[0]][2]))
         else:                                        # refused only if every reading is refused
             worst = next((r for r in results if r[0] != 'refused'), results[0])
-            _INPUTS[key] = (worst[0], worst[1], [], None)
+            _INPUTS[key] = (worst[0], worst[1], [], None, ())
     return spec, ('bound', key, combos, given, {n: passed[n] for n in used}, kind)
+
+
+def _stacks_of(s) -> typ.Tuple[typ.Tuple[str, str], ...]:
+    """(letter, 'empty' | 'nonempty') of each stack that a match solved (None: no match). A stack inside a block that
+    the arguments do not split is (letter, 'unsplit')."""
+    sizes = {} if s is None else s.sizes
+    blocks = {name for block in sizes if '+' in block for name in block.split('+')}
+    return tuple((letter, 'unsplit' if letter in blocks else 'nonempty' if sizes[letter] else 'empty')
+                 for letter in _signature_comments.STACKS if letter in sizes or letter in blocks)
 
 
 def _fields(value, comment: typ.Optional[_signature_comments.Comment] = None):
@@ -494,21 +512,22 @@ def _element(value, target: str):
     return value
 
 
-def _after(spec: _Spec, state, raised: bool = False, result=None) -> None:
+def _after(spec: _Spec, state, raised: bool = False, result=None) -> typ.Tuple[typ.Tuple[str, str], ...]:
+    """Record the outcome of a call; the stacks (:py:func:`_stacks_of`) of one whose inputs fit and which returned."""
     try:
         if state is None:
-            return
+            return ()
         if state[0] == 'unbound':
             _record(spec, 'not checkable', 'the call does not bind: %s' % state[1], None)
-            return
+            return ()
         if state[0] == 'no case':
             _record(spec, 'refused, raised' if raised else 'refused, returned', state[1], None)
-            return
+            return ()
         _, key, combos, given, values, kind = state
         if not values and not spec.returns:
             _record(spec, 'nothing to check', '', None)    # only defaults met the commented parameters
-            return
-        status, message, fitting, unsplit = _INPUTS[key]
+            return ()
+        status, message, fitting, unsplit, stacks = _INPUTS[key]
         example = lambda: {'inputs': {n: _describe(v) for n, v in values.items()}}   # noqa: E731
         if status == 'not checkable':
             _record(spec, status, message, example)
@@ -522,13 +541,15 @@ def _after(spec: _Spec, state, raised: bool = False, result=None) -> None:
             _record(spec, 'fit', '', None)
             if unsplit:
                 _record(spec, 'unsplit', ', '.join(unsplit), example)
-        else:
-            _check_returns(spec, key, combos, given, values, fitting, result, kind)
+            return stacks
+        else:                                        # the return may settle what the inputs leave open
+            return _check_returns(spec, key, combos, given, values, fitting, result, kind) or stacks
     except Exception as e:                           # noqa: BLE001 (the tool never raises)
         _record(spec, 'not checkable', 'the tool failed: %s: %s' % (type(e).__name__, e), None)
+    return ()
 
 
-def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> None:
+def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> typ.Tuple[typ.Tuple[str, str], ...]:
     returns, claims = {}, False                      # claims: a return is an object, or writes a sum
     for c in spec.returns:
         if not _speaks_of(c, kind):
@@ -541,13 +562,13 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> N
             claims = claims or fields is not value or _has_sum(c)
         except LookupError as e:
             _record(spec, 'returns refused', '%s: %s' % (spec.who, e), lambda: {'returned': _describe(result)})
-            return
+            return ()
     if not returns and not values:
         _record(spec, 'nothing to check', '', None)        # the comments state other kinds only
-        return
+        return ()
     joint_key = (key, tuple((t, _key(v)) for t, (v, _) in returns.items()))
     if joint_key not in _JOINT:
-        out = ('not checkable', 'the inputs leave a count undetermined, and no return is commented', ())
+        out = ('not checkable', 'the inputs leave a count undetermined, and no return is commented', (), ())
         readings = {'returned' + t[2:]: c for t, (_, c) in returns.items()}
         for k in fitting:                            # refused only if every reading is refused
             label, inputs = combos[k]
@@ -556,14 +577,14 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> N
                 arguments.update({n: (returns['->' + n[8:]][0], text) for n, text in extra.items()})
                 status, message, s = _match(spec, given, arguments)
                 if status == 'fit':
-                    out = ('fit', '', tuple(sorted(name for name in s.sizes if '+' in name)))
+                    out = ('fit', '', tuple(sorted(name for name in s.sizes if '+' in name)), _stacks_of(s))
                     break
                 if status != 'refused' or out[0] != 'not checkable' or out[1].startswith('the inputs leave'):
-                    out = ('returns refused' if status == 'refused' else 'not checkable', message, ())
+                    out = ('returns refused' if status == 'refused' else 'not checkable', message, (), ())
             if out[0] == 'fit':
                 break
         _JOINT[joint_key] = out
-    status, message, unsplit = _JOINT[joint_key]
+    status, message, unsplit, stacks = _JOINT[joint_key]
     if status == 'not checkable' and claims:
         status = 'returns not checkable'             # a claim that is never checked: a finding
     example = lambda: {'inputs': {n: _describe(v) for n, v in values.items()},          # noqa: E731
@@ -571,6 +592,7 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> N
     _record(spec, status, message, example if status != 'fit' else None)
     if unsplit:
         _record(spec, 'unsplit', ', '.join(unsplit), example)
+    return stacks
 
 
 def _has_sum(comment: _signature_comments.Comment) -> bool:
@@ -617,6 +639,7 @@ def write_records(folder: str) -> str:
                    'calls': dict(_CALLS),
                    'wrapped': sorted(WRAPPED),
                    'not_reached': NOT_REACHED,
+                   'stacks': sorted(_STACKS),
                    'records': [{'function': fn, 'outcome': outcome, 'first_line': first, 'count': count,
                                 'example': example}
                                for (fn, outcome, first), (count, example) in sorted(_RECORDS.items())]}, f, indent=0)

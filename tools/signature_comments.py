@@ -13,6 +13,11 @@ ratchet's baseline, and report test mode.
                                                      #   on tests/comment_test_mode_findings.json
     python tools/signature_comments.py write-findings FOLDER
                                                      # tests/comment_test_mode_findings.json := the findings in FOLDER
+    python tools/signature_comments.py stacks FOLDER # the stack census of the run in FOLDER: tool_reports/stacks.md
+    python tools/signature_comments.py check-stacks FOLDER
+                                                     # fails on a gap of the census not on tests/stack_census_gaps.json
+    python tools/signature_comments.py write-stacks FOLDER
+                                                     # tests/stack_census_gaps.json := the gaps in FOLDER
     python tools/signature_comments.py write-check-findings
                                                      # tests/comment_check_findings.json := today's findings of
                                                      #   the three static checks, keeping each status written
@@ -20,7 +25,7 @@ ratchet's baseline, and report test mode.
 
 The reader is ``tests/_signature_comments.py``; test mode is ``tests/_comment_test_mode.py``, switched on by
 running the tests with ``T3TOOLBOX_TYPE_TEST_MODE=FOLDER``; the static checks are ``tests/_comment_checks.py``. Run
-from the repository root with ``PYTHONPATH=$PWD``. The two reports go to ``tool_reports/`` at the repository root, made
+from the repository root with ``PYTHONPATH=$PWD``. The reports go to ``tool_reports/`` at the repository root, made
 when needed and ignored by git.
 """
 import collections
@@ -83,13 +88,17 @@ def write_baseline(_args) -> None:
 
 def merge(folder: str) -> dict:
     """The records of every process in ``folder``, merged: counts added, the first example kept."""
-    calls, records, wrapped, not_reached = collections.Counter(), {}, set(), {}
-    for path in sorted(glob.glob(os.path.join(folder, 'records_*.json'))):
+    calls, records, wrapped, not_reached, stacks = collections.Counter(), {}, set(), {}, set()
+    paths = sorted(glob.glob(os.path.join(folder, 'records_*.json')))
+    if not paths:
+        sys.exit('no records_*.json in %s: was the suite run with T3TOOLBOX_TYPE_TEST_MODE=%s?' % (folder, folder))
+    for path in paths:
         with open(path) as f:
             data = json.load(f)
         calls.update({n: k for n, k in data['calls'].items() if n.startswith('t3toolbox')})
         wrapped.update(n for n in data['wrapped'] if n.startswith('t3toolbox'))
         not_reached.update(data['not_reached'])
+        stacks.update(tuple(s) for s in data.get('stacks', ()) if s[0].startswith('t3toolbox'))
         for r in data['records']:
             if not r['function'].startswith('t3toolbox'):
                 continue                             # the toy functions of the tools' own tests
@@ -99,7 +108,7 @@ def merge(folder: str) -> dict:
             else:
                 records[key] = dict(r)
     return {'calls': dict(calls), 'wrapped': sorted(wrapped), 'not_reached': not_reached,
-            'records': [records[k] for k in sorted(records)]}
+            'stacks': sorted(stacks), 'records': [records[k] for k in sorted(records)]}
 
 
 def held_elsewhere() -> dict:
@@ -330,8 +339,6 @@ WRITE_FINDINGS = 'PYTHONPATH=$PWD python tools/signature_comments.py write-findi
 def findings_of_test_mode(folder: str) -> dict:
     """{outcome: {'module:function | message with its sizes taken out': its first record}}, for the two kinds of
     finding of sections 2 and 3 of the report."""
-    if not glob.glob(os.path.join(folder, 'records_*.json')):
-        sys.exit('no records_*.json in %s: was the suite run with T3TOOLBOX_TYPE_TEST_MODE=%s?' % (folder, folder))
     records = merge(folder)['records']
     return {outcome: {'%s | %s' % (r['function'], _without_sizes(r['first_line'])): r
                       for r, _, _ in _grouped(records, outcome)} for outcome, _ in FINDING_KINDS}
@@ -372,6 +379,88 @@ def write_findings(args) -> None:
         json.dump({o: sorted(rs) for o, rs in found.items()}, f, indent=1, ensure_ascii=False)
         f.write('\n')
     print('wrote %s: %s' % (TEST_MODE_FINDINGS, ', '.join('%d "%s"' % (len(rs), o) for o, rs in found.items())))
+
+
+###############################################################################
+# The stack census: is every function called with each of its stacks empty, and with each nonempty?
+###############################################################################
+
+STACK_GAPS = os.path.join(REPO, 'tests', 'stack_census_gaps.json')
+NEVER = 'never called with the stack %s'
+
+
+def expected_stacks(functions) -> list:
+    """(function, letter, case) for each case of a stack that the signature of one of ``functions`` admits."""
+    by_function = collections.defaultdict(list)
+    for c in reader.read_library():
+        by_function['%s:%s' % (c.module, c.function)].append(c)
+    return [(f, letter, case) for f in functions for letter, cases in reader.admitted_stacks(by_function[f]).items()
+            for case in cases]
+
+
+def stack_gaps(merged: dict) -> dict:
+    """{'never called with the stack empty' | '... nonempty': {'module:function | letter': the function's calls}}."""
+    seen = {(f, letter, case) for f, letter, case, _ in merged['stacks']}
+    gaps = {NEVER % case: {} for case in reader.STACK_CASES}
+    for f, letter, case in expected_stacks(merged['wrapped']):
+        if (f, letter, case) not in seen:
+            gaps[NEVER % case]['%s | %s' % (f, letter)] = merged['calls'].get(f, 0)
+    return gaps
+
+
+def stacks(args) -> None:
+    merged = merge(args[0])
+    gaps, expected = stack_gaps(merged), expected_stacks(merged['wrapped'])
+    in_tests = {(f, letter, case) for f, letter, case, from_tests in merged['stacks'] if from_tests}
+    solved = {(f, letter): case == 'unsplit' for f, letter, case, _ in sorted(merged['stacks'], key=lambda s: s[2])}
+    missing = {(*key.split(' | '), case) for case in reader.STACK_CASES for key in gaps[NEVER % case]}
+    inside = [e for e in expected if e not in missing and e not in in_tests]
+    lines = ['# The stack census', '',
+             '_Generated by `python tools/signature_comments.py stacks FOLDER` from a run of the suite in test mode. A '
+             'call counts if its inputs fit the signature and it returned._', '',
+             '| stack | case | functions that admit it | never called so | called so only from inside the library |',
+             '|---|---|---|---|---|']
+    lines += ['| %s | %s | %d | %d | %d |' % ((letter, case) + tuple(
+        sum(e[1:] == (letter, case) for e in found) for found in (expected, missing, inside)))
+        for letter in reader.STACKS for case in reader.STACK_CASES]
+    lines += ['', '## Never called so', '', '"Unsplit": some call left this stack in a block with its neighbour, so '
+              'which of them was nonempty is not known. "Not solved": the function was called, and no call determined '
+              'the stack.', '', '| function | stack | never | calls | |', '|---|---|---|---|---|']
+    for f, letter, case in expected:
+        if (f, letter, case) in missing:
+            calls = merged['calls'].get(f, 0)
+            why = {True: 'unsplit', False: '', None: 'not solved' if calls else ''}[solved.get((f, letter))]
+            lines.append('| %s | %s | %s | %d | %s |' % (_short(f), letter, case, calls, why))
+    lines += ['', '## Called so only from inside the library', '', '| function | stack | case |', '|---|---|---|']
+    lines += ['| %s | %s | %s |' % (_short(f), letter, case) for f, letter, case in inside]
+    os.makedirs(FINDINGS, exist_ok=True)
+    with open(os.path.join(FINDINGS, 'stacks.md'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
+    print('\n'.join(lines[4:4 + 2 + len(reader.STACKS) * len(reader.STACK_CASES)]))
+    print('wrote %s' % os.path.join(FINDINGS, 'stacks.md'))
+
+
+def check_stacks(args) -> None:
+    gaps = stack_gaps(merge(args[0]))
+    with open(STACK_GAPS, encoding='utf-8') as f:
+        new, gone = compare(gaps, json.load(f))
+    for never, key in gone:
+        print('note: listed under "%s" and no longer a gap: %s' % (never, key))
+    for never, key, calls in new:
+        print('NEW, %s: %s (%d calls in all)' % (never, json.dumps(key), calls))
+    if new:
+        sys.exit('\n%d gaps of the stack census are not on %s. Test the function with the stack so; or add its key to the '
+                 'list (or rewrite the list from a run of the whole suite: PYTHONPATH=$PWD python '
+                 'tools/signature_comments.py write-stacks FOLDER).' % (len(new), os.path.relpath(STACK_GAPS, REPO)))
+    print('stack census: %d gaps, all on the list' % sum(len(keys) for keys in gaps.values()))
+
+
+def write_stacks(args) -> None:
+    gaps = stack_gaps(merge(args[0]))
+    with open(STACK_GAPS, 'w', encoding='utf-8') as f:
+        json.dump({never: sorted(keys) for never, keys in gaps.items()}, f, indent=1, ensure_ascii=False)
+        f.write('\n')
+    print('wrote %s: %s' % (STACK_GAPS, ', '.join('%d "%s"' % (len(keys), never) for never, keys in gaps.items())))
 
 
 ###############################################################################
@@ -444,6 +533,7 @@ def check_report(_args) -> None:
 if __name__ == '__main__':
     commands = {'corpus': corpus, 'counts': counts, 'write-baseline': write_baseline, 'report': report,
                 'check-findings': check_findings, 'write-findings': write_findings,
+                'stacks': stacks, 'check-stacks': check_stacks, 'write-stacks': write_stacks,
                 'write-check-findings': write_check_findings, 'check-report': check_report}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         print(__doc__)

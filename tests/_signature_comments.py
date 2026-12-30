@@ -71,13 +71,15 @@ import tokenize
 import typing as typ
 
 import t3toolbox.backend.base.common as common
-from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Given, Group,
-                                                  Leaf, Spec, _annotation_choices, _class_fields, _specs, _states_pattern,
+from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Axes, Given, Group,
+                                                  Leaf, Spec, _annotation_choices, _class_fields, _leaves, _specs, _states_pattern,
                                                   _letters_by_frame, _without_statements, type_pattern)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILIES = sorted(MODE_FAMILIES + BOND_FAMILIES, key=len, reverse=True)       # longest first: rL before r
 KINDS = ('probe', 'apply', 'entries')
+STACKS = ('W', 'K', 'C')                         # the groups the stack census counts: samples, tangents, base points
+STACK_CASES = ('empty', 'nonempty')
 
 
 class Comment(typ.NamedTuple):
@@ -344,6 +346,30 @@ def read_library(root: str = REPO) -> typ.List[Comment]:
         with open(os.path.join(root, file), encoding='utf-8') as f:
             out += read_source(file, f.read())
     return out
+
+
+def admitted_stacks(comments: typ.Iterable[Comment]) -> typ.Dict[str, typ.Tuple[str, ...]]:
+    """What a function's signature admits for each stack, from its read comments: {letter: the cases of STACK_CASES}.
+    The one place that says so:
+
+    - a letter it does not write is absent;
+    - ``C`` is on every core. So where the signature writes an argument's TT cores with no stack (an optimizer's
+      ``x0``), it admits ``C`` empty only, though a batch beside it is of a class that has a ``C``;
+    - any other letter it writes admits both. The language cannot say that a stack is nonempty."""
+    patterns = [(c.target, p) for c in comments if c.cls == 'read'
+                for p in c.patterns or [type_pattern(text) for _, text in c.readings]]
+    written = {name for _, p in patterns for name, kind in p.names if kind == 'group'}
+    admitted = {letter: STACK_CASES for letter in STACKS if letter in written}
+    if 'C' in admitted and any(_cores_without_a_stack(p) for target, p in patterns if not target.startswith('->')):
+        admitted['C'] = ('empty',)
+    return admitted
+
+
+def _cores_without_a_stack(pattern) -> bool:
+    """Whether a pattern has a sequence of arrays of three axes (TT cores), and no group of axes anywhere."""
+    return not any(kind in ('group', 'mode group') for _, kind in pattern.names) and any(
+        leaf.length and sum(len(term.axes) for term in leaf.expr or () if isinstance(term, Axes)) == 3
+        for leaf in _leaves(pattern.body))
 
 
 def unreadable_counts(comments: typ.Iterable[Comment]) -> typ.Dict[str, int]:
