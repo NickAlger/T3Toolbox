@@ -134,11 +134,12 @@ class TestUt3InnerProductCorewiseTranspose(unittest.TestCase):
     def test_boundary_legs(self):
         """The same with each form of L and R: a matrix as given, 'ones' the matrix of ones, 'open' the identity."""
         for pair, options in LEGS.items():
-            z, theta = random_pair(self.rng, **options, stack=(2, 3))
-            for name, (left, right) in boundaries(self.rng, (2, 3), z.r, theta.r).items():
-                with self.subTest(name, legs=pair):
-                    g = ut3_inner_product_corewise_transpose(z.supercores, theta.supercores, theta.shape, left, right)
-                    assert_is_gradient(self.rng, g, z, theta, left, right)
+            for C in [(), (2, 3)]:
+                z, theta = random_pair(self.rng, **options, stack=C)
+                for name, (left, right) in boundaries(self.rng, C, z.r, theta.r).items():
+                    with self.subTest(name, legs=pair, C=C):
+                        g = ut3_inner_product_corewise_transpose(z.supercores, theta.supercores, theta.shape, left, right)
+                        assert_is_gradient(self.rng, g, z, theta, left, right)
 
     def test_a_core_of_zeros(self):
         """An element of the stack with a zero core, as masking an edge of rank zero leaves it, has the gradient of the definition."""
@@ -153,24 +154,25 @@ class TestUt3PrecomputeInnerProductSweep(unittest.TestCase):
         """The five arrays, for mode i. zB: the two Tucker cores contracted over the mode. G2: zB on the TT core of z. ZL and ZR: all of phi that is to
         the left of mode i, and to its right. env: ZL and ZR on the TT core of z."""
         rng = np.random.default_rng(1)
-        z, theta = random_pair(rng, stack=(2, 3))
-        left, right = rng.standard_normal((6, 5)), rng.standard_normal((2, 3, 6, 5))      # one matrix for all elements, and one for each
-        sweep = ut3_precompute_inner_product_sweep(z.supercores, theta.supercores, theta.shape, left, right)
-        for c in np.ndindex(2, 3):
-            (Bz, Gz), (B, G) = (ref.real_blocks(x, None, c) for x in (z, theta))
-            L, R = left, right[c]
-            for i in range(3):
-                zB = Bz[i] @ B[i].T
-                ZL, ZR = L, R                                                           # at the ends of the chain
-                if i > 0:
-                    ZL = np.einsum('amx,ap,pmy->xy', modes_as_one(ref.chain(Bz[:i], Gz[:i])), L, modes_as_one(ref.chain(B[:i], G[:i])))
-                if i < 2:
-                    j = i + 1
-                    ZR = np.einsum('xmb,bq,ymq->xy', modes_as_one(ref.chain(Bz[j:], Gz[j:])), R, modes_as_one(ref.chain(B[j:], G[j:])))
-                expected = (zB, np.einsum('azb,zn->anb', Gz[i], zB), ZL, ZR, np.einsum('xa,xzy,yb->azb', ZL, Gz[i], ZR))
-                for name, actual, part in zip(('zB', 'G2', 'ZL', 'ZR', 'env'), sweep, expected):
-                    with self.subTest(name, mode=i, element=c):
-                        assert_close(actual[(i,) + c], part)
+        for C in [(), (2, 3)]:
+            z, theta = random_pair(rng, stack=C)
+            left, right = rng.standard_normal((6, 5)), rng.standard_normal(C + (6, 5))    # one matrix for all elements, and one for each
+            sweep = ut3_precompute_inner_product_sweep(z.supercores, theta.supercores, theta.shape, left, right)
+            for c in np.ndindex(*C):
+                (Bz, Gz), (B, G) = (ref.real_blocks(x, None, c) for x in (z, theta))
+                L, R = left, right[c]
+                for i in range(3):
+                    zB = Bz[i] @ B[i].T
+                    ZL, ZR = L, R                                                       # at the ends of the chain
+                    if i > 0:
+                        ZL = np.einsum('amx,ap,pmy->xy', modes_as_one(ref.chain(Bz[:i], Gz[:i])), L, modes_as_one(ref.chain(B[:i], G[:i])))
+                    if i < 2:
+                        j = i + 1
+                        ZR = np.einsum('xmb,bq,ymq->xy', modes_as_one(ref.chain(Bz[j:], Gz[j:])), R, modes_as_one(ref.chain(B[j:], G[j:])))
+                    expected = (zB, np.einsum('azb,zn->anb', Gz[i], zB), ZL, ZR, np.einsum('xa,xzy,yb->azb', ZL, Gz[i], ZR))
+                    for name, actual, part in zip(('zB', 'G2', 'ZL', 'ZR', 'env'), sweep, expected):
+                        with self.subTest(name, mode=i, C=C, element=c):
+                            assert_close(actual[(i,) + c], part)
 
 
 class TestUt3InnerProductCorewiseHessianFromSweep(unittest.TestCase):
@@ -203,12 +205,13 @@ class TestUt3InnerProductCorewiseHessian(unittest.TestCase):
     def test_boundary_legs(self):
         """The same with each form of L and R."""
         for pair, options in LEGS.items():
-            z, theta = random_pair(self.rng, **options, stack=(2,))
-            v = random_directions(self.rng, theta, (3,))
-            for name, (left, right) in boundaries(self.rng, (2,), z.r, theta.r).items():
-                with self.subTest(name, legs=pair):
-                    h = ut3_inner_product_corewise_hessian(z.supercores, theta.supercores, v, theta.shape, left, right)
-                    assert_is_gradient(self.rng, h, z, theta, left, right, v)
+            for C, K in [((), ()), ((2,), (3,))]:
+                z, theta = random_pair(self.rng, **options, stack=C)
+                v = random_directions(self.rng, theta, K)
+                for name, (left, right) in boundaries(self.rng, C, z.r, theta.r).items():
+                    with self.subTest(name, legs=pair, C=C, K=K):
+                        h = ut3_inner_product_corewise_hessian(z.supercores, theta.supercores, v, theta.shape, left, right)
+                        assert_is_gradient(self.rng, h, z, theta, left, right, v)
 
     def test_a_core_of_zeros(self):
         """The same where one element of the stack has a zero core."""

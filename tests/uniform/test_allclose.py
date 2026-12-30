@@ -116,14 +116,14 @@ class TestAllclose(unittest.TestCase):
 
     def test_boundary_legs(self):
         """The tensors are those with the legs closed or open as given, one boundary for both; an open leg is one more axis, slot k with slot k."""
-        for shape in [(4, 5, 6), (4,)]:
-            x, x_masks = ref.random_t3(self.rng, shape, stack=(2, 3), legs=UNEVEN_LEGS)
-            y, y_masks = ref.random_t3(self.rng, shape, stack=(2, 3), junk=1.0)
+        for shape, C, legs in [((4, 5, 6), (2, 3), UNEVEN_LEGS), ((4,), (2, 3), UNEVEN_LEGS), ((4, 5, 6), (), (2, 3))]:
+            x, x_masks = ref.random_t3(self.rng, shape, stack=C, legs=legs)
+            y, y_masks = ref.random_t3(self.rng, shape, stack=C, junk=1.0)
             y_masks = ref.with_legs_of(y_masks, x_masks)
-            a, a_C, b_C = (self.rng.standard_normal(stack + (x.r,)) for stack in ((), (2, 3), (2, 3)))
+            a, a_C, b_C = (self.rng.standard_normal(stack + (x.r,)) for stack in ((), C, C))
             for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C),
                                       ('left open', 'open', a), ('right open', a_C, 'open'), ('both open', 'open', 'open')]:
-                with self.subTest(name, modes=len(shape)):
+                with self.subTest(name, modes=len(shape), C=C):
                     self.assert_turns_at(x, y, x_masks, y_masks, left, right)
 
     def test_open_legs_of_different_widths(self):
@@ -253,6 +253,14 @@ class TestCorewiseEqual(unittest.TestCase):
             with self.subTest(name):
                 self.assertIs(ut3.corewise_equal(x, y, masks, y_masks), False)
                 self.assertIs(ut3.corewise_equal(y, x, y_masks, masks), False)
+
+    def test_a_stack_of_one_t3(self):
+        """Two copies of a T3 in a stack are not that T3 without a stack, although every number and every mask is the same."""
+        x, masks = ref.random_t3(self.rng)
+        y = ut3.UT3Supercores(*(np.stack([S, S], axis=1) for S in x.supercores), x.shape)
+        y_masks = ut3.UT3Masks(*(np.stack([m, m], axis=1) for m in masks.data))
+        self.assertIs(ut3.corewise_equal(x, y, masks, y_masks), False)
+        self.assertIs(ut3.corewise_equal(y, x, y_masks, masks), False)
 
     def test_without_masks_every_slot_is_real(self):
         """None is the mask that is true everywhere, for either of the two."""

@@ -204,6 +204,19 @@ class TestUt3RequireSameSlots(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'my_function'):
                     self.compare(mask_x, mask_y)
 
+    def test_a_stack_beside_one_leg(self):
+        """x with a stack K and y without any: each leg of x is compared with the one of y, whichever of the two is wider."""
+        mask_y = ref.random_masks(self.rng, 1, (), 5)[0]
+        for K in [(4,), (3, 2)]:
+            mask_x = np.broadcast_to(mask_y, K + (5,)).copy()
+            wrong = mask_x.copy()
+            wrong[-1, ..., 3] ^= True                                           # one slot, in some of the elements
+            for name, y in [('one width', mask_y), ('y wider', np.append(mask_y, False))]:
+                with self.subTest(name, K=K):
+                    self.compare(mask_x, y)
+                    with self.assertRaisesRegex(ValueError, 'my_function'):
+                        self.compare(wrong, y)
+
     def test_refuses_what_is_not_two_masks(self):
         """Stacks that do not fit, y with more stack axes than x, and masks of numbers."""
         mask = ref.random_masks(self.rng, 1, (3,), 5)[0]

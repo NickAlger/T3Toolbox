@@ -105,27 +105,31 @@ class TestUT3Supercores(unittest.TestCase):
 
     def test_copy(self):
         """The same numbers, in arrays of its own: writing to the arrays of the one leaves the other as it was."""
-        x, _ = ref.random_t3(self.rng, stack=(2,))
-        B, G = (A.copy() for A in x.supercores)
-        y = x.copy()
-        for A in x.supercores:
-            A[:] = 0.0
-        assert_close(y.tucker_supercore, B)
-        assert_close(y.tt_supercore, G)
-        self.assertEqual(y.shape, x.shape)
+        for stack in [(), (2, 3)]:
+            with self.subTest(stack=stack):
+                x, _ = ref.random_t3(self.rng, stack=stack)
+                B, G = (A.copy() for A in x.supercores)
+                y = x.copy()
+                for A in x.supercores:
+                    A[...] = 0.0
+                assert_close(y.tucker_supercore, B)
+                assert_close(y.tt_supercore, G)
+                self.assertEqual(y.shape, x.shape)
 
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_to_jax_and_to_numpy(self):
         """The same numbers on the other library."""
-        x, _ = ref.random_t3(self.rng, stack=(2,))
-        y = x.to_jax()
-        z = y.to_numpy()
-        for w in (y, z):
-            assert_close(w.tucker_supercore, x.tucker_supercore)
-            assert_close(w.tt_supercore, x.tt_supercore)
-            self.assertEqual(w.shape, x.shape)
-        self.assertEqual([type(A) for A in z.supercores], [np.ndarray] * 2)
-        self.assertNotIn(np.ndarray, [type(A) for A in y.supercores])
+        for stack in [(), (2, 3)]:
+            with self.subTest(stack=stack):
+                x, _ = ref.random_t3(self.rng, stack=stack)
+                y = x.to_jax()
+                z = y.to_numpy()
+                for w in (y, z):
+                    assert_close(w.tucker_supercore, x.tucker_supercore)
+                    assert_close(w.tt_supercore, x.tt_supercore)
+                    self.assertEqual(w.shape, x.shape)
+                self.assertEqual([type(A) for A in z.supercores], [np.ndarray] * 2)
+                self.assertNotIn(np.ndarray, [type(A) for A in y.supercores])
 
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_contains_jax(self):
@@ -259,14 +263,16 @@ class TestUT3Masks(unittest.TestCase):
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_to_jax_and_to_numpy(self):
         """The same entries on the other library."""
-        _, masks = ref.random_t3(self.rng, stack=(2,))
-        y = masks.to_jax()
-        z = y.to_numpy()
-        for w in (y, z):
-            np.testing.assert_array_equal(w.tucker_edge_mask, masks.tucker_edge_mask)
-            np.testing.assert_array_equal(w.tt_edge_mask, masks.tt_edge_mask)
-        self.assertNotIn(np.ndarray, [type(m) for m in y.data])
-        self.assertEqual([type(m) for m in z.data], [np.ndarray] * 2)
+        for stack in [(), (2, 3)]:
+            with self.subTest(stack=stack):
+                _, masks = ref.random_t3(self.rng, stack=stack)
+                y = masks.to_jax()
+                z = y.to_numpy()
+                for w in (y, z):
+                    np.testing.assert_array_equal(w.tucker_edge_mask, masks.tucker_edge_mask)
+                    np.testing.assert_array_equal(w.tt_edge_mask, masks.tt_edge_mask)
+                self.assertNotIn(np.ndarray, [type(m) for m in y.data])
+                self.assertEqual([type(m) for m in z.data], [np.ndarray] * 2)
 
 
 class TestApplyMasks(unittest.TestCase):

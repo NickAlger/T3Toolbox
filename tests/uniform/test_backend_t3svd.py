@@ -12,7 +12,7 @@ import numpy as np
 
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.uniform as ut3
-from _uniform_reference import assert_close, dense_element, random_t3, real_blocks
+from _uniform_reference import assert_close, dense_element, orthogonal_t3, random_t3, real_blocks
 
 SHAPE = (4, 5, 6)
 
@@ -57,17 +57,15 @@ def stacked_t3(rng, junk=1e3):
 RANKS = np.array([[4, 2], [3, 4], [4, 3]]), np.array([[2, 1], [4, 2], [5, 3], [3, 1]])
 
 
-def right_orthogonal_t3(rng, r, junk=1e3):
-    """Tucker cores with orthonormal rows, and TT cores with orthonormal rows as matrices ``r_i x (n_i r_{i+1})``, all but the first. The inner bonds have
-    rank 4: at the width ``r=4`` they have no padding and no gaps."""
-    x, masks = random_t3(rng, SHAPE, n=5, r=r, tucker_ranks=np.array([3, 4, 3]), tt_ranks=np.array([2, 4, 4, 3]), junk=junk)
-    B, G = x.tucker_supercore.copy(), x.tt_supercore.copy()
-    for i, (B_i, G_i) in enumerate(zip(*real_blocks(x, masks))):
-        mn, ml, mr = masks.tucker_edge_mask[i], masks.tt_edge_mask[i], masks.tt_edge_mask[i + 1]
-        B[i][mn, :SHAPE[i]] = np.linalg.qr(B_i.T)[0].T
-        if i > 0:
-            G[i][np.ix_(ml, mn, mr)] = np.linalg.qr(G_i.reshape(G_i.shape[0], -1).T)[0].T.reshape(G_i.shape)
-    return (B, G), masks.data
+TWO_AXES = dict(                            # ranks for a stack (2, 3), other ones in each element. The tensor needs all of each boundary leg
+    tucker_ranks=np.array([[[5, 2, 3], [3, 2, 4]], [[3, 4, 2], [1, 3, 5]], [[4, 3, 2], [5, 4, 2]]]),
+    tt_ranks=np.array([[[2, 1, 3], [1, 2, 2]], [[4, 5, 3], [2, 4, 5]], [[5, 4, 2], [3, 2, 5]], [[3, 1, 2], [2, 3, 1]]]))
+
+
+def right_orthogonal_t3(rng, r, stack=(), junk=1e3):
+    """``(cores, masks)`` of T3s that are right-orthogonal. The inner bonds have rank 4: at the width ``r=4`` they have no padding and no gaps."""
+    x, masks = random_t3(rng, SHAPE, stack, n=5, r=r, tucker_ranks=np.array([3, 4, 3]), tt_ranks=np.array([2, 4, 4, 3]), junk=junk)
+    return orthogonal_t3(x, masks, toward=0).supercores, masks.data
 
 
 def assert_exact(cores, masks, new_cores, new_masks, c=()):
@@ -82,61 +80,76 @@ class TestUt3svd(unittest.TestCase):
 
     def test_without_caps(self):
         """The same tensor, left-orthogonal, with the singular values and the ranks of its unfoldings. The boundary legs keep their slots."""
-        cores, masks = stacked_t3(self.rng)
-        y, y_masks, ss_tucker, ss_tt = ut3_svd.ut3svd(cores, SHAPE, masks)
-        np.testing.assert_array_equal(y_masks[1][[0, -1]], masks[1][[0, -1]])
-        for c in range(2):
-            assert_exact(cores, masks, y, y_masks, (c,))
-            for ss, mask, expected in zip((ss_tucker, ss_tt), y_masks, singular_values(open_dense(cores, masks, (c,)))):
-                for i, s in enumerate(expected):
-                    assert_close(ss[i, c][mask[i, c]], s[:rank(s)])
+        one, one_masks = random_t3(self.rng, SHAPE, n=6, r=6, tucker_ranks=[5, 3, 4], tt_ranks=[2, 4, 5, 3])
+        many, many_masks = random_t3(self.rng, SHAPE, (2, 3), n=6, r=6, **TWO_AXES)
+        for name, (cores, masks) in [('a stack of different ranks', stacked_t3(self.rng)), ('no stack', (one.supercores, one_masks.data)),
+                                     ('two stack axes', (many.supercores, many_masks.data))]:
+            y, y_masks, ss_tucker, ss_tt = ut3_svd.ut3svd(cores, SHAPE, masks)
+            np.testing.assert_array_equal(y_masks[1][[0, -1]], masks[1][[0, -1]])
+            for c in np.ndindex(*masks[0].shape[1:-1]):
+                with self.subTest(name, element=c):
+                    assert_exact(cores, masks, y, y_masks, c)
+                    for ss, mask, expected in zip((ss_tucker, ss_tt), y_masks, singular_values(open_dense(cores, masks, c))):
+                        for i, s in enumerate(expected):
+                            assert_close(ss[(i,) + c][mask[(i,) + c]], s[:rank(s)])
 
     def test_assume_orthogonal(self):
         """On right-orthogonal cores the result is as exact without the first sweep, gaps between the real slots included."""
-        cores, masks = right_orthogonal_t3(self.rng, r=6)
-        y, y_masks, _, ss_tt = ut3_svd.ut3svd(cores, SHAPE, masks, assume_orthogonal=True)
-        assert_exact(cores, masks, y, y_masks)
-        for ss, mask, s in zip(ss_tt, y_masks[1], singular_values(open_dense(cores, masks))[1]):
-            assert_close(ss[mask], s[:rank(s)])
+        for stack in [(), (2, 3)]:
+            cores, masks = right_orthogonal_t3(self.rng, r=6, stack=stack)
+            y, y_masks, _, ss_tt = ut3_svd.ut3svd(cores, SHAPE, masks, assume_orthogonal=True)
+            for c in np.ndindex(*stack):
+                with self.subTest(stack=stack, element=c):
+                    assert_exact(cores, masks, y, y_masks, c)
+                    for i, s in enumerate(singular_values(open_dense(cores, masks, c))[1]):
+                        assert_close(ss_tt[(i,) + c][y_masks[1][(i,) + c]], s[:rank(s)])
 
     def test_truncation_bounds(self):
         """With caps on many edges, the ranks are at most the caps, and the error is at least the largest tail that one cap forces (Eckart-Young) and at
         most the root of the sum of the squares of all of them (docs/contributor/t3svd_verification.md, section 1; what a step discards for a cap lies
         beyond that cap)."""
-        cores, masks = stacked_t3(self.rng)
-        caps = np.array([[2, 1], [2, 3], [3, 2], [2, 1], [3, 2]])                   # the modes, then the inner bonds, for each element
-        y, y_masks, _, _ = ut3_svd.ut3svd(cores, SHAPE, masks, max_tucker_ranks=caps[:3], max_tt_ranks=(None, caps[3], caps[4], None))
-        for c in range(2):
-            with self.subTest(element=c):
-                T, S = open_dense(cores, masks, (c,)), open_dense(y, y_masks, (c,))
-                assert_left_orthogonal(y, y_masks, (c,))
-                self.assertTrue(np.all(np.concatenate([y_masks[0], y_masks[1][1:-1]])[:, c].sum(axis=-1) <= caps[:, c]))
-                s_tucker, s_tt = singular_values(T)
-                tails = [tail(s, cap) for s, cap in zip(s_tucker + s_tt[1:-1], caps[:, c])]
-                error, room = np.linalg.norm(S - T), 1e-9 * np.linalg.norm(T)
-                self.assertGreater(max(tails), 0.01 * np.linalg.norm(T))             # the caps do truncate
-                self.assertGreaterEqual(error, max(tails) - room)
-                self.assertLessEqual(error, np.linalg.norm(tails) + room)
+        (B, G), (mn, mr) = stacked_t3(self.rng)
+        both = np.array([[2, 1], [2, 3], [3, 2], [2, 1], [3, 2]])                   # the modes, then the inner bonds, for each element
+        for stack, cores, masks, caps in [((2,), (B, G), (mn, mr), both),
+                                          ((), (B[:, 0], G[:, 0]), (mn[:, 0], mr[:, 0]), both[:, 0])]:           # the first element alone
+            y, y_masks, _, _ = ut3_svd.ut3svd(cores, SHAPE, masks, max_tucker_ranks=caps[:3], max_tt_ranks=(None, caps[3], caps[4], None))
+            for c in np.ndindex(*stack):
+                with self.subTest(stack=stack, element=c):
+                    i = (slice(None),) + c
+                    T, S = open_dense(cores, masks, c), open_dense(y, y_masks, c)
+                    assert_left_orthogonal(y, y_masks, c)
+                    new_ranks = np.concatenate([y_masks[0][i].sum(axis=-1), y_masks[1][i].sum(axis=-1)[1:-1]])
+                    self.assertTrue(np.all(new_ranks <= caps[i]))
+                    s_tucker, s_tt = singular_values(T)
+                    tails = [tail(s, cap) for s, cap in zip(s_tucker + s_tt[1:-1], caps[i])]
+                    error, room = np.linalg.norm(S - T), 1e-9 * np.linalg.norm(T)
+                    self.assertGreater(max(tails), 0.01 * np.linalg.norm(T))         # the caps do truncate
+                    self.assertGreaterEqual(error, max(tails) - room)
+                    self.assertLessEqual(error, np.linalg.norm(tails) + room)
 
     def test_sharing(self):
         """Modes 0 and 2 share one Tucker factor. It stays shared, and its singular values are those of ``[T_(0) | T_(2)]``, the two unfoldings side by
         side (docs/sharing.md). Capped at ``k`` alone, it makes an error between their tail over ``sqrt(2)`` and their tail: ``[S_(0) | S_(2)]`` has rank
         ``k`` and is ``sqrt(2)`` times the error away; and projecting both modes makes an error whose square is at most the sum of the squares for each."""
         shape = (5, 6, 5)
-        x, masks = random_t3(self.rng, shape, tucker_ranks=4, tt_ranks=np.array([2, 4, 3, 3]))         # every Tucker slot is real
-        cores, masks = (x.tucker_supercore[[0, 1, 0]], x.tt_supercore), masks.data
-        T = open_dense(cores, masks, shape=shape)
-        s = np.linalg.svd(np.concatenate([np.moveaxis(T, i, 0).reshape(5, -1) for i in (1, 3)], axis=1), compute_uv=False)
-        for cap, k in [(None, rank(s)), (2, 2)]:
-            with self.subTest(cap=cap):
+        for stack in [(), (2, 3)]:
+            x, masks = random_t3(self.rng, shape, stack, tucker_ranks=4, tt_ranks=np.array([2, 4, 3, 3]))         # every Tucker slot is real
+            cores, masks = (x.tucker_supercore[[0, 1, 0]], x.tt_supercore), masks.data
+            for cap in (None, 2):
                 y, y_masks, ss_tucker, _ = ut3_svd.ut3svd(cores, shape, masks, max_tucker_ranks=(cap, None, cap), sharing=(0, 1, 0))
-                assert_left_orthogonal(y, y_masks, shape=shape)
-                assert_close(y[0][2][y_masks[0][2], :5], y[0][0][y_masks[0][0], :5])
-                for i in (0, 2):
-                    assert_close(ss_tucker[i][y_masks[0][i]], s[:k])
-                error, room = np.linalg.norm(open_dense(y, y_masks, shape=shape) - T), 1e-9 * np.linalg.norm(T)
-                self.assertGreaterEqual(error, tail(s, k) / np.sqrt(2) - room)
-                self.assertLessEqual(error, tail(s, k) + room)
+                for c in np.ndindex(*stack):
+                    with self.subTest(cap=cap, stack=stack, element=c):
+                        T = open_dense(cores, masks, c, shape)
+                        s = np.linalg.svd(np.concatenate([np.moveaxis(T, i, 0).reshape(5, -1) for i in (1, 3)], axis=1), compute_uv=False)
+                        k = rank(s) if cap is None else cap
+                        assert_left_orthogonal(y, y_masks, c, shape)
+                        first, _, last = real_blocks(ut3.UT3Supercores(*y, shape), ut3.UT3Masks(*y_masks), c)[0]
+                        assert_close(last, first)
+                        for i in (0, 2):
+                            assert_close(ss_tucker[(i,) + c][y_masks[0][(i,) + c]], s[:k])
+                        error, room = np.linalg.norm(open_dense(y, y_masks, c, shape) - T), 1e-9 * np.linalg.norm(T)
+                        self.assertGreaterEqual(error, tail(s, k) / np.sqrt(2) - room)
+                        self.assertLessEqual(error, tail(s, k) + room)
 
     def test_structural_refusals(self):
         x, masks = random_t3(self.rng, (5, 6, 5), (2,), tucker_ranks=4)              # every Tucker slot is real

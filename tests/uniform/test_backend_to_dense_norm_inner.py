@@ -10,13 +10,19 @@ slot ``a`` of the left boundary leg and slot ``b`` of the right one:
 - ``ut3_to_dense`` is ``sum_ab u_a T_ab v_b``, or keeps ``a`` or ``b`` as an axis;
 - ``ut3_norm`` is the root of the sum of the squares of that array;
 - ``ut3_inner`` is ``sum_abpq L_ap R_bq <X_ab, Y_pq>``.
+
+And the functions these are made of: ``ut3_inner_product`` is the plain form of ``ut3_inner``, ``ut3_zipper_boundary`` the matrix ``L`` or ``R`` that a
+boundary argument stands for, ``ut3_norm_orthogonalized`` the norm of a T3 that is left-orthogonal already, and ``ut3_even_out`` the same tensor with
+cores of nearly one norm.
 """
 import unittest
 
 import numpy as np
 
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.algebra.ut3_linalg import ut3_inner, ut3_norm
+from t3toolbox.backend.algebra.ut3_linalg import (ut3_even_out, ut3_inner, ut3_inner_product, ut3_norm, ut3_norm_orthogonalized,
+                                                  ut3_zipper_boundary)
 import _uniform_reference as ref
 from _uniform_reference import assert_close
 
@@ -57,6 +63,42 @@ def scaled(x, factors):
     return x.tucker_supercore, G
 
 
+def inner_products(rng):
+    """``(name, x, y, expected, scale)``: two T3s for each input, with ``sum(X * Y)`` for each element of the stack. The widths of the Tucker edges and
+    of the bonds of x and y differ. ``scale`` is the size of ``|X| |Y|``, since an inner product can be small by cancellation."""
+    for name, options in INPUTS.items():
+        x = random_t3(rng, **options)
+        y = random_t3(rng, shape=x.shape, stack=x.stack_shape, n=3, r=6, N=x.N)
+        X, Y = ref.dense(x, None), ref.dense(y, None)
+        stack = x.stack_shape
+        yield name, x, y, np.sum(X * Y, axis=tuple(range(len(stack), X.ndim))), np.max(dense_norm(X, stack) * dense_norm(Y, stack))
+
+
+def inner_products_with_boundaries(rng):
+    """``(name, x, y, left, right, expected, scale)``: each form of the two boundary arguments, without a stack and in one, with
+    ``sum_abpq L_ap R_bq <X_ab, Y_pq>`` for each element."""
+    matrix = lambda *shape: rng.standard_normal(shape)
+    for C in [(), (2, 3)]:
+        for name, shape, ry, left, right in [('left matrix', (4, 5, 6), 6, matrix(5, 6), 'ones'),
+                                             ('right matrix', (4, 5, 6), 4, 'ones', matrix(5, 4)),
+                                             ('a square matrix for each element', (4, 5, 6), 5, matrix(*C, 5, 5), matrix(*C, 5, 5)),
+                                             ('two matrices, one mode', (4,), 6, matrix(5, 6), matrix(5, 6)),
+                                             ('left open', (4, 5, 6), 5, 'open', 'ones'),
+                                             ('right open', (4, 5, 6), 5, 'ones', 'open'),
+                                             ('both open', (4, 5, 6), 5, 'open', 'open'),
+                                             ('open and a matrix', (4, 5, 6), 5, 'open', matrix(5, 5))]:
+            x = random_t3(rng, shape=shape, stack=C, r=5)
+            y = random_t3(rng, shape=shape, stack=C, n=3, r=ry, N=x.N)
+            words = {'ones': np.ones((5, ry)), 'open': np.eye(5, ry)}
+            L, R = (np.broadcast_to(words[b] if isinstance(b, str) else b, C + (5, ry)) for b in (left, right))
+            expected, scale = np.zeros(C), 0.0
+            for c in np.ndindex(*C):
+                X, Y = (ref.dense_element(z, None, c, 'open', 'open').reshape(z.r, -1, z.r) for z in (x, y))        # all modes as one axis, m
+                expected[c] = np.einsum('amb,ap,bq,pmq->', X, L[c], R[c], Y)
+                scale = max(scale, np.linalg.norm(X) * np.linalg.norm(Y))
+            yield '%s, C = %s' % (name, C), x, y, left, right, expected, scale
+
+
 class TestUt3ToDense(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(0)
@@ -71,14 +113,15 @@ class TestUt3ToDense(unittest.TestCase):
 
     def test_boundary_legs(self):
         """Each leg is closed with ones, with a vector for all elements or one for each, or is an axis over its r slots."""
-        x = random_t3(self.rng, stack=(2, 3))
-        a, a_C, b_C = self.rng.standard_normal(x.r), self.rng.standard_normal((2, 3, x.r)), self.rng.standard_normal((2, 3, x.r))
-        for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C),
-                                  ('left open', 'open', a), ('right open', a_C, 'open'), ('both open', 'open', 'open')]:
-            with self.subTest(name):
-                X = ut3_to_dense(x.supercores, x.shape, left, right)
-                for c in np.ndindex(2, 3):
-                    assert_close(X[c], ref.dense_element(x, None, c, at(left, c), at(right, c)))
+        for C in [(), (2, 3)]:
+            x = random_t3(self.rng, stack=C)
+            a, a_C, b_C = self.rng.standard_normal(x.r), self.rng.standard_normal(C + (x.r,)), self.rng.standard_normal(C + (x.r,))
+            for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C),
+                                      ('left open', 'open', a), ('right open', a_C, 'open'), ('both open', 'open', 'open')]:
+                with self.subTest(name, C=C):
+                    X = ut3_to_dense(x.supercores, x.shape, left, right)
+                    for c in np.ndindex(*C):
+                        assert_close(X[c], ref.dense_element(x, None, c, at(left, c), at(right, c)))
 
     def test_refuses_a_vector_of_another_width(self):
         """A closing vector has an entry for each of the r slots."""
@@ -110,16 +153,17 @@ class TestUt3Norm(unittest.TestCase):
 
     def test_boundary_legs(self):
         """The norm of the tensor whose legs are closed or open as given; an open leg is one more axis."""
-        x = random_t3(self.rng, stack=(2, 3))
-        a, a_C, b_C = self.rng.standard_normal(x.r), self.rng.standard_normal((2, 3, x.r)), self.rng.standard_normal((2, 3, x.r))
-        for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C),
-                                  ('left open', 'open', a), ('right open', a_C, 'open'), ('both open', 'open', 'open')]:
-            expected = np.zeros((2, 3))
-            for c in np.ndindex(2, 3):
-                expected[c] = np.linalg.norm(ref.dense_element(x, None, c, at(left, c), at(right, c)))
-            for orthogonalize in (True, False):
-                with self.subTest(name, use_orthogonalization=orthogonalize):
-                    assert_close(ut3_norm(x.supercores, x.shape, left, right, use_orthogonalization=orthogonalize), expected)
+        for C in [(), (2, 3)]:
+            x = random_t3(self.rng, stack=C)
+            a, a_C, b_C = self.rng.standard_normal(x.r), self.rng.standard_normal(C + (x.r,)), self.rng.standard_normal(C + (x.r,))
+            for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C),
+                                      ('left open', 'open', a), ('right open', a_C, 'open'), ('both open', 'open', 'open')]:
+                expected = np.zeros(C)
+                for c in np.ndindex(*C):
+                    expected[c] = np.linalg.norm(ref.dense_element(x, None, c, at(left, c), at(right, c)))
+                for orthogonalize in (True, False):
+                    with self.subTest(name, C=C, use_orthogonalization=orthogonalize):
+                        assert_close(ut3_norm(x.supercores, x.shape, left, right, use_orthogonalization=orthogonalize), expected)
 
     def test_zero_cores(self):
         """Masking leaves zero blocks: an element whose bond is all zeros has norm 0, and the element beside it keeps its own."""
@@ -166,19 +210,87 @@ class TestUt3Norm(unittest.TestCase):
         assert_close(ut3_norm(scaled(x, (1e200, 1e200, 1e-300)), x.shape) / 1e100, dense_norm(ref.dense(x, None), ()))
 
 
+class TestUt3NormOrthogonalized(unittest.TestCase):
+    def test_definition(self):
+        """For a left-orthogonal T3: the norm of the tensor with both boundary legs open, for each element of the stack."""
+        rng = np.random.default_rng(3)
+        for name, options in [('no stack', dict()), ('two stack axes', dict(stack=(2, 3))), ('one mode', dict(shape=(4,), stack=(2,)))]:
+            with self.subTest(name):
+                x = random_t3(rng, **options)
+                x = ref.orthogonal_t3(x, None, toward=x.d - 1)
+                expected = np.zeros(x.stack_shape)
+                for c in np.ndindex(*x.stack_shape):
+                    expected[c] = np.linalg.norm(ref.dense_element(x, None, c, 'open', 'open'))
+                assert_close(ut3_norm_orthogonalized(x.supercores), expected)
+
+
+class TestUt3EvenOut(unittest.TestCase):
+    def test_definition(self):
+        """The same tensor, its legs open, and in each element of the stack the norms of the 2d cores within a factor 8 of one another: the exponents are
+        rounded, which leaves a Tucker core within sqrt(2) of the geometric mean and a TT core within 2 sqrt(2). The cores given differ by 1e5 and more."""
+        rng = np.random.default_rng(4)
+        for name, options in [('no stack', dict()), ('two stack axes', dict(stack=(2, 3))), ('one mode', dict(shape=(4,), stack=(2,)))]:
+            x = random_t3(rng, **options)
+            large = 10.0 ** rng.uniform(3, 6, x.stack_shape + (1, 1))           # for the Tucker cores, another number for each element
+            x = ut3.UT3Supercores(large * x.tucker_supercore, x.tt_supercore / large[..., None], x.shape)
+            y = ut3.UT3Supercores(*ut3_even_out(x.supercores, x.shape), x.shape)
+            for c in np.ndindex(*x.stack_shape):
+                with self.subTest(name, element=c):
+                    assert_close(ref.dense_element(y, None, c, 'open', 'open'), ref.dense_element(x, None, c, 'open', 'open'))
+                    tucker_cores, tt_cores = ref.real_blocks(y, None, c)
+                    norms = [np.linalg.norm(A) for A in tucker_cores + tt_cores]
+                    self.assertLess(max(norms) / min(norms), 8.0)
+
+
+class TestUt3ZipperBoundary(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(5)
+        self.like = np.zeros(())                                                # a numpy array, so the matrix is one
+
+    def test_definition(self):
+        """The matrix between slot a of the leg of x and slot p of that of y, for each element of the stack: ones, the identity for an open leg, or the
+        matrix given, one for all elements or one for each."""
+        for C in [(), (2, 3)]:
+            M, M_C = self.rng.standard_normal((4, 5)), self.rng.standard_normal(C + (4, 5))
+            for name, boundary, ry, expected in [('ones', 'ones', 5, np.ones((4, 5))), ('open', 'open', 4, np.eye(4)), ('one matrix', M, 5, M),
+                                                 ('one for each element', M_C, 5, M_C)]:
+                for side in ('left', 'right'):
+                    with self.subTest(name, C=C, side=side):
+                        assert_close(ut3_zipper_boundary(boundary, C, 4, ry, side, self.like), np.broadcast_to(expected, C + (4, ry)))
+
+    def test_refuses_what_does_not_fit(self):
+        """An open leg needs one width, and a matrix has the widths of the two legs and no stack or that of the T3s. The error names the side."""
+        for name, C, boundary in [('open', (2, 3), 'open'), ('turned', (2, 3), np.ones((5, 4))), ('part of the stack', (2, 3), np.ones((3, 4, 5))),
+                                  ('turned, no stack', (), np.ones((5, 4))), ('a stack that is not there', (), np.ones((2, 4, 5)))]:
+            for side in ('left', 'right'):
+                with self.subTest(name, side=side), self.assertRaisesRegex(ValueError, 'ut3_zipper_boundary'):
+                    ut3_zipper_boundary(boundary, C, 4, 5, side, self.like)
+
+
+class TestUt3InnerProduct(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(6)
+
+    def test_definition(self):
+        """sum(X * Y) for each element of the stack."""
+        for name, x, y, expected, scale in inner_products(self.rng):
+            with self.subTest(name):
+                assert_close(ut3_inner_product(x.supercores, y.supercores, x.shape), expected, scale=scale)
+
+    def test_boundary_legs(self):
+        """sum_abpq L_ap R_bq <X_ab, Y_pq>, with each form of L and R."""
+        for name, x, y, left, right, expected, scale in inner_products_with_boundaries(self.rng):
+            with self.subTest(name):
+                assert_close(ut3_inner_product(x.supercores, y.supercores, x.shape, left, right), expected, scale=scale)
+
+
 class TestUt3Inner(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(2)
 
     def test_definition(self):
         """sum(X * Y) for each element of the stack, by either algorithm; the widths of the Tucker edges and of the bonds of x and y differ."""
-        for name, options in INPUTS.items():
-            x = random_t3(self.rng, **options)
-            y = random_t3(self.rng, shape=x.shape, stack=x.stack_shape, n=3, r=6, N=x.N)
-            X, Y = ref.dense(x, None), ref.dense(y, None)
-            stack = x.stack_shape
-            expected = np.sum(X * Y, axis=tuple(range(len(stack), X.ndim)))
-            scale = np.max(dense_norm(X, stack) * dense_norm(Y, stack))        # an inner product can be small by cancellation
+        for name, x, y, expected, scale in inner_products(self.rng):
             for orthogonalize in (True, False):
                 with self.subTest(name, use_orthogonalization=orthogonalize):
                     value = ut3_inner(x.supercores, y.supercores, x.shape, use_orthogonalization=orthogonalize)
@@ -186,26 +298,11 @@ class TestUt3Inner(unittest.TestCase):
 
     def test_boundary_legs(self):
         """sum_abpq L_ap R_bq <X_ab, Y_pq>: a matrix as given, 'ones' the matrix of ones, 'open' the identity, which needs one width."""
-        matrix = lambda *shape: self.rng.standard_normal(shape)
-        for name, shape, ry, left, right in [('left matrix', (4, 5, 6), 6, matrix(5, 6), 'ones'),
-                                             ('right matrix', (4, 5, 6), 4, 'ones', matrix(5, 4)),
-                                             ('a square matrix for each element', (4, 5, 6), 5, matrix(2, 3, 5, 5), matrix(2, 3, 5, 5)),
-                                             ('two matrices, one mode', (4,), 6, matrix(5, 6), matrix(5, 6)),
-                                             ('left open', (4, 5, 6), 5, 'open', 'ones'),
-                                             ('right open', (4, 5, 6), 5, 'ones', 'open'),
-                                             ('both open', (4, 5, 6), 5, 'open', 'open'),
-                                             ('open and a matrix', (4, 5, 6), 5, 'open', matrix(5, 5))]:
-            x = random_t3(self.rng, shape=shape, stack=(2, 3), r=5)
-            y = random_t3(self.rng, shape=shape, stack=(2, 3), n=3, r=ry, N=x.N)
-            words = {'ones': np.ones((5, ry)), 'open': np.eye(5, ry)}
-            L, R = (np.broadcast_to(words[b] if isinstance(b, str) else b, (2, 3, 5, ry)) for b in (left, right))
-            expected = np.zeros((2, 3))
-            for c in np.ndindex(2, 3):
-                X, Y = (ref.dense_element(z, None, c, 'open', 'open').reshape(z.r, -1, z.r) for z in (x, y))        # all modes as one axis, m
-                expected[c] = np.einsum('amb,ap,bq,pmq->', X, L[c], R[c], Y)
+        for name, x, y, left, right, expected, scale in inner_products_with_boundaries(self.rng):
             for orthogonalize in (True, False):
                 with self.subTest(name, use_orthogonalization=orthogonalize):
-                    assert_close(ut3_inner(x.supercores, y.supercores, x.shape, left, right, use_orthogonalization=orthogonalize), expected)
+                    value = ut3_inner(x.supercores, y.supercores, x.shape, left, right, use_orthogonalization=orthogonalize)
+                    assert_close(value, expected, scale=scale)
 
     def test_accurate_under_cancellation(self):
         """By default <x, x> = |x|^2 also where x = A - B is so small that |x|^2 is below eps |A|^2, the error of a plain contraction."""

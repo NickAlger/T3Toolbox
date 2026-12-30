@@ -455,14 +455,16 @@ class TestUT3FrameMasks(unittest.TestCase):
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_to_jax_and_to_numpy(self):
         """The same entries on the other library."""
-        masks = ut3.UT3FrameMasks(*self.random_arrays((2,)))
-        on_jax = masks.to_jax()
-        back = on_jax.to_numpy()
-        for other in (on_jax, back):
-            for m, expected in zip(other.data, masks.data):
-                np.testing.assert_array_equal(m, expected)
-        self.assertNotIn(np.ndarray, [type(m) for m in on_jax.data])
-        self.assertEqual([type(m) for m in back.data], [np.ndarray] * 4)
+        for stack in [(), (2, 3)]:
+            with self.subTest(stack=stack):
+                masks = ut3.UT3FrameMasks(*self.random_arrays(stack))
+                on_jax = masks.to_jax()
+                back = on_jax.to_numpy()
+                for other in (on_jax, back):
+                    for m, expected in zip(other.data, masks.data):
+                        np.testing.assert_array_equal(m, expected)
+                self.assertNotIn(np.ndarray, [type(m) for m in on_jax.data])
+                self.assertEqual([type(m) for m in back.data], [np.ndarray] * 4)
 
 
 class TestFrameApplyMasks(unittest.TestCase):

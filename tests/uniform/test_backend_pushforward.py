@@ -6,7 +6,8 @@
 ``ut3_pushforward`` takes no masks and no mode sizes, so every entry of the arrays is real, and the tensor has mode size ``N`` in every mode. It is linear
 in each of the ``2 d`` cores, so its derivative as they move along ``(dB, dG)`` is, by the product rule, the sum of the ``2 d`` tensors that have one
 core replaced by its direction. The result is a chain of twice the ranks. With its legs closed by ``(a, 0)`` and ``(0, b)`` it is that derivative, with
-the legs of the T3 closed by ``a`` and ``b``. Here the zeros matter: without masks both halves of a leg are real.
+the legs of the T3 closed by ``a`` and ``b``. Here the zeros matter: without masks both halves of a leg are real. ``ut3_fixed_environment`` puts ``(a, 0)``
+and ``(0, b)`` into the chain, for blocks of any two widths: closed by ``a`` and ``b`` it is what the chain closed by those was.
 
 As in the frontend's tests, the legs are closed with random vectors, which shows the claim for every slot of the legs.
 """
@@ -17,8 +18,8 @@ import numpy as np
 import t3toolbox.uniform as ut3
 import _uniform_reference as ref
 from _uniform_reference import assert_close
-from t3toolbox.backend.algebra.ut3_masking import ut3_pushforward_masks
-from t3toolbox.backend.algebra.ut3_operations import ut3_pushforward, ut3_pushforward_boundaries
+from t3toolbox.backend.algebra.ut3_masking import ut3_fixed_environment_masks, ut3_pushforward_masks
+from t3toolbox.backend.algebra.ut3_operations import ut3_fixed_environment, ut3_pushforward, ut3_pushforward_boundaries
 
 INPUTS = {                                                                      # d, the stack K of the directions, the stack C of the T3s
     'no stack':                    (3, (), ()),
@@ -181,6 +182,45 @@ class TestUt3PushforwardMasks(unittest.TestCase):
         for name, masks in [('number of bonds', (mn, mr[:3])), ('stack', (mn, mr[:, 0])), ('numbers', (mn.astype(float), mr))]:
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'ut3_pushforward_masks'):
                 ut3_pushforward_masks(masks)
+
+
+FIXED = {                                                                       # d, the stack S, the width of the first block
+    'no stack':       (3, (), 2),
+    'two stack axes': (3, (2, 3), 2),
+    'wide block':     (2, (2,), 4),
+    'one mode':       (1, (), 2),
+}
+
+
+class TestUt3FixedEnvironment(unittest.TestCase):
+    def test_definition(self):
+        """Closed by a and b, the chain closed by (a, 0) and (0, b). What is appended to a and b to fill the leg is junk."""
+        rng = np.random.default_rng(3)
+        for name, (d, S, width) in FIXED.items():
+            with self.subTest(name):
+                cores = random_cores(rng, d, S)                                 # the legs have 5 slots
+                a, b = rng.standard_normal((2,) + S + (5,))
+                left, right = np.zeros(S + (5,)), np.zeros(S + (5,))
+                left[..., :width], right[..., width:] = a[..., :width], b[..., :5 - width]
+                new = ut3_fixed_environment(cores, width)
+                self.assertEqual([A.shape for A in new], [A.shape for A in cores])
+                assert_close(dense(new, a, b), dense(cores, left, right))
+
+
+class TestUt3FixedEnvironmentMasks(unittest.TestCase):
+    def test_definition(self):
+        """The left leg has the real slots of its first block, and the right leg those of its second, from slot 0 on. No other is real there, and the other
+        edges stay."""
+        rng = np.random.default_rng(4)
+        for name, (d, S, width) in FIXED.items():
+            with self.subTest(name):
+                mn, mr = ref.random_masks(rng, d, S, 3), ref.random_masks(rng, d + 1, S, 5)
+                new_n, new_r = ut3_fixed_environment_masks((mn, mr), width)
+                expected = mr.copy()
+                expected[[0, -1]] = False
+                expected[0][..., :width], expected[-1][..., :5 - width] = mr[0][..., :width], mr[-1][..., width:]
+                np.testing.assert_array_equal(new_n, mn)
+                np.testing.assert_array_equal(new_r, expected)
 
 
 if __name__ == '__main__':

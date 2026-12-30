@@ -26,7 +26,10 @@ INPUTS = {
     'a bond of rank 0 in element 0': dict(stack=(2,), tt_ranks=np.array([[2, 2], [0, 3], [3, 2], [3, 1]])),
 }
 
-UNEVEN_LEGS = (np.array([[2, 3, 1], [4, 2, 3]]), np.array([[3, 1, 2], [2, 4, 1]]))      # the ranks of the two legs, for each element of a stack (2, 3)
+LEGS = {                                    # each stack with the ranks of the two legs, one for each element
+    ():     (2, 3),
+    (2, 3): (np.array([[2, 3, 1], [4, 2, 3]]), np.array([[3, 1, 2], [2, 4, 1]])),
+}
 
 
 def at(boundary, c):
@@ -52,11 +55,12 @@ class TestToDense(unittest.TestCase):
 
     def test_boundary_legs(self):
         """Each leg is closed with ones, or with a vector, one for all elements or one for each."""
-        x, masks = ref.random_t3(self.rng, stack=(2, 3), legs=UNEVEN_LEGS)
-        a, a_C, b_C = self.rng.standard_normal(x.r), self.rng.standard_normal((2, 3, x.r)), self.rng.standard_normal((2, 3, x.r))
-        for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C)]:
-            with self.subTest(name):
-                assert_close(ut3.to_dense(x, masks, left, right), ref.dense(x, masks, left, right))
+        for C, legs in LEGS.items():
+            x, masks = ref.random_t3(self.rng, stack=C, legs=legs)
+            a, a_C, b_C = self.rng.standard_normal(x.r), self.rng.standard_normal(C + (x.r,)), self.rng.standard_normal(C + (x.r,))
+            for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C)]:
+                with self.subTest(name, C=C):
+                    assert_close(ut3.to_dense(x, masks, left, right), ref.dense(x, masks, left, right))
 
     def test_open_legs(self):
         """An open leg is an axis over the leg's real slots, in the order of the slots: the left one before the modes, the right one after them."""
@@ -102,16 +106,17 @@ class TestNorm(unittest.TestCase):
 
     def test_boundary_legs(self):
         """The norm of the tensor whose legs are closed or open as given; an open leg is one more axis."""
-        x, masks = ref.random_t3(self.rng, stack=(2, 3), legs=UNEVEN_LEGS)
-        a, a_C, b_C = self.rng.standard_normal(x.r), self.rng.standard_normal((2, 3, x.r)), self.rng.standard_normal((2, 3, x.r))
-        for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C),
-                                  ('left open', 'open', a), ('right open', a_C, 'open'), ('both open', 'open', 'open')]:
-            expected = np.zeros((2, 3))
-            for c in np.ndindex(2, 3):
-                expected[c] = np.linalg.norm(ref.dense_element(x, masks, c, at(left, c), at(right, c)))
-            for orthogonalize in (True, False):
-                with self.subTest(name, use_orthogonalization=orthogonalize):
-                    assert_close(ut3.norm(x, masks, left, right, use_orthogonalization=orthogonalize), expected)
+        for C, legs in LEGS.items():
+            x, masks = ref.random_t3(self.rng, stack=C, legs=legs)
+            a, a_C, b_C = self.rng.standard_normal(x.r), self.rng.standard_normal(C + (x.r,)), self.rng.standard_normal(C + (x.r,))
+            for name, left, right in [('left vector', a, 'ones'), ('right vector', 'ones', a), ('a vector for each element', a_C, b_C),
+                                      ('left open', 'open', a), ('right open', a_C, 'open'), ('both open', 'open', 'open')]:
+                expected = np.zeros(C)
+                for c in np.ndindex(*C):
+                    expected[c] = np.linalg.norm(ref.dense_element(x, masks, c, at(left, c), at(right, c)))
+                for orthogonalize in (True, False):
+                    with self.subTest(name, C=C, use_orthogonalization=orthogonalize):
+                        assert_close(ut3.norm(x, masks, left, right, use_orthogonalization=orthogonalize), expected)
 
     def test_without_masks_every_slot_is_real(self):
         """masks=None: the norm of the whole supercores' tensor."""
@@ -155,23 +160,25 @@ class TestInner(unittest.TestCase):
 
     def test_boundary_legs(self):
         """inner = sum_abpq L_ap R_bq <X_ab, Y_pq>: a matrix as given, 'ones' the matrix of ones, 'open' the identity, slot k with slot k."""
-        x, x_masks = ref.random_t3(self.rng, stack=(2, 3), legs=UNEVEN_LEGS)
-        y, y_masks = ref.random_t3(self.rng, stack=(2, 3), n=3, r=6, N=9, junk=1.0)
-        y_masks = ref.with_legs_of(y_masks, x_masks)
-        matrix = {'ones': np.ones((x.r, y.r)), 'open': np.eye(x.r, y.r)}
-        M, M_C, P_C = (self.rng.standard_normal(stack + (x.r, y.r)) for stack in ((), (2, 3), (2, 3)))
-        for name, left, right in [('left matrix', M, 'ones'), ('right matrix', 'ones', M), ('a matrix for each element', M_C, P_C),
-                                  ('left open', 'open', 'ones'), ('right open', 'ones', 'open'), ('both open', 'open', 'open'),
-                                  ('open and a matrix', 'open', M)]:
-            L, R = (np.broadcast_to(matrix[b] if isinstance(b, str) else b, (2, 3, x.r, y.r)) for b in (left, right))
-            expected = np.zeros((2, 3))
-            for c in np.ndindex(2, 3):
-                X, Y = ref.dense_element(x, x_masks, c, 'open', 'open'), ref.dense_element(y, y_masks, c, 'open', 'open')
-                (_, mx), (_, my) = ref.element_masks(x, x_masks, c), ref.element_masks(y, y_masks, c)
-                expected[c] = np.einsum('aijkb,ap,bq,pijkq->', X, L[c][np.ix_(mx[0], my[0])], R[c][np.ix_(mx[-1], my[-1])], Y)
-            for orthogonalize in (True, False):
-                with self.subTest(name, use_orthogonalization=orthogonalize):
-                    assert_close(ut3.inner(x, y, x_masks, y_masks, left, right, use_orthogonalization=orthogonalize), expected)
+        for C, legs in LEGS.items():
+            x, x_masks = ref.random_t3(self.rng, stack=C, legs=legs)
+            y, y_masks = ref.random_t3(self.rng, stack=C, n=3, r=6, N=9, junk=1.0)
+            y_masks = ref.with_legs_of(y_masks, x_masks)
+            matrix = {'ones': np.ones((x.r, y.r)), 'open': np.eye(x.r, y.r)}
+            M, M_C, P_C = (self.rng.standard_normal(stack + (x.r, y.r)) for stack in ((), C, C))
+            for name, left, right in [('left matrix', M, 'ones'), ('right matrix', 'ones', M), ('a matrix for each element', M_C, P_C),
+                                      ('left open', 'open', 'ones'), ('right open', 'ones', 'open'), ('both open', 'open', 'open'),
+                                      ('open and a matrix', 'open', M)]:
+                L, R = (np.broadcast_to(matrix[b] if isinstance(b, str) else b, C + (x.r, y.r)) for b in (left, right))
+                expected, scale = np.zeros(C), 0.0                             # an inner product can be small by cancellation
+                for c in np.ndindex(*C):
+                    X, Y = ref.dense_element(x, x_masks, c, 'open', 'open'), ref.dense_element(y, y_masks, c, 'open', 'open')
+                    (_, mx), (_, my) = ref.element_masks(x, x_masks, c), ref.element_masks(y, y_masks, c)
+                    expected[c] = np.einsum('aijkb,ap,bq,pijkq->', X, L[c][np.ix_(mx[0], my[0])], R[c][np.ix_(mx[-1], my[-1])], Y)
+                    scale = max(scale, np.linalg.norm(X) * np.linalg.norm(Y))
+                for orthogonalize in (True, False):
+                    with self.subTest(name, C=C, use_orthogonalization=orthogonalize):
+                        assert_close(ut3.inner(x, y, x_masks, y_masks, left, right, use_orthogonalization=orthogonalize), expected, scale=scale)
 
     def test_symmetric(self):
         """inner(y, x) = inner(x, y) with the boundary matrices transposed, where one of the two has the wider arrays."""

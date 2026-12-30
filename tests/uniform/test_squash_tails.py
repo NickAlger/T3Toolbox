@@ -134,14 +134,15 @@ class TestSquashTails(unittest.TestCase):
 
     def test_open(self):
         """An open leg is still a leg of the tensor, whatever is done to the other."""
-        x, masks = ref.random_t3(self.rng, stack=(2, 3))
-        for left, right in closings(self.rng, x.stack_shape, x.r, x.r):
-            if not is_open(left) and not is_open(right):
-                continue
-            y, y_masks = ut3.squash_tails(x, masks, left, right)
-            for c in np.ndindex(*x.stack_shape):
-                with self.subTest(left=form(left), right=form(right), element=c):
-                    assert_close(ref.dense_element(y, y_masks, c, after(left), after(right)), ref.dense_element(x, masks, c, at(left, c), at(right, c)))
+        for stack in [(), (2, 3)]:
+            x, masks = ref.random_t3(self.rng, stack=stack)
+            for left, right in closings(self.rng, stack, x.r, x.r):
+                if not is_open(left) and not is_open(right):
+                    continue
+                y, y_masks = ut3.squash_tails(x, masks, left, right)
+                for c in np.ndindex(*stack):
+                    with self.subTest(left=form(left), right=form(right), element=c):
+                        assert_close(ref.dense_element(y, y_masks, c, after(left), after(right)), ref.dense_element(x, masks, c, at(left, c), at(right, c)))
 
     def test_default_is_ones(self):
         x, masks = ref.random_t3(self.rng, stack=(2,))

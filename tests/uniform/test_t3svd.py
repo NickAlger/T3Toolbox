@@ -53,6 +53,11 @@ def stacked_t3(rng):
                      tt_ranks=np.array([[2, 1], [4, 5], [5, 4], [3, 1]]))
 
 
+TWO_AXES = dict(                            # ranks for a stack (2, 3), other ones in each element. The tensor needs all of each boundary leg
+    tucker_ranks=np.array([[[5, 2, 3], [3, 2, 4]], [[3, 4, 2], [1, 3, 5]], [[4, 3, 2], [5, 4, 2]]]),
+    tt_ranks=np.array([[[2, 1, 3], [1, 2, 2]], [[4, 5, 3], [2, 4, 5]], [[5, 4, 2], [3, 2, 5]], [[3, 1, 2], [2, 3, 1]]]))
+
+
 SHARING, GROUP = ('a', 'b', 'a', 'a'), (0, 2, 3)
 
 
@@ -102,6 +107,8 @@ class TestT3svd(unittest.TestCase):
     def test_without_caps(self):
         """The same tensor, left-orthogonal, with the singular values and the ranks of its unfoldings."""
         for name, (x, masks) in [('a stack of different ranks', stacked_t3(self.rng)),
+                                 ('no stack', random_t3(self.rng, n=6, r=6, tucker_ranks=[5, 3, 4], tt_ranks=[2, 4, 5, 3])),
+                                 ('a stack of two axes', random_t3(self.rng, stack=(2, 3), n=6, r=6, **TWO_AXES)),
                                  ('a stack of two axes, all ranks 1', random_t3(self.rng, stack=(2, 3), tucker_ranks=1, tt_ranks=1)),
                                  ('one mode', random_t3(self.rng, (5,), tucker_ranks=3)),
                                  ('no padding', (random_t3(self.rng, N=6, junk=1.0)[0], None))]:

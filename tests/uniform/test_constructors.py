@@ -142,7 +142,7 @@ class TestRandn(unittest.TestCase):
 
     def test_every_real_slot_has_its_own_number(self):
         """No two are the same: within a core, between cores or over the stack."""
-        for name in ('the same ranks, stack', 'one for each stack element'):
+        for name in ('one for each edge', 'the same ranks, stack', 'one for each stack element'):
             shape, tucker_ranks, tt_ranks, stack = RANKS[name]
             with self.subTest(name):
                 x, masks = ut3.randn(shape, tucker_ranks, tt_ranks, stack)
@@ -152,16 +152,17 @@ class TestRandn(unittest.TestCase):
     def test_real_entries_are_standard_normal(self):
         """In each core. The fraction of ``m`` independent draws that are at most ``t`` is within ``e`` of the normal distribution function for
         all ``t`` at once, but for a chance of ``2 exp(-2 m e^2)`` (Dvoretzky, Kiefer and Wolfowitz, with the constant of Massart, Ann. Probab. 18,
-        1990): here below 1e-7 for a core."""
-        x, masks = ut3.randn(LARGE, (50, 60, 70), (12, 20, 15, 10), (2,))
-        entries = real_entries(x, masks)
-        for k in range(6):
-            numbers = np.sort(np.concatenate([entries[k], entries[6 + k]]))                    # core k of both elements of the stack
-            with self.subTest(core=k):
-                m = len(numbers)
-                self.assertGreater(m, 10000)
-                normal = np.array([(1 + math.erf(t / math.sqrt(2))) / 2 for t in numbers])
-                self.assertLess(np.abs(np.arange(1, m + 1) / m - normal).max(), 0.03)
+        1990): here 1e-7 for a core, where ``e`` is at most 0.04."""
+        for stack in [(), (2,)]:
+            x, masks = ut3.randn(LARGE, (50, 60, 70), (12, 20, 15, 10), stack)
+            entries = real_entries(x, masks)
+            for k in range(6):
+                numbers = np.sort(np.concatenate(entries[k::6]))                               # core k of every element of the stack
+                with self.subTest(stack=stack, core=k):
+                    m = len(numbers)
+                    self.assertGreater(m, 5300)
+                    normal = np.array([(1 + math.erf(t / math.sqrt(2))) / 2 for t in numbers])
+                    self.assertLess(np.abs(np.arange(1, m + 1) / m - normal).max(), math.sqrt(8.4 / m))
 
     def test_cores_are_uncorrelated(self):
         """Any two cores, of one element of the stack or of two. The sample correlation of 5000 independent pairs has standard deviation 0.014."""

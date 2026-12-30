@@ -44,14 +44,15 @@ class TestUt3RankAdjustmentSweep(unittest.TestCase):
         """The same tensor in the ranks it needs, orthogonal the other way round, with the boundary legs at their slots."""
         y, y_masks = ut3_svd.ut3_rank_adjustment_sweep(x.supercores, x.shape, masks.data, direction, sharing=sharing)
         np.testing.assert_array_equal(y_masks[1][[0, -1]], masks.tt_edge_mask[[0, -1]])
-        for c in range(2):
-            T = open_dense(x.supercores, x.shape, masks.data, (c,))
-            assert_close(open_dense(y, x.shape, y_masks, (c,)), T)
+        for c in np.ndindex(*x.stack_shape):
+            i = (slice(None),) + c
+            T = open_dense(x.supercores, x.shape, masks.data, c)
+            assert_close(open_dense(y, x.shape, y_masks, c), T)
             expected = needed_ranks(T, range(x.d) if sharing is None else sharing)
-            self.assertTrue(np.any(masks.tucker_ranks[:, c] > expected[0]) or np.any(masks.tt_ranks[:, c] > expected[1]))     # there was a surplus rank
+            self.assertTrue(np.any(masks.tucker_ranks[i] > expected[0]) or np.any(masks.tt_ranks[i] > expected[1]))           # there was a surplus rank
             for mask, needed in zip(y_masks, expected):
-                np.testing.assert_array_equal(mask[:, c].sum(axis=-1), needed)
-            tucker_cores, tt_cores = real_blocks(ut3.UT3Supercores(*y, x.shape), ut3.UT3Masks(*y_masks), (c,))
+                np.testing.assert_array_equal(mask[i].sum(axis=-1), needed)
+            tucker_cores, tt_cores = real_blocks(ut3.UT3Supercores(*y, x.shape), ut3.UT3Masks(*y_masks), c)
             for B in tucker_cores:
                 assert_close(B @ B.T, np.eye(B.shape[0]), scale=1.0)
             for G in tt_cores[1:] if direction == 'right_to_left' else tt_cores[:-1]:
@@ -65,9 +66,10 @@ class TestUt3RankAdjustmentSweep(unittest.TestCase):
         n = np.array([[4, 1, 2], [3, 4, 1]]).T                     # a row for each element; it needs (4, 1, 2) and (1, 2, 1)
         r = np.array([[2, 5, 4, 1], [1, 1, 4, 2]]).T               #                         it needs (2, 2, 2, 1) and (1, 1, 2, 2)
         for direction, step in DIRECTIONS:
-            with self.subTest(direction):
-                x, masks = random_t3(self.rng, (4, 5, 6)[::step], (2,), n=5, r=6, tucker_ranks=n[::step], tt_ranks=r[::step])
-                self.assert_minimal(orthogonal_t3(x, masks, toward=2 if step == 1 else 0), masks, direction)
+            for stack, n_, r_ in [((2,), n, r), ((), n[:, 0], r[:, 0])]:
+                with self.subTest(direction, stack=stack):
+                    x, masks = random_t3(self.rng, (4, 5, 6)[::step], stack, n=5, r=6, tucker_ranks=n_[::step], tt_ranks=r_[::step])
+                    self.assert_minimal(orthogonal_t3(x, masks, toward=2 if step == 1 else 0), masks, direction)
 
     def test_minimal_with_sharing(self):
         """The same with one factor for three of four modes, which stays shared. In element 0 it has rank 4, of which mode 0 alone could use 2; in element 1
@@ -95,17 +97,18 @@ class TestUt3RankAdjustmentSweep(unittest.TestCase):
     def test_same_tensor(self):
         """On any cores the tensor stays, in ranks that are no larger and arrays of the same shapes, where ``n`` is above ``N`` too. The
         Tucker ranks of modes 0 and 2 are above their size."""
-        x, masks = random_t3(self.rng, (4, 5, 4), (2, 3), n=7, tucker_ranks=[6, 3, 5], junk=1.0)
-        for sharing in (None, (0, 1, 0)):
-            z, z_masks = (x, masks) if sharing is None else tied(x, masks, sharing)
-            for direction, _ in DIRECTIONS:
-                with self.subTest(direction, sharing=sharing):
-                    y, y_masks = ut3_svd.ut3_rank_adjustment_sweep(z.supercores, z.shape, z_masks.data, direction, sharing=sharing)
-                    self.assertEqual([A.shape for A in y], [A.shape for A in z.supercores])
-                    for c in np.ndindex(2, 3):
-                        assert_close(open_dense(y, z.shape, y_masks, c), open_dense(z.supercores, z.shape, z_masks.data, c))
-                    for mask, old in zip(y_masks, z_masks.data):
-                        self.assertTrue(np.all(mask.sum(axis=-1) <= old.sum(axis=-1)))
+        for stack in [(), (2, 3)]:
+            x, masks = random_t3(self.rng, (4, 5, 4), stack, n=7, tucker_ranks=[6, 3, 5], junk=1.0)
+            for sharing in (None, (0, 1, 0)):
+                z, z_masks = (x, masks) if sharing is None else tied(x, masks, sharing)
+                for direction, _ in DIRECTIONS:
+                    with self.subTest(direction, stack=stack, sharing=sharing):
+                        y, y_masks = ut3_svd.ut3_rank_adjustment_sweep(z.supercores, z.shape, z_masks.data, direction, sharing=sharing)
+                        self.assertEqual([A.shape for A in y], [A.shape for A in z.supercores])
+                        for c in np.ndindex(*stack):
+                            assert_close(open_dense(y, z.shape, y_masks, c), open_dense(z.supercores, z.shape, z_masks.data, c))
+                        for mask, old in zip(y_masks, z_masks.data):
+                            self.assertTrue(np.all(mask.sum(axis=-1) <= old.sum(axis=-1)))
 
     def test_structural_refusals(self):
         """Another word for the direction, and a group whose modes differ in their real slots alone, or in their sizes alone."""

@@ -66,6 +66,7 @@ class TestMinimalRanks(unittest.TestCase):
         for name, (x, masks) in [('a stack', many_t3s(self.rng)),
                                  ('one mode', random_t3(self.rng, (5,), n=6, tucker_ranks=5, legs=(2, 2))),
                                  ('every slot real', (random_t3(self.rng, n=7, r=4, N=6, junk=1.0)[0], None)),
+                                 ('every slot real, a stack', (random_t3(self.rng, stack=(2, 3), n=7, r=4, N=6, junk=1.0)[0], None)),
                                  ('a bond of rank 0', random_t3(self.rng, tt_ranks=np.array([2, 3, 0, 3]))),
                                  ('a Tucker edge of rank 0', random_t3(self.rng, tucker_ranks=np.array([3, 0, 3])))]:
             with self.subTest(name):
@@ -147,12 +148,20 @@ class TestOversampledRanks(unittest.TestCase):
                         y, y_masks = tied(y, y_masks, sharing)
                     usable = needed_ranks(y, y_masks, sharing)
                     self.assertTrue(np.any(usable[0] < n) and (p == 0 or np.any(usable[0] > n)))        # some edges have surplus, some have room
-                    assert_ranks(ut3.oversampled_ranks(x, masks, p, sharing=sharing), (np.maximum(n, usable[0]), np.maximum(r, usable[1])))
+                    expected = np.maximum(n, usable[0]), np.maximum(r, usable[1])
+                    assert_ranks(ut3.oversampled_ranks(x, masks, p, sharing=sharing), expected)
+                    for e in range(4):                                               # and one T3 alone, without a stack
+                        i = (slice(None), 0, e)
+                        one, one_masks = ut3.UT3Supercores(x.tucker_supercore[i], x.tt_supercore[i], SHAPE), ut3.UT3Masks(*(m[i] for m in masks.data))
+                        assert_ranks(ut3.oversampled_ranks(one, one_masks, p, sharing=sharing), [ranks[i] for ranks in expected])
 
     def test_every_slot_real(self):
         """``masks=None``: the ranks are the widths, and the new ones are larger."""
-        x, _ = random_t3(self.rng, (4, 9, 9), n=3, r=2, tt_ranks=1)
-        assert_ranks(ut3.oversampled_ranks(x, None, 2), ([4, 5, 5], [2, 4, 4, 2]))
+        for stack in [(), (2, 3)]:
+            with self.subTest(stack=stack):
+                x, _ = random_t3(self.rng, (4, 9, 9), stack, n=3, r=2, tt_ranks=1)
+                everywhere = np.ones(stack, dtype=int)
+                assert_ranks(ut3.oversampled_ranks(x, None, 2), [np.multiply.outer(ranks, everywhere) for ranks in ([4, 5, 5], [2, 4, 4, 2])])
 
     def test_refusals(self):
         """The increment is not negative, and a group has one rank and one mode size."""
