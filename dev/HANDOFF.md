@@ -31,10 +31,16 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   chooses (none of it started): his answers to the open questions; the repairs that the expected failures hold; the ledger of what the older tests
   hold that no new file does; then the older tests and the old modules go, with his yes.
   **The repairs are done** (2026-12-30): the findings were gone through with the maintainer one by one and built; `dev/units/uniform_masks/tests/report_2026-12-30.html` says what was decided and what
-  changed, with seven decisions, which he answered the same day (a line at the top of the page says how), and four pieces of wording for contributor pages that still wait for him, and `tests/findings.md` there has every row with its state (129 rows, 22 open). Three expected failures are left, the norm through
+  changed, with seven decisions, four pieces of wording and seven open questions, all answered by him the same day and built (the page says how), and `tests/findings.md` there has every row with its state (129 rows, 18 open). Three expected failures are left, the norm through
   orthogonalization at extreme sizes, set aside by him. New with the repairs: the type language states that a stack is empty (`Spec(limitations='C=()')`, `docs/type_patterns.md` section 7); a census in
   CI counts which functions the suite calls with each block of axes empty and nonempty (`tools/signature_comments.py groups`); the tests of the uniform layer cover the stacks and the jets both ways.
-  Next: the ledger, then the removal of the older tests and the old modules, with his yes.
+  New with the answers to the open questions: every join of the uniform layer refuses pieces stored at different padded widths, and `widened` exists for every kind of piece; on a return the type language
+  states a property on condition of another, `P if x is Q`.
+  **What is left of the arc, in the order agreed with him** (2026-12-30): (1) the ledger of what the older tests hold that no new file does, by reading, test by test (started); (2) the examples and how-do-I pages that
+  run the old classes are converted, before the removal, since CI runs them; (3) the older tests and the old uniform code go, with his yes (the edge weights in `experimental/` stay: only their branch for the old
+  bundled classes goes); (4) the docs pages on the uniform layer are rewritten, and what `import t3toolbox` offers for it is decided with him; a page on cutting and joining, `docs/segments.md`, is being
+  drafted for him to read; (5) each open finding gets an end, release notes, the unit is archived, and `uniform-masks` is merged into `graded-messages` (not into `main`: the unit is one piece of the work on that
+  branch, and the next unit is chosen then).
   - The stacks `K` and `C` need another look from first principles (the maintainer, 2026-12-29, after findings 72 and 21): a unit of its own now, U30, `dev/units/stacking/`.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
