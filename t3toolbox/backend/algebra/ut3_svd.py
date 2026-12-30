@@ -202,8 +202,9 @@ def ut3_rank_adjustment_sweep(
     """A single lossless directional sweep that drops structurally-redundant ranks -- the uniform analog
     of ragged ``rank_adjustment_sweep`` (the minimization step; :py:func:`ut3svd` does not minimize).
 
-    ``'right_to_left'`` returns a **right-orthogonal** result; ``'left_to_right'`` a **left-orthogonal**
-    one. It is lossless on any input, and reaches the minimal ranks if the input is already orthogonal in the
+    If the Tucker cores of the input have orthonormal rows, ``'right_to_left'`` returns a **right-orthogonal** result and
+    ``'left_to_right'`` a **left-orthogonal** one. The sweep keeps orthonormal Tucker cores and does not make them: on another
+    input only the TT cores come out orthogonal. It is lossless on any input, and reaches the minimal ranks if the input is already orthogonal in the
     opposite direction -- a :py:func:`ut3svd` result is left-orthogonal, so ``'right_to_left'`` minimizes it.
     On another input it is a partial reduction, to the ranks the ragged sweep gives; compose both directions
     for a minimal result in a chosen gauge.
