@@ -19,7 +19,7 @@ import numpy as np
 
 import t3toolbox.safety as safety
 import t3toolbox.uniform as ut3
-from _uniform_reference import chain, dense_element, edge_ranks, edge_singular_values, random_t3, tied
+from _uniform_reference import assert_close, chain, dense_element, edge_ranks, edge_singular_values, random_t3, tied
 
 SHAPE, TUCKER_RANKS, TT_RANKS = (6, 7, 8), [3, 4, 3], [2, 3, 4, 3]       # every edge that can grow has room for 2 more, whichever others grow
 CAN_GROW = np.array([True, True, True, False, True, True, False])       # the Tucker edges, then the bonds with the two legs
@@ -104,10 +104,20 @@ class TestContinuationRanks(unittest.TestCase):
                                      usable(SHAPE, ranks_of(masks) + n_chunk * (CAN_GROW & (kappa < limit))))
 
     def test_an_edge_that_the_tensor_does_not_fill(self):
-        """Mode 1 has one rank more than ``T`` needs, so its ``kappa`` is infinite, and it does not grow when all others do."""
+        """Mode 1 has one rank more than ``T`` needs, so its last singular value is 0, and its ``kappa`` infinite: it is the worst edge, and all others grow. The
+        same in another basis at mode 1, where rounding may leave a tiny number in place of the 0."""
         x, masks = uneven_t3(self.rng)
-        x.tucker_supercore[1, np.flatnonzero(masks.tucker_edge_mask[1])[0]] = 0.0
-        self.assertEqual(ut3.continuation_ranks(x, masks, tau=1e20), usable(SHAPE, ranks_of(masks) + [1, 0, 1, 0, 1, 1, 0]))
+        real = np.flatnonzero(masks.tucker_edge_mask[1])
+        x.tucker_supercore[1, real[-1]] = 0.0
+        x.tt_supercore[1][:, real[-1]] = 0.0
+        y = type(x)(x.tucker_supercore.copy(), x.tt_supercore.copy(), SHAPE)
+        Q = np.linalg.qr(self.rng.standard_normal((4, 4)))[0]
+        y.tucker_supercore[1, real] = Q @ x.tucker_supercore[1, real]
+        y.tt_supercore[1][:, real] = np.einsum('mn,anb->amb', Q, x.tt_supercore[1][:, real])
+        assert_close(dense_element(y, masks), dense_element(x, masks))
+        for name, z in [('zero', x), ('rounding', y)]:
+            with self.subTest(name):
+                self.assertEqual(ut3.continuation_ranks(z, masks, tau=1.5), usable(SHAPE, ranks_of(masks) + [1, 0, 1, 0, 1, 1, 0]))
 
     def test_from_rank_one(self):
         """All edges grow, whatever ``max_grow`` allows: a Tucker rank and the bond next to it can only grow together."""
@@ -131,7 +141,7 @@ class TestContinuationRanks(unittest.TestCase):
         Here no edge may grow, so these ranks are what comes back.
 
         The last two singular values of one edge are small, and the tolerance is above each of them and below the norm of the two: one rank goes. Every other
-        singular value is far above it, so it does not matter in which order the edges are cut."""
+        singular value is far above it."""
         for edge, sharing, groups in [(1, None, ()), (5, None, ()), (0, (0, 1, 0), ((0, 2),))]:
             ranks = np.array([3, 4, 3, 2, 3, 4, 3])
             same = [0, 2] if sharing else [edge]                                         # the edges with this spectrum
@@ -153,6 +163,34 @@ class TestContinuationRanks(unittest.TestCase):
                     expected[same] = 4
                     new = ut3.continuation_ranks(x, masks, kappa_guard=1.0, rtol=rtol, atol=atol, sharing=sharing)
                     np.testing.assert_array_equal(np.concatenate(new), expected)
+
+    def test_every_edge_is_read_from_the_full_tensor(self):
+        """The tolerance takes ranks from most edges, and at each one the numerical rank and ``kappa`` are those of the singular values of ``T`` itself, whatever
+        is cut at the others. The legs are not cut."""
+        x, masks = random_t3(self.rng, SHAPE, n=7, r=7, tucker_ranks=[5, 6, 5], tt_ranks=[2, 5, 6, 3], junk=1.0)
+        for i in range(3):
+            real = np.flatnonzero(masks.tucker_edge_mask[i])
+            x.tucker_supercore[i, real] *= np.logspace(0, -2, len(real))[:, None]
+        ss = spectra(x, masks)
+        for rtol in (0.03, 0.05, 0.1):
+            ranks = np.array([sum(np.linalg.norm(s[k:]) >= rtol * np.linalg.norm(s) for k in range(len(s))) for s in ss])
+            ranks[[3, 6]] = 2, 3
+            self.assertGreater(np.sum(ranks < ranks_of(masks)), 3)
+            kappa = np.array([s[0] / s[k - 1] for s, k in zip(ss, ranks)])
+            in_order = np.sort(kappa[CAN_GROW])
+            with self.subTest('the ranks', rtol=rtol):
+                self.assertEqual(ut3.continuation_ranks(x, masks, kappa_guard=1.0, rtol=rtol), usable(SHAPE, ranks))
+            for k, cut in enumerate(np.sqrt(in_order[:-1] * in_order[1:]), start=1):
+                with self.subTest('the growth', rtol=rtol, k=k):
+                    self.assertEqual(ut3.continuation_ranks(x, masks, tau=in_order[-1] / cut, rtol=rtol), usable(SHAPE, ranks + (CAN_GROW & (kappa < cut))))
+
+    def test_numerical_ranks_of_zero(self):
+        """They are 1, though a tensor of zeros has no singular value above the tolerance. No edge may grow here, so they are what comes back."""
+        x, masks = random_t3(self.rng, SHAPE)
+        zero = type(x)(0.0 * x.tucker_supercore, 0.0 * x.tt_supercore, SHAPE)
+        for tolerance in (dict(rtol=0.1), dict(atol=0.1)):
+            with self.subTest(**tolerance):
+                self.assertEqual(ut3.continuation_ranks(zero, masks, kappa_guard=1.0, **tolerance), ((1, 1, 1), (2, 1, 1, 3)))
 
     def test_growth_from_numerical_ranks(self):
         """A T3 plus a perturbation of size 1e-7 that needs a rank more at mode 0 and at bond 2: with a tolerance between, its new ranks are those of the T3

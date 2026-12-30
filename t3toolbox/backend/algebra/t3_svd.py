@@ -74,6 +74,10 @@ def t3svd(
     ``t3_rank_adjustment_sweep(x, 'right_to_left')`` minimizes it; check with
     ``TuckerTensorTrain.has_minimal_ranks``. See ``docs/t3svd_minimal_ranks.md``.
 
+    After a truncation the singular values at an edge are those of the tensor as truncated so far in the sweep: the input's at the left leg, the
+    result's at the right one. So they are not the spectra of one tensor, and condition numbers taken from them depend on the direction of
+    the sweep. Rank continuation reads the spectra of the full tensor instead (:doc:`/rank_continuation`).
+
     ``assume_orthogonal=True`` skips the initial orthogonalization, asserting the input is already
     **right-orthogonal** (Tucker down-orthogonal + TT right-orthogonal -- the form the L->R sweep needs).
     **Not enforced** (verify with ``TuckerTensorTrain.is_right_orthogonal``). A left-orthogonal input must

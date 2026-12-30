@@ -5082,6 +5082,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Notes
         -----
+        After a truncation the singular values at an edge are those of the tensor as truncated so far in the sweep: the input's at
+        the left leg, the result's at the right one. So they are not the spectra of one tensor, and condition numbers taken from them
+        depend on the direction of the sweep. Rank continuation (:py:meth:`continuation_ranks`) reads the spectra of the full tensor instead.
+
         ``rtol``/``atol`` bound the truncation error at **each step** (each unfolding/matricization SVD
         truncation), **not** the overall error. The per-step errors accumulate in quadrature over the
         ``2d-1`` steps (``d-1`` TT unfoldings + ``d`` Tucker matricizations), so the realized error can
@@ -5353,12 +5357,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def continuation_ranks(
             self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing')],  # no stack: a limitation
 
-            tau:          float = 10.0,          # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
-            n_chunk:      int   = 1,             # rank increment added to each grown edge
-            kappa_guard:  float = 1e12,          # absolute safety cap: never grow an edge with kappa_i >= this
-            max_grow:     Optional[int] = None,  # cap on #edges grown per call (None = all eligible)
-            rtol:         Optional[float] = None,
-            atol:         Optional[float] = None,
+            tau:          float = 10.0,            # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
+            n_chunk:      int   = 1,               # rank increment added to each grown edge
+            kappa_guard:  float = 1e12,            # absolute safety cap: never grow an edge with kappa_i >= this
+            max_grow:     Optional[int] = None,    # cap on #edges grown per call (None = all eligible)
+            rtol:         Optional[float] = None,  # go on from the numerical rank of each edge at this tolerance,
+            atol:         Optional[float] = None,  #   relative or absolute, instead of its structural rank
 
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Tuple[
@@ -5376,13 +5380,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
             new_tucker, new_tt = X.continuation_ranks()
             X0 = X.resize(X.shape, new_tucker, new_tt)   # warm start at the grown ranks (same tensor)
 
-        The current ranks are read from the SVD: with the default (no ``rtol``/``atol``) these are the
-        structural ranks of ``self`` -- which, for a converged minimal-rank iterate, are its core ranks;
-        pass ``rtol``/``atol`` to continue from the numerical rank at that tolerance instead.
+        The worst edge is the one with the largest condition number. A last singular value of zero, or of the size of
+        rounding, makes its edge the worst: that edge keeps its rank, and every other edge below ``kappa_guard`` grows.
+
+        The ranks to grow from are, by default, the minimal ranks of ``self``: its core ranks, if these are minimal. With ``rtol`` or
+        ``atol`` they are the numerical ranks. Each edge has the singular values ``s`` of the full tensor, as a matrix between the two sides
+        of the edge, and its numerical rank is the least ``r`` whose tail ``||s[r:]||`` is below ``max(atol, rtol * ||s||)``, and at least 1,
+        also for the zero tensor. The condition number is then ``s[0] / s[r-1]``.
+
         ``kappa_guard`` is an absolute conditioning safety net (see the backend function): when **no**
-        edge is below it, the returned ranks **equal** ``self``'s current ranks -- the caller's signal to
-        stop continuation. (The current ranks are also returned when the structure is already maximal;
-        both mean "stop".) Defined for a single (unstacked) T3 only.
+        edge is below it, nothing grows, as when the ranks are already maximal, and the continuation should stop. Without a tolerance, nothing
+        grew exactly if no new rank is larger than that of ``self``. If the ranks of ``self`` are minimal, they then come back unchanged;
+        surplus ranks come back lower. With a tolerance the new ranks do not show it, since they start from lower ones. Defined for
+        a single (unstacked) T3 only.
 
         ``max_grow`` caps how many edges grow per call: ``None`` (default) grows every eligible edge at
         once; ``max_grow=1`` grows **one edge at a time** (the single best-conditioned edge that has
@@ -5470,7 +5480,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 'continuation_ranks for each unstacked Tucker tensor train.'
             )
         safety.check_numerical_properties(TuckerTensorTrain.continuation_ranks, locals())
-        _, ss_tucker, ss_tt = self.t3svd(rtol=rtol, atol=atol, sharing=sharing)
+        _, ss_tucker, ss_tt = self.t3svd(sharing=sharing)
+        ss_tucker = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tucker]
+        inner_ss_tt = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tt[1:-1]]
+        ss_tt = [ss_tt[0], *inner_ss_tt, ss_tt[-1]]
         return ranks.compute_continuation_ranks(
             self.shape, ss_tucker, ss_tt,
             tau=tau, n_chunk=n_chunk, kappa_guard=kappa_guard, max_grow=max_grow, sharing=sharing)

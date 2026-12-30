@@ -24,6 +24,7 @@ from t3toolbox.backend.base.type_patterns import Spec, match_types
 __all__ = [
     't3_ranks',
     'compute_minimal_ranks',
+    'numerical_rank',
     'compute_continuation_ranks',
     'manifold_ranks',
     'oversampled_ranks',
@@ -400,6 +401,31 @@ def oversampled_ranks(
     return xnp.maximum(tucker_ranks, min_tucker), xnp.maximum(tt_ranks, min_tt)
 
 
+def numerical_rank(
+        singular_values:  Annotated[NDArray, Spec(shape='(k,)')],  # nonnegative, descending
+        rtol:             Optional[float] = None,                  # relative to ||singular_values||
+        atol:             Optional[float] = None,
+) -> int:
+    '''The numerical rank of a matrix with singular values ``s``: the least ``r`` whose tail ``||s[r:]||`` is below ``max(atol, rtol * ||s||)``.
+
+    This is the rank to which :py:func:`~t3toolbox.backend.base.linalg.truncated_svd` truncates. It is at least 1, also for a matrix of zeros. Without a
+    tolerance it is ``k``.
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.algebra.ranks import numerical_rank
+    >>> s = np.array([4.0, 3.0, 0.4, 0.3])                                 # ||s|| is about 5, and the last two have norm 0.5
+    >>> print(numerical_rank(s, atol=0.45), numerical_rank(s, atol=0.55), numerical_rank(s, rtol=0.11), numerical_rank(0 * s, rtol=0.11))
+    3 2 2 1
+    '''
+    s = np.asarray(singular_values, dtype=float)
+    if (rtol is None and atol is None) or s.size == 0:
+        return s.size
+    tails = np.sqrt(np.cumsum(s[::-1] ** 2)[::-1])           # tails[r] = ||s[r:]||
+    if tails[0] == 0.0:
+        return 1
+    return max(1, int(np.sum(tails >= max(atol or 0.0, (rtol or 0.0) * tails[0]))))
+
+
 def _edge_condition_number(
         singular_values: Annotated[NDArray, Spec(shape='(k,)')],  # nonnegative, descending
 ) -> float:  # sigma_1 / sigma_k, with degenerate-edge conventions (see below)
@@ -506,12 +532,16 @@ def compute_continuation_ranks(
         n_i' = n_i + n_chunk  if kappa^Tucker_i < kappa_max / tau  else n_i
         r_i' = r_i + n_chunk  if kappa^TT_i     < kappa_max / tau  else r_i
 
-    with ``kappa_max`` the largest (finite) condition number (:py:func:`edge_condition_numbers`) of the edges that can grow: the
-    Tucker edges and the interior bonds. The boundary legs keep their sizes, and their conditioning is not compared with.
+    with ``kappa_max`` the largest condition number (:py:func:`edge_condition_numbers`) of the edges that can grow: the
+    Tucker edges and the interior bonds. An edge whose last singular value is zero has an infinite condition number. It is then the
+    worst edge, as it is where rounding makes that value tiny instead: it does not grow, and every other edge below ``kappa_guard`` does.
+    The boundary legs ``r_0, r_d`` keep their sizes, and their conditioning is not compared with (:doc:`/boundary_legs`).
+
     The current ranks ``n_i = len(tucker_singular_values[i])`` and ``r_i = len(tt_singular_values[i])``
-    are read off the provided singular values, so pass the structural-rank T3-SVD output (``t3svd()``
-    with no truncation); a truncated SVD instead grows from the numerical rank. The boundary TT bonds
-    ``r_0, r_d`` are never grown (:doc:`/boundary_legs`).
+    are read off the provided singular values. These are meant to be the spectra of one tensor: those of ``t3svd()`` with no
+    truncation. To go on from the numerical ranks at a tolerance, cut each of them to its :py:func:`numerical_rank`, the two legs excepted. (A
+    truncating ``t3svd`` reports the spectra of the tensor as truncated so far, a different one at each edge.) If these ranks are not
+    minimal, as can happen when each edge is cut on its own, their minimal part (:py:func:`compute_minimal_ranks`) is what the rule starts from.
 
     .. warning::
         **Do not pass uniform (``ut3svd``) singular values here.** This is a ragged, host-side function
@@ -534,11 +564,10 @@ def compute_continuation_ranks(
     ``tau`` rule): an edge is grown only if ``kappa_i < kappa_guard`` as well -- so an edge that is well
     conditioned *relative to a catastrophic edge* but ill conditioned *in absolute terms* is still
     frozen. If **no** edge is below the guard (every growable edge is extremely ill conditioned or
-    rank-deficient), nothing grows and the returned ranks **equal the input ranks** -- the caller's
-    signal to stop the whole continuation. The default ``1e12`` is large: it should fire only on genuine
-    near-degeneracy, never during a well-behaved fit. (Note "ranks unchanged" is also returned when the
-    structure is already maximal; both mean "stop". The caller can call :py:func:`edge_condition_numbers`
-    to tell the two apart for reporting.)
+    rank-deficient), nothing grows -- the caller's signal to stop the whole continuation. The default ``1e12`` is large: it should fire only on genuine
+    near-degeneracy, never during a well-behaved fit. (Nothing grows either when the structure is already maximal;
+    both mean "stop". The caller can call :py:func:`edge_condition_numbers` to tell the two apart for reporting.)
+    When nothing grows, the current ranks are returned: the lengths of the spectra, if these are minimal.
 
     **Edges per round** (``max_grow``): ``None`` (default) grows *every* eligible edge at once -- the
     Section 5.4.1 rule. An integer ``k`` grows only the ``k`` **best-conditioned** eligible edges that
@@ -586,8 +615,6 @@ def compute_continuation_ranks(
         # trivial partition -> the per-mode logic below (identical: every group is one mode)
 
     d = s['d']
-    tucker_ranks, tt_ranks = s['n'], s['r']               # the current ranks: the lengths of the spectra
-
     if groups is not None:
         for group in sharing_module.nontrivial_groups(groups):
             for jj in group[1:]:
@@ -598,9 +625,11 @@ def compute_continuation_ranks(
                         'group has ONE spectrum s_g (t3svd(sharing=...) reports it at every group '
                         'mode); pass the grouped t3svd singular values' % (group, group[0], jj))
 
-    kappa_tucker, kappa_tt = edge_condition_numbers(tucker_singular_values, tt_singular_values)
-    finite_kappas = [k for k in (kappa_tucker + kappa_tt[1:-1]) if np.isfinite(k)]   # not the boundary legs, which never grow
-    kappa_max = max(finite_kappas) if finite_kappas else 1.0   # +inf edges never grow, never set the max
+    # the current ranks: the lengths of the spectra, without useless rank (numerical ranks can have some)
+    tucker_ranks, tt_ranks = compute_minimal_ranks(shape, s['n'], s['r'], sharing=sharing)
+    kappa_tucker, kappa_tt = edge_condition_numbers([ss[:n] for ss, n in zip(tucker_singular_values, tucker_ranks)],
+                                                    [ss[:r] for ss, r in zip(tt_singular_values, tt_ranks)])
+    kappa_max = max(kappa_tucker + kappa_tt[1:-1])        # not the boundary legs, which never grow; may be +inf
     threshold = kappa_max / tau
 
     # An edge is eligible only if it is well conditioned relative to the worst edge (the Section 5.4.1

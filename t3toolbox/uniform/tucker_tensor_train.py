@@ -1100,6 +1100,10 @@ def t3svd(
     Read the result, the singular values included, through the masks returned. The masks of ``x`` fit the widths too and give a wrong number. The widths do
     not change; :py:meth:`UT3Supercores.narrowed` gives smaller arrays.
 
+    After a truncation the singular values at an edge are those of the tensor as truncated so far in the sweep: the input's at the left leg, the result's at the
+    right one. So they are not the spectra of one tensor, and condition numbers taken from them depend on the direction of the sweep. Rank continuation
+    (:py:func:`continuation_ranks`) reads the spectra of the full tensor instead.
+
     Capped ranks can be more than the tensor needs; :py:func:`rank_adjustment_sweep` removes the surplus (:doc:`/t3svd_minimal_ranks`). A boundary leg is
     never truncated, and what is approximated is the tensor with its legs. To approximate the closed tensor, call :py:func:`squash_tails` first
     (:doc:`/boundary_legs`).
@@ -1292,8 +1296,8 @@ def continuation_ranks(
         n_chunk:      int   = 1,                # rank increment added to each grown edge
         kappa_guard:  float = 1e12,             # absolute safety cap: never grow an edge with kappa_i >= this
         max_grow:     Optional[int] = None,     # cap on #edges grown per call (None = all eligible)
-        rtol:         Optional[float] = None,   # go on from the numerical rank at this tolerance, relative or
-        atol:         Optional[float] = None,   #   absolute, instead of the ranks of the masks
+        rtol:         Optional[float] = None,   # go on from the numerical rank of each edge at this tolerance,
+        atol:         Optional[float] = None,   #   relative or absolute, instead of its structural rank
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
@@ -1303,8 +1307,12 @@ def continuation_ranks(
     """The ranks to go on with when a fit at the present ones is done, chosen from the condition numbers of the edges. How, and what the options do, is explained at the
     ragged function, :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks`, which gives the same ranks.
 
-    The edges with room are those whose spectrum is well conditioned beside the worst one, and they grow by ``n_chunk``. If the ranks come back unchanged there is
-    nothing to go on with: they are maximal, or every edge is worse conditioned than ``kappa_guard``. The boundary legs keep their sizes.
+    The edges with room are those whose spectrum is well conditioned beside the worst one, and they grow by ``n_chunk``. If nothing grows there is
+    nothing to go on with: the ranks are maximal, or every edge is worse conditioned than ``kappa_guard``. Without a tolerance, that is so exactly if no new rank is
+    larger than that of the masks: minimal ranks then come back unchanged, and surplus ranks lower. The boundary legs keep their sizes.
+
+    With ``rtol`` or ``atol`` the ranks grow from the numerical ranks. Each edge has the singular values ``s`` of the full tensor, as a matrix between the two sides of the
+    edge, and its numerical rank is the least ``k`` whose tail ``||s[k:]||`` is below ``max(atol, rtol * ||s||)``, and at least 1, also for the zero tensor.
 
     New ranks may be larger than the padded widths, ``x.n`` and ``x.r``. Then make room first, with ``x.widened(n=, r=)`` and ``masks.widened(n=, r=)``. :py:func:`resize`
     pads ``x`` with zeros to the new ranks, and :py:func:`~t3toolbox.fitting.augmented_start` makes a better start for the next fit.

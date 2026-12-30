@@ -36,6 +36,23 @@ class TestEdgeConditionNumbers(unittest.TestCase):
         self.assertTrue(np.isinf(kappa_tucker[1]))
 
 
+class TestNumericalRank(unittest.TestCase):
+    def test_the_least_rank_whose_tail_is_below_the_tolerance(self):
+        """``||s[r:]|| < max(atol, rtol ||s||)`` holds at the numerical rank ``r`` and not below it."""
+        s = np.array([4.0, 3.0, 0.4, 0.3, 0.01])
+        for rtol, atol in ((0.09, None), (0.11, None), (None, 0.45), (None, 0.55), (0.11, 1e-3), (1e-3, 0.55)):
+            tol = max((rtol or 0.0) * np.linalg.norm(s), atol or 0.0)
+            expected = min(r for r in range(6) if np.linalg.norm(s[r:]) < tol)
+            with self.subTest(rtol=rtol, atol=atol):
+                self.assertEqual(ranks.numerical_rank(s, rtol=rtol, atol=atol), expected)
+
+    def test_the_floor(self):
+        """At least 1, also of zeros and where the tolerance is above everything; without a tolerance, all of them."""
+        s = np.array([4.0, 3.0])
+        self.assertEqual([ranks.numerical_rank(0 * s, rtol=0.1), ranks.numerical_rank(0 * s, atol=0.1), ranks.numerical_rank(s, atol=9.0),
+                          ranks.numerical_rank(s), ranks.numerical_rank(0 * s)], [1, 1, 1, 2, 2])
+
+
 class TestComputeContinuationRanks(unittest.TestCase):
     def test_selective_growth_by_conditioning(self):
         # mode 1 is ill-conditioned (kappa_max) so it is NOT grown; every other edge is far below
@@ -66,6 +83,28 @@ class TestComputeContinuationRanks(unittest.TestCase):
                     self.assertEqual(got, ((2, 3, 3), (len(left), 2, 3, len(right))))
                     one = ranks.compute_continuation_ranks(shape, tucker_sv, tt_sv, tau=10.0, max_grow=1)
                     self.assertEqual(sum(one[0]) + sum(one[1]), sum(len(s) for s in tucker_sv + tt_sv) + 1)
+
+    def test_a_zero_singular_value_makes_the_worst_edge(self):
+        """An infinite condition number is the largest, as a huge one is: every other edge grows, also the one of condition number 40, which is the worst of
+        those that are finite."""
+        shape = (20, 20, 20)
+        for last in (0.0, 1e-34):
+            for edge in range(5):                                              # the three Tucker edges and the two inner bonds
+                sv = [np.array([1.0, 0.5]) for _ in range(5)]
+                sv[edge], sv[(edge + 1) % 5] = np.array([1.0, last]), np.array([1.0, 1 / 40])
+                expected = [3] * 5
+                expected[edge] = 2
+                with self.subTest(last=last, edge=edge):
+                    got = ranks.compute_continuation_ranks(shape, sv[:3], [np.ones(1), *sv[3:], np.ones(1)], tau=10.0)
+                    self.assertEqual(got, ranks.compute_minimal_ranks(shape, tuple(expected[:3]), (1, *expected[3:], 1)))
+
+    def test_a_start_at_ranks_that_are_not_minimal(self):
+        """Tucker rank 2 between two bonds of rank 1 is a rank that no tensor can use, so the start is all ones, where every edge grows."""
+        one = np.array([1.0])
+        for max_grow in (None, 1):
+            with self.subTest(max_grow=max_grow):
+                got = ranks.compute_continuation_ranks((20, 20, 20), [one, np.array([1.0, 0.1]), one], [one] * 4, tau=1.0, max_grow=max_grow)
+                self.assertEqual(got, ((2, 2, 2), (1, 2, 2, 1)))
 
     def test_n_chunk(self):
         shape = (20, 20, 20)

@@ -17,6 +17,7 @@ import t3toolbox.backend.algebra.t3_conversions as t3_conversions
 from t3toolbox.backend.sampling.jets import affine_jet, index_to_one_hot
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _uniform_reference import chain, edge_singular_values
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
 
 try:
@@ -3188,6 +3189,58 @@ class TestTuckerTensorTrain(unittest.TestCase):
                 minus = ([B - eps * db for B, db in zip(x.tucker_cores, dB)], [G - eps * dg for G, dg in zip(x.tt_cores, dG)])
                 fd = (dot(plus) - dot(minus)) / (2 * eps)
                 self.assertLessEqual(abs(inner - fd) / max(abs(fd), 1e-30), 1e-5)
+
+
+class TestContinuationRanksOfTheTensor(unittest.TestCase):
+    """``continuation_ranks`` against the singular values of the dense tensor, with its boundary legs open, at each edge."""
+
+    def test_an_edge_that_the_tensor_does_not_fill(self):
+        """Mode 1 has one rank more than the tensor needs, so its last singular value is 0: it is the worst edge, and all others grow. The same in another
+        basis at mode 1, where rounding may leave a tiny number in place of the 0."""
+        rng = np.random.default_rng(0)
+        n, r = (3, 4, 3), (2, 3, 4, 3)
+        B = [rng.standard_normal((n[i], N)) for i, N in enumerate((6, 7, 8))]
+        G = [rng.standard_normal((r[i], n[i], r[i + 1])) for i in range(3)]
+        B[1][-1] = 0.0
+        Q = np.linalg.qr(rng.standard_normal((4, 4)))[0]
+        B_rotated, G_rotated = [B[0], Q @ B[1], B[2]], [G[0], np.einsum('mn,anb->amb', Q, G[1]), G[2]]
+        for name, cores in (('zero', (B, G)), ('rounding', (B_rotated, G_rotated))):
+            with self.subTest(name):
+                self.assertEqual(t3.TuckerTensorTrain(*map(tuple, cores)).continuation_ranks(tau=1.5), ((4, 4, 4), (2, 4, 5, 3)))
+
+    def test_numerical_ranks(self):
+        """With a tolerance, the ranks start from the least ``k`` with ``||s[k:]|| < max(atol, rtol ||s||)`` at each edge, and ``kappa = s[0] / s[k-1]``, where
+        ``s`` are the singular values of the full tensor there, whatever is cut at the other edges. The legs are not cut. Modes that share a
+        factor are one edge."""
+        rng = np.random.default_rng(0)
+        n, r, can_grow = (5, 6, 5), (2, 5, 6, 3), np.array([True, True, True, False, True, True, False])
+        B = [np.logspace(0, -2, n[i])[:, None] * rng.standard_normal((n[i], N)) for i, N in enumerate((6, 7))]
+        B, G = (B[0], B[1], B[0]), tuple(rng.standard_normal((r[i], n[i], r[i + 1])) for i in range(3))
+        x = t3.TuckerTensorTrain(B, G)
+        for sharing, groups in ((None, ()), ((0, 1, 0), ((0, 2),))):
+            ss = sum(edge_singular_values(chain(B, G), groups), [])
+            norms = [np.linalg.norm(s) for s in ss]
+            tail = 0.1 * float(norms[1])
+            for rtol, atol in ((0.03, None), (0.1, None), (0.2, None), (None, tail), (1e-3, tail), (0.1, 1e-3 * tail)):
+                tolerances = [max(atol or 0.0, (rtol or 0.0) * norm) for norm in norms]
+                ranks = np.array([sum(np.linalg.norm(s[k:]) >= tol for k in range(len(s))) for s, tol in zip(ss, tolerances)])
+                ranks[[3, 6]] = 2, 3
+                self.assertGreater(np.sum(ranks < np.array(n + r)), 2)
+                kappa = np.array([s[0] / s[k - 1] for s, k in zip(ss, ranks)])
+                worst = kappa[can_grow].max()
+                grown = ranks + (can_grow & (kappa < worst / 1.2))
+                self.assertTrue(np.any(grown > ranks))
+                for name, options, expected in (('the ranks', dict(kappa_guard=1.0), ranks), ('the growth', dict(tau=1.2), grown)):
+                    with self.subTest(name, sharing=sharing, rtol=rtol, atol=atol):
+                        new = x.continuation_ranks(rtol=rtol, atol=atol, sharing=sharing, **options)
+                        np.testing.assert_array_equal(np.concatenate(new), expected)
+
+    def test_numerical_ranks_of_zero(self):
+        """They are 1, though a tensor of zeros has no singular value above the tolerance. No edge may grow here, so they are what comes back."""
+        zero = t3.TuckerTensorTrain.zeros((6, 7, 8), (3, 4, 3), (2, 3, 4, 3))
+        for tolerance in (dict(rtol=0.1), dict(atol=0.1)):
+            with self.subTest(**tolerance):
+                self.assertEqual(zero.continuation_ranks(kappa_guard=1.0, **tolerance), ((1, 1, 1), (2, 1, 1, 3)))
 
 
 class TestEntriesIndexSemantics(unittest.TestCase):

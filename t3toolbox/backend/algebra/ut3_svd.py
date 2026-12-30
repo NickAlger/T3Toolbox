@@ -118,6 +118,10 @@ def ut3svd(
     The boundary legs are kept as outer legs, their masks and slots as they are, and never truncated (a cap on one is
     ignored); as in the ragged ``t3svd``, close a leg first if it is to be closed (:doc:`/boundary_legs`). The singular values
     of a leg stand on its real slots, the largest on the first.
+
+    After a truncation the singular values at an edge are those of the tensor as truncated so far in the sweep: the input's at the left leg, the
+    result's at the right one. So they are not the spectra of one tensor, and condition numbers taken from them depend on the direction of
+    the sweep. Rank continuation (:py:func:`ut3_continuation_ranks`) reads the spectra of the full tensor instead.
     """
     match_types(ut3svd, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
@@ -874,8 +878,8 @@ def ut3_continuation_ranks(
         n_chunk:      int = 1,
         kappa_guard:  float = 1e12,
         max_grow:     Optional[int] = None,
-        rtol:         Optional[float] = None,   # go on from the numerical rank at this tolerance, relative or
-        atol:         Optional[float] = None,   #   absolute: the discarded tail of a spectrum has a smaller norm
+        rtol:         Optional[float] = None,   # go on from the numerical_rank of each edge at this tolerance,
+        atol:         Optional[float] = None,   #   relative or absolute
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
@@ -885,6 +889,8 @@ def ut3_continuation_ranks(
     """The ranks to go on with in a rank continuation, from the spectra of this T3: :py:func:`~t3toolbox.backend.algebra.ranks.compute_continuation_ranks` of its
     T3-SVD, whose padded spectra are read through the masks here. A decision on the host, so the masks must have values. New ranks above the padded widths are
     given as they are: the caller widens.
+
+    With ``rtol`` or ``atol`` each spectrum of the full tensor, but those of the two legs, is first cut to its :py:func:`~t3toolbox.backend.algebra.ranks.numerical_rank`.
 
     Examples
     --------
@@ -900,15 +906,9 @@ def ut3_continuation_ranks(
     match_types(ut3_continuation_ranks, locals())
     masks, cores = host_masks(masks, 'ut3_continuation_ranks'), tree_to_numpy(tuple(cores))
 
-    def spectra(max_tucker_ranks=None, max_tt_ranks=None):
-        _, (tucker_mask, tt_mask), ss_tucker, ss_tt = ut3svd(cores, shape, masks, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, sharing=sharing)
-        return tuple(tuple(np.asarray(s)[np.asarray(m)] for s, m in zip(ss, mask)) for ss, mask in ((ss_tucker, tucker_mask), (ss_tt, tt_mask)))
-
-    def kept(s):                                                 # the least rank whose discarded tail is within the tolerance, at least 1
-        tails = np.sqrt(np.cumsum(s[::-1] ** 2)[::-1])           # tails[k] = ||s[k:]||
-        return max(1, int(np.sum(tails >= max(atol or 0.0, (rtol or 0.0) * tails[0])))) if s.size and tails[0] > 0 else min(1, s.size)
-
-    ss_tucker, ss_tt = spectra()
-    if rtol is not None or atol is not None:
-        ss_tucker, ss_tt = spectra([kept(s) for s in ss_tucker], [None] + [kept(s) for s in ss_tt[1:-1]] + [None])
+    _, (tucker_mask, tt_mask), ss_tucker, ss_tt = ut3svd(cores, shape, masks, sharing=sharing)
+    ss_tucker = [s[m] for s, m in zip(ss_tucker, tucker_mask)]
+    ss_tt = [s[m] for s, m in zip(ss_tt, tt_mask)]
+    ss_tucker = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tucker]
+    ss_tt[1:-1] = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tt[1:-1]]
     return ranks.compute_continuation_ranks(shape, ss_tucker, ss_tt, tau=tau, n_chunk=n_chunk, kappa_guard=kappa_guard, max_grow=max_grow, sharing=sharing)
