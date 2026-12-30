@@ -225,9 +225,9 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='()')],
     ) -> '_CorewiseCoordinates':  # of this class
-        """The multiple by ``1 / s``."""
+        """Divided by a number."""
         match_types(_CorewiseCoordinates.__truediv__, locals(), who='%s / s' % type(self).__name__)
-        return self * (1.0 / s)
+        return self._like(corewise._divided(self.coordinates, s))
 
     def __neg__(self) -> '_CorewiseCoordinates':  # of this class
         """The negative."""
@@ -317,6 +317,11 @@ def _masks_over_the_stack(u, masks):
 def _dot(u, v, masks) -> Annotated[NDArray, Spec(shape='S')]:
     """The dot of the real entries, per stack element."""
     return utv_operations.utv_corewise_inner(u.coordinates, v.coordinates, u.shape, _masks_over_the_stack(u, masks), len(u.stack_shape))
+
+
+def _norm(v, masks) -> Annotated[NDArray, Spec(shape='S')]:
+    """The norm of the real entries, per stack element."""
+    return utv_operations._utv_corewise_norm(v.coordinates, v.shape, _masks_over_the_stack(v, masks), len(v.stack_shape))
 
 
 def corewise_apply_masks(
@@ -421,8 +426,7 @@ def coordinate_norm(
     True
     """
     match_types(coordinate_norm, locals())
-    xnp, _, _ = common.get_backend(True, v.contains_jax)
-    return xnp.sqrt(_dot(v, v, masks))
+    return _norm(v, masks)
 
 
 def pair(
@@ -510,9 +514,8 @@ def corewise_allclose(
     if type(u) is not type(v):
         raise TypeError('corewise_allclose compares two of one class; got a %s and a %s' % (type(u).__name__, type(v).__name__))
     xnp, _, _ = common.get_backend(True, u.contains_jax or v.contains_jax)
-    norm = lambda w: xnp.sqrt(_dot(w, w, masks))
     rtol = safety.comparison_rtol(u.coordinates + v.coordinates) if rtol is None else rtol
-    return norm(u - v) <= atol + rtol * xnp.maximum(norm(u), norm(v))
+    return _norm(u - v, masks) <= atol + rtol * xnp.maximum(_norm(u, masks), _norm(v, masks))
 
 
 def from_t3corewisetangent(

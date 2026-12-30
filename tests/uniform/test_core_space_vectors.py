@@ -325,7 +325,6 @@ class TestArithmetic(unittest.TestCase):
                 assert_close(entries(s * v, masks), 2.0 * entries(v, masks))
                 assert_close(entries(v / s, masks), 0.5 * entries(v, masks))
 
-    @unittest.expectedFailure   # v / s is computed as v * (1 / s), and 1 / s overflows where the quotient is an ordinary number
     def test_a_tiny_divisor(self):
         """The quotient of two tiny numbers is an ordinary one: (1e-305 v) / 1e-310 is 1e5 v."""
         x, masks = ref.random_t3(self.rng)
@@ -439,7 +438,6 @@ class TestCoordinateNorm(unittest.TestCase):
         zero = VECTOR(tuple(np.where(real, 0.0, A) for A, real in zip(v.coordinates, ref.real_slots(x.shape, x.N, masks))), x.shape)
         assert_close(ut3.coordinate_norm(zero, masks), 0.0, scale=1.0)
 
-    @unittest.expectedFailure   # inf and 0: the root of the sum of the squares, which overflow and underflow
     def test_very_large_and_very_small(self):
         """|s v| = |s| |v| also where the square of the norm overflows or underflows."""
         x, masks = ref.random_t3(self.rng)
@@ -522,7 +520,6 @@ class TestCorewiseAllclose(unittest.TestCase):
         self.assertTrue(ut3.corewise_allclose(0.0 * v, 0.0 * v, masks))
         self.assertFalse(ut3.corewise_allclose(0.0 * v, 1e-30 * v, masks))
 
-    @unittest.expectedFailure   # True, True: the norms are computed as inf <= inf and 0 <= 0
     def test_very_large_and_very_small(self):
         """v and 2 v are not close, also where the square of the norm overflows or underflows."""
         x, masks = ref.random_t3(self.rng)

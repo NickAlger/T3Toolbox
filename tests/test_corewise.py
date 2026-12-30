@@ -6,6 +6,7 @@ finding R4-15): ``corewise_err``, ``corewise_logical_not``, ``corewise_stack_sca
 ``corewise_stack_sum``; and the ``mask=`` of the comparisons and reductions."""
 import unittest
 import numpy as np
+import scipy.linalg
 
 import t3toolbox.backend.base.corewise as cw
 
@@ -40,6 +41,33 @@ class TestCorewiseHelpers(unittest.TestCase):
         # a 0-d factor scales uniformly
         out2 = cw.corewise_stack_scale(X, np.asarray(2.0))
         self.assertTrue(np.allclose(out2[0][0], 2.0 * X[0][0]))
+
+    def test_divided(self):
+        """``X / s``, for a number and for one per stack element, also where ``1 / s`` overflows. A Python zero raises, as in Python."""
+        X = _tree()
+        s = np.random.randn(2, 3)
+        for divisor, tiny in ((s, 1e-310 * s), (2.0, 1e-310)):
+            for a, b in zip(_leaves(cw._divided(X, divisor)), _leaves(X)):
+                np.testing.assert_allclose(a, b / np.reshape(divisor, np.shape(divisor) + (1,) * (b.ndim - np.ndim(divisor))), rtol=1e-14)
+            for a, b in zip(_leaves(cw._divided(cw.corewise_scale(X, 1e-305), tiny)), _leaves(X)):
+                np.testing.assert_allclose(a, 1e-305 * b / np.reshape(tiny, np.shape(tiny) + (1,) * (b.ndim - np.ndim(tiny))), rtol=1e-10)
+        for zero in (0, 0.0):
+            with self.assertRaises(ZeroDivisionError):
+                cw._divided(X, zero)
+
+    def test_the_norms_at_any_size(self):
+        """The root of the sum of the squares, of everything and per stack element, also where the squares overflow or underflow; of zeros it is 0."""
+        X = _tree()
+        rows = np.concatenate([x.reshape(2, 3, -1) for x in _leaves(X)], axis=-1)
+        for size in (1.0, 1e200, 1e-200):
+            with self.subTest(size=size):
+                Y = cw.corewise_scale(X, size)
+                np.testing.assert_allclose(cw.corewise_norm(Y) / size, scipy.linalg.norm(rows.ravel()), rtol=1e-13)
+                np.testing.assert_allclose(cw.corewise_stack_norm(Y, 2) / size, scipy.linalg.norm(rows, axis=-1), rtol=1e-13)
+        mixed = np.array([[0.0, 1e200, 1e-200], [1.0, 1e-300, 1e300]])          # each element by its own size
+        np.testing.assert_allclose(cw.corewise_stack_norm(cw.corewise_stack_scale(X, mixed), 2), mixed * scipy.linalg.norm(rows, axis=-1), rtol=1e-13)
+        self.assertEqual(cw.corewise_norm(cw.corewise_zeros_like(X)), 0.0)
+        self.assertEqual(cw.corewise_norm((3e200, (np.array([4e200]),))) / 1e200, 5.0)
 
     def test_corewise_stack_sum(self):
         X = _tree()

@@ -232,9 +232,7 @@ class PackedVectors(common.ExplicitEquality):
         real = _real_slots(self.mode_sizes, width, len(mine))    # HOST bool: the real slots
         a = xnp.where(real, self.array[..., :width], xnp.zeros((), dtype=self.array.dtype))
         b = xnp.where(real, other.array[..., :width], xnp.zeros((), dtype=other.array.dtype))
-        diff = xnp.sqrt(xnp.sum(xnp.abs(a - b) ** 2))
-        ref = xnp.maximum(xnp.sqrt(xnp.sum(xnp.abs(a) ** 2)), xnp.sqrt(xnp.sum(xnp.abs(b) ** 2)))
-        return diff <= atol + rtol * ref
+        return cw.corewise_norm(a - b) <= atol + rtol * xnp.maximum(cw.corewise_norm(a), cw.corewise_norm(b))
 
     def corewise_equal(
             self,

@@ -3344,3 +3344,10 @@ class TestScalarOperatorSymmetry(unittest.TestCase):
         self.assertTrue(np.allclose(np.asarray((x / 2.0).to_dense()), dense / 2.0))
         with self.assertRaises(TypeError):
             x / np.ones(3)
+
+    def test_a_tiny_divisor(self):
+        """The quotient of two tiny numbers is an ordinary one, (1e-305 x) / 1e-310 is 1e5 x; and with a divisor for each element of a stack."""
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1), stack_shape=(2,))
+        dense, s = x.to_dense(), np.array([1.0, 2.0])
+        for divisor, expected in ((1e-310, 1e5 * dense), (1e-310 * s, 1e5 * dense / s[:, None, None, None])):
+            np.testing.assert_allclose(((x * 1e-305) / divisor).to_dense(), expected, rtol=0, atol=1e-9 * np.abs(expected).max())

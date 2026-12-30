@@ -178,7 +178,6 @@ class TestUfvCentersConsistencyResidual(unittest.TestCase):
                     self.assertTrue(np.isnan(number[0]))
                     assert_close(number[1], before[1])
 
-    @unittest.skip('never returns: the SVD of numpy does not end on a matrix with an inf, which the products of the cores give')
     def test_a_norm_that_is_too_large_a_number(self):
         """nan for both, and no error, where every core is finite and the norm of the tensors is not."""
         rng = np.random.default_rng(5)                                                             # many other draws do return, and give nan

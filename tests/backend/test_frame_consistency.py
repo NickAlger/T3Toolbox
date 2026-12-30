@@ -596,8 +596,7 @@ class TestCheckersNotGuarantees(unittest.TestCase):
             self.assertEqual(residual[1], good_uniform[1])
 
     def test_finite_cores_whose_products_overflow_give_nan_for_their_stack_element_only(self):
-        """Every core of stack element 1 scaled by ``1e200``: the products overflow inside the sweep and numpy's
-        SVD raises. The checkers return ``nan`` for that element and the residual of the other (as jax does by
+        """Every core of stack element 1 scaled by ``1e200``: the products overflow inside the sweep. The checkers return ``nan`` for that element and the residual of the other (as jax does by
         itself); unstacked, ``nan``."""
         frame, centers = library_frame(_STRUCTS[0], (2,))
         scale = np.array([1.0, 1e200])
@@ -609,11 +608,32 @@ class TestCheckersNotGuarantees(unittest.TestCase):
                               relative_residual(frame, centers))
             self.assertEqual((residual.shape, residual.dtype), ((2,), np.float64))
             self.assertTrue(np.isnan(residual[1]))
-            self.assertLess(abs(float(residual[0]) - float(good[0])), 1e-13)   # recomputed alone: rounding apart
+            self.assertLess(abs(float(residual[0]) - float(good[0])), 1e-13)   # rounding apart
             unstacked = tuple(tuple(core[1] for core in family) for family in huge)
             residual = relative_residual(unstacked, centers_unstacked)
             self.assertEqual((residual.shape, residual.dtype), ((), np.float64))
             self.assertTrue(np.isnan(residual))
+
+    def test_a_norm_that_is_too_large_a_number(self):
+        """nan for the stack element whose cores are finite, of size 1e200, while its products are not. The SVD refuses here
+        what is not finite: numpy's can run forever on it, and the test is to fail then, and not to hang."""
+        rng = np.random.default_rng(5)
+        real_svd = np.linalg.svd
+
+        def finite_only(A, **options):
+            if not np.all(np.isfinite(A)):
+                raise AssertionError('a matrix that is not finite reached the SVD')
+            return real_svd(A, **options)
+
+        for struct in _STRUCTS:
+            frame, centers = (random_like(families, rng) for families in library_frame(struct, (2,)))
+            good = relative_residual(frame, centers)
+            scale = np.array([1.0, 1e200])
+            huge = lambda families: tuple(tuple(core * scale.reshape((2,) + (1,) * (core.ndim - 1)) for core in family) for family in families)
+            with self.subTest(struct=struct), np.errstate(all='ignore'), mock.patch.object(np.linalg, 'svd', finite_only):
+                error, norm = fvo.fv_centers_consistency_residual(huge(frame), huge(centers))
+                self.assertTrue(np.isnan(error[1]) and np.isnan(norm[1]))
+                np.testing.assert_allclose(error[0] / norm[0], good[0], rtol=1e-9)
 
     def test_the_failure_path_takes_one_stack_element_at_a_time(self):
         """The failure path by itself: a computation that raises ``LinAlgError`` whenever stack element ``(1, 0)``

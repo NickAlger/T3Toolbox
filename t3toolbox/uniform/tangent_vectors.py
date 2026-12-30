@@ -435,7 +435,7 @@ class _Coordinates(_AtFrame):
     ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
         """Divided by a number, the same one for a whole stack."""
         match_types(_Coordinates.__truediv__, locals(), who='%s / s' % type(self).__name__)
-        return self * (1.0 / s)
+        return type(self)(self.frame, corewise._divided(self.coordinates, s))
 
     def __neg__(
             self: Annotated['_Coordinates', Spec(frame='F')],
@@ -1985,7 +1985,7 @@ def normalized(
     """
     match_types(normalized, locals())
     safety.check_numerical_properties(normalized, locals())
-    return UT3TangentSupercores(v.frame, utv_operations.utv_scale(v.coordinates, 1.0 / tangent_coordinate_norm(gauged(v, masks), masks)))
+    return UT3TangentSupercores(v.frame, corewise._divided(v.coordinates, tangent_coordinate_norm(gauged(v, masks), masks)[None]))
 
 
 def tangent_allclose(

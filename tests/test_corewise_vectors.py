@@ -448,6 +448,21 @@ class TestTheClasses(unittest.TestCase):
         with self.assertRaises(TypeError):
             u / np.ones(2)
 
+    def test_a_tiny_divisor(self):
+        """The quotient of two tiny numbers is an ordinary one: (1e-305 v) / 1e-310 is 1e5 v."""
+        v = C.randn(self.x, (3,))
+        np.testing.assert_allclose(((v * 1e-305) / 1e-310).to_vector(), 1e5 * v.to_vector(), rtol=1e-9)
+
+    def test_sizes_whose_squares_are_out_of_range(self):
+        """|s v| is |s| |v|, and v and 2 v are not close, also where the square of the norm overflows or underflows."""
+        v = C.randn(self.x, (3,))
+        norms = np.sqrt(sum(np.sum(A ** 2, axis=tuple(range(2, A.ndim))) for A in v.coordinates[0] + v.coordinates[1]))
+        for s in (1e200, 1e-200):
+            with self.subTest(s=s):
+                np.testing.assert_allclose((s * v).coordinate_norm() / s, norms, rtol=1e-12)
+                self.assertFalse(np.any((s * v).allclose(2 * s * v)))
+                self.assertTrue(np.all((s * v).allclose((1 + 1e-12) * s * v)))
+
     def test_vector_round_trip_and_zeros(self):
         v = C.randn(self.x, (3,))
         flat = v.to_vector()

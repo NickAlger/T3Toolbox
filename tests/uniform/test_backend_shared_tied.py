@@ -138,7 +138,6 @@ class TestUt3SharingResidual(T3Case):
         B[0] = np.nan
         self.assertFalse(ut3_sharing_residual((B, x.tt_supercore), x.shape, masks.data, self.sharing) == 0.0)
 
-    @unittest.expectedFailure        # finding 2 of the report
     def test_very_small(self):
         """Factors of size 1e-200, one of them twice the others: the residual is 1."""
         x, masks = ref.tied(*self.random_t3(), self.sharing)
@@ -359,7 +358,6 @@ class TestUfvTiedCoordinatesResidual(TiedCase):
         assert_close(first, 0.0, scale=1.0)
         self.assertGreater(second, 1e-3)
 
-    @unittest.expectedFailure        # finding 2 of the report
     def test_very_large_and_very_small(self):
         """The residual of s v is that of v, also where the square of the norm overflows or underflows."""
         v, *at = self.two_vectors(1.0)

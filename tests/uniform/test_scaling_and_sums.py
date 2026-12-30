@@ -114,7 +114,6 @@ class TestTruediv(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(error, '__truediv__'):
                 x / s
 
-    @unittest.expectedFailure   # x / s is computed as x * (1 / s), and 1 / s overflows where the quotient is an ordinary number
     def test_a_tiny_divisor(self):
         """The quotient of two tiny numbers is an ordinary one: (1e-305 x) / 1e-310 is 1e5 x."""
         x, masks = ref.random_t3(self.rng)

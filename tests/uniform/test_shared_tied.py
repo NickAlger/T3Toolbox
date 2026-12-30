@@ -233,7 +233,6 @@ class TestHasSharedTuckerFactors(unittest.TestCase):
         B[0, 1] = np.nan
         self.assert_shared([True, False], B, x, masks)
 
-    @unittest.expectedFailure        # the squares underflow, and the residual is 0: finding 2 of the report
     def test_very_small(self):
         """Factors of size 1e-200 of which one is twice the other are not equal."""
         x, masks = self.tied_t3()

@@ -18,7 +18,6 @@ import numpy as np
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.t3_operations as t3_operations
-import t3toolbox.backend.algebra.tt_orthogonalization as tt_orthogonalization
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.common import *
@@ -482,12 +481,23 @@ def _tt_left_orthogonal_form(
     Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(q[i], x[i], q[i+1])')
 ]:  # left-orthogonal, q[0] = q[d] = 1; the last core carries the norm
     """The same TT in left-orthogonal form, with the tails summed (a tail stands for a sum over its index):
-    every core but the last then has unit scale, and the last one's norm is the norm of the tensor."""
+    every core but the last then has unit scale, and the last one's norm is the norm of the tensor. A stack element in
+    which the products overflow has nan in its last core: numpy's SVD can run forever on a matrix with an inf, so the
+    element is swept on as zeros.
+
+    Twin: ``tt_orthogonalization.tt_left_orthogonalize``, which has no such guard."""
     xnp, _, _ = get_backend(False, tree_contains_jax(tt_cores))
     tt_cores = list(tt_cores)
     tt_cores[0] = xnp.sum(tt_cores[0], axis=-3, keepdims=True)     # the left tail, summed
     tt_cores[-1] = xnp.sum(tt_cores[-1], axis=-1, keepdims=True)   # the right tail, summed
-    return tt_orthogonalization.tt_left_orthogonalize(tuple(tt_cores))
+    n_stack = tt_cores[0].ndim - 3
+    finite_C = xnp.ones(tt_cores[0].shape[:n_stack], dtype=bool)
+    for ii in range(len(tt_cores) - 1):
+        finite_here_C, ((G_axb,),) = _zero_stack_elements_that_are_not_finite(((tt_cores[ii],),), n_stack)
+        finite_C = finite_C & finite_here_C
+        tt_cores[ii], tt_cores[ii + 1], _ = linalg.left_svd_pair(G_axb, tt_cores[ii + 1])
+    tt_cores[-1] = xnp.where(finite_C[..., None, None, None], tt_cores[-1], xnp.full_like(tt_cores[-1], xnp.nan))
+    return tuple(tt_cores)
 
 
 def _with_legs_in_the_modes(
@@ -593,10 +603,10 @@ def _per_stack_element_if_the_svd_fails(
 
         value_shape: Annotated[Tuple[int, ...], Spec(value='E')] = (),  # of what residual_of gives for one stack element
 ) -> Annotated[NDArray, Spec(shape='C+E')]:
-    """``residual_of(families)``; and, where numpy's SVD raises on it (finite cores whose products overflow
-    inside the sweep, or an SVD that does not converge), the same one stack element at a time, with ``nan`` for
-    the elements it raises on and the residual for the others. jax raises nothing and gives ``nan`` for such an
-    element by itself, so the two backends agree. Host numpy on the failure path: only numpy raises."""
+    """``residual_of(families)``; and, where numpy's SVD raises on it (one that does not converge), the same one stack
+    element at a time, with ``nan`` for the elements it raises on and the residual for the others. jax raises nothing and
+    gives ``nan`` for such an element by itself, so the two backends agree. Host numpy on the failure path: only numpy
+    raises."""
     try:
         return residual_of(families)
     except np.linalg.LinAlgError:

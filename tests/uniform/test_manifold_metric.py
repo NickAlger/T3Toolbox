@@ -230,11 +230,10 @@ class TestNormalized(unittest.TestCase):
         v = ref.random_tangent(self.rng, frame, masks, (2,))
         self.assert_normalized(ut3.normalized(scaled(v, [1e200, 1e-200]), masks), v, masks)
 
-    @unittest.expectedFailure   # computed as v * (1 / |V|), and 1 / |V| overflows where the quotient is an ordinary number
     def test_a_tiny_vector(self):
         """The same for a vector of size 1e-310, whose numbers still have a dozen digits."""
         frame, masks = ref.random_frame(self.rng, orthonormal=True)
-        v = ref.random_tangent(self.rng, frame, masks, junk=1.0)
+        v = ut3.gauged(ref.random_tangent(self.rng, frame, masks, junk=1.0), masks)          # the signature test mode takes any vector this small as gauged
         with np.errstate(over='ignore', invalid='ignore'):
             self.assert_normalized(ut3.normalized(1e-310 * v, masks), v, masks)
 

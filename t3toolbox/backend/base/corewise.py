@@ -313,6 +313,18 @@ def corewise_stack_scale(
     return go(X)
 
 
+def _divided(
+        X:  NDArrayTree,                                                      # a tree, as in corewise_stack_scale
+        s:  Annotated[Union[int, float, NDArray], Spec(shape='() | stack')],  # a number, or one per stack element
+) -> NDArrayTree:  # X / s. same tree structure as X
+    '''``X / s``, with ``s`` against the leaves as in :py:func:`corewise_stack_scale`. Not ``X`` times ``1 / s``, which overflows
+    for ``s`` below about 6e-309 (3e-39 in single precision), also where the quotient is an ordinary number.'''
+    if type(s) in (bool, int, float) and s == 0:
+        raise ZeroDivisionError('division by zero')     # as Python's own numbers do; an array over 0 is inf or nan
+    k = np.ndim(s)
+    return corewise_map(lambda x: x / (s if k == 0 else s[(...,) + (None,) * (np.ndim(x) - k)]), X)
+
+
 def corewise_stack_sum(
         X:        NDArrayTree,                      # tree; each leaf shape = stack_shape + (core dims)
         axis:     Union[int, Sequence[int], None],  # stack axis/axes (None -> all; negatives wrap rel. to n_stack)
@@ -345,7 +357,8 @@ def corewise_norm(
 
         mask: Optional[NDArrayTree] = None,  # None, or X's tree of bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X||, a scalar (collapses EVERY axis, stacks included); over the entries inside mask
-    '''Norm of nested objects, X -> ||X||. With ``mask``, over the entries inside it only.
+    '''Norm of nested objects, X -> ||X||. With ``mask``, over the entries inside it only. It is right wherever the norm is
+    representable, also where its square, the :py:func:`corewise_dot` of ``X`` with itself, is not.
 
     Examples
     --------
@@ -357,10 +370,7 @@ def corewise_norm(
     >>> print(np.sqrt(1**2 + 2**2 + 3**2 + 4**2 + 5**2 + 6**2))
     9.539392014169456
     '''
-    use_jax = tree_contains_jax(X)
-    xnp, _, _ = get_backend(False, use_jax)
-    norm_sq = corewise_dot(X, X, mask)
-    return xnp.sqrt(xnp.abs(norm_sq))
+    return corewise_stack_norm(X, 0, mask)
 
 
 def corewise_stack_norm(

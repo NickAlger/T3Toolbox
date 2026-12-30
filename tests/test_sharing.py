@@ -158,6 +158,12 @@ class TestSharingCheckers(unittest.TestCase):
         r_inf = sharing.tucker_sharing_residual((Z, np.random.randn(3, 6)), (0, 0))
         self.assertTrue(np.isinf(float(r_inf)))
 
+    def test_residual_at_any_size(self):
+        """Factors B and 2 B: the residual is 1, also where the squares of the entries overflow or underflow."""
+        B = np.random.randn(2, 3, 6)
+        for size in (1.0, 1e200, 1e-200):
+            np.testing.assert_allclose(sharing.tucker_sharing_residual((size * B, 2 * size * B), (0, 0)), [1.0, 1.0], rtol=1e-12)
+
     def test_group_rank_mismatch_raises(self):
         # equal mode sizes but unequal Tucker ranks within a group: structural error
         tk = (np.random.randn(3, 6), np.random.randn(2, 6))
@@ -967,6 +973,10 @@ class TestSharedGeometry(unittest.TestCase):
         self.assertEqual(np.shape(r_tied), (4,))              # one verdict per stack element
         self.assertLess(float(np.max(r_tied)), 1e-10)
         self.assertGreater(float(np.min(r_raw)), 0.1)
+
+        for size in (1e200, 1e-200):                          # relative: the size of the vector does not matter
+            r = sharing.fv_tied_coordinates_residual((size * raw).coordinates, companion)
+            np.testing.assert_allclose(r, r_raw, rtol=1e-9)
 
         # untie ONE element of an otherwise tied tangent
         tkv = [np.array(A) for A in tied.tucker_coordinates]

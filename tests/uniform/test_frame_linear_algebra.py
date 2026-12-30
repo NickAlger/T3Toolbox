@@ -152,7 +152,6 @@ class TestMultiples(unittest.TestCase):
         for A, B in zip(real_part(0.0 * v, masks), real_part(v, masks)):
             assert_close(A, np.zeros(B.shape), scale=1.0)
 
-    @unittest.expectedFailure   # v / s is computed as v * (1 / s), and 1 / s overflows where the quotient is an ordinary number
     def test_a_tiny_divisor(self):
         """The quotient of two tiny numbers is an ordinary one: (1e-305 v) / 1e-310 is 1e5 v."""
         frame, masks = ref.random_frame(self.rng)

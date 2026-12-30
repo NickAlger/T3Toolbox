@@ -202,9 +202,11 @@ class UT3Supercores(common.ExplicitEquality):
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
     ) -> Annotated['UT3Supercores', Spec(properties='orthogonal(tt[d-1]) if self')]:
-        """The tensor times ``1 / s``, with ``s`` as in ``x * s``. The masks stay the same."""
+        """The tensor divided by ``s``, with ``s`` as in ``x * s``. The masks stay the same."""
         match_types(UT3Supercores.__truediv__, locals())
-        return self * (1.0 / s)
+        tk, tt = self.supercores
+        xnp, _, _ = common.get_backend(True, common.tree_contains_jax((tk, tt, s)))
+        return UT3Supercores(tk, xnp.concatenate([tt[:-1], corewise._divided(tt[-1], s)[None]], axis=0), self.shape)   # the core that x * s scales
 
     def __neg__(self) -> Annotated['UT3Supercores', Spec(properties='orthogonal(tt[d-1]) if self')]:
         """The tensor times ``-1``. The masks stay the same."""

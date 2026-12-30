@@ -2003,6 +2003,9 @@ class TestDispatch(unittest.TestCase):
         # tensor); the centers' residual beside them, also with Hc alone; the frontend's cached residual
         self.assert_jit_jax(lambda b, c: fv_operations.fv_centers_consistency_residual(b, c),
                             self.frame.data, self.var)
+        out = jax.jit(fv_operations.fv_centers_consistency_residual)(*(jax.tree_util.tree_map(lambda A: 1e200 * A, families)
+                                                                      for families in (self.frame.data, self.var)))
+        self.assertTrue(np.all(np.isnan(out)))                # finite cores, products that are not: nan, and it returns
         self.assert_jit_jax(lambda b, hc: fv_operations.fv_centers_consistency_residual(b, (None, hc)),
                             self.frame.data, self.var[1])
         # the point from the frame and its centers
@@ -5352,6 +5355,20 @@ class TestTheCorewiseMask(unittest.TestCase):
             gi = np.asarray(gi)
             self.assertFalse(gi[~m].any())
             self.assertTrue(np.allclose(gi[m], x[m] / np.sqrt(np.sum(ref)), rtol=1e-12, atol=0.0))
+
+    def test_jit_the_norms_and_the_quotient(self):
+        """Under jit, with a stack: the norms also where the squares are out of range, and ``X / s`` by a number per stack element."""
+        rng = np.random.default_rng(0)
+        X = (rng.standard_normal((2, 3, 4)), rng.standard_normal((2, 5)))
+        norms = np.linalg.norm(np.concatenate([x.reshape(2, -1) for x in X], axis=1), axis=1)
+        for size in (1.0, 1e200, 1e-200):
+            J = tuple(jnp.asarray(size * x) for x in X)
+            for out, expected in ((jax.jit(lambda a: _cw.corewise_stack_norm(a, 1))(J), norms), (jax.jit(_cw.corewise_norm)(J), np.linalg.norm(norms))):
+                self.assertIsInstance(out, jnp.ndarray)
+                np.testing.assert_allclose(np.asarray(out) / size, expected, rtol=1e-12)
+        J, s = tuple(jnp.asarray(x) for x in X), jnp.asarray([2.0, -4.0])
+        for q, x in zip(jax.jit(_cw._divided)(J, s), X):
+            np.testing.assert_allclose(np.asarray(q), x / np.array([2.0, -4.0]).reshape((2,) + (1,) * (x.ndim - 1)), rtol=1e-14)
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")

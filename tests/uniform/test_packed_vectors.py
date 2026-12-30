@@ -211,7 +211,6 @@ class TestAllclose(unittest.TestCase):
         self.assertFalse(zero.allclose(tiny))
         self.assertFalse(tiny.allclose(zero))
 
-    @unittest.expectedFailure   # True, True: the sizes are computed from squares, which overflow to inf and underflow to 0
     def test_very_large_and_very_small(self):
         """A vector and twice the vector are not close, whatever their size: here at 1e200 and at 1e-200."""
         v = random_packed(self.rng, (4, 6, 5), (2,), 8)

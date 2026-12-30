@@ -598,6 +598,18 @@ class TestTangentVectors(unittest.TestCase):
             self.assertTrue(v.allclose(v + v * 1e-12).all())
             self.assertTrue(v.allclose(v.gauged()).all())                   # the same vector in other coordinates
 
+    def test_allclose_at_any_size(self):
+        """Cores of size 1e200, or 1e-200, are not close to their doubles: for a frame, and for the centers of a point."""
+        x = t3.TuckerTensorTrain.randn((5, 6, 4), (3, 4, 3), (1, 2, 3, 1), stack_shape=(2,))
+        p = bvf.t3_orthogonal_representations(x)
+        frames = lambda s: bvf.T3Frame(*cw.corewise_scale(p.frame.data, s))
+        points = lambda s: bvf.T3BasePoint(p.frame, cw.corewise_scale(p.centers, s))
+        for make in (frames, points):
+            for size in (1e200, 1e-200):
+                with self.subTest(size=size):
+                    self.assertFalse(np.any(make(size).allclose(make(2 * size))))
+                    self.assertTrue(np.all(make(size).allclose(make((1 + 1e-12) * size))))
+
     def _assert_orthonormal(self, gram, n):
         # gram has shape stack_shape + (n, n); each stacked block must be the identity
         self.assertLessEqual(norm(np.asarray(gram) - np.eye(n)), tol)

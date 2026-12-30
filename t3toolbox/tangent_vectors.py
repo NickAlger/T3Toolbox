@@ -922,8 +922,8 @@ def _cores_allclose(
     atol = 0.0 if atol is None else atol
     xnp, _, _ = common.get_backend(False, common.tree_contains_jax((a, b)))
     diff = cw.corewise_sub(a, b)
-    dn = cw.corewise_stack_dot(diff, diff, n_stack) ** 0.5
-    rn = xnp.maximum(cw.corewise_stack_dot(a, a, n_stack), cw.corewise_stack_dot(b, b, n_stack)) ** 0.5
+    dn = cw.corewise_stack_norm(diff, n_stack)
+    rn = xnp.maximum(cw.corewise_stack_norm(a, n_stack), cw.corewise_stack_norm(b, n_stack))
     return dn <= atol + rtol * rn
 
 
@@ -1584,10 +1584,10 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
             self: Annotated['_CoordinatesAtFrame', Spec(frame='F')],
             s:    Annotated[Union[float, NDArray], Spec(shape='()')],
     ) -> Annotated['_CoordinatesAtFrame', Spec(frame='F')]:  # of this class
-        """Scaled by ``1/s``, a scalar."""
+        """Divided by a scalar."""
         if np.ndim(s) != 0:
             raise TypeError('%s / s takes a scalar s; got %s' % (type(self).__name__, type(s).__name__))
-        return self * (1.0 / s)
+        return self._like(cw._divided(self.coordinates, s))
 
     def __neg__(
             self: Annotated['_CoordinatesAtFrame', Spec(frame='F')],
@@ -1957,7 +1957,7 @@ class T3Tangent(_CoordinatesAtFrame):
         norm = cw.corewise_stack_norm(tv_operations.tv_oblique_gauge_projection(
             self.frame.data, self.coordinates, who='T3Tangent.normalized'),
             len(self.stack_shape))
-        return T3Tangent(self.frame, cw.corewise_stack_scale(self.coordinates, 1.0 / norm))
+        return T3Tangent(self.frame, cw._divided(self.coordinates, norm))
 
     def allclose(
             self:  Annotated['T3Tangent', Spec(frame='F', properties='orthonormal frame')],

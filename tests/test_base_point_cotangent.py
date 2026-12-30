@@ -164,6 +164,14 @@ class TestTangent(unittest.TestCase):
                 np.testing.assert_allclose(_vector_dense(n, kidx, cidx) * np.linalg.norm(V), V,
                                            atol=1e-10 * np.linalg.norm(V))
 
+    def test_a_tiny_divisor(self):
+        """(1e-305 v) / 1e-310 is 1e5 v, and a vector of size 1e-310 is normalized like any other (its numbers still have a dozen digits)."""
+        frame = bvf.t3_orthogonal_representations(_random_point(4, (2,))).frame
+        v = M.randn(frame, (3,))                # gauged: the signature test mode takes any vector this small as gauged
+        for w, expected in (((v * 1e-305) / 1e-310, v * 1e5), ((v * 1e-310).normalized(), v.normalized())):
+            for A, B in zip(w.coordinates[0] + w.coordinates[1], expected.coordinates[0] + expected.coordinates[1]):
+                np.testing.assert_allclose(A, B, rtol=0, atol=1e-9 * np.max(expected.coordinate_norm()))
+
     def test_allclose_compares_the_vectors(self):
         frame = bvf.t3_orthogonal_representations(_random_point(4, (2,))).frame
         v = M.randn(frame, (3,), entrywise=True)

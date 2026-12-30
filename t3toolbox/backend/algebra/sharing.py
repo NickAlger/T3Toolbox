@@ -32,6 +32,7 @@ from dataclasses import dataclass
 import t3toolbox.backend.algebra.tt_orthogonalization as tt_orthogonalization
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
@@ -262,10 +263,10 @@ def tucker_sharing_residual(
         if len(group) < 2:
             continue
         B_ref = tucker_factors[group[0]]
-        denom = xnp.sqrt(xnp.sum(B_ref * B_ref, axis=(-2, -1)))   # keep stack
+        denom = corewise.corewise_stack_norm(B_ref, B_ref.ndim - 2)   # keep stack
         for ii in group[1:]:
             diff = tucker_factors[ii] - B_ref
-            num = xnp.sqrt(xnp.sum(diff * diff, axis=(-2, -1)))
+            num = corewise.corewise_stack_norm(diff, diff.ndim - 2)
             pos = denom > 0.0
             devs.append(xnp.where(pos, num / xnp.where(pos, denom, 1.0),   # branch-free zero guard
                                   xnp.where(num > 0.0, xnp.inf, 0.0)))
@@ -888,8 +889,7 @@ def fv_tied_coordinates_residual(
     '''How far a tangent's coordinates are from the TIED tangent subspace, per stack element.
 
     One **global Frobenius** ratio: ``||Pi_sh(V) - V||_F / ||V||_F``, with both norms taken over all
-    ``d`` Tucker coordinate cores at once (sum of squares, then one square root) and the stack axes
-    ``K + C`` kept. Only the Tucker coordinates can be untied -- the TT coordinates are unrestricted --
+    ``d`` Tucker coordinate cores at once and the stack axes ``K + C`` kept. Only the Tucker coordinates can be untied -- the TT coordinates are unrestricted --
     so they alone enter the norm. Zero reference with a nonzero deviation gives ``inf``, branch-free,
     matching :py:func:`tucker_sharing_residual`.
 
@@ -923,14 +923,9 @@ def fv_tied_coordinates_residual(
     tied, _ = fv_share_tucker_coordinates(coordinates, shared_data, rcond=rcond)
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_coordinates, shared_data.svd_s)))
 
-    num_sq = den_sq = None
-    for V, T in zip(tucker_coordinates, tied):
-        diff = T - V
-        n_i = xnp.sum(diff * diff, axis=(-2, -1))     # sum the CORE axes, keep the K+C stack
-        d_i = xnp.sum(V * V, axis=(-2, -1))
-        num_sq = n_i if num_sq is None else num_sq + n_i
-        den_sq = d_i if den_sq is None else den_sq + d_i
-    num, den = xnp.sqrt(num_sq), xnp.sqrt(den_sq)
+    n_stack = tucker_coordinates[0].ndim - 2           # over all d cores at once; keep K+C
+    num = corewise.corewise_stack_norm(tuple(T - V for V, T in zip(tucker_coordinates, tied)), n_stack)
+    den = corewise.corewise_stack_norm(tuple(tucker_coordinates), n_stack)
     pos = den > 0.0
     return xnp.where(pos, num / xnp.where(pos, den, 1.0),   # branch-free zero guard
                      xnp.where(num > 0.0, xnp.inf, 0.0))
@@ -1004,10 +999,10 @@ def ut3_sharing_residual(
         if len(group) < 2:
             continue
         B_ref = masked_tucker[group[0]]
-        denom = xnp.sqrt(xnp.sum(B_ref * B_ref, axis=(-2, -1)))   # keep stack
+        denom = corewise.corewise_stack_norm(B_ref, B_ref.ndim - 2)   # keep stack
         for ii in group[1:]:
             diff = masked_tucker[ii] - B_ref
-            num = xnp.sqrt(xnp.sum(diff * diff, axis=(-2, -1)))
+            num = corewise.corewise_stack_norm(diff, diff.ndim - 2)
             pos = denom > 0.0
             devs.append(xnp.where(pos, num / xnp.where(pos, denom, 1.0),   # branch-free zero guard
                                   xnp.where(num > 0.0, xnp.inf, 0.0)))
@@ -1192,9 +1187,8 @@ def ufv_tied_coordinates_residual(
     tied_sc = ufv_share_tucker_coordinates(coordinates, shape, masks, shared_data, rcond=rcond)[0]
     xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), shared_data.svd_s)))
 
-    diff = tied_sc - tkv
-    num = xnp.sqrt(xnp.sum(diff * diff, axis=(0, -2, -1)))   # over d and the core axes; keep K+C
-    den = xnp.sqrt(xnp.sum(tkv * tkv, axis=(0, -2, -1)))
+    n_stack = tkv.ndim - 3
+    num, den = (corewise.corewise_stack_norm(xnp.moveaxis(A, 0, n_stack), n_stack) for A in (tied_sc - tkv, tkv))   # over d and the core axes; keep K+C
     pos = den > 0.0
     return xnp.where(pos, num / xnp.where(pos, den, 1.0),    # branch-free zero guard
                      xnp.where(num > 0.0, xnp.inf, 0.0))

@@ -202,10 +202,10 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='()')],
     ):  # of this class
-        """Scaled by ``1/s``, a scalar."""
+        """Divided by a scalar."""
         if np.ndim(s) != 0:
             raise TypeError('%s / s takes a scalar s; got %s' % (type(self).__name__, type(s).__name__))
-        return self * (1.0 / s)
+        return self._like(cw._divided(self.coordinates, s))
 
     def __neg__(self):
         return self * (-1.0)
@@ -228,7 +228,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.coordinates + other.coordinates)
         xnp, _, _ = common.get_backend(False, self.contains_jax or other.contains_jax)
-        norm = lambda v: xnp.sqrt(v._coordinate_dot(v))
+        norm = lambda v: cw.corewise_stack_norm(v.coordinates, len(v.stack_shape))
         diff = self._like(cw.corewise_sub(self.coordinates, other.coordinates))
         return norm(diff) <= atol + rtol * xnp.maximum(norm(self), norm(other))
 
@@ -382,8 +382,7 @@ class T3CorewiseTangent(_CorewiseCoordinates):
 
     def coordinate_norm(self) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The norm of all entries, per stack element."""
-        xnp, _, _ = common.get_backend(False, self.contains_jax)
-        return xnp.sqrt(self._coordinate_dot(self))
+        return cw.corewise_stack_norm(self.coordinates, len(self.stack_shape))
 
 
 @dataclass(frozen=True, eq=False, repr=False)   # restates the coordinates' field with their space

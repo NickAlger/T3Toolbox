@@ -2434,14 +2434,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'TuckerTensorTrain', Spec(properties='squashed if self, minimal ranks if self, orthogonal(tt[d-1]) if self')
     ]:
-        """Scale by ``1/s`` -- ``x / 2 == x * 0.5``; a stack of divisors (shape ``C``) lines up with the stack axes,
+        """Divide by a number -- ``x / 2 == x * 0.5``; a stack of divisors (shape ``C``) lines up with the stack axes,
         as in :py:meth:`__mul__`. For elementwise division by a tensor there is no T3 operation (ranks are
         unbounded); go dense."""
         _refuse_other_layer('TuckerTensorTrain.__truediv__', self, s)
         if np.shape(s) not in ((), self.stack_shape):
             raise TypeError('TuckerTensorTrain.__truediv__ takes a number, or one per stack element (shape C = %s); '
                             'got %s of shape %s' % (self.stack_shape, type(s).__name__, np.shape(s)))
-        return self * (1.0 / s)
+        tucker_cores, tt_cores = self.copy().data
+        return TuckerTensorTrain(tucker_cores, tt_cores[:-1] + (corewise._divided(tt_cores[-1], s),))   # the core that x * s scales
 
     def allclose(
             self,

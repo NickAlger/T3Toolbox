@@ -861,6 +861,13 @@ All notable changes to T3Toolbox are documented here. The format follows
   `gauge_residual` of a tangent. Above about `1e19` in float32 and `1e154` in float64 the norm was inf, and `is_gauged` was `True` for every tangent; below about `1e-23` and
   `1e-162` the norm was 0, and `is_gauged` was `False` for a gauged one. The backend's `corewise_stack_norm`, `tv_gauge_residual` and `utv_gauge_residual` had the fault. The norm is now
   taken of the coordinates divided by their largest entry.
+- **A quotient by a tiny number is right.** `x / s` of a T3, `v / s` of a vector or covector, and `normalized` multiplied by `1 / s`, which overflows for `s` below about 6e-309 (3e-39
+  in single precision): `(x * 1e-305) / 1e-310` was not finite. They divide now, on the ragged layer and in `t3toolbox.uniform`.
+- **Sizes are right at entries whose square is not representable**, in more places: `coordinate_norm` and `allclose` of the vectors of the core space (`corewise_allclose`), `allclose` of ragged
+  frames and base points, `PackedVectors.allclose`, the backend's `corewise_norm`, and the four residuals behind `has_shared_tucker_factors` and the tied check of a shared geometry. At entries
+  of 1e200 or 1e-200 a vector was close to its double, and unrelated Tucker factors of size 1e-200 counted as shared. All use `corewise_stack_norm`.
+- **The consistency residual of a base point returns where the products of the cores overflow**, with `nan` for those stack elements (`consistency_residual`, `is_consistent` and their
+  twins, on both layers). At cores of size 1e200 the call could run forever, inside numpy's SVD of a matrix with an `inf`.
 - **Arithmetic keeps shared Tucker factors tied.** `s * x`, `-x`, `x / s` and `x - y` multiplied one Tucker factor of the group, and `shared(...).base_point`, which averages untied
   factors, then gave another tensor (off by a fifth for `2 * x`). The number goes into the last TT core, on both layers.
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0
