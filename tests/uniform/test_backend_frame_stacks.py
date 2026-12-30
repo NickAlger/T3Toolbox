@@ -315,8 +315,6 @@ class TestUtvStackFrameStack(unittest.TestCase):
                     assert_same_frame(element(frames, (j, k)), frame, *real)
                     assert_same_pair(element(pairs, (j, k), before=1), pair, *real)
 
-    # The frames get the new axes before C, and the coordinates after it. With as many elements as C is long the two fit, and vectors change places.
-    @unittest.expectedFailure
     def test_elements_with_a_stack_of_frames(self):
         """Elements at a stack of frames are stacked further: the axes of the tree come before C, in the frames and in the coordinates, and after K."""
         for how_many in (2, 3):

@@ -60,7 +60,7 @@ def ut3_orthogonality_residual(
     n, r = tucker_sc.shape[-2], tt_sc.shape[-1]
 
     Mt = xnp.einsum('...io,...jo->...ij', tucker_sc, tucker_sc)          # (d,)+stack+(n,n)
-    resid = xnp.max(xnp.abs(Mt - xnp.eye(n) * tucker_mask[..., None, :]), axis=(0, -2, -1))  # -> stack_shape
+    resid = xnp.max(xnp.abs(Mt - xnp.eye(n) * tucker_mask[..., None, :]), axis=(0, -2, -1), initial=0.0)  # -> stack_shape; a width may be 0
     if tt_sc.shape[0] == 1:
         # d = 1: no interior bond, the single TT core is the center remainder -- only the Tucker term applies
         # (a max over the empty interior would raise). Mirrors the ragged twin's loop over an empty tuple.
@@ -71,7 +71,7 @@ def ut3_orthogonality_residual(
         M = xnp.einsum('...aib,...aic->...bc', tt_sc[:-1], tt_sc[:-1])
     else:                                                                 # modes 1..d-1, left bonds
         M = xnp.einsum('...aib,...cib->...ac', tt_sc[1:], tt_sc[1:])
-    resid_tt = xnp.max(xnp.abs(M - xnp.eye(r) * interior[..., None, :]), axis=(0, -2, -1))   # -> stack_shape
+    resid_tt = xnp.max(xnp.abs(M - xnp.eye(r) * interior[..., None, :]), axis=(0, -2, -1), initial=0.0)   # -> stack_shape
     return xnp.maximum(resid, resid_tt)
 
 # Each function re-masks on entry; the SVD remainder R = ss.Vt has ss=0 in padded slots, so no garbage
@@ -157,7 +157,8 @@ def down_orthogonalize_tucker_supercores(
     index, remainder pushed into the TT cores. The SVD core of :py:func:`ut3_down_orthogonalize_tucker_cores`;
     also reused by the T3-SVD sweep (which manages its own truncation masks).
 
-    With masks (``row_mask``/``col_mask``) the SVD is the **pad-safe** one (:py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd`):
+    Each mask left out (``None``) says that every slot is real. With ``row_mask`` or ``col_mask`` the SVD is
+    the **pad-safe** one (:py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd`):
     at a numerically rank-deficient point the sigma~0 completion columns stay OFF the padding (a
     black-box SVD may place them in padded slots, which the masks then erase: a lost tangent
     direction). ``out_mask`` additionally zeroes the don't-care completion columns beyond the output rank."""
@@ -165,12 +166,13 @@ def down_orthogonalize_tucker_supercores(
     use_jax = tree_contains_jax((tucker_supercore, tt_supercore))
     xnp, _, _ = get_backend(True, use_jax)
     M_o_i = tucker_supercore.swapaxes(-2, -1)
-    if row_mask is None:
+    if row_mask is None and col_mask is None:
         U_o_x, ss, WT_x_i = xnp.linalg.svd(M_o_i, full_matrices=False)
     else:
+        row_mask, col_mask = (np.ones(size, dtype=bool) if m is None else m for m, size in zip((row_mask, col_mask), M_o_i.shape[-2:]))
         U_o_x, ss, WT_x_i = linalg.pad_safe_svd(M_o_i, row_mask, col_mask)
-        if out_mask is not None:
-            U_o_x = U_o_x * out_mask[..., None, :]
+    if out_mask is not None:
+        U_o_x = U_o_x * out_mask[..., None, :]
     R_x_i = xnp.einsum('...x,...xi->...xi', ss, WT_x_i)
     new_tt = xnp.einsum('...aib,...xi->...axb', tt_supercore, R_x_i)
     new_tk = U_o_x.swapaxes(-1, -2)
@@ -237,7 +239,8 @@ def up_orthogonalize_tt_supercores(
     """Bare batched TT-up SVD on supercores (assumes masked input): the TT mode index becomes orthonormal
     over the bonds, the remainder pushed down into the Tucker core. The SVD core of
     :py:func:`ut3_up_orthogonalize_tt_cores`; also reused by the orthogonal-representation sweep
-    (``fv_conversions.t3_orthogonal_representations`` via ``ufv_conversions``), which manages its own ranks/masks afterward."""
+    (``fv_conversions.t3_orthogonal_representations`` via ``ufv_conversions``), which manages its own ranks/masks afterward.
+    The masks are as in :py:func:`down_orthogonalize_tucker_supercores`; each one left out (``None``) says that every slot is real."""
     match_types(up_orthogonalize_tt_supercores, locals())
     use_jax = tree_contains_jax((tucker_supercore, tt_supercore))
     xnp, _, _ = get_backend(True, use_jax)
@@ -245,13 +248,14 @@ def up_orthogonalize_tt_supercores(
     stack = tt_supercore.shape[1:-3]
     rL, n, rR = tt_supercore.shape[-3:]
     H_ab_i = tt_supercore.swapaxes(-1, -2).reshape((d,) + stack + (rL * rR, n))
-    if row_mask is None:
+    if row_mask is None and col_mask is None:
         U_ab_x, ss, WT_x_i = xnp.linalg.svd(H_ab_i, full_matrices=False)
     else:
         # pad-safe: sigma~0 completions stay off the padded (a,b)/rank slots
+        row_mask, col_mask = (np.ones(size, dtype=bool) if m is None else m for m, size in zip((row_mask, col_mask), H_ab_i.shape[-2:]))
         U_ab_x, ss, WT_x_i = linalg.pad_safe_svd(H_ab_i, row_mask, col_mask)
-        if out_mask is not None:
-            U_ab_x = U_ab_x * out_mask[..., None, :]
+    if out_mask is not None:
+        U_ab_x = U_ab_x * out_mask[..., None, :]
     x = ss.shape[-1]
     new_tt = U_ab_x.reshape((d,) + stack + (rL, rR, x)).swapaxes(-1, -2)   # (d,)+stack+(rL,x,rR)
     C_x_i = xnp.einsum('...x,...xi->...xi', ss, WT_x_i)

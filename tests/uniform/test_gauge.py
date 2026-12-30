@@ -198,7 +198,6 @@ class TestGaugeResidual(unittest.TestCase):
         v = ref.random_tangent(self.rng, frame, every_slot(frame), (3,))
         assert_close(ut3.gauge_residual(v, None), residuals(v, every_slot(frame)))
 
-    @unittest.expectedFailure        # a maximum over no entries raises: finding 1 of the report
     def test_edges_of_width_zero(self):
         """Up edges stored at width 0: there is no V, and the products with H are those that are left."""
         edges_width_rank = (3, 4, 2), (3, 0, 0), (4, 4, 2), (4, 4, 2)                 # of D, U, L, R

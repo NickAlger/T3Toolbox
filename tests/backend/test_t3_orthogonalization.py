@@ -57,6 +57,19 @@ class TestRightOrthogonalize(unittest.TestCase):
                     self.assertLess(float(np.max(O.t3_orthogonality_residual(y, 'right'))), 1e-12)
 
 
+class TestOrthogonalityResidual(unittest.TestCase):
+    def test_edge_of_rank_zero(self):
+        """An edge of rank 0 has no entries to deviate. The largest deviation is that of ``B_0 B_0^T = 4 I``, here 3."""
+        B, G = 2.0 * np.eye(2, 4), np.eye(2)
+        for side, x in [('left',  ((B, np.zeros((0, 5))), (G[None, :, :], np.zeros((2, 0, 1))))),
+                        ('right', ((np.zeros((0, 5)), B), (np.zeros((1, 0, 2)), G[:, :, None])))]:
+            with self.subTest('Tucker edge', side=side):
+                self.assertAlmostEqual(float(O.t3_orthogonality_residual(x, side)), 3.0)
+            with self.subTest('bond', side=side):
+                y = ((B, B), (np.zeros((1, 2, 0)), np.zeros((0, 2, 1))))
+                self.assertAlmostEqual(float(O.t3_orthogonality_residual(y, side)), 3.0)
+
+
 class TestRelativeToCoreOrthogonalizations(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)

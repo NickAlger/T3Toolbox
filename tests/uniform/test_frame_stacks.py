@@ -314,8 +314,6 @@ class TestAtAFrameStack(unittest.TestCase):
                     with self.subTest(cls.__name__, tree=name, element=(j, k)):
                         assert_same(element(y, (j, k)), *drawn[3 * j + k])
 
-    # The frames get the new axes before C, and the coordinates after it. With as many elements as C is long the two fit, and vectors change places.
-    @unittest.expectedFailure
     def test_elements_with_a_stack_of_frames(self):
         """Elements at a stack of frames are stacked further: the axes of the tree come before C, in the frames and in the coordinates, and after K."""
         for cls in AT_A_FRAME:

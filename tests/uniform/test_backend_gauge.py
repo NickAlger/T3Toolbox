@@ -158,7 +158,6 @@ class TestUtvGaugeResidual(unittest.TestCase):
             with self.subTest(scale=scale):
                 assert_close(utv_gauge_residual(*raw(v, masks), scale=scale), np.array(0.0), scale=1.0)
 
-    @unittest.expectedFailure        # a maximum over no entries raises: finding 1 of the report
     def test_edges_of_width_zero(self):
         """Up edges stored at width 0: there is no V, and the products with H are those that are left."""
         edges_width_rank = (3, 4, 2), (3, 0, 0), (4, 4, 2), (4, 4, 2)                 # of D, U, L, R

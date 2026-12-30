@@ -902,13 +902,15 @@ def tv_stack_frame_stack(
     """Stack a C-shaped tree of ``(frame_data, coordinates_data)`` pairs over the frame stack C.
 
     The frame stack is placed *innermost* (the coordinate stack becomes K + C), matching the frame-inner
-    convention. Takes exactly the paired-tree layout that :py:func:`tv_unstack_frame_stack` produces (its
+    convention; where the leaves have a frame stack of their own, the tree's axes come before it, in the frames and
+    in the coordinates. Takes exactly the paired-tree layout that :py:func:`tv_unstack_frame_stack` produces (its
     inverse), so a backend user round-trips without splitting the pairs by hand.
     """
     n_frame = stacking.tree_depth(paired_tree) - 3   # |C|; a (frame_data, coordinates_data) leaf is 3 levels deep
     frame_tree, coordinates_tree = _unpair_frame_leaves(paired_tree, n_frame)
     frame = stacking.basic_ragged_stack(frame_tree)                      # G at leading -> stack = G
-    n_tangent = len(stacking.get_first_leaf(coordinates_tree).shape) - 2 # |K| (a tucker coordinate leaf)
+    n_tangent = (stacking.get_first_leaf(coordinates_tree).ndim          # |K|, of a V of shape K+C+(nU, N) beside
+                 - stacking.get_first_leaf(frame_tree).ndim)             #   a D of shape C+(nD, N)
     coordinates = stacking.stack(coordinates_tree, axes=tuple(range(n_tangent, n_tangent + n_frame)))
     return frame, coordinates
 
@@ -988,10 +990,10 @@ def tv_gauge_residual(
     devs = []
     for D, V in zip(down_tucker_cores, tucker_coordinates):
         g = xnp.einsum('...ia,...ja->...ij', D, V)
-        devs.append(xnp.max(xnp.abs(g), axis=(-2, -1)))   # keep stack, max over the gauge-gram axes
+        devs.append(xnp.max(xnp.abs(g), axis=(-2, -1), initial=0.0))   # keep stack, max over the gauge-gram axes; a rank may be 0
     for L, H in zip(left_tt_cores[:-1], tt_coordinates[:-1]):
         g = xnp.einsum('...abi,...abj->...ij', L, H)
-        devs.append(xnp.max(xnp.abs(g), axis=(-2, -1)))
+        devs.append(xnp.max(xnp.abs(g), axis=(-2, -1), initial=0.0))
     return xnp.max(xnp.stack(devs), axis=0) / denominator   # max over the checks, keep stack_shape; relative
 
 

@@ -252,7 +252,6 @@ class TestTangentVectors(unittest.TestCase):
                     )
                     self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(sliced.data, leaf.data))), tol)
 
-    @unittest.expectedFailure   # the coordinates get the new axes after C and the frames before it: dev/units/uniform_masks/tests/findings.md, row 72
     def test_stack_frame_of_vectors_that_have_a_stack(self):
         """Two vectors, each at a stack ``C = (2,)`` of frames, stacked: element ``(j, c)`` of the result is element ``c`` of vector ``j``."""
         np.random.seed(0)

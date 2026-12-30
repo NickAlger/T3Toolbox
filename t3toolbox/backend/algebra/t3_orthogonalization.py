@@ -78,16 +78,16 @@ def t3_orthogonality_residual(
     devs = []
     for i in range(d):
         M = xnp.einsum('...io,...jo->...ij', tucker_cores[i], tucker_cores[i])
-        devs.append(xnp.max(xnp.abs(M - xnp.eye(n[i])), axis=(-2, -1)))   # keep stack
+        devs.append(xnp.max(xnp.abs(M - xnp.eye(n[i])), axis=(-2, -1), initial=0.0))   # keep stack; a rank may be 0
 
     if side == 'left':
         for i in range(d - 1):
             M = xnp.einsum('...aib,...aic->...bc', tt_cores[i], tt_cores[i])
-            devs.append(xnp.max(xnp.abs(M - xnp.eye(r[i + 1])), axis=(-2, -1)))
+            devs.append(xnp.max(xnp.abs(M - xnp.eye(r[i + 1])), axis=(-2, -1), initial=0.0))
     elif side == 'right':
         for i in range(1, d):
             M = xnp.einsum('...aib,...cib->...ac', tt_cores[i], tt_cores[i])
-            devs.append(xnp.max(xnp.abs(M - xnp.eye(r[i])), axis=(-2, -1)))
+            devs.append(xnp.max(xnp.abs(M - xnp.eye(r[i])), axis=(-2, -1), initial=0.0))
     else:
         raise ValueError("t3_orthogonality_residual: side must be 'left' or 'right'; got %r" % (side,))
 

@@ -83,6 +83,18 @@ class TestStackConverters(unittest.TestCase):
                 self.assertLess(_tree_relerr(vd, v3.coordinates), 1e-15)
                 self.assertLess(_tree_relerr(fd, v3.frame.data), 1e-15)
 
+    def test_leaves_with_a_frame_stack_of_their_own(self):
+        """Three pairs with ``K = (2,)`` and ``C = (3,)`` stack to ``C = (3, 3)``: at ``(j, c)`` the frame and the coordinates of pair ``j`` at ``c``.
+        Unstacked, the result is each pair unstacked."""
+        pairs = [(frame.data, v.coordinates) for frame, v in (self._fv((2,), (3,)) for _ in range(3))]
+        frame, coordinates = tv.tv_stack_frame_stack(pairs)
+        tree = tv.tv_unstack_frame_stack(frame, coordinates)
+        for j, (f, v) in enumerate(pairs):
+            self.assertLess(_tree_relerr(f, _slice_tree(frame, j)), 1e-15)
+            self.assertLess(_tree_relerr(v, _slice_tree(coordinates, (slice(None), j))), 1e-15)
+            for c, leaf in enumerate(tv.tv_unstack_frame_stack(f, v)):
+                self.assertLess(_tree_relerr(leaf, tree[j][c]), 1e-15)
+
     def test_frame_stack_empty_C_is_identity(self):
         frame, v = self._fv((2,), ())
         fd, vd = frame.data, v.coordinates
@@ -243,6 +255,13 @@ class TestGaugeResidualScale(unittest.TestCase):
                     vi = _slice_tree(vd, idx)
                     self.assertTrue(np.allclose(tv.tv_gauge_residual(fi, vi, scale=full[idx]), ref[idx],
                                                 rtol=1e-13, atol=0.0))
+
+    def test_edge_of_rank_zero(self):
+        """An up edge of rank 0 has no ``V``, and the largest product is the one with ``H_0``: ``max |L_0^T H_0| / ||v||``."""
+        L, H = np.linalg.qr(np.random.randn(2, 2))[0][None], np.random.randn(2, 1, 2, 2)
+        frame = ((np.eye(2, 4), np.eye(2, 5)), (np.zeros((1, 0, 2)), np.zeros((2, 0, 1))), (L, np.ones((2, 2, 1)) / 2), (np.ones((1, 2, 2)) / 2, L.T))
+        coordinates = ((np.zeros((0, 4)), np.zeros((0, 5))), (H[0], H[1].T))
+        self.assertAlmostEqual(float(tv.tv_gauge_residual(frame, coordinates)), np.abs(L[0].T @ H[0, 0]).max() / np.linalg.norm(H))
 
     def test_bad_scale_shape_raises(self):
         frame, (_, v, _, _) = self._tangents((2,), (3,))                 # K + C = (2, 3)

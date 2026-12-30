@@ -827,6 +827,15 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **Stacking tangents, cotangents or base points that already have a stack `C` of frames**, on both layers (`stack_frame` and a point's `stack`; backend `tv_stack_frame_stack`,
+  `utv_stack_frame_stack`). The coordinates and centers got the new axes after `C`, and the frames before it. With as many pieces as `C` is long the result was wrong and nothing was
+  said. They follow the frames now: `K + C_new + C`.
+- **`down_orthogonalize_tucker_supercores` and `up_orthogonalize_tt_supercores` read each mask that is left out as "every slot is real"**, whichever others are given. A `row_mask` without a
+  `col_mask` gave another tensor, and a `col_mask` or an `out_mask` without a `row_mask` was ignored.
+- **`utv_corewise_inner` refuses an `n_stack` above the number of stack axes**, with a `ValueError`. It summed one axis too few and could return an array with a core axis in it.
+- **The gauge and orthogonality residuals take an edge of rank 0, or stored at width 0**, on both layers: `gauge_residual`, `is_gauged`, `t3_orthogonality_residual`,
+  `ut3_orthogonality_residual`. A maximum over no entries raised.
+- **Two legs stored at width 0 fit each other** (`ut3_require_same_slots`, and with it the joining of two such pieces). A numpy error about a reshape was raised.
 - **Frames that differ by rounding are one frame**, on both layers. The check that two vectors are at one frame (`safety.frames_equal`) compared each entry relative to
   itself, so an entry that is 0 in one frame and 1e-16 in the other made them two: adding tangents at the frames of `x` and of `(x * 3.0) / 3.0` was refused at 20 of 50
   seeds. It now compares each core of each stack element in norm, `‖A − B‖ ≤ rtol · max(‖A‖, ‖B‖)`, with the same `rtol`. So does the check that a companion of shared

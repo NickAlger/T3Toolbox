@@ -102,12 +102,23 @@ class TestDownOrthogonalizeTuckerSupercores(unittest.TestCase):
                         assert_orthonormal(B, 0)
                 self.assertFalse(np.any(new[0][~out_mask]))
 
-    @unittest.expectedFailure   # findings.md, row 24: col_mask=None is read as no slot real, and the TT cores come back zero
     def test_row_mask_alone(self):
         """A mask that is left out says that every slot is real."""
         B, G = self.rng.standard_normal((2, 3, 5)), self.rng.standard_normal((2, 3, 3, 2))
         new_B, new_G = orth.down_orthogonalize_tucker_supercores(B, G, row_mask=np.ones((2, 5), dtype=bool))
         assert_close(np.einsum('...ajb,...jo->...aob', new_G, new_B), np.einsum('...ajb,...jo->...aob', G, B))
+
+    def test_col_mask_or_out_mask_alone(self):
+        """Slot 1 of the Tucker edge is not real, so two rows hold the tensor. ``out_mask`` makes the third zero."""
+        col_mask, out_mask = np.array([[True, False, True]] * 2), np.array([[True, True, False]] * 2)
+        B, G = self.rng.standard_normal((2, 3, 5)) * col_mask[:, :, None], self.rng.standard_normal((2, 3, 3, 2)) * col_mask[:, None, :, None]
+        for name, options in [('col_mask', dict(col_mask=col_mask)), ('out_mask', dict(out_mask=out_mask))]:
+            with self.subTest(name):
+                new_B, new_G = orth.down_orthogonalize_tucker_supercores(B, G, **options)
+                assert_close(np.einsum('...ajb,...jo->...aob', new_G, new_B), np.einsum('...ajb,...jo->...aob', G, B))
+                for i in range(2):
+                    assert_orthonormal(new_B[i, :2], 0)
+        self.assertFalse(np.any(new_B[:, 2]))
 
 
 class TestUpOrthogonalizeTTSupercores(unittest.TestCase):
@@ -141,12 +152,23 @@ class TestUpOrthogonalizeTTSupercores(unittest.TestCase):
                         assert_orthonormal(G, 1)
                 self.assertFalse(np.any(new[1].swapaxes(-3, -2)[~out_mask]))
 
-    @unittest.expectedFailure   # findings.md, row 24: col_mask=None is read as no slot real, and the Tucker cores come back zero
     def test_row_mask_alone(self):
         """A mask that is left out says that every slot is real."""
         B, G = self.rng.standard_normal((2, 3, 5)), self.rng.standard_normal((2, 3, 3, 2))
         new_B, new_G = orth.up_orthogonalize_tt_supercores(B, G, row_mask=np.ones((2, 6), dtype=bool))
         assert_close(np.einsum('...ajb,...jo->...aob', new_G, new_B), np.einsum('...ajb,...jo->...aob', G, B))
+
+    def test_col_mask_or_out_mask_alone(self):
+        """Slot 1 of the Tucker edge is not real, so two slices hold the tensor. ``out_mask`` makes the third zero."""
+        col_mask, out_mask = np.array([[True, False, True]] * 2), np.array([[True, True, False]] * 2)
+        B, G = self.rng.standard_normal((2, 3, 5)) * col_mask[:, :, None], self.rng.standard_normal((2, 3, 3, 2)) * col_mask[:, None, :, None]
+        for name, options in [('col_mask', dict(col_mask=col_mask)), ('out_mask', dict(out_mask=out_mask))]:
+            with self.subTest(name):
+                new_B, new_G = orth.up_orthogonalize_tt_supercores(B, G, **options)
+                assert_close(np.einsum('...ajb,...jo->...aob', new_G, new_B), np.einsum('...ajb,...jo->...aob', G, B))
+                for i in range(2):
+                    assert_orthonormal(new_G[i, :, :2], 1)
+        self.assertFalse(np.any(new_G[:, :, 2]))
 
 
 class TestUt3DownOrthogonalizeTuckerCores(unittest.TestCase):
@@ -228,7 +250,12 @@ class TestUt3OrthogonalityResidual(unittest.TestCase):
         self.rng = np.random.default_rng(6)
 
     def test_definition(self):
-        for name, cores, shape, masks in inputs(self.rng):
+        """Also where an edge is stored at width 0, and has no entries."""
+        cases = list(inputs(self.rng))
+        for name, options in [('Tucker edges of width 0', dict(n=0, tucker_ranks=0)), ('bonds of width 0', dict(r=0, tt_ranks=0))]:
+            x, masks = random_t3(self.rng, SHAPE, (2,), **options)
+            cases.append((name, x.supercores, SHAPE, masks.data))
+        for name, cores, shape, masks in cases:
             for side, checked, axis in [('left', slice(None, -1), 2), ('right', slice(1, None), 0)]:
                 with self.subTest(name, side=side):
                     residual = orth.ut3_orthogonality_residual(cores, shape, masks, side)

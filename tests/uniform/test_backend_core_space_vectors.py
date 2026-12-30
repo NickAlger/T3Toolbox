@@ -61,7 +61,6 @@ class TestUtvCorewiseInner(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, 'utv_corewise_inner'):
             utv_corewise_inner(a.coordinates, b.coordinates, a.shape, None, 2)
 
-    @unittest.expectedFailure   # it sums one axis too few and returns an array with a core axis in it, here of shape (2, 4)
     def test_refuses_more_axes_than_the_stack_has(self):
         """``n_stack`` is at most the number of stack axes. Here the legs ``up`` and ``left`` have one width, so that numpy alone does not refuse."""
         frame, frame_masks = ref.random_frame(self.rng, stack=(2,), nU=4, rL=4)

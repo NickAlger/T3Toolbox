@@ -212,7 +212,6 @@ class TestUt3RequireSameSlots(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'my_function'):
                 self.compare(mask_x, mask_y)
 
-    @unittest.expectedFailure     # ValueError from numpy: cannot reshape array of size 0 into shape (0)
     def test_legs_that_store_no_slot(self):
         """No slot is real in either, so they fit."""
         self.compare(np.zeros((2, 0), dtype=bool), np.zeros((2, 0), dtype=bool))

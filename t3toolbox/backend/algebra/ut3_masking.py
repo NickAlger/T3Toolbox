@@ -188,7 +188,8 @@ def ut3_require_same_slots(
     mask_x, mask_y = np.asarray(mask_x), np.asarray(mask_y)
     r = max(mask_x.shape[-1], mask_y.shape[-1])
     x, y = (np.concatenate([m, np.zeros(m.shape[:-1] + (r - m.shape[-1],), dtype=bool)], axis=-1) for m in (mask_x, mask_y))
-    differ = (x != y).reshape(-1, r).any(axis=0)                   # in any stack element
+    differ = x != y
+    differ = differ.any(axis=tuple(range(differ.ndim - 1)))         # in any stack element
     if differ.any():
         raise ValueError('%s: %s and %s do not fit: their real slots differ at slots %s (%s and %s). Slot k of one leg is joined to slot k '
                          'of the other, so the same slots must be real in both.%s'

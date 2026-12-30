@@ -171,14 +171,16 @@ def utv_stack_frame_stack(
         Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)')],
     ],
 ]:  # the frames stacked over C, and their coordinates over K + C
-    """Stack a ``C``-shaped tree of pairs ``(frame, (V, H))`` over the frame stack ``C``, which goes after the coordinates' stack ``K``.
+    """Stack a ``C``-shaped tree of pairs ``(frame, (V, H))`` over the frame stack ``C``, which goes after the coordinates' stack ``K``. Where the
+    leaves have a frame stack of their own, the tree's axes come before it, in the frames and in the coordinates.
 
     The leaves have one set of widths and one ``K``; their masks, and so their ranks, may differ
     (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks`). Inverse of :py:func:`utv_unstack_frame_stack`."""
     n_frame = _depth_to_pair(paired_tree)
     frame_tree, coordinates_tree = _unpair_leaves(paired_tree, n_frame)
     frame = ufv_operations.ufv_stack(frame_tree)
-    n_tangent = stacking.get_first_leaf(coordinates_tree).ndim - 3           # |K|, of a V of shape (d,)+K+(nU, N)
+    n_tangent = (stacking.get_first_leaf(coordinates_tree).ndim              # |K|, of a V of shape (d,)+K+C+(nU, N) beside
+                 - stacking.get_first_leaf(frame_tree).ndim)                 #   a D of shape (d,)+C+(nD, N)
     coordinates = stacking.stack(coordinates_tree, tuple(range(1 + n_tangent, 1 + n_tangent + n_frame)))
     match_types('utv_stack_frame_stack', frames=(frame, UNIFORM_FRAME_STORES), coordinates=(coordinates, UNIFORM_COORDINATES))
     return frame, coordinates
@@ -623,10 +625,9 @@ def utv_corewise_inner(
     """The raw coordinate (corewise) inner product of two uniform tangents' coordinates -- mask-applied and
     stack-keeping; **not** the Hilbert-Schmidt metric.
 
-    The raw-tuple backend twin of
-    :py:meth:`UT3Tangent.coordinate_dot <t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinate_dot>`
-    (which delegates here). Masks both coordinate supercores once (by ``masks``, the masks of their legs -- at a
-    frame its gauge-shifted masks over ``K``, :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks_over_stack`;
+    What :py:func:`ut3.tangent_coordinate_dot <t3toolbox.uniform.tangent_vectors.tangent_coordinate_dot>` computes, on raw arrays.
+    Masks both coordinate supercores once (by ``masks``, the masks of their legs -- at a frame its gauge-shifted masks
+    over ``K``, :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks_over_stack`;
     so the garbage padding is zeroed, never summed into the dot), then sums the elementwise product over the leading mode
     index ``d`` and the trailing core axes, **keeping the first** ``n_stack`` **stack axes** (one dot per
     stacked tangent). Pass ``n_stack = len(stack_shape)`` to keep the whole ``K + C`` stack, or
@@ -634,7 +635,9 @@ def utv_corewise_inner(
     check-free twin the geometries' ``inner`` binds (it equals Hilbert-Schmidt only on an orthonormal,
     gauged frame). The reduction runs over the real slots only.
     """
-    match_types(utv_corewise_inner, locals())
+    s = match_types(utv_corewise_inner, locals())
+    if not 0 <= n_stack <= len(s['S']):
+        raise ValueError('utv_corewise_inner: n_stack = %d, for coordinates with %d stack axes' % (n_stack, len(s['S'])))
     use_jax = tree_contains_jax((coordinates_a[0], coordinates_a[1], coordinates_b[0], coordinates_b[1]))
     xnp, _, _ = get_backend(True, use_jax)
     def masked(v):   # (tkv, ttv) masked (stack = K + C)
@@ -933,9 +936,9 @@ def utv_gauge_residual(
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, left_sc, tkv, ttv, scale)))
 
     g_tk = xnp.einsum('d...ia,d...ja->d...ij', down_sc, tkv)                   # D V^T,         (d,)+stack+(nD, nU)
-    dev_tk = xnp.max(xnp.abs(g_tk), axis=(-2, -1))                             # (d,)+stack
+    dev_tk = xnp.max(xnp.abs(g_tk), axis=(-2, -1), initial=0.0)                # (d,)+stack; an edge may have width 0
     g_tt = xnp.einsum('d...abi,d...abj->d...ij', left_sc, ttv)                 # (L^L)^T H^L,   (d,)+stack+(rL, rR)
-    dev_tt = xnp.max(xnp.abs(g_tt), axis=(-2, -1))                             # (d,)+stack
+    dev_tt = xnp.max(xnp.abs(g_tt), axis=(-2, -1), initial=0.0)                # (d,)+stack
     # the tangent's coordinate norm per stack element (all cores): the scale the grams are relative to
     own_norm = _utv_corewise_norm(coordinates, shape, _coordinate_masks_at(frame_masks, coordinates),
                                   len(s['K'] + s['C']))
