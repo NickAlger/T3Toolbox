@@ -61,7 +61,7 @@ arguments means equal sizes, matched one to one: a requirement, so if the functi
 for a whole stack is written `~C`, and is an axis of size 1 in the call.
 
 **Needs.** What must hold of an argument beyond its shape stands in its type as `properties=`, also in the backend, which checks no numbers: there the
-signature is all a user has to go by. What only this implementation needs is `limitations=`, in the same words. A need belongs to the function that has it,
+signature is all a user has to go by. What only this implementation needs is `limitations=`, in the same words; a stack that is not taken is `C=()` there. A need belongs to the function that has it,
 not to its callers, and is stated once it has been measured: break it on small random inputs and compare with a dense calculation.
 `tests/what_functions_ask.json` lists what every function asks for, so a new need shows up in a diff.
 

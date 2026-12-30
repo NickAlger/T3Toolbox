@@ -44,7 +44,9 @@ errors add in quadrature, giving the generalized bound
 **The discarded tails are taken beyond the ranks the routine *actually returned* (`r̂_k`, `n̂_i`),
 evaluated on the *original* `X`'s singular values.** This is a valid upper bound on the true error:
 each sequential truncation discards a tail of a *projected* unfolding, whose singular values are `≤`
-those of `X` (Lemma below), so the discarded mass is `≤ ‖σ⁽ᵏ⁾_{> r̂_k}‖`.
+those of `X` (Lemma below), so the discarded mass is `≤ ‖σ⁽ᵏ⁾_{> r̂_k}‖`. With hard caps alone (no
+`rtol` or `atol`), the tails beyond the *caps* bound the error too, since a step then discards only
+what lies beyond its cap. That bound is the smaller one where a returned rank is below its cap.
 
 > **Algorithm 1 — accuracy check.**
 > ```
@@ -109,7 +111,7 @@ user max-rank cap; both preserve the inequality.)
 ## Keep the two checks decoupled
 
 - The **accuracy** bound (Algorithm 1) uses the **chosen** ranks `r̂`: only that gives a true upper
-  bound on `‖X − X̃‖`.
+  bound on `‖X − X̃‖` (or, with caps alone, the caps).
 - The **rank** bound (Algorithm 2) uses the **optimal** ranks `ρ`: the projection argument certifies
   `r̂ ≤ ρ`.
 
@@ -119,8 +121,10 @@ at `ρ_k` can be smaller than the true error, and accuracy fails spuriously on a
 inputs. Kept apart (error at `r̂`, rank at `ρ`), the test is both correct and a real guard against
 inflated ranks.
 
-For the shared (grouped) T3-SVD the rank bound carries over to each group's concatenated
-matricization `[X_(i_1) | ... | X_(i_k)]`, with the relative threshold scaled by `sqrt(k)`; the
-statement and proof sketch are in the docstring of `_t3svd_shared` (`backend/algebra/t3_svd.py`).
+For the shared (grouped) T3-SVD the accuracy bound is a sum, `error ≤ g + b`, of the group tails
+and the bond tails (`docs/sharing.md`, 'The error is bounded by a sum'). The rank bound carries over
+to each group's concatenated matricization `[X_(i_1) | ... | X_(i_k)]`, with the relative threshold
+scaled by `sqrt(k)`; the statement and proof sketch are in the docstring of `_t3svd_shared`
+(`backend/algebra/t3_svd.py`).
 
 The implementation: `tests/test_tucker_tensor_train.py`, `test_t3svd` and `test_t3svd_dense`.
