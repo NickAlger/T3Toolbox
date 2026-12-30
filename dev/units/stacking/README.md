@@ -21,6 +21,8 @@ The order of the leading axes is `W + K + C` everywhere: `C`, the stack of base 
 | `unstack_tangents`, `unstack_frame`, `unstack` | the object | the tree | the inverses of the above |
 | `transport(v, frame)` | vectors with stack `K_G` at old frames with stack `C_G`; new frames with stack `C` | `K + C = K_G + C_G` | it raised when `C` is longer than `C_G` (finding 21); by the maintainer's word of 2026-12-29 the signature is narrowed to old frames whose stack ends with the new frames', as a limitation |
 
+**The two layers differ in `transport` now.** The ragged `MANIFOLD.transport` gives the right result when the new frames' stack is longer than the old frames' (checked against a dense projection for `K_G, C_G, C` = `(2,), (), (2,)`; `(2,), (3,), (2, 3)`; `(4, 2), (), (2,)`), and so does the ragged shared one; they were left as they are. The uniform ones failed there and now refuse it. The ragged function also takes an old stack axis of size 1 against a longer new one (`C_G = (1,)`, `C = (3,)` gives a stack of 3), which the uniform layer refuses. Whether these are meant is part of this unit.
+
 Standing beside these, from the same day (findings 55 and 65): a stack is an array-shaped tree of objects, so there is no empty stack of objects (decided, to be built in every class of both layers); that this is for `C` and `K` and not for the samples `W`, and that `unstack` at a stack `(1,)` gives a tuple of one, he called "OK for now" and undecided.
 
 ## Things to think with
