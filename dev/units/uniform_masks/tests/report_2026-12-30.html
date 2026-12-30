@@ -35,7 +35,7 @@ nav a { margin-right: 1rem; }
 changes on <a href="#wording">four pieces of wording</a> for contributor pages, and your word on when the next phase
 (the ledger, then the removal of the old modules) starts.</p>
 
-<p class="ask"><strong>Answered on 2026-12-30:</strong> decision 1, leave it; decisions 2 to 6, as recommended (a note keyed by its equation is being built; the remaining signatures are converted with the removal of the old modules); decision 7, confirmed: the test does not pin the optimization path. The four pieces of wording and the open questions still wait.</p>
+<p class="ask"><strong>Answered on 2026-12-30:</strong> decision 1, leave it; decisions 2 to 6, as recommended (a note keyed by its equation is being built; the remaining signatures are converted with the removal of the old modules); decision 7, confirmed: the test does not pin the optimization path. The four pieces of wording are approved and in the pages. The seven open questions are answered too, each with what was built for it: <a href="#questions">the table below</a>. <a href="#next">What comes next</a> is the order to the end of the arc, as agreed.</p>
 
 <nav>
 <a href="#summary">Summary</a>
@@ -264,17 +264,18 @@ Should the engine take its caller's name?</td>
 <p>One sentence was edited without my asking, in a page that is not a contributor page: <code>docs/tiers_and_preconditions.md</code>,
 under "Limitations", now says that a stack that is not taken is stated as <code>Spec(limitations='C=()')</code>.</p>
 
-<h2 id="questions">Questions the work left open</h2>
+<h2 id="questions">Questions the work left open, and your answers</h2>
+<p>Answered on 2026-12-30, one at a time. All of it is built and on the branch.</p>
 <table>
-<thead><tr><th>Question</th><th>Where it came from</th></tr></thead>
+<thead><tr><th>Question</th><th>Where it came from</th><th>Your answer, and what was built</th></tr></thead>
 <tbody>
-<tr><td>Does <code>zeros</code> promise zero cores, or only the zero tensor?</td><td>the docstring batch would not settle it by wording</td></tr>
-<tr><td>In a <code>probe</code> transpose, can a message at one end be combined with an open leg at the other? A writer reported that it cannot; nobody has run it.</td><td>finding 85</td></tr>
-<tr><td>Is the alignment loop with <code>alternate=False</code> meant to stop at the truncating pass? It can today; <code>docs/padded_frame_cone.tex</code> says it never does.</td><td>finding 99</td></tr>
-<tr><td>A test writer gave a proof of the shared retraction's second order, where <code>docs/retraction_order.md</code> says it is only measured. Should it go in?</td><td>finding 99</td></tr>
-<tr><td><code>BoundaryMessage</code> stands in the signatures of <code>t3toolbox.uniform</code>, which does not export it.</td><td>findings 47, 69</td></tr>
-<tr><td>The backend joins for frames and vectors pad pieces of different widths; the one for T3s refuses them.</td><td>finding 76</td></tr>
-<tr><td><code>reverse</code> exchanges left- and right-orthogonal cores and <code>segment</code> keeps left-orthogonality: stated in comments CI does not check. They could be stated as properties of the return.</td><td>finding 29</td></tr>
+<tr><td>Does <code>zeros</code> promise zero cores, or only the zero tensor?</td><td>the docstring batch would not settle it by wording</td><td><strong>Zero cores.</strong> The docstrings say every core is zero, and that a corewise fit therefore does not leave it; the tests assert it.</td></tr>
+<tr><td>In a <code>probe</code> transpose, can a message at one end be combined with an open leg at the other? A writer reported that it cannot; nobody has run it.</td><td>finding 85</td><td><strong>Lift the limit.</strong> A part of an incoming message may carry the axis of an open leg, so the two go in one call. It was reachable before, by giving the slots as samples: about ten lines.</td></tr>
+<tr><td>Is the alignment loop with <code>alternate=False</code> meant to stop at the truncating pass? It can today; <code>docs/padded_frame_cone.tex</code> says it never does.</td><td>finding 99</td><td><strong>Leave the loop as it is.</strong></td></tr>
+<tr><td>A test writer gave a proof of the shared retraction's second order, where <code>docs/retraction_order.md</code> says it is only measured. Should it go in?</td><td>finding 99</td><td><strong>Put the proof in the page.</strong> <code>docs/retraction_order.md</code>, "The shared retraction"; the contributor page on curvature says so.</td></tr>
+<tr><td><code>BoundaryMessage</code> stands in the signatures of <code>t3toolbox.uniform</code>, which does not export it.</td><td>findings 47, 69</td><td><strong>Export it</strong>, from <code>t3toolbox.uniform</code> and from <code>t3toolbox</code>.</td></tr>
+<tr><td>The backend joins for frames and vectors pad pieces of different widths; the one for T3s refuses them.</td><td>finding 76</td><td><strong>One strict rule.</strong> Every join of the uniform layer, arrays and masks, frontend and backend, refuses pieces stored at different padded widths and names the widening to use. <code>widened</code> now exists for frames, base points, tangents, covectors and the frame's masks, and takes <code>N=</code> for the mode width. A trial beforehand showed that only the joins' own tests relied on padding. The older bundled classes behave as before.</td></tr>
+<tr><td><code>reverse</code> exchanges left- and right-orthogonal cores and <code>segment</code> keeps left-orthogonality: stated in comments CI does not check. They could be stated as properties of the return.</td><td>finding 29</td><td><strong>Extend the type language.</strong> On a return, <code>P if x is Q</code>: the result has <code>P</code> if the argument <code>x</code> has <code>Q</code>. <code>reverse</code> and <code>segment</code> state both properties so, and CI checks them on every call. A few statements stay comments, with the reason in finding 29.</td></tr>
 </tbody>
 </table>
 
@@ -296,9 +297,11 @@ under "Limitations", now says that a stack that is not taken is stated as <code>
 <table>
 <thead><tr><th>Step</th><th>What it is</th><th>Needs</th></tr></thead>
 <tbody>
-<tr><td>The ledger</td><td>What the older tests hold that no new file does. Twelve stack cases that only older files held are already moved.</td><td>your word to start</td></tr>
-<tr><td>The removal</td><td>The older tests and the old uniform modules go; the text that describes the old classes goes with them.</td><td>your yes</td></tr>
-<tr><td>The docstring rewrite</td><td>Uniform functions that are described as "twins" of ragged ones get their own statement of the mathematics.</td><td>after the removal</td></tr>
+<tr><td>1. The ledger</td><td>What the older tests hold that no new file does, test by test, by reading: about 1,200 tests in 112 files touch the uniform layer. Twelve stack cases that only older files held are already moved.</td><td>started on your word; a yes for each thing dropped</td></tr>
+<tr><td>2. Examples and task pages</td><td>The 56 example files and 22 how-do-I pages that run the old classes are converted to <code>t3toolbox.uniform</code>. Before the removal, since CI runs them.</td><td>nothing, unless a page's task changes</td></tr>
+<tr><td>3. The removal</td><td>The older tests and the old uniform modules go, with the uniform halves of <code>manifold.py</code> and <code>corewise_vectors.py</code> and the old branches in fitting, the optimizers and the experimental weights (the weights themselves stay). With it: the signatures that still say "requires C = ()" in a comment, a tighter census, and the docstrings that describe a uniform function as the twin of a ragged one.</td><td>your yes</td></tr>
+<tr><td>4. The uniform pages</td><td>The prose on the uniform layer is rewritten (about twenty pages, <code>docs/uniform_equivalence_contract.md</code> among them), and what <code>import t3toolbox</code> offers for the uniform layer is decided. A new page on cutting and joining, <code>docs/segments.md</code>, is being drafted.</td><td>the main pages, the names</td></tr>
+<tr><td>5. Closing</td><td>Each open finding gets an end (fixed, or moved to a list that outlives the unit); release notes with a table from old names to new; a full run and CI; the unit is archived; <code>uniform-masks</code> is merged into <code>graded-messages</code>, a fast-forward today.</td><td>a few rows of the findings</td></tr>
 <tr><td>Units of their own</td><td>The stacks <code>K</code> and <code>C</code> from first principles (U30); equality and "bit by bit" (U27); shared factors (U15); precision (U29).</td><td>when you choose</td></tr>
 </tbody>
 </table>
