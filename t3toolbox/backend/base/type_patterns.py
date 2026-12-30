@@ -2630,6 +2630,129 @@ def _order_hint(given: typ.Mapping, arguments: typ.Mapping) -> typ.Optional[str]
     return None
 
 
+# ---------------------------------------------------------------------------------------------- the integers
+
+_INTEGERS: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> ((parameter, where its integers are), ...)
+
+
+def _where_integers(annotation, namespace, within=()):
+    """Where an annotation says ``int``: ``int`` itself; ``('each', w)``, in every member of a sequence; ``('parts', (w, ...))``, in
+    the parts of a tuple; ``('any', (w, ...))``, in a Union, whose other members stand as they are. ``None``: nowhere.
+    ``within``: the names written as text that are being read, since a type may name itself (a tree of trees)."""
+    if isinstance(annotation, (str, typ.ForwardRef)):
+        if annotation in within:
+            return None
+        within, annotation = within + (annotation,), _evaluated(annotation, namespace)
+    origin, arguments = typ.get_origin(annotation), typ.get_args(annotation)
+    if annotation is int:
+        return int
+    if origin is typ.Annotated:
+        return _where_integers(arguments[0], namespace, within)
+    if arguments and (origin in (list, collections.abc.Sequence) or (origin is tuple and Ellipsis in arguments)):
+        each = _where_integers(arguments[0], namespace, within)
+        return each and ('each', each)
+    if origin is tuple or origin is typ.Union:
+        inner = tuple(_where_integers(a, namespace, within) for a in arguments)
+        if any(inner):
+            return ('parts', inner) if origin is tuple else ('any', tuple(w or _evaluated(a, namespace) for w, a in zip(inner, arguments)))
+    return None
+
+
+def _dtype_kind(value) -> str:                       # 'i', 'u', 'f', ...; '' for what has no dtype
+    return getattr(getattr(value, 'dtype', None), 'kind', '')
+
+
+def _is_integer(value) -> bool:
+    """Whether a value is one integer: of integer dtype, and not a boolean. A jax tracer has a dtype, so it may be one."""
+    if isinstance(value, int):
+        return not isinstance(value, bool)
+    return getattr(value, 'shape', None) == () and _dtype_kind(value) in ('i', 'u')
+
+
+def _may_be(value, annotation) -> bool:
+    """Whether a value may be of a member of a Union that says nothing of integers. What cannot be told passes."""
+    origin = typ.get_origin(annotation) or annotation
+    if origin is typ.Annotated:
+        return _may_be(value, typ.get_args(annotation)[0])
+    if origin is typ.Union:                          # NDArray in an Annotated: numpy's or jax's
+        return any(_may_be(value, a) for a in typ.get_args(annotation))
+    if origin is typ.Literal:
+        return isinstance(value, str) and value in typ.get_args(annotation)
+    if origin is float:
+        return isinstance(value, float) or (getattr(value, 'shape', None) == () and _dtype_kind(value) == 'f')
+    if origin is np.ndarray:                         # any array; a numpy scalar is a number
+        return hasattr(value, 'shape') and hasattr(value, 'dtype') and not isinstance(value, np.generic)
+    if origin in (tuple, list):
+        return isinstance(value, (tuple, list))
+    return origin is typ.Any or not isinstance(origin, type) or isinstance(value, origin)
+
+
+def _all_plain(value, where) -> bool:
+    """The usual cases, settled quickly: a Python ``int``, a flat tuple or list of them, the ``None`` of an ``Optional``."""
+    if where is int:
+        return type(value) is int
+    if type(where) is not tuple:
+        return value is None and where is type(None)
+    if where[0] == 'any':
+        for w in where[1]:
+            if _all_plain(value, w):
+                return True
+        return False
+    return where[0] == 'each' and where[1] is int and type(value) in (tuple, list) and set(map(type, value)) <= {int}
+
+
+def _misfit(value, where, path: str) -> typ.Optional[typ.Tuple[str, typ.Any, typ.Any]]:
+    """``(path, value, what is due there)`` of the first value that is not an integer where one is due; ``None`` if all are."""
+    wrong = (path, value, where)
+    if where is int:
+        return None if _is_integer(value) else wrong
+    if type(where) is not tuple:
+        return None if _may_be(value, where) else wrong
+    if where[0] == 'any':
+        misfits = [_misfit(value, w, path) for w in where[1]]
+        deepest = max(misfits, key=lambda m: math.inf if m is None else len(m[0]))      # None, that a member fits, before all
+        return wrong if deepest is not None and deepest[0] == path else deepest
+    members = itertools.repeat(where[1]) if where[0] == 'each' else where[1]
+    if hasattr(value, 'shape') and hasattr(value, 'dtype'):                              # an array of integers, along its one axis
+        one_axis = len(value.shape) == 1 and _dtype_kind(value) in ('i', 'u')
+        return None if one_axis and all(_misfit(0, w, path) is None for w in (where[1:] if where[0] == 'each' else where[1])) else wrong
+    if isinstance(value, str) or not isinstance(value, collections.abc.Sequence):
+        return wrong
+    found = (_misfit(v, w, '%s[%d]' % (path, k)) for k, (v, w) in enumerate(zip(value, members)) if w is not None)
+    return next((m for m in found if m is not None), None)
+
+
+def _in_words(where) -> str:                         # what is due, for a refusal
+    if type(where) is tuple:
+        return {'each': 'a sequence of integers', 'parts': 'a tuple with integers'}.get(where[0]) or ' or '.join(
+            dict.fromkeys(map(_in_words, where[1])))
+    if typ.get_origin(where) is typ.Annotated:
+        return _in_words(typ.get_args(where)[0])
+    if typ.get_origin(where) is typ.Union:
+        return ' or '.join(dict.fromkeys(map(_in_words, typ.get_args(where))))
+    if where is np.ndarray or getattr(where, '__name__', '').endswith('Array'):
+        return 'an array'
+    return {int: 'an integer', float: 'a float', type(None): 'None'}.get(where) or getattr(where, '__name__', str(where))
+
+
+def _check_integers(function, values) -> None:
+    """Each argument against the ``int`` s of its annotation, also where no pattern stands beside them."""
+    if function not in _INTEGERS:
+        inner = inspect.unwrap(function)
+        found = [(p, _where_integers(p.annotation, inner.__globals__)) for p in inspect.signature(inner).parameters.values()
+                 if p.kind is not p.VAR_KEYWORD]
+        _INTEGERS[function] = tuple((p.name, ('each', where) if p.kind is p.VAR_POSITIONAL else where)       # *shape: int
+                                    for p, where in found if where is not None)
+    for name, where in _INTEGERS[function]:
+        if name in values and not _all_plain(values[name], where):
+            misfit = _misfit(values[name], where, name)
+            if misfit is not None:
+                path, value, due = misfit
+                got = '%r, %s' % (value, _describe(value)) if isinstance(value, (numbers.Number, np.generic)) else _describe(value)
+                dtype = ' of dtype %s' % value.dtype if hasattr(value, 'dtype') and not isinstance(value, np.generic) else ''
+                raise _Refusal(TypeError, (), '%s must be %s; got %s%s' % (path, _in_words(due), got, dtype))
+
+
 # ---------------------------------------------------------------------------------------------- the cache
 
 _CACHE: 'collections.OrderedDict' = collections.OrderedDict()   # key -> TypeMatch; least recently used first
@@ -2726,8 +2849,11 @@ def match_types(
     ``jax.jit`` it runs once, at trace time, and under ``jax.vmap`` it sees the arrays without the mapped axis. A
     size must be static: a traced integer is refused.
 
-    **What raises.** A value that does not fit raises ``TypeError`` (a wrong container) or ``ValueError`` (a wrong
-    count, number of axes, size or dtype), with a message that starts with the function's name and names the argument.
+    An ``int`` in the annotation of any parameter of the function is checked too, also where no pattern stands beside it:
+    what counts as one, and what else is not checked, is in section 7 of :doc:`/type_patterns`.
+
+    **What raises.** A value that does not fit raises ``TypeError`` (a wrong container, or no integer where the annotation says
+    ``int``) or ``ValueError`` (a wrong count, number of axes, size or dtype), with a message that starts with the function's name and names the argument.
     A pattern that cannot be read, or a call whose patterns contradict each other, raises ``SyntaxError``: that is a
     mistake in the calling function.
 
@@ -2809,6 +2935,8 @@ def match_types(
         result = _match(given, arguments) if hit is None else hit
         if values is not None and structural:        # after the parse: the objects are well formed
             _check_structural_properties(function, values, structural, who, result)
+        if values is not None:
+            _check_integers(function, values)
     except _Refusal as refusal:
         hint = _order_hint(given, arguments) if refusal.arguments and refusal.kind is not SyntaxError else None
         raise _refused(refusal, who or function, notes, hint) from None

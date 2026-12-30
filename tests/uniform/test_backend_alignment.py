@@ -492,10 +492,11 @@ class TestUfvAlignedAugmentedFrame(unittest.TestCase):
                 ('below the old ranks',         dict(ranks=((2, 1, 2), (1, 2, 2, 1))), 'down'),
                 ('wider than the level',        dict(widths=(4, 2, 7, 6)), 'up'),
                 ('a negative max_passes',       dict(max_passes=-1), 'max_passes'),
-                ('half a pass',                 dict(oversampled_passes=0.5), 'oversampled_passes'),
                 ('a negative oversampling',     dict(oversampling=-1), 'oversampling')]:
             with self.subTest(name), self.assertRaisesRegex(ValueError, error):
                 self.run_loop(frame, masks, hint, **options)
+        with self.subTest('half a pass'), self.assertRaisesRegex(TypeError, 'oversampled_passes'):
+            self.run_loop(frame, masks, hint, oversampled_passes=0.5)
         tied_frame, tied_masks = augmented_frame(self.rng, OLD_ZERO, self.OLD, sharing='aba')
         with self.subTest('modes of two sizes, shared'), self.assertRaisesRegex(ValueError, 'shar'):
             self.run_loop(tied_frame, tied_masks, None, widths=(4, 3, 9, 9), max_passes=0, sharing='aba')

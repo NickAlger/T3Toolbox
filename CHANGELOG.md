@@ -62,6 +62,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an
     increase that does not fit raises; it was as wide as the largest increase. An alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths, and a
     uniform `augmented_start` those of `x_old`.
+- **A float, a boolean or a string where a signature says `int` raises `TypeError`**, in every function that checks its arguments with `match_types(f, locals())`; so do your own
+  functions that call it. A float was accepted, and some functions read it as an integer (`x.direct_sum_stack(1.5)` summed axis 1). Numpy and jax integers, traced ones and
+  one-axis integer arrays are accepted as before. A few functions raised `ValueError` for these (`newton_cg(switch_k=2.0)`, `ranks.oversampled_ranks(..., p=1.0)`).
+  See `docs/type_patterns.md`, section 7.
 - **Every `load` reads the file that `save` writes under the same name, and needs the file to record its kind of object.** A name without `.npz` gets it added, always: a file or a folder
   of the bare name was read first. A file whose name has no ending is loaded by opening it. A file that records no kind of object, from an early version of the library, raises
   `ValueError`; `load_core_families(file)`, given no `kind`, still returns its arrays, from which the object can be made and saved again. A `.npz` file that the library did not write raises `ValueError` too.

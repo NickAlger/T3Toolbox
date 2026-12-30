@@ -838,7 +838,9 @@ class TestLoopSchedule(unittest.TestCase):
     def test_structural_errors(self):
         call = lambda **kw: frames_as_data.ufv_aligned_augmented_frame(
             self.old, *kw.pop('target', self.target), self.hint.data, self.project, kw.pop('widths', self.widths), **kw)
-        for kw, message in ((dict(max_passes=-1), 'max_passes'), (dict(oversampling=True), 'oversampling'),
+        with self.assertRaisesRegex(TypeError, 'oversampling'):
+            call(oversampling=True)
+        for kw, message in ((dict(max_passes=-1), 'max_passes'),
                             (dict(target=((2, 1, 2, 2), (1, 2, 2, 2, 1))), 'below the old frame'),
                             (dict(target=(self.target[0], (2, 3, 3, 2, 1))), 'boundary TT ranks'),
                             (dict(widths=(2, 3, 3, 3)), 'exceeds its level width')):

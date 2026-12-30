@@ -8,7 +8,7 @@ What is covered: reading a pattern (each part, each body, the canonical text, ev
 accepted and refused; tags and guards; alternatives; the numbers of axes (an extra leading stack, an unsplit
 block, ``~``); the uniform form and its pads; the result record; the messages (the function's and the argument's
 names, not the sentences); the cache; the patterns in a signature's annotations (``Spec``, ``signature_patterns``,
-``match_types(f, locals())``), with ``jit`` and ``vmap``. The named patterns of the library's objects are in
+``match_types(f, locals())``) and the integers they ask for, with ``jit`` and ``vmap``. The named patterns of the library's objects are in
 ``tests/test_type_patterns_named.py``; ``jit`` and ``vmap`` of a call that states them in ``tests/test_dispatch.py``.
 """
 import copy
@@ -16,6 +16,7 @@ import dataclasses
 import functools
 import gc
 import pickle
+import re
 import types
 import typing as typ
 import unittest
@@ -1723,6 +1724,123 @@ class TestATupleInsideATuple(unittest.TestCase):
         self.assertIs(with_masks(self.value()), s)
         self.assertIsNot(with_masks(self.value(a=np.zeros((2, 7, 3), bool))), s)     # another mask, another parse
         self.assertEqual(with_masks(self.value(shape=(5, 5)))['N'], (5, 5))          # the sizes are read
+
+
+Tree = typ.Union[Array, typ.Sequence['Tree']]             # a type that names itself
+
+
+def with_integers(
+        x:         Annotated[Array, Spec(shape='(a,)')],
+        one:       int = 0,
+        maybe:     typ.Optional[int] = None,
+        several:   typ.Tuple[int, ...] = (),
+        labels:    Annotated[typ.Sequence[typ.Optional[int]], Spec(len='k')] = (),
+        cap:       typ.Union[None, int, Annotated[typ.Union[typ.Sequence[typ.Union[None, int, Array]], Array], Spec(len='m')]] = None,
+        either:    typ.Union[int, Array] = 0,
+        ranks:     typ.Union[Annotated[typ.Sequence[int], Spec(len='e')], Annotated[common.NDArray, Spec(tags='int', shape='(e,)+S')]] = (),
+        number:    typ.Union[int, float] = 0,
+        word:      typ.Union[int, typ.Literal['all']] = 0,
+        groups:    'typ.Sequence[typ.Tuple[int, ...]]' = (),
+        pair:      typ.Tuple[bool, int] = (True, 0),
+        tree:      typ.Union[int, Tree] = 0,
+        flag:      bool = False,
+        *more:     int,
+):
+    return match_types(with_integers, locals())
+
+
+class TestIntegers(unittest.TestCase):
+    """Where an annotation says int an integer is due: a value of integer dtype that is not a boolean. Nothing is asked of
+    the other plain types."""
+
+    def accepts(self, **arguments):
+        with_integers(zeros(3), **arguments)
+
+    def refuses(self, path, **arguments):
+        with self.assertRaisesRegex(TypeError, r'^with_integers: %s must' % re.escape(path)):
+            with_integers(zeros(3), **arguments)
+
+    def test_one_integer(self):
+        for value in (3, -1, np.int32(3), np.uint8(3), np.array(3)):
+            with self.subTest(repr(value)):
+                self.accepts(one=value)
+                self.accepts(maybe=value)
+        for value in (True, np.bool_(True), 2.0, 2.5, np.float64(2.0), np.array(2.0), np.array(True), '2', [2], np.array([2])):
+            with self.subTest(repr(value)):
+                self.refuses('one', one=value)
+                self.refuses('maybe', maybe=value)
+        self.accepts(maybe=None)
+        self.refuses('one', one=None)
+
+    def test_a_sequence_of_integers(self):
+        for value in ((), (1, 2), [1, np.int64(2)], range(3), np.array([1, 2]), (np.array(1), 2)):
+            with self.subTest(repr(value)):
+                self.accepts(several=value)
+                self.accepts(labels=value)
+        self.accepts(labels=(1, None))
+        self.refuses('several[1]', several=(1, None))
+        for bad in (2.0, True, '2', (2,)):
+            with self.subTest(repr(bad)):
+                self.refuses('several[1]', several=(1, bad))
+                self.refuses('labels[1]', labels=[None, bad])
+        for value in (1, None, '12', {1, 2}, np.array([1.0, 2.0]), np.array([True]), np.ones((2, 2), dtype=int)):
+            with self.subTest(repr(value)):
+                self.refuses('several', several=value)
+
+    def test_a_sequence_of_sequences_and_a_tuple_of_parts(self):
+        self.accepts(groups=((0, 2), [1], np.array([3, 4])))
+        self.refuses('groups[1][0]', groups=((0, 2), (1.0,)))
+        self.refuses('groups[0]', groups=(0, 2))
+        self.accepts(pair=(False, 3))
+        self.refuses('pair[1]', pair=(False, 3.0))
+
+    def test_an_integer_or_something_else(self):
+        """A value fits a Union if it fits one of its members."""
+        for value in (3, np.array(3), zeros(2), np.array(2.5)):
+            self.accepts(either=value)
+        for value in (3, 2.5, np.float32(2.5)):
+            self.accepts(number=value)
+        for value in (3, 'all'):
+            self.accepts(word=value)
+        for name, value in dict(either=2.5, number='a', word='some').items():
+            self.refuses(name, **{name: value})
+        self.accepts(tree=(zeros(2), (zeros(1), zeros(3))))
+        self.refuses('tree', tree=2.5)
+
+    def test_beside_a_pattern(self):
+        for value in (None, 2, (1, None), np.array([1, 2]), (np.array([1, 2]), 3), np.ones((2, 3), dtype=int)):
+            self.accepts(cap=value)
+        self.refuses('cap[1]', cap=(1, 2.5))
+        for value in ((1, 2), np.array([1, 2]), np.ones((2, 3), dtype=int)):
+            self.accepts(ranks=value)
+        self.refuses('ranks[0]', ranks=(2.5, 2))
+        for value in (2.5, True):                    # the pattern of an integer, int, shape=(), refuses it by its dtype
+            with self.assertRaisesRegex(ValueError, 'cap'):
+                self.accepts(cap=value)
+
+    def test_the_arguments_after_a_star(self):
+        with_integers(zeros(3), 0, None, (), (), None, 0, (), 0, 0, (), (True, 0), 0, False, 4, 5)
+        with self.assertRaisesRegex(TypeError, r'more\[1\]'):
+            with_integers(zeros(3), 0, None, (), (), None, 0, (), 0, 0, (), (True, 0), 0, False, 4, 5.0)
+
+    def test_the_other_plain_types_are_not_checked(self):
+        self.accepts(flag='yes')
+
+    def test_a_value_is_checked_on_every_call(self):
+        """Also where the shapes were seen before, and the parse is remembered."""
+        self.accepts(one=2, several=(1, 2))
+        self.refuses('one', one=2.0, several=(1, 2))
+        self.refuses('several[0]', one=2, several=(1.0, 2))
+
+    @unittest.skipUnless(common.jax_available, 'jax is not installed')
+    def test_jax(self):
+        jax, jnp = common.jax, common.jnp
+        self.accepts(one=jnp.array(3), several=jnp.array([1, 2]))
+        self.refuses('one', one=jnp.array(3.0))
+        traced = lambda **more: jax.jit(lambda n, ns: self.accepts(one=n, several=ns, **more))
+        traced()(3, jnp.array([1, 2]))
+        jax.jit(lambda n: self.refuses('one', one=n))(3.0)
+        jax.jit(lambda n: self.refuses('one', one=n))(True)
 
 
 class TestFirst(unittest.TestCase):

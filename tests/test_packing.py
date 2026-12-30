@@ -163,8 +163,8 @@ class TestPackVectors(unittest.TestCase):
             ('an array', TypeError, r'pack_vectors: vectors must be a tuple or a list.*got one array',
              lambda: packing.pack_vectors(np.ones((3, 4)))),
             ('no mode', ValueError, 'has no mode', lambda: packing.pack_vectors([])),
-            ('N a float', TypeError, 'N is an integer', lambda: packing.pack_vectors(ww, N=6.0)),
-            ('N a bool', TypeError, 'N is an integer', lambda: packing.pack_vectors(ww, N=True)),
+            ('N a float', TypeError, 'pack_vectors: N must', lambda: packing.pack_vectors(ww, N=6.0)),
+            ('N a bool', TypeError, 'pack_vectors: N must', lambda: packing.pack_vectors(ww, N=True)),
             ('len_P a bool', TypeError, 'len_P is an integer', lambda: packing.pack_vectors(ww, len_P=True)),
             ('len_P negative', ValueError, 'len_P is the number of leading jet axes', lambda: packing.pack_vectors(
                 ww, len_P=-1)),

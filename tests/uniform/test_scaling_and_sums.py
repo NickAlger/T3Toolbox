@@ -288,7 +288,6 @@ class TestDirectSumStack(unittest.TestCase):
             with self.subTest(axis=axis), self.assertRaisesRegex(ValueError, 'axis'):
                 x.direct_sum_stack(axis)
 
-    @unittest.expectedFailure   # 1.5 is read as 1 and 0.7 as 0: the annotation says int, and the argument check does not look at plain Python types
     def test_refuses_a_fraction(self):
         """An axis is an integer."""
         x, _ = ref.random_t3(self.rng, stack=(2, 3))
@@ -356,7 +355,6 @@ class TestMasksDirectSumStack(unittest.TestCase):
             with self.subTest(axis=axis), self.assertRaisesRegex(ValueError, 'axis'):
                 masks.direct_sum_stack(axis)
 
-    @unittest.expectedFailure   # 1.5 is read as 1 and 0.7 as 0: the annotation says int, and the argument check does not look at plain Python types
     def test_refuses_a_fraction(self):
         """An axis is an integer."""
         _, masks = ref.random_t3(self.rng, stack=(2, 3))

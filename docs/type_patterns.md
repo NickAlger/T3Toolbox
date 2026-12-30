@@ -350,7 +350,7 @@ module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type
 | a class whose fields state their types | an object of it (below) |
 
 `NDArray` and `RaggedOrUniform` are in `t3toolbox.backend.base.common`. A parameter whose annotation states no pattern is not
-read, but for the boundary arguments, whose `'open'` sets a tag (section 4).
+read, but for the boundary arguments, whose `'open'` sets a tag (section 4), and for an `int` (below).
 
 ```python
 >>> from t3toolbox.backend.base.common import RaggedOrUniform
@@ -412,7 +412,7 @@ ValueError: tucker_ranks: y.tucker_cores[2] and x.tucker_cores[2] disagree on N[
 ```
 
 **The call.** `match_types(f, locals())` takes the parameters of `f` whose annotation carries a pattern, and each
-value by name from the mapping, and ignores everything else in it. It is the first statement, so that it sees the
+value by name from the mapping, and ignores everything else in it but for the integers (below). It is the first statement, so that it sees the
 arguments as they were passed. Its messages start with the function's qualified name. Beside the mapping it takes
 
 - `given=`, for what needs arithmetic first (the jet axes `F` from `order`);
@@ -422,6 +422,29 @@ arguments as they were passed. Its messages start with the function's qualified 
 - `first=('sample',)`, arguments to read before the others: where numbers of axes contradict each other, the refusal
   names the argument read later, so the reference that the others are checked against is read first;
 - `name=(value, pattern)`, as in sections 1 to 6, for a value that is not a parameter.
+
+**Integers.** Where the annotation of any parameter says `int`, `match_types(f, locals())` asks for one, also where no `Spec`
+stands beside it: `int`, `Optional[int]`, each member of a `Sequence[int]` or a `Tuple[int, ...]`, and `int` in a `Union`, where a
+value has to fit one of the members. An integer is a value of integer dtype that is not a boolean: a Python `int`, a numpy integer,
+an integer array of no axes, a traced integer. An integer array of one axis is a sequence of them. Anything else is a `TypeError`,
+a whole float included.
+
+```python
+>>> from typing import Optional
+>>> def leading_rows(x: Annotated[NDArray, Spec(shape='(m, n)')], k: Optional[int] = None):
+...     match_types(leading_rows, locals())
+...     return x[:k]
+>>> leading_rows(np.zeros((5, 2)), np.int64(3)).shape
+(3, 2)
+>>> leading_rows(np.zeros((5, 2)), 3.0)
+Traceback (most recent call last):
+    ...
+TypeError: leading_rows: k must be an integer or None; got 3.0, a float
+
+```
+
+The other plain types (`bool`, `float`, `str`, an array with no `Spec`) are for the reader, and are not checked. Nor are the
+fields of an object that have no `Spec`.
 
 The return's annotation is not read: a call is not matched against it (the test suite's test mode matches returns).
 Nor are `typing.overload` stubs, the cases of a function whose return depends on what an argument is

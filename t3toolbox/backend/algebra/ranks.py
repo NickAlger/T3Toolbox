@@ -333,8 +333,8 @@ def oversampled_ranks(
     then truncate to the target). Integer sequences give Python-int tuples. integer arrays ``(d,)+C`` /
     ``(d+1,)+C`` -- ranks per stack element, as :py:func:`compute_minimal_ranks` takes them -- give integer
     arrays of the same shapes, every element its own sequence call. The boundary legs keep their sizes, and bound the bonds next to them. A
-    negative or non-integer ``p`` is a ``ValueError``, as are wrong lengths and arrays of different stacks;
-    non-integer ranks are a ``TypeError``.
+    negative ``p`` is a ``ValueError``, as are wrong lengths and arrays of different stacks; a ``p`` or ranks that are not
+    integers are a ``TypeError``.
 
     Examples
     --------

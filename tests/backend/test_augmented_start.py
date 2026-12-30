@@ -166,8 +166,10 @@ class TestOversampledRanks(unittest.TestCase):
 
     def test_structural_errors(self):
         args = ((3, 10, 4), (2, 3, 2), (1, 2, 2, 1))
-        for p in (-1, 1.0, True, None):
-            with self.subTest(p=p), self.assertRaisesRegex(ValueError, 'non-negative int'):
+        with self.assertRaisesRegex(ValueError, 'non-negative int'):
+            ranks.oversampled_ranks(*args, -1)
+        for p in (1.0, True, None):
+            with self.subTest(p=p), self.assertRaisesRegex(TypeError, 'oversampled_ranks: p must'):
                 ranks.oversampled_ranks(*args, p)
         with self.assertRaisesRegex(ValueError, '^oversampled_ranks: .*tucker_ranks'):
             ranks.oversampled_ranks((3, 10, 4), (2, 3), (1, 2, 2, 1), 1)

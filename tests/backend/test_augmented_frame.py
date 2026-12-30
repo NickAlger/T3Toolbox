@@ -1089,7 +1089,9 @@ class TestLoopSchedule(unittest.TestCase):
             common._JAX_WARNED.discard('use_jit=True')
 
     def test_structural_errors(self):
-        for kw, message in ((dict(max_passes=-1), 'max_passes'), (dict(max_passes=True), 'max_passes'),
+        with self.assertRaisesRegex(TypeError, 'max_passes'):
+            augmented_frames.fv_aligned_augmented_frame(self.old, *self.target, self.S, self.project, max_passes=True)
+        for kw, message in ((dict(max_passes=-1), 'max_passes'),
                             (dict(oversampled_passes=-1), 'oversampled_passes'), (dict(oversampling=-1), 'non-negative')):
             with self.subTest(**{k: repr(v) for k, v in kw.items()}), self.assertRaisesRegex(ValueError, message):
                 augmented_frames.fv_aligned_augmented_frame(self.old, *self.target, self.S, self.project, **kw)

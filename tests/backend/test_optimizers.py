@@ -2610,8 +2610,6 @@ class TestSwitchNewton(unittest.TestCase):
                (dict(hessian='switch', switch_tau=False), 'switch_tau must be a number in [0, 1)'),
                (dict(hessian='switch', switch_tau='0.25'), 'switch_tau must be a number in [0, 1)'),
                (dict(hessian='switch', switch_k=-1), 'switch_k must be an int >= 0 (not a bool); got -1'),
-               (dict(hessian='switch', switch_k=True), 'switch_k must be an int >= 0'),
-               (dict(hessian='switch', switch_k=2.0), 'switch_k must be an int >= 0'),
                (dict(hessian='switch', switch_track='every'),
                 "switch_track must be None, 'countable' or 'all' (case-insensitive); got 'every'"),
                (dict(hessian='switch', switch_track=1), "switch_track must be None, 'countable' or 'all'"),
@@ -2627,11 +2625,12 @@ class TestSwitchNewton(unittest.TestCase):
                (dict(curvature_damping=1e-3), "newton_cg: curvature_damping is only meaningful with hessian='exact' or "
                                               "'switch'"),
                (dict(hessian='switch', step_control='line_search', tr_radius0=1.0), 'tr_radius0 is only meaningful')]
-        cases = [(problem, kw, message) for kw, message in bad]
-        for prob, kw, message in cases:
+        cases = [(problem, kw, ValueError, message) for kw, message in bad]
+        cases += [(problem, dict(hessian='switch', switch_k=k), TypeError, 'newton_cg: switch_k must') for k in (True, 2.0)]
+        for prob, kw, error, message in cases:
             with self.subTest(**{k: repr(v) for k, v in kw.items()}):
                 with unittest.mock.patch.object(opt, '_prepare_jit_inputs', wraps=opt._prepare_jit_inputs) as work:
-                    with self.assertRaisesRegex(ValueError, re.escape(message)):
+                    with self.assertRaisesRegex(error, re.escape(message)):
                         prob.newton_cg(x0, max_newton=1, **kw)
                 work.assert_not_called()
         _, stats = problem.newton_cg(x0, max_newton=2, hessian='SWITCH', switch_track='ALL')

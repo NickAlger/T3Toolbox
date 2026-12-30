@@ -247,7 +247,6 @@ class TestUt3Resized(unittest.TestCase):
             with self.subTest('TT ranks', stack=stack), self.assertRaisesRegex(ValueError, 'tt_ranks'):
                 ut3_resized(x.supercores, x.shape, masks.data, tucker_ranks, 1.0 * tt_ranks)
 
-    @unittest.expectedFailure   # 2.5 in a tuple is rounded up: the annotation says Sequence[int], and the argument check does not look at plain Python types
     def test_refuses_a_rank_that_is_not_an_integer(self):
         """A rank is an integer."""
         x, masks = random_t3(self.rng, n=4, r=5)
