@@ -921,6 +921,36 @@ class TestOrthonormalized(unittest.TestCase):
                 np.testing.assert_allclose(G[:, :k] @ (G[:, :k].T @ F[:, :k]), F[:, :k], atol=1e-10)
 
 
+class TestRandomOrthogonalLike(unittest.TestCase):
+    """A random orthonormal frame with the shape, the ranks, the boundary legs and the stack of a given one, which has any cores."""
+    AT_REST, TOO_MANY = TestOrthonormalized.AT_REST, TestOrthonormalized.TOO_MANY         # the first: ranks of no T3, legs of 2 and 3
+    assert_orthonormal = TestOrthonormalized.assert_orthonormal
+
+    def setUp(self):
+        np.random.seed(13)
+
+    def test_definition(self):
+        """The four families keep their ranks if an orthonormal frame can have them, and else have its orthonormal ranks, here by hand."""
+        lowered = (3, 2, 2), (2, 5, 3), (1, 3, 3, 2), (3, 2, 2, 1)                        # D <= N, L <= L D, R <= D R, U <= L R
+        for ranks, expected in ((self.AT_REST, self.AT_REST[1:]), (self.TOO_MANY, lowered)):
+            for stack in ((), (2, 3)):
+                with self.subTest(ranks=ranks, stack=stack):
+                    frame, _ = _random_frame_coordinates(ranks + (stack,))
+                    new = bvf.T3Frame.random_orthogonal_like(frame)
+                    self.assert_orthonormal(new)
+                    self.assertEqual(new.structure, (frame.shape,) + expected + (stack,))
+
+    def test_draws(self):
+        """Two draws span different spaces, and so do two elements of the stack, at a stack of one frame repeated: here the rows of ``D_0``."""
+        frame, _ = _random_frame_coordinates(self.AT_REST + ((),))
+        frame = bvf.T3Frame.stack((frame, frame))
+        D, E = (bvf.T3Frame.random_orthogonal_like(frame).down_tucker_cores[0] for _ in range(2))
+        projectors = [Q.T @ Q for Q in (D[0], D[1], E[0], E[1])]
+        for a in range(4):
+            for b in range(a):
+                self.assertGreater(np.abs(projectors[a] - projectors[b]).max(), 1e-2)
+
+
 class TestReviewC13Frames(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)

@@ -134,12 +134,7 @@ class TestRandom(unittest.TestCase):
             np.random.seed(5)
             frame, new_masks = ut3.random_orthogonal_frame_like(p.frame, masks)
             self.assertTrue(np.all(ut3.frame_is_orthogonal(frame, new_masks)))
-            for name in ('down_ranks', 'up_ranks', 'left_ranks', 'right_ranks'):
-                np.testing.assert_array_equal(getattr(new_masks, name), getattr(masks, name))
-            np.random.seed(5)
-            want = ubv.UT3Frame.random_orthogonal_like(ubv.UT3Frame(*p.frame.supercores, SHAPE, masks))
-            for a, b in zip(ut3.frame_apply_masks(frame, new_masks).supercores, want.apply_masks().supercores):
-                np.testing.assert_array_equal(a, b)
+            self.assertEqual(new_masks, masks)
 
     def test_the_padding(self):
         """Zero unless asked, as in the old classes, and the same real entries either way."""

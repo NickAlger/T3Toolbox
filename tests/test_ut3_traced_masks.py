@@ -19,7 +19,7 @@ SHARING = (0, 0, 1)
 NOT_TRACED = {
     'to_t3': 'ragged', 'to_t3frame': 'ragged', 'to_t3basepoint': 'ragged', 'to_t3tangent': 'ragged', 'to_t3cotangent': 'ragged', 'save': 'a file',
     'from_t3corewisetangent': 'from ragged cores, whose ranks it compares', 'from_t3corewisecotangent': 'as from_t3corewisetangent',
-    'to_t3corewisetangent': 'ragged', 'to_t3corewisecotangent': 'ragged', 'random_orthogonal_frame_like': 'makes arrays whose widths are the ranks',
+    'to_t3corewisetangent': 'ragged', 'to_t3corewisecotangent': 'ragged', 'random_orthogonal_frame_like': 'draws on the host, once for each compilation',
     'tangent_unit': 'the index is compared with the masks',
     'continuation_ranks': 'Python ints, a decision between fits', 'augmented_base_point': 'the completion is drawn on the host, by the ranks',
     'tangent_align_augmented': 'checks the ranks on the host; aligned_augmented_frame compiles its loop itself',

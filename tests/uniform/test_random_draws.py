@@ -3,8 +3,9 @@
 # https://github.com/NickAlger/T3Toolbox
 """Random orthonormal frames, and random vectors of the three geometries.
 
-- ``random_orthogonal_frame`` and ``random_orthogonal_frame_like`` draw the frame of a random T3, whose cores are standard normal. Its law does not
-  change under a rotation of a mode or of a boundary leg, so each space that the frame spans is uniformly distributed (``assert_uniform_spaces``).
+- ``random_orthogonal_frame`` draws the frame of a random T3, and ``random_orthogonal_frame_like`` a frame with the masks of a given one, from standard
+  normal cores. The law of these does not change under a rotation of a mode or of a boundary leg, so each space that the frame spans is uniformly
+  distributed (``assert_uniform_spaces``).
 - ``randn`` draws a standard Gaussian vector ``v`` of a space of vectors: its coefficients in an orthonormal basis of the space are independent and
   standard normal. The space is that of the tangent tensors at the frame, of the tied ones among them, or of the real entries of the cores.
 
@@ -218,26 +219,59 @@ class TestRandomOrthogonalFrameLike(unittest.TestCase):
         self.rng = np.random.default_rng(0)
         np.random.seed(0)
 
-    def test_definition(self):
-        """An orthonormal frame with the mode sizes, the stack and the sizes of the two legs of the given one, which need not be orthonormal."""
-        for name, options in [('no stack', dict(legs=(2, 3))),
-                              ('legs of other sizes in each element', dict(stack=(2,), legs=(np.array([1, 3]), np.array([4, 2])))),
-                              ('two stack axes', dict(stack=(2, 3), legs=(2, 3))),
-                              ('one mode', dict(shape=(6,), legs=(2, 3)))]:
+    AT_REST = (2, 3, 2), (2, 1, 2), (2, 2, 3, 1), (1, 2, 2, 3)          # of D, U, L, R: those of no T3, since U_1 has fewer than D_1, and L, R differ at bond 2
+    TOO_MANY = (4, 2, 3), (2, 5, 3), (1, 4, 3, 2), (3, 2, 5, 1)         # no orthonormal frame with modes (3, 4, 2) has these
+
+    def frame_of(self, ranks, N):
+        """A frame with modes ``(3, 4, 2)`` stored at ``N``, any cores, and random masks of these ranks, ``(edges,) + stack`` for each store, with gaps."""
+        ranks = [np.asarray(k) for k in ranks]
+        masks = ut3.UT3FrameMasks(*(ref.random_masks(self.rng, len(k), k.shape[1:], width, k) for k, width in zip(ranks, (5, 6, 5, 7))))
+        return ref.random_frame(self.rng, (3, 4, 2), N=N, masks=masks)
+
+    def assert_like(self, new, new_masks, frame, masks):
+        """Orthonormal, with the mode sizes, the stack and the stored widths of ``frame``, and the real slots of ``masks``."""
+        assert_orthonormal(new, new_masks)
+        self.assertEqual((new.shape, [S.shape for S in new.supercores]), (frame.shape, [S.shape for S in frame.supercores]))
+        for new_mask, mask in zip(new_masks.data, masks.data):
+            np.testing.assert_array_equal(new_mask, mask)
+
+    def test_the_same_masks(self):
+        """Where an orthonormal frame can have the ranks: the real slots of every edge stay, gaps and legs included. The given frame is not orthonormal."""
+        def drawn(**options):                                                                      # any cores, at masks whose ranks an orthonormal frame can have
+            _, masks = ref.random_frame(self.rng, orthonormal=True, **options)
+            return ref.random_frame(self.rng, options.get('shape', (4, 5, 6)), N=8, masks=masks)
+        for name, (frame, masks) in [('ranks of no T3, no stack', self.frame_of(self.AT_REST, N=6)),
+                                     ('two stack axes', drawn(stack=(2, 3), legs=(2, 3))),
+                                     ('one mode', drawn(shape=(6,), legs=(2, 3)))]:
             with self.subTest(name):
-                frame, masks = ref.random_frame(self.rng, N=6, **options)
                 self.assert_like(*ut3.random_orthogonal_frame_like(frame, masks), frame, masks)
 
     def test_every_slot_real(self):
-        """``None`` says so: the legs have the sizes of the widths."""
-        frame, _ = ref.random_frame(self.rng, N=6, nD=4, nU=3, rL=2, rR=3)
+        """``None`` says so: the ranks are the widths."""
+        frame, _ = ref.random_frame(self.rng, N=8, nD=4, nU=3, rL=2, rR=3)
         self.assert_like(*ut3.random_orthogonal_frame_like(frame, None), frame, full_masks(frame))
 
-    def assert_like(self, new, new_masks, frame, masks):
-        self.assertEqual((new.shape, new.stack_shape), (frame.shape, frame.stack_shape))
-        assert_orthonormal(new, new_masks)
-        for end, k in ((0, 2), (-1, 3)):                                                           # leg 0 of the left chain, leg d of the right one
-            self.assertEqual(ranks_of(new_masks)[k][end], ranks_of(masks)[k][end])
+    def test_ranks_that_no_orthonormal_frame_can_have(self):
+        """Element 1 has such ranks: they are lowered to ``D <= N``, ``L <= L D``, ``R <= D R``, ``U <= L R``, by hand, and the first real slots of each edge
+        stay. Element 0 keeps its masks."""
+        frame, masks = self.frame_of([np.stack([a, b], axis=1) for a, b in zip(self.AT_REST, self.TOO_MANY)], N=6)
+        lowered = (3, 2, 2), (2, 5, 3), (1, 3, 3, 2), (3, 2, 2, 1)
+        expected = [m.copy() for m in masks.data]
+        for m, ranks in zip(expected, lowered):
+            for row, rank in zip(m[:, 1], ranks):
+                row[np.flatnonzero(row)[rank:]] = False
+        self.assert_like(*ut3.random_orthogonal_frame_like(frame, masks), frame, ut3.UT3FrameMasks(*expected))
+
+    def test_draws_from_numpys_global_state(self):
+        """The same seed gives the same spaces; the next draw gives others."""
+        frame, masks = self.frame_of(self.AT_REST, N=6)
+        draw = lambda: spaces(*ut3.random_orthogonal_frame_like(frame, masks), ())
+        first, second = draw(), draw()
+        np.random.seed(0)
+        for A, B, C in zip(first, second, draw()):
+            assert_close(C.T @ C, A.T @ A)
+            if len(A) < A.shape[1]:                                                                # else it is the whole space
+                self.assertGreater(np.abs(B.T @ B - A.T @ A).max(), 1e-2)
 
     def test_refuses_masks_that_do_not_fit(self):
         """Those of a frame with other widths."""
@@ -246,7 +280,7 @@ class TestRandomOrthogonalFrameLike(unittest.TestCase):
             ut3.random_orthogonal_frame_like(frame, ref.random_frame(self.rng, nU=4)[1])
 
     def test_law(self):
-        """A new draw: its spaces are uniformly distributed, whatever the given frame is, here one frame repeated."""
+        """Its spaces are uniformly distributed, whatever the given frame is, and each element of the stack is its own draw: here of one frame repeated."""
         x, masks = ref.random_t3(self.rng, (3, 4, 3), n=3, r=4, N=4, tucker_ranks=2, tt_ranks=(2, 3, 3, 2))
         p, masks = ut3.MANIFOLD.base_point(x, masks)
         repeat = lambda A: np.broadcast_to(A[:, None], A.shape[:1] + (2000,) + A.shape[1:])

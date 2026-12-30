@@ -534,7 +534,14 @@ class T3Frame(common.ExplicitEquality):
             tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
             stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:       bool = False,
-    ) -> Annotated['T3Frame', Spec(properties='orthonormal frame')]:
+    ) -> Annotated[
+        'T3Frame',
+        Spec(properties='orthonormal frame'),
+        Spec(name='down_tucker_cores', len='d', elm_shape='C+(mD[i], N[i])'),
+        Spec(name='up_tt_cores',       len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='left_tt_cores',     len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='right_tt_cores',    len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])')
+    ]:  # at most the ranks given: mD, mU <= n and sL, sR <= r; the legs have them, sL[0] = r[0] and sR[d] = r[d]
         """A random orthonormal frame: the frame of ``TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)``.
 
         A rank above what the rest of the network can support does not raise: the frame then carries it as slack
@@ -562,17 +569,18 @@ class T3Frame(common.ExplicitEquality):
         Spec(name='up_tt_cores',       len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
         Spec(name='left_tt_cores',     len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
         Spec(name='right_tt_cores',    len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])')
-    ]:  # the ranks of an orthogonal representation: frame's own if it is one, else smaller
-        """A random orthonormal frame with the shape, boundary legs and stack of ``frame``: the frame, with its legs
-        open, of a random tensor with the ranks of ``frame``'s tensors (its down ranks, and its left ranks up to bond
-        ``d - 1`` with its right rank at bond ``d``).
+    ]:  # (mD, mU, sL, sR) = frame.orthonormal_ranks(): frame's own ranks if an orthonormal frame can have them, else smaller
+        """A random orthonormal frame that can stand wherever ``frame`` stands: the same shape, stack and ranks, boundary legs
+        included, with new numbers. What fits ``frame`` fits it, and coordinates at one have the layout of those at the other.
 
-        Its ranks are those that orthogonalizing such a tensor gives,
-        :py:func:`~t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks`. They are ``frame``'s own
-        when ``frame`` is the frame of a base point. For a frame with other ranks they are smaller: reduced by the
-        sweeps of the orthogonalization, which is not always down to minimal ranks
-        (:py:meth:`has_minimal_ranks`).
+        ``frame`` may have any cores and any ranks. Ranks that no orthonormal frame can have (:py:meth:`has_orthonormal_ranks`)
+        are lowered to its :py:meth:`orthonormal_ranks`; the boundary legs always stay.
 
+        The cores are independent standard normal draws from numpy's global random state, made orthonormal
+        (:py:meth:`orthonormalized`). The frame of a random T3 is :py:meth:`random_orthogonal`.
+
+        Examples
+        --------
         >>> import numpy as np
         >>> import t3toolbox as t3t
         >>> np.random.seed(0)
@@ -583,9 +591,8 @@ class T3Frame(common.ExplicitEquality):
         True True
         """
         match_types(T3Frame.random_orthogonal_like, locals())
-        x = t3.TuckerTensorTrain.randn(frame.shape, frame.down_ranks, _tensor_tt_ranks(frame),
-                                       stack_shape=frame.stack_shape, use_jax=frame.contains_jax)
-        return t3_orthogonal_representations(x).frame
+        cores = [tuple(common.randn(*G.shape, use_jax=frame.contains_jax) for G in family) for family in frame.data]
+        return T3Frame(*cores).orthonormalized()
 
     def save(self, file) -> None:
         """Save the frame cores to a ``.npz`` file (load with :py:meth:`load`)."""

@@ -66,6 +66,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   raise `ValueError` at such a frame, a limitation. `T3Frame` and `t3toolbox.uniform`; the proof is in `docs/tangent_space_dimension.md`.
 - **`continuation_ranks` does not compare an edge with the boundary legs.** A leg never grows, but its condition number counted in the largest one, so a leg with a small component let stiff
   edges grow. With legs of size 1 nothing changes.
+- **`T3Frame.random_orthogonal_like(frame)` keeps all the ranks of `frame`**, those of the up and the right cores too, where it gave the frame of a random T3 with some of them. Ranks that no
+  orthonormal frame can have are lowered to `frame.orthonormal_ranks()`. `ut3.random_orthogonal_frame_like(frame, masks)` keeps the stored widths and the masks likewise. The same seed gives other
+  numbers than before. The frame of a random T3 is `T3Frame.random_orthogonal`, as before.
 - **`continuation_ranks`: an edge whose last singular value is zero is the worst edge**, as one where it is at rounding level was already. It was left out of the comparison, so a point just padded with
   zeros could get either of two proposals. Now every other edge below `kappa_guard` grows.
 - **`continuation_ranks` has no `rtol` and `atol` any more**, on both layers. The ranks to grow from are the minimal ranks, what cores of these shapes can achieve, and the condition number of an edge is

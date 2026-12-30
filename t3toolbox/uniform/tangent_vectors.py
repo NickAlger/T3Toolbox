@@ -1026,9 +1026,24 @@ def random_orthogonal_frame(
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:       bool = False,                                                           # the supercores' type
 ) -> Tuple[
-    Annotated[UT3FrameSupercores, Spec(properties='orthonormal frame')],
-    Annotated[UT3FrameMasks, Spec(properties='prefix masks')],
-]:
+    Annotated[
+        UT3FrameSupercores,
+        Spec(properties='orthonormal frame'),
+        Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, N)',      real='(mmD[i], N[i])'),
+        Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='shape',                 value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3FrameMasks,
+        Spec(properties='prefix masks'),
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
+    ],
+]:  # at most the ranks given; the boundary legs have them. N = max(N[i])
     """A random orthonormal frame, that of a random T3 of the given ranks (:py:func:`~t3toolbox.uniform.tucker_tensor_train.randn`), from numpy's
     global state.
 
@@ -1049,29 +1064,35 @@ def random_orthogonal_frame(
 
 
 def random_orthogonal_frame_like(
-        frame:  UT3FrameSupercores,
+        frame:  UT3FrameSupercores,          # any cores, of any ranks
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 ) -> Tuple[
     Annotated[
         UT3FrameSupercores,
         Spec(properties='orthonormal frame'),
-        Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, N)',      real='(mmD[i], N[i])'),
-        Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
-        Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
-        Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mmD[i], N[i])'),
+        Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mqL[i], mmU[i], mqR[i+1])'),
+        Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mqL[i], mmD[i], mqL[i+1])'),
+        Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mqR[i], mmD[i], mqR[i+1])'),
         Spec(name='shape',                 value='(N[0],...,N[d-1])')
     ],
     Annotated[
         UT3FrameMasks,
-        Spec(properties='prefix masks'),
-        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
-        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
-        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
-        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mqL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mqR')
     ],
-]:  # the ranks of an orthogonal representation: those of frame if it is one, else smaller
-    """A random orthonormal frame with the mode sizes, the ranks, the boundary legs and the stack of ``frame``: that of a random T3 of the ranks of the tensors at
-    ``frame``, from numpy's global state. The padded widths are the largest ranks.
+]:  # the masks given if an orthonormal frame can have their ranks; else the first real slots of each, frame_orthonormal_ranks of them
+    """A random orthonormal frame that can stand wherever ``frame`` stands, and its masks: the same shape, stack, stored widths and masks, boundary legs
+    included, with new numbers. What fits ``frame`` fits it slot for slot, and coordinates at one have the layout of those at the other.
+
+    ``frame`` may have any cores and any ranks. Where no orthonormal frame can have its ranks (:py:func:`frame_has_orthonormal_ranks`), the last real slots of
+    a store become padding, down to :py:func:`frame_orthonormal_ranks`; otherwise the masks returned are those given. The boundary legs always stay.
+
+    The cores are independent standard normal draws from numpy's global random state, made orthonormal (:py:func:`frame_orthonormalized`). The frame of a
+    random T3 is :py:func:`random_orthogonal_frame`.
 
     Examples
     --------
@@ -1084,9 +1105,8 @@ def random_orthogonal_frame_like(
     True True
     """
     match_types(random_orthogonal_frame_like, locals())
-    masks = _given(frame, masks)
-    return random_orthogonal_frame(frame.shape, *common.host_masks((masks.down_ranks, _tensor_tt_ranks(masks)), 'random_orthogonal_frame_like'), frame.stack_shape,
-                                   use_jax=frame.contains_jax)
+    supercores = (common.randn(*S.shape, use_jax=frame.contains_jax) for S in frame.supercores)
+    return frame_orthonormalized(UT3FrameSupercores(*supercores, frame.shape), masks)
 
 
 def base_point_to_ut3(
@@ -1307,11 +1327,6 @@ def base_point_allclose(
     rtol = safety.comparison_rtol(p.frame.supercores + p.centers + q.frame.supercores + q.centers) if rtol is None else rtol
     a, b = (_masked(x, masks)[1] for x in (p, q))
     return frame_allclose(p.frame, q.frame, masks, rtol, atol) & ufv_operations.ufv_supercores_allclose(a, b, len(p.stack_shape), rtol, atol)
-
-
-def _tensor_tt_ranks(masks):
-    """The TT ranks of the tensors at a frame: those of the left basis at bonds ``0, ..., d-1``, of the right one at ``d``."""
-    return common.mask_numpy(masks.data).concatenate([masks.left_ranks[:-1], masks.right_ranks[-1:]])
 
 
 def _frame_ranks(masks):
