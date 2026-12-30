@@ -143,7 +143,7 @@ class TestTangentOrthonormalized(unittest.TestCase):
     def test_tensor(self):
         """The same tensors, at an orthonormal frame: of a stack ``K`` of vectors at each frame of a stack ``C``, and also where vectors of the frame depend on others."""
         rng = np.random.default_rng(1)
-        for stack, K in (((), ()), ((2,), (3,)), ((2, 3), (2,))):
+        for stack, K in (((), ()), ((), (3, 2)), ((2, 3), ()), ((2,), (3,)), ((2, 3), (2,))):
             frame, masks = random_frame(rng, stack=stack)
             for cores in (frame, dependent(frame)):
                 v = random_tangent(rng, cores, masks, K)
@@ -158,17 +158,19 @@ class TestBasePointOrthonormalized(unittest.TestCase):
     def test_tensor_of_each_center(self):
         """Each center alone in its slot has the tensor that it had, at an orthonormal frame."""
         rng = np.random.default_rng(2)
-        frame, masks = random_frame(rng, stack=(2,))
-        p = random_tangent(rng, frame, masks, cls=ut3.UT3BasePointSupercores)
-        q, new_masks = ut3.base_point_orthonormalized(p, masks)
-        self.assertIsInstance(q, ut3.UT3BasePointSupercores)
-        for c in range(2):
-            assert_orthonormal(frame_blocks(q.frame, new_masks, (c,)))
-            for family in (0, 1):
-                for i in range(p.d):
-                    alone = [ut3.UT3TangentSupercores(x.frame, tuple(A * (np.arange(p.d) == (i if k == family else -1)).reshape((-1,) + (1,) * (A.ndim - 1))
-                                                                     for k, A in enumerate(x.centers))) for x in (q, p)]
-                    assert_close(*(dense_tangent_element(v, m, (c,), 'open', 'open') for v, m in zip(alone, (new_masks, masks))))
+        for stack in ((), (2, 3)):
+            frame, masks = random_frame(rng, stack=stack)
+            p = random_tangent(rng, frame, masks, cls=ut3.UT3BasePointSupercores)
+            q, new_masks = ut3.base_point_orthonormalized(p, masks)
+            self.assertIsInstance(q, ut3.UT3BasePointSupercores)
+            self.assertEqual(q.stack_shape, stack)
+            for c in np.ndindex(*stack):
+                assert_orthonormal(frame_blocks(q.frame, new_masks, c))
+                for family in (0, 1):
+                    for i in range(p.d):
+                        alone = [ut3.UT3TangentSupercores(x.frame, tuple(A * (np.arange(p.d) == (i if k == family else -1)).reshape((-1,) + (1,) * (A.ndim - 1))
+                                                                         for k, A in enumerate(x.centers))) for x in (q, p)]
+                        assert_close(*(dense_tangent_element(v, m, c, 'open', 'open') for v, m in zip(alone, (new_masks, masks))))
 
 
 if __name__ == '__main__':

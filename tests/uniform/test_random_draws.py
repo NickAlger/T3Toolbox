@@ -105,6 +105,21 @@ def tensors_at(v, masks, c):
     return np.array([ref.dense_tangent_element(v, masks, k + c, 'open', 'open').ravel() for k in np.ndindex(*v.tangent_stack_shape)])
 
 
+def draws_of_every_kind(draw, arrays, masks):
+    """1000 independent draws where a stack is missing: ``(name, [(vectors, their masks), ...])``. ``draw(arrays, masks, *K)`` draws at the frame, point or T3 of
+    those arrays, which has no stack."""
+    repeat = lambda A: np.broadcast_to(A[:, None, None], A.shape[:1] + K + A.shape[1:])
+    many, many_masks = [repeat(A) for A in arrays], type(masks)(*(repeat(m) for m in masks.data))
+    yield 'a stack of vectors at one place', [(draw(arrays, masks, K), masks)]
+    yield 'one vector at each of many equal places', [(draw(many, many_masks), many_masks)]
+    yield 'one vector, a thousand times', [(draw(arrays, masks), masks) for _ in range(1000)]
+
+
+def tensor_of_each(draws):
+    """The tensors, with their boundary legs as axes, of all the vectors of the draws: a row for each."""
+    return np.array([ref.dense_tangent_element(v, masks, s, 'open', 'open').ravel() for v, masks in draws for s in np.ndindex(*v.stack_shape)])
+
+
 def tied_tangent_tensors(rng, x, masks, c, sharing, count):
     """The derivatives of the tensor of ``x`` in random directions ``(dB, dG)`` of its cores, where modes of one label have one ``dB``: a row for each."""
     B, G = ref.real_blocks(x, masks, c)
@@ -308,11 +323,23 @@ class TestManifoldRandn(unittest.TestCase):
         assert_standard_gaussian(np.concatenate([tensors_at(v, masks, (c,)) @ Q.T for c, Q in enumerate(bases)], axis=1))
         assert_gauged(ut3.UT3TangentSupercores(frame, tuple(A[:, 0, :5] for A in v.coordinates)), masks)
 
+    def test_law_where_a_stack_is_missing(self):
+        """The same with no stack ``K``, with no stack ``C``, and with neither."""
+        masks = ut3.UT3FrameMasks(*(ref.random_masks(self.rng, len(k), (), 4, k) for k in ((2, 2), (2, 2), (2, 2, 2), (1, 2, 3))))
+        frame, _ = ref.random_frame(self.rng, (6, 7), masks=masks, orthonormal=True)
+        Q = orthonormal_basis(tensors_at(ref.random_tangent(self.rng, frame, masks, (150,), junk=1.0), masks, ()))
+        draw = lambda cores, masks, *K: ut3.MANIFOLD.randn(ut3.UT3FrameSupercores(*cores, frame.shape), masks, *K)
+        for name, draws in draws_of_every_kind(draw, frame.supercores, masks):
+            with self.subTest(name):
+                assert_standard_gaussian(tensor_of_each(draws) @ Q.T)
+
     def test_entrywise(self):
         """Independent standard normal coordinates, at a frame that need not be orthonormal."""
-        frame, masks = ref.random_frame(self.rng, (3, 4, 3), (2,))
-        v = ut3.MANIFOLD.randn(frame, masks, K, entrywise=True)
-        assert_standard_gaussian(numbers_at(v.coordinates, ref.coordinate_real_slots(frame.shape, frame.N, masks)))
+        for stack in ((), (2,)):
+            with self.subTest(stack=stack):
+                frame, masks = ref.random_frame(self.rng, (3, 4, 3), stack)
+                v = ut3.MANIFOLD.randn(frame, masks, K, entrywise=True)
+                assert_standard_gaussian(numbers_at(v.coordinates, ref.coordinate_real_slots(frame.shape, frame.N, masks)))
 
     def test_one_vector_and_every_slot_real(self):
         """No stack by default, and ``None`` says that every slot is real."""
@@ -375,6 +402,21 @@ class TestSharedManifoldRandn(unittest.TestCase):
             coefficients.append(W @ Q.T)
         assert_standard_gaussian(np.concatenate(coefficients, axis=1))
         assert_gauged(ut3.UT3TangentSupercores(self.p.frame, tuple(A[:, 0, :5] for A in v.coordinates)), self.masks)
+
+    def test_law_where_a_stack_is_missing(self):
+        """The same with no stack ``K``, with no stack ``C``, and with neither."""
+        x, x_masks = ref.tied(*ref.random_t3(self.rng, (4, 3, 4), n=3, r=4, N=4, tucker_ranks=2, tt_ranks=(2, 3, 2, 1), junk=1.0), (0, 1, 0))
+        p, masks = self.geometry.base_point(x, x_masks)
+        Q = orthonormal_basis(tied_tangent_tensors(self.rng, x, x_masks, (), (0, 1, 0), 80))
+
+        def draw(arrays, masks, *K):
+            return self.geometry.randn(ut3.UT3BasePointSupercores(ut3.UT3FrameSupercores(*arrays[:4], p.shape), tuple(arrays[4:])), masks, *K)
+
+        for name, draws in draws_of_every_kind(draw, p.frame.supercores + p.centers, masks):
+            with self.subTest(name):
+                W = tensor_of_each(draws)
+                assert_close(W @ Q.T @ Q, W)                                                       # they are tied tangent tensors
+                assert_standard_gaussian(W @ Q.T)
 
     def test_the_companion_given(self):
         """The draw is the one without it."""
@@ -460,17 +502,28 @@ class TestCorewiseRandn(unittest.TestCase):
         self.assertEqual((v.shape, v.stack_shape), (x.shape, K + (2,)))
         assert_standard_gaussian(numbers_at(v.coordinates, ref.real_slots(x.shape, x.N, masks)))
 
+    def test_law_where_a_stack_is_missing(self):
+        """The same with no stack ``K``, with no stack ``C``, and with neither."""
+        x, masks = ref.random_t3(self.rng, (3, 4, 3), n=3, r=4)
+        draw = lambda cores, masks, *K: ut3.COREWISE.randn(ut3.UT3Supercores(*cores, x.shape), masks, *K)
+        for name, draws in draws_of_every_kind(draw, x.supercores, masks):
+            with self.subTest(name):
+                assert_standard_gaussian(np.array([np.concatenate([A[(slice(None),) + s][real] for A, real in zip(v.coordinates, ref.real_slots(x.shape, x.N, masks))])
+                                                   for v, _ in draws for s in np.ndindex(*v.stack_shape)]))
+
     def test_law_with_tied_factors(self):
         """The tied vectors have one ``dB`` at the ``g`` modes of a group, which counts ``g`` times in the norm. So ``sqrt(g) dB`` is standard normal, beside
         the entries of ``dG``. Here one group has three modes and one has two."""
         sharing = (0, 1, 0, 0, 1)
-        x, masks = ref.tied(*ref.random_t3(self.rng, (3, 4, 3, 3, 4), (2,), n=3, r=3, legs=(2, 1), junk=1.0), sharing)
-        dB, dG = ut3.shared(ut3.COREWISE, sharing).randn(x, masks, K).coordinates
-        real_B, real_G = ref.real_slots(x.shape, x.N, masks)
-        numbers = [numbers_at([dB[i:i + 1]], [real_B[i:i + 1]]) for i in range(5)]
-        for i, first in ((2, 0), (3, 0), (4, 1)):
-            assert_close(numbers[i], numbers[first])
-        assert_standard_gaussian(np.concatenate([math.sqrt(3) * numbers[0], math.sqrt(2) * numbers[1], numbers_at([dG], [real_G])], axis=1))
+        for stack in ((), (2,)):
+            with self.subTest(stack=stack):
+                x, masks = ref.tied(*ref.random_t3(self.rng, (3, 4, 3, 3, 4), stack, n=3, r=3, legs=(2, 1), junk=1.0), sharing)
+                dB, dG = ut3.shared(ut3.COREWISE, sharing).randn(x, masks, K).coordinates
+                real_B, real_G = ref.real_slots(x.shape, x.N, masks)
+                numbers = [numbers_at([dB[i:i + 1]], [real_B[i:i + 1]]) for i in range(5)]
+                for i, first in ((2, 0), (3, 0), (4, 1)):
+                    assert_close(numbers[i], numbers[first])
+                assert_standard_gaussian(np.concatenate([math.sqrt(3) * numbers[0], math.sqrt(2) * numbers[1], numbers_at([dG], [real_G])], axis=1))
 
     def test_one_vector_and_every_slot_real(self):
         """No stack by default, and ``None`` says that every slot is real: each has its own number."""

@@ -22,6 +22,7 @@ from t3toolbox.backend.algebra.utv_operations import utv_project_ut3_onto_tangen
 
 SHAPE = (4, 5, 6)
 TIED_SHAPE, GROUPS = (5, 5, 6, 5), ((0, 1, 3), (2,))                    # modes 0, 1 and 3 have one factor
+TIED_STACKS = [((), ()), ((), (3,)), ((2,), ()), ((2,), (3,))]          # C and K
 
 
 def two_legs(rng, stack=()):
@@ -122,7 +123,7 @@ class TestUtvProjectUt3OntoTangentSpace(unittest.TestCase):
     def test_definition(self):
         """``<Z - P Z, V> = 0`` for ``V`` in the tangent space, and ``P Z`` is gauged, over a stack ``K + C``; the paddings of ``z`` are narrower and wider
         than the frame's."""
-        for C, K, r, N in [((), (), 7, 9), ((2,), (3,), 6, 6), ((2, 3), (), 4, 7)]:
+        for C, K, r, N in [((), (), 7, 9), ((), (3, 2), 6, 7), ((2,), (3,), 6, 6), ((2, 3), (), 4, 7)]:
             with self.subTest(C=C, K=K, r=r, N=N):
                 legs = two_legs(self.rng, C)
                 frame, masks = frame_with_legs(self.rng, legs, C)                        # rR = 5, N = 7
@@ -157,15 +158,17 @@ class TestUtvProjectUt3OntoTangentSpace(unittest.TestCase):
 
     def test_tied(self):
         """With ``shared_data``, the projection onto the tied vectors: ``P Z`` is tied and gauged, and ``<Z - P Z, V> = 0`` for ``V`` tied."""
-        legs = two_legs(self.rng, (2,))
-        frame, masks, centers, St = tied_point(self.rng, legs, (2,))
-        companion = ufv_shared_frame_data(frame.supercores, centers, TIED_SHAPE, masks.data, GROUPS)
-        z, z_masks = t3_with_legs(self.rng, legs, (3, 2), TIED_SHAPE)
-        w = utv_project_ut3_onto_tangent_space(frame.supercores, z.supercores, TIED_SHAPE, masks.data, z_masks.data, shared_data=companion)
-        assert_is_projection(w, frame, masks, lambda s: ref.dense_element(z, z_masks, s, 'open', 'open'), (3, 2),
-                             random_tied_tangent(self.rng, frame, masks, St, (3,)))
-        assert_tied(w, frame, masks, St)
-        assert_gauged(w, frame, masks)
+        for C, K in TIED_STACKS:
+            with self.subTest(C=C, K=K):
+                legs = two_legs(self.rng, C)
+                frame, masks, centers, St = tied_point(self.rng, legs, C)
+                companion = ufv_shared_frame_data(frame.supercores, centers, TIED_SHAPE, masks.data, GROUPS)
+                z, z_masks = t3_with_legs(self.rng, legs, K + C, TIED_SHAPE)
+                w = utv_project_ut3_onto_tangent_space(frame.supercores, z.supercores, TIED_SHAPE, masks.data, z_masks.data, shared_data=companion)
+                assert_is_projection(w, frame, masks, lambda s: ref.dense_element(z, z_masks, s, 'open', 'open'), K + C,
+                                     random_tied_tangent(self.rng, frame, masks, St, K))
+                assert_tied(w, frame, masks, St)
+                assert_gauged(w, frame, masks)
 
     def test_refuses_what_does_not_fit(self):
         """An open leg with other real slots, also beside a matrix at the other end; a boundary matrix of another width. The error names this function, or the caller ``who``."""
@@ -190,7 +193,8 @@ class TestUtvTransport(unittest.TestCase):
     def test_definition(self):
         """``<Z - W, U> = 0`` for ``U`` in the new tangent space, where ``Z`` is the tensor of ``v``. The old frame is not orthonormal and ``v`` not gauged,
         all widths differ, and the stack ``K_G + C_G`` of ``v`` may split at the new frame into another ``K + C``. The result is gauged."""
-        for K_G, C_G, C in [((), (), ()), ((2, 3), (), ()), ((3,), (2,), (2,)), ((), (2, 3), (3,))]:
+        for K_G, C_G, C in [((), (), ()), ((2, 3), (), ()), ((), (2,), (2,)), ((3,), (2,), (2,)),          # as many frames as there were
+                            ((), (2, 3), ()), ((3,), (2,), ()), ((), (2, 3), (3,)), ((4,), (2, 3), (3,))]:         # many old frames to each new one
             with self.subTest(K_G=K_G, C_G=C_G, C=C):
                 legs = two_legs(self.rng, C)
                 old, old_masks = frame_with_legs(self.rng, legs, C_G, orthonormal=False, junk=1.0, nD=4, nU=4, rL=6, rR=4, N=8)
@@ -214,16 +218,18 @@ class TestUtvTransport(unittest.TestCase):
     def test_tied(self):
         """With ``shared_data``, the companion of the new point, the projection onto the tied vectors there: the result is tied and gauged, and
         ``<Z - W, U> = 0`` for ``U`` tied. ``v`` is not tied."""
-        legs = two_legs(self.rng, (2,))
-        old, old_masks = frame_with_legs(self.rng, legs, (2,), TIED_SHAPE)
-        v = ref.random_tangent(self.rng, old, old_masks, (3,))
-        frame, masks, centers, St = tied_point(self.rng, legs, (2,))
-        companion = ufv_shared_frame_data(frame.supercores, centers, TIED_SHAPE, masks.data, GROUPS)
-        w = utv_transport(v.coordinates, old.supercores, frame.supercores, TIED_SHAPE, old_masks.data, masks.data, shared_data=companion)
-        assert_is_projection(w, frame, masks, lambda s: ref.dense_tangent_element(v, old_masks, s, 'open', 'open'), (3, 2),
-                             random_tied_tangent(self.rng, frame, masks, St, (3,)))
-        assert_tied(w, frame, masks, St)
-        assert_gauged(w, frame, masks)
+        for C, K in TIED_STACKS:
+            with self.subTest(C=C, K=K):
+                legs = two_legs(self.rng, C)
+                old, old_masks = frame_with_legs(self.rng, legs, C, TIED_SHAPE)
+                v = ref.random_tangent(self.rng, old, old_masks, K)
+                frame, masks, centers, St = tied_point(self.rng, legs, C)
+                companion = ufv_shared_frame_data(frame.supercores, centers, TIED_SHAPE, masks.data, GROUPS)
+                w = utv_transport(v.coordinates, old.supercores, frame.supercores, TIED_SHAPE, old_masks.data, masks.data, shared_data=companion)
+                assert_is_projection(w, frame, masks, lambda s: ref.dense_tangent_element(v, old_masks, s, 'open', 'open'), K + C,
+                                     random_tied_tangent(self.rng, frame, masks, St, K))
+                assert_tied(w, frame, masks, St)
+                assert_gauged(w, frame, masks)
 
     def test_refuses_legs_that_do_not_fit(self):
         """Legs with other real slots. The error names this function, or the caller ``who``."""

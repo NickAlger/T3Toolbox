@@ -20,7 +20,7 @@ from t3toolbox.backend.algebra.ut3_operations import ut3_squash_tails
 from t3toolbox.backend.algebra.utv_operations import utv_squash_tails
 from _uniform_reference import assert_close, random_masks
 
-STACKS = [((), ()), ((), (2,)), ((2, 3), (4, 2))]   # C and K
+STACKS = [((), ()), ((), (2,)), ((2, 3), ()), ((2, 3), (4, 2))]     # C and K
 N, nD, nU, rL, rR = 7, 4, 3, 5, 6
 
 
@@ -217,7 +217,7 @@ class TestUtvSquashTails(unittest.TestCase):
 
     def test_definition(self):
         """The frame closed, and a contracted into H_0, b into H_{d-1}, for each of the vectors K with the a and b of its frame. V stays."""
-        for d, (C, K) in [(3, STACKS[0]), (3, STACKS[1]), (3, STACKS[2]), (1, STACKS[2])]:
+        for d, (C, K) in [(3, stacks) for stacks in STACKS] + [(1, STACKS[-1])]:
             D, U, L, R = random_frame_arrays(self.rng, d, C)
             V, H = self.random_coordinates(d, K, C)
             for left, right in closings(self.rng, C, rL, rR):

@@ -316,12 +316,12 @@ class TestProjectAmbient(unittest.TestCase):
 
     def test_definition(self):
         """The projection of a T3 with unrelated factors, or a stack ``K`` of them for each point. The companion of the point given, and not."""
-        for (name, sharing, options), K in zip(POINTS, [(), (4,), (2, 3), (), (2,), (3,)]):
+        for (name, sharing, options), K in [*zip(POINTS, [(), (4,), (2, 3), (), (2,), (3,)]), (POINTS[5], ())]:
             p, masks = random_point(self.rng, **options)
             z, z_masks = ref.random_t3(self.rng, p.shape, K + p.frame.stack_shape, r=9, legs=legs_of(masks), junk=1.0)
             spaces = tangent_spaces(p, masks, sharing)
             for companion in (None, geometry(sharing).shared_frame_data(p, masks)):
-                with self.subTest(name, companion=companion is not None):
+                with self.subTest(name, K=K, companion=companion is not None):
                     w = geometry(sharing).project_ambient(p, z, masks, z_masks, shared_data=companion)
                     assert_is_projection(w, p, masks, spaces, lambda s: ref.dense_element(z, z_masks, s, 'open', 'open'), z.stack_shape)
 
@@ -370,7 +370,8 @@ class TestTransport(unittest.TestCase):
         """The projection of the tensor of ``v``. The companion of the new point given, and not. The stack of ``v`` may split at the new point into another
         ``K + C``."""
         for (name, sharing, options), K, C in [(POINTS[0], (), ()), (POINTS[1], (4,), (2, 3)), (POINTS[1], (), (4, 2, 3)), (POINTS[2], (2, 3), ()),
-                                               (POINTS[3], (), ()), (POINTS[4], (2,), ()), (POINTS[5], (3,), (2,))]:
+                                               (POINTS[3], (), ()), (POINTS[4], (2,), ()), (POINTS[5], (3,), (2,)), (POINTS[5], (), (2,)),
+                                               (POINTS[0], (), (3,)), (POINTS[0], (2,), (3,)), (POINTS[5], (4,), (3, 2))]:         # C has more axes than the point
             p, masks = random_point(self.rng, **options)
             v, v_masks = self.vector_elsewhere(masks, p.shape, K, C)
             spaces = tangent_spaces(p, masks, sharing)

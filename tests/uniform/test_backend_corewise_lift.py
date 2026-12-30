@@ -37,6 +37,7 @@ from t3toolbox.backend.algebra.utv_operations import utv_corewise_lift, utv_core
 SLACK = dict(stack=(2,), tucker_ranks=np.array([[3, 4], [2, 3], [1, 2]]), tt_ranks=np.array([[1, 2], [2, 3], [4, 4], [2, 3]]))
 POINTS = {                                                              # name: K, the point
     'no stack':                        ((), dict()),
+    'two axes of K, no C':             ((2, 3), dict()),
     'K and C, ranks not minimal':      ((3,), SLACK),
     'the left chain is wider':         ((2, 3), dict(extra=(0, 1, 3, 1), stack=(2,))),
     'rL = rR, two axes of C':          ((), dict(extra=(1, 0, 3, 3), stack=(2, 3))),
@@ -45,7 +46,11 @@ POINTS = {                                                              # name: 
 }
 # Modes 0 and 2 have one factor. In the first stack element up edge 0 has rank 2, and the group has 3 levels.
 PAIR = dict(shape=(5, 4, 5), stack=(2,), tucker_ranks=np.array([[3, 3], [2, 3], [3, 3]]), tt_ranks=np.array([[1, 2], [2, 3], [3, 3], [2, 3]]))
+ONE_PAIR = dict(shape=(5, 4, 5), tucker_ranks=(3, 2, 3), tt_ranks=(1, 2, 3, 2))                       # the first of the two
 SHARED = {                                                              # name: K, the groups, the point
+    'no stack':                        ((), ((0, 2), (1,)), ONE_PAIR),
+    'two axes of K, no C':             ((2, 3), ((0, 2), (1,)), ONE_PAIR),
+    'no K':                            ((), ((0, 2), (1,)), PAIR),
     'a mode alone, K and C':           ((3,), ((0, 2), (1,)), PAIR),
     'two groups, two axes of C':       ((2,), ((0, 2, 4), (1, 3)), dict(shape=(3, 2, 3, 2, 3), stack=(2, 3), n=3, r=4)),
 }

@@ -14,6 +14,7 @@ A stack is ``K + C``: a stack ``K`` of vectors at each point of a stack ``C``. T
 """
 import dataclasses
 import importlib.util
+import itertools
 import unittest
 
 import numpy as np
@@ -167,28 +168,28 @@ class TestTheObjects(unittest.TestCase):
 
     def test_copy(self):
         """The same entries, in arrays of its own: writing to the arrays of the one leaves the other as it was."""
-        x, masks = ref.random_t3(self.rng, stack=(2,))
-        for cls in CLASSES:
-            with self.subTest(cls=cls.__name__):
+        for cls, C in itertools.product(CLASSES, ((), (2,))):
+            with self.subTest(cls=cls.__name__, C=C):
+                x, masks = ref.random_t3(self.rng, stack=C)
                 v = random_vector(self.rng, cls, x, masks)
-                expected = [entries(v, masks, (c,)) for c in range(2)]
+                expected = {c: entries(v, masks, c) for c in np.ndindex(*C)}
                 w = v.copy()
                 for A in v.coordinates:
                     A[:] = 0.0
                 self.assertIs(type(w), cls)
-                for c in range(2):
-                    assert_close(entries(w, masks, (c,)), expected[c])
+                for c in np.ndindex(*C):
+                    assert_close(entries(w, masks, c), expected[c])
 
     def test_zeros(self):
         """The zero vector or covector at x, or a stack K of them in front of the stack of x; it has the widths of x, so it can be added to one there."""
-        x, masks = ref.random_t3(self.rng, stack=(2, 3))
-        for cls in CLASSES:
+        for cls, C in itertools.product(CLASSES, ((), (2, 3))):
+            x, masks = ref.random_t3(self.rng, stack=C)
             for K, zero in [((), cls.zeros(x)), ((4,), cls.zeros(x, (4,))), ((4, 5), cls.zeros(x, stack=(4, 5)))]:
-                with self.subTest(cls=cls.__name__, K=K):
+                with self.subTest(cls=cls.__name__, K=K, C=C):
                     self.assertIs(type(zero), cls)
                     self.assertEqual([A.shape for A in zero.coordinates], [A.shape[:1] + K + A.shape[1:] for A in x.supercores])
                     self.assertEqual(zero.shape, x.shape)
-                    for s in np.ndindex(*K, 2, 3):
+                    for s in np.ndindex(*K, *C):
                         assert_close(entries(zero, masks, s), 0.0 * entries(zero, masks, s), scale=1.0)
             with self.subTest('at what is no point', cls=cls.__name__), self.assertRaisesRegex(TypeError, 'zeros'):
                 cls.zeros(cls.zeros(x))
@@ -196,17 +197,17 @@ class TestTheObjects(unittest.TestCase):
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_to_jax_and_to_numpy(self):
         """The same numbers on the other library."""
-        x, masks = ref.random_t3(self.rng, stack=(2,))
-        for cls in CLASSES:
-            with self.subTest(cls=cls.__name__):
+        for cls, C in itertools.product(CLASSES, ((), (2,))):
+            with self.subTest(cls=cls.__name__, C=C):
+                x, masks = ref.random_t3(self.rng, stack=C)
                 v = random_vector(self.rng, cls, x, masks)
                 y = v.to_jax()
                 z = y.to_numpy()
                 for w in (y, z):
                     self.assertIs(type(w), cls)
                     self.assertEqual(w.shape, v.shape)
-                    for c in range(2):
-                        assert_close(entries(w, masks, (c,)), entries(v, masks, (c,)))
+                    for c in np.ndindex(*C):
+                        assert_close(entries(w, masks, c), entries(v, masks, c))
                 self.assertEqual([type(A) for A in z.coordinates], [np.ndarray] * 2)
                 self.assertNotIn(np.ndarray, [type(A) for A in y.coordinates])
 

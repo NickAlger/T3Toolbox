@@ -83,7 +83,7 @@ class TestProjectAmbient(unittest.TestCase):
 
     def test_definition(self):
         """``<Z - P Z, V> = 0`` for ``V`` in the tangent space, over a stack ``K + C``; the paddings of ``z`` are narrower and wider than the frame's."""
-        for C, K, r, N in [((), (), 7, 9), ((2,), (3,), 6, 6), ((2, 3), (), 4, 7)]:
+        for C, K, r, N in [((), (), 7, 9), ((), (3, 2), 6, 7), ((2,), (3,), 6, 6), ((2, 3), (), 4, 7)]:
             with self.subTest(C=C, K=K, r=r, N=N):
                 legs = two_legs(self.rng, C)
                 frame, masks = frame_with_legs(self.rng, legs, C)                        # rR = 5, N = 7
@@ -226,7 +226,8 @@ class TestTransport(unittest.TestCase):
     def test_definition(self):
         """``<Z - W, U> = 0`` for ``U`` in the new tangent space, where ``Z`` is the tensor of ``v``. The old frame is not orthonormal and ``v`` not gauged,
         all widths differ, and the stack ``K_G + C_G`` of ``v`` may split at the new frame into another ``K + C``."""
-        for K_G, C_G, C in [((), (), ()), ((2, 3), (), ()), ((3,), (2,), (2,)), ((), (2, 3), (3,))]:
+        for K_G, C_G, C in [((), (), ()), ((2, 3), (), ()), ((), (2,), (2,)), ((3,), (2,), (2,)),          # as many frames as there were
+                            ((), (2, 3), ()), ((3,), (2,), ()), ((), (2, 3), (3,)), ((4,), (2, 3), (3,))]:         # many old frames to each new one
             with self.subTest(K_G=K_G, C_G=C_G, C=C):
                 legs = two_legs(self.rng, C)
                 old, old_masks = frame_with_legs(self.rng, legs, C_G, orthonormal=False, junk=1.0, nD=4, nU=4, rL=6, rR=4, N=8)

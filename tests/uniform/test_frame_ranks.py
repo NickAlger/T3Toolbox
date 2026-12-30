@@ -390,8 +390,9 @@ class TestFrameHasTangentSpaceRanks(unittest.TestCase):
         np.testing.assert_array_equal(ut3.frame_has_tangent_space_ranks(frame, masks), expected)
 
     def test_single_frames(self):
-        """Without a stack, and with ``masks=None``: 2 left and 2 up ranks at one mode are no more than a T3 has, and 1 up rank beside 2 down ranks is less
-        than its bonds could fill."""
+        """Without a stack: the frame of a T3, and those of none. And with ``masks=None``: 2 left and 2 up ranks at one mode are no more than a T3 has, and 1 up rank
+        beside 2 down ranks is less than its bonds could fill."""
+        self.assertTrue(ut3.frame_has_tangent_space_ranks(*frame_with(self.rng, (4, 5, 6), frame_ranks((4, 5, 6), (3, 5, 2), (1, 2, 4, 2)))))
         for shape, *ranks in NOT_OF_A_T3:
             self.assertFalse(ut3.frame_has_tangent_space_ranks(*frame_with(self.rng, shape, ranks)))
         for nU, expected in [(2, True), (1, False)]:

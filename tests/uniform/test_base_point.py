@@ -101,12 +101,14 @@ class TestOrthogonalRepresentations(unittest.TestCase):
 
     def test_already_left_orthogonal(self):
         """On a left-orthogonal ``x``, with gaps in its masks, the first sweep can be skipped."""
-        x, masks = random_t3(self.rng, stack=(2,), tucker_ranks=np.array([[3, 2], [2, 3], [1, 2]]), tt_ranks=np.array([[2, 1], [4, 2], [3, 4], [3, 2]]))
-        x = orthogonal_t3(x, masks, 2)
-        p, frame_masks = ut3.orthogonal_representations(x, masks, already_left_orthogonal=True)
-        assert_legs_of(frame_masks, x, masks)
-        for c in np.ndindex(2):
-            assert_point(p, frame_masks, c, dense_element(x, masks, c, 'open', 'open'))
+        for stack, n, r in [((), [3, 2, 1], [2, 4, 3, 3]), ((2,), [[3, 2], [2, 3], [1, 2]], [[2, 1], [4, 2], [3, 4], [3, 2]])]:
+            with self.subTest(stack=stack):
+                x, masks = random_t3(self.rng, stack=stack, tucker_ranks=np.array(n), tt_ranks=np.array(r))
+                x = orthogonal_t3(x, masks, 2)
+                p, frame_masks = ut3.orthogonal_representations(x, masks, already_left_orthogonal=True)
+                assert_legs_of(frame_masks, x, masks)
+                for c in np.ndindex(*stack):
+                    assert_point(p, frame_masks, c, dense_element(x, masks, c, 'open', 'open'))
 
     def test_already_left_orthogonal_is_checked(self):
         """In safe mode, for each core that must be orthonormal, in each element of the stack. The last TT core is free."""
@@ -175,43 +177,49 @@ class TestT3svdOrthogonalRepresentations(unittest.TestCase):
 
     def test_one_edge_capped(self):
         """With a cap on one edge the point is the truncated SVD of the tensor there, which is unique. The frame has the capped rank, and the singular values
-        at that edge are those kept. The cap is one for all elements, or one for each."""
+        at that edge are those kept. The cap is one for all elements, or one for each; and there may be no stack, here element 1 alone."""
         x, masks = stacked_t3(self.rng)
+        x_1, masks_1 = ut3.UT3Supercores(*(A[:, 1] for A in x.supercores), x.shape), ut3.UT3Masks(*(m[:, 1] for m in masks.data))
         for name, options, at, i, ranks in [
                 ('mode 1',                       dict(max_tucker_ranks=[None, 2, None]),                          matricization, 1, (2, 2)),
                 ('mode 1, a cap for each',       dict(max_tucker_ranks=np.array([[9, 9], [1, 3], [9, 9]])),       matricization, 1, (1, 3)),
                 ('bond 2',                       dict(max_tt_ranks=[None, None, 2, None]),                        unfolding,     2, (2, 2)),
-                ('bond 2, a cap for each',       dict(max_tt_ranks=np.array([[9, 9], [9, 9], [3, 2], [9, 9]])),   unfolding,     2, (3, 2))]:
-            p, frame_masks, ss_tucker, ss_tt = ut3.t3svd_orthogonal_representations(x, masks, **options)
+                ('bond 2, a cap for each',       dict(max_tt_ranks=np.array([[9, 9], [9, 9], [3, 2], [9, 9]])),   unfolding,     2, (3, 2)),
+                ('mode 1, no stack',             dict(max_tucker_ranks=[None, 2, None]),                          matricization, 1, 2),
+                ('bond 2, no stack',             dict(max_tt_ranks=[None, None, 2, None]),                        unfolding,     2, 2)]:
+            y, y_masks = (x, masks) if np.ndim(ranks) else (x_1, masks_1)
+            p, frame_masks, ss_tucker, ss_tt = ut3.t3svd_orthogonal_representations(y, y_masks, **options)
             mask, ss = (frame_masks.down_mask, ss_tucker) if at is matricization else (frame_masks.frame_left_mask, ss_tt)
-            for c, k in enumerate(ranks):
+            for c, k in np.ndenumerate(ranks):
                 with self.subTest(name, element=c):
-                    T = dense_element(x, masks, (c,), 'open', 'open')
+                    T = dense_element(y, y_masks, c, 'open', 'open')
                     W, s, _ = np.linalg.svd(at(T, i), full_matrices=False)
                     self.assertGreater(s[k], 1e-3 * s[0])                       # the cap does cut
                     P = W[:, :k] @ W[:, :k].T
                     expected = np.moveaxis(np.tensordot(P, T, axes=(1, i + 1)), 0, i + 1) if at is matricization else (P @ at(T, i)).reshape(T.shape)
-                    assert_point(p, frame_masks, (c,), expected)
-                    self.assertEqual(mask[i, c].sum(), k)
-                    assert_close(ss[i, c][:k], s[:k])
+                    assert_point(p, frame_masks, c, expected)
+                    self.assertEqual(mask[(i,) + c].sum(), k)
+                    assert_close(ss[(i,) + c][:k], s[:k])
 
     def test_sharing(self):
         """Modes of one label keep one down core, in the singular basis of their matricizations side by side."""
-        x, masks = random_t3(self.rng, (4, 5, 4), (2,), tucker_ranks=np.array([[2, 3], [3, 2], [2, 3]]), tt_ranks=np.array([[2, 1], [3, 3], [3, 3], [2, 3]]), junk=1.0)
-        x, masks = tied(x, masks, 'aba')
-        for name, x in [('full rank', x), ('cores of rank one', with_ones(x, masks))]:
-            with self.subTest(name):
-                result = ut3.t3svd_orthogonal_representations(x, masks, sharing='aba')
-                self.assert_exact(x, masks, result, labels='aba')
-                for c in np.ndindex(2):
-                    D = frame_blocks(result[0].frame, result[1], c)[0]
-                    assert_close(D[2], D[0])
+        for stack, n, r in [((), [2, 3, 2], [2, 3, 3, 2]), ((2,), [[2, 3], [3, 2], [2, 3]], [[2, 1], [3, 3], [3, 3], [2, 3]])]:
+            full, masks = tied(*random_t3(self.rng, (4, 5, 4), stack, tucker_ranks=np.array(n), tt_ranks=np.array(r), junk=1.0), 'aba')
+            for name, x in [('full rank', full), ('cores of rank one', with_ones(full, masks))]:
+                with self.subTest(name, stack=stack):
+                    result = ut3.t3svd_orthogonal_representations(x, masks, sharing='aba')
+                    self.assert_exact(x, masks, result, labels='aba')
+                    for c in np.ndindex(*stack):
+                        D = frame_blocks(result[0].frame, result[1], c)[0]
+                        assert_close(D[2], D[0])
 
     def test_assume_orthogonal(self):
         """On a right-orthogonal ``x`` the first sweep of the T3-SVD can be skipped: the result is as exact."""
-        x, masks = random_t3(self.rng, stack=(2,), tucker_ranks=2, tt_ranks=np.array([2, 4, 3, 2]))
-        x = orthogonal_t3(x, masks, 0)
-        self.assert_exact(x, masks, ut3.t3svd_orthogonal_representations(x, masks, assume_orthogonal=True))
+        for stack in ((), (2,)):
+            with self.subTest(stack=stack):
+                x, masks = random_t3(self.rng, stack=stack, tucker_ranks=2, tt_ranks=np.array([2, 4, 3, 2]))
+                x = orthogonal_t3(x, masks, 0)
+                self.assert_exact(x, masks, ut3.t3svd_orthogonal_representations(x, masks, assume_orthogonal=True))
 
     def test_assume_orthogonal_is_checked(self):
         """In safe mode, an ``x`` that is not right-orthogonal is refused."""
@@ -224,13 +232,14 @@ class TestBasePoint(unittest.TestCase):
     def test_definition(self):
         """``MANIFOLD.base_point``: an orthonormal frame with the legs of ``x``, and ``2d`` centers that each give its tensor; also of an ``x`` that is
         left-orthogonal already."""
-        x, masks = random_t3(np.random.default_rng(2), stack=(2,), tucker_ranks=2, tt_ranks=np.array([2, 3, 4, 3]))
-        for name, x in [('any cores', x), ('left-orthogonal', orthogonal_t3(x, masks, 2))]:
-            with self.subTest(name):
+        for stack in ((), (2, 3)):
+            any_x, masks = random_t3(np.random.default_rng(2), stack=stack, tucker_ranks=2, tt_ranks=np.array([2, 3, 4, 3]))
+            for name, x in [('any cores', any_x), ('left-orthogonal', orthogonal_t3(any_x, masks, 2))]:
                 p, frame_masks = ut3.MANIFOLD.base_point(x, masks)
                 assert_legs_of(frame_masks, x, masks)
-                for c in np.ndindex(2):
-                    assert_point(p, frame_masks, c, dense_element(x, masks, c, 'open', 'open'))
+                for c in np.ndindex(*stack):
+                    with self.subTest(name, stack=stack, element=c):
+                        assert_point(p, frame_masks, c, dense_element(x, masks, c, 'open', 'open'))
 
 
 class TestBasePointToUt3(unittest.TestCase):

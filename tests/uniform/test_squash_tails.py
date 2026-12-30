@@ -313,7 +313,8 @@ class TestTangentSquashTails(unittest.TestCase):
 
     def test_definition(self):
         """The tensor of each vector is closed with the a and b of its frame, and it stands at the closed frame."""
-        for name, K in [('no stack', ()), ('no stack', (2,)), ('two stack axes, legs that differ', (4, 2)), ('one mode', (3,))]:
+        for name, K in [('no stack', ()), ('no stack', (2,)), ('two stack axes, legs that differ', ()), ('two stack axes, legs that differ', (4, 2)),
+                        ('one mode', (3,))]:
             frame, masks = ref.random_frame(self.rng, **FRAMES[name])
             v = ref.random_tangent(self.rng, frame, masks, K)
             for left, right in closings(self.rng, frame.stack_shape, frame.rL, frame.rR):

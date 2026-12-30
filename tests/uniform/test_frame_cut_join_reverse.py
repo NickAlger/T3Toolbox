@@ -25,9 +25,10 @@ from _uniform_reference import (assert_close, chain, coordinate_blocks, dense_ta
 SHAPE = (4, 5, 6, 3)
 POINT, VECTOR, COVECTOR = AT_A_FRAME = (ut3.UT3BasePointSupercores, ut3.UT3TangentSupercores, ut3.UT3CotangentSupercores)
 
-STACKS = [((), ()), ((2, 3), (4, 2))]               # C and K; a point has no K
+STACKS = [((), ()), ((), (4, 2)), ((2, 3), ()), ((2, 3), (4, 2))]               # C and K; a point has no K
 
-PIECES = [(dict(), ()), (dict(stack=(2, 3)), (4, 2)), (dict(empty_bond=True), ())]      # for fitting_pieces, and K
+FRAME_PIECES = [dict(), dict(stack=(2, 3)), dict(empty_bond=True)]              # for fitting_pieces
+PIECES = [(dict(), ()), (dict(), (4, 2)), (dict(stack=(2, 3)), ()), (dict(stack=(2, 3)), (4, 2)), (dict(empty_bond=True), ())]     # and K
 
 SLICES = [  # start, stop, and the modes first <= i < last that they mean in a chain of four
     (None, None, 0, 4),
@@ -132,7 +133,7 @@ class TestFrameSegment(unittest.TestCase):
 
     def test_definition(self):
         """The cores of the modes of the piece. The padded widths stay."""
-        for stack, _ in STACKS:
+        for stack in ((), (2, 3)):
             frame, masks = random_frame(self.rng, SHAPE, stack)
             for start, stop, first, last in SLICES:
                 piece = frame.segment(start, stop)
@@ -155,7 +156,7 @@ class TestFrameConcatenate(unittest.TestCase):
 
     def test_definition(self):
         """The cores of the pieces, one piece after the other, at the largest widths among them."""
-        for options, _ in PIECES:
+        for options in FRAME_PIECES:
             frames, masks, whole_masks = fitting_pieces(self.rng, **options)
             whole = ut3.UT3FrameSupercores.concatenate(frames)
             self.assertEqual(whole.shape, WHOLE_SHAPE)
@@ -210,7 +211,7 @@ class TestMasksSegment(unittest.TestCase):
 
     def test_definition(self):
         """The down and up edges start, ..., stop - 1, and the left and right bonds start, ..., stop, one more."""
-        for stack, _ in STACKS:
+        for stack in ((), (2, 3)):
             _, masks = random_frame(self.rng, SHAPE, stack)
             for start, stop, first, last in SLICES:
                 with self.subTest(stack=stack, start=start, stop=stop):
@@ -229,7 +230,7 @@ class TestMasksConcatenate(unittest.TestCase):
 
     def test_definition(self):
         """The edges of the pieces in order, at the largest widths among them; the left and the right bond where two pieces meet count once."""
-        for options, _ in PIECES:
+        for options in FRAME_PIECES:
             _, masks, whole_masks = fitting_pieces(self.rng, **options)
             with self.subTest(**options):
                 assert_same_masks(ut3.UT3FrameMasks.concatenate(masks), whole_masks)
@@ -287,7 +288,7 @@ class TestAtAFrameReverse(unittest.TestCase):
     def test_definition(self):
         """At the reversed frame: V in the opposite order, and H too, with the two bonds of each core exchanged."""
         for cls in AT_A_FRAME:
-            for shape, (C, K) in [(SHAPE, STACKS[0]), (SHAPE, STACKS[1]), ((4,), STACKS[1])]:
+            for shape, (C, K) in [(SHAPE, stacks) for stacks in STACKS] + [((4,), STACKS[-1])]:
                 frame, masks = random_frame(self.rng, shape, C)
                 p = random_tangent(self.rng, frame, masks, () if cls is POINT else K, cls=cls)
                 back = p.reverse()

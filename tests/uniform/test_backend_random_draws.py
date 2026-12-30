@@ -28,19 +28,22 @@ class TestUfvCoordinatesRandn(unittest.TestCase):
         np.random.seed(0)
 
     def test_law(self):
-        """Independent standard normal numbers in every slot, over ``K`` and ``C``. Of 2000 samples an entry of the second moments has standard deviation
-        0.03 or less, and the distribution of all the numbers is within 0.01 of the normal one but for a chance of ``2 exp(-2 * 0.01^2 * a.size)``
-        (Dvoretzky, Kiefer and Wolfowitz; Massart, Ann. Probab. 18, 1990)."""
-        frame, _ = ref.random_frame(self.rng, (2, 3), (2,), nD=2, nU=3, rL=2, rR=4, N=5, legs=(1, 1))
-        V, H = ufv_coordinates_randn(frame.supercores, (40, 50))
-        self.assertEqual((V.shape, H.shape), ((2, 40, 50, 2, 3, 5), (2, 40, 50, 2, 2, 2, 4)))
-        a = np.concatenate([np.moveaxis(A.reshape(2, 2000, -1), 1, 0).reshape(2000, -1) for A in (V, H)], axis=1)
-        self.assertGreater(a.size, 100000)
-        assert_close(a.mean(axis=0), np.zeros(a.shape[1]), rtol=0.2, scale=1.0)
-        assert_close(a.T @ a / 2000, np.eye(a.shape[1]), rtol=0.2, scale=1.0)
-        numbers = np.sort(a.ravel())
-        normal = np.array([(1 + math.erf(t / math.sqrt(2))) / 2 for t in numbers])
-        self.assertLess(np.abs(np.arange(1, a.size + 1) / a.size - normal).max(), 0.01)
+        """Independent standard normal numbers in every slot, over ``K`` and ``C``, and where one of the two or both are missing. Of 2000 samples an entry of the
+        second moments has standard deviation 0.03 or less, and the distribution of all the numbers is within 0.01 of the normal one but for a chance of
+        ``2 exp(-2 * 0.01^2 * a.size)`` (Dvoretzky, Kiefer and Wolfowitz; Massart, Ann. Probab. 18, 1990)."""
+        for K, C, draws in [((40, 50), (2,), 1), ((40, 50), (), 1), ((), (40, 50), 1), ((), (), 2000)]:
+            with self.subTest(K=K, C=C):
+                frame, _ = ref.random_frame(self.rng, (2, 3), C, nD=2, nU=3, rL=2, rR=4, N=5, legs=(1, 1))
+                drawn = [ufv_coordinates_randn(frame.supercores, K) for _ in range(draws)]
+                self.assertEqual([A.shape for A in drawn[0]], [(2,) + K + C + (3, 5), (2,) + K + C + (2, 2, 4)])
+                a = np.concatenate([np.moveaxis(A.reshape(2, 2000 // draws, -1), 1, 0).reshape(2000 // draws, -1) for pair in drawn for A in pair], axis=1)
+                a = a.reshape(2000, -1)
+                self.assertGreater(a.size, 100000)
+                assert_close(a.mean(axis=0), np.zeros(a.shape[1]), rtol=0.2, scale=1.0)
+                assert_close(a.T @ a / 2000, np.eye(a.shape[1]), rtol=0.2, scale=1.0)
+                numbers = np.sort(a.ravel())
+                normal = np.array([(1 + math.erf(t / math.sqrt(2))) / 2 for t in numbers])
+                self.assertLess(np.abs(np.arange(1, a.size + 1) / a.size - normal).max(), 0.01)
 
     def test_one_vector_by_default(self):
         """At one frame, and at each frame of a stack with two axes. Each slot has its own number, also between ``V`` and ``H``."""

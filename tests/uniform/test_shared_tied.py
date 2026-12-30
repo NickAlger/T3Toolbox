@@ -57,6 +57,7 @@ def points(rng):
     for name, shape, sharing, ranks, stack, K in [
             ('no stack',                           (5, 4, 5),       (0, 1, 0),                 RANKS[0], (),     ()),
             ('two axes of vectors at one point',   (5, 4, 5),       (0, 1, 0),                 RANKS[1], (),     (4, 2)),
+            ('a vector at each point of two axes', (5, 4, 5),       (0, 1, 0),                 two_axes, (2, 3), ()),
             ('vectors at each point of two axes',  (5, 4, 5),       (0, 1, 0),                 two_axes, (2, 3), (4,)),
             ('two groups, one of three modes',     (3, 2, 3, 2, 3), ('a', 'b', 'a', 'b', 'a'), FIVE,     (),     (2,)),
             ('nothing shared',                     (5, 4, 5),       (0, 1, 2),                 RANKS[0], (),     ())]:

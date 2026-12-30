@@ -13,6 +13,7 @@
 """
 import dataclasses
 import importlib.util
+import itertools
 import unittest
 
 import numpy as np
@@ -24,6 +25,7 @@ from _uniform_reference import assert_close
 
 HAS_JAX = importlib.util.find_spec('jax') is not None
 POINT, VECTOR, COVECTOR = AT_A_FRAME = (ut3.UT3BasePointSupercores, ut3.UT3TangentSupercores, ut3.UT3CotangentSupercores)
+K_AND_C = [((), ()), ((4,), ()), ((), (2,)), ((4,), (2,))]
 
 FRAMES = {
     'no stack':                              dict(),
@@ -59,10 +61,10 @@ def pair_of(p):
     return p.centers if isinstance(p, POINT) else p.coordinates
 
 
-def random_at_a_frame(rng, cls):
-    """A point, or a stack ``K = (4,)`` of vectors or covectors, at a frame with the stack ``C = (2,)``."""
-    frame, masks = ref.random_frame(rng, stack=(2,))
-    return cls(frame, ref.random_tangent(rng, frame, masks, K=() if cls is POINT else (4,)).coordinates)
+def random_at_a_frame(rng, cls, K=(4,), C=(2,)):
+    """A point, or a stack ``K`` of vectors or covectors, at a frame with the stack ``C``."""
+    frame, masks = ref.random_frame(rng, stack=C)
+    return cls(frame, ref.random_tangent(rng, frame, masks, K=() if cls is POINT else K).coordinates)
 
 
 def assert_same(arrays, expected, shape):
@@ -171,25 +173,29 @@ class TestUT3FrameSupercores(unittest.TestCase):
 
     def test_copy(self):
         """The same numbers, in arrays of its own: writing to the arrays of the one leaves the other as it was."""
-        frame, _ = ref.random_frame(self.rng, stack=(2,))
-        arrays = [A.copy() for A in frame.supercores]
-        copy = frame.copy()
-        for A in frame.supercores:
-            A[:] = 0.0
-        assert_same(copy.supercores, arrays, frame.shape)
-        self.assertEqual(copy.shape, frame.shape)
+        for stack in ((), (2,)):
+            with self.subTest(stack=stack):
+                frame, _ = ref.random_frame(self.rng, stack=stack)
+                arrays = [A.copy() for A in frame.supercores]
+                copy = frame.copy()
+                for A in frame.supercores:
+                    A[:] = 0.0
+                assert_same(copy.supercores, arrays, frame.shape)
+                self.assertEqual(copy.shape, frame.shape)
 
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_to_jax_and_to_numpy(self):
         """The same numbers on the other library."""
-        frame = ut3.UT3FrameSupercores(*random_arrays(self.rng, (2,)), (7, 8, 9))
-        on_jax = frame.to_jax()
-        back = on_jax.to_numpy()
-        for other in (on_jax, back):
-            assert_same(other.supercores, frame.supercores, frame.shape)
-            self.assertEqual(other.shape, frame.shape)
-        self.assertNotIn(np.ndarray, [type(A) for A in on_jax.supercores])
-        self.assertEqual([type(A) for A in back.supercores], [np.ndarray] * 4)
+        for stack in ((), (2,)):
+            with self.subTest(stack=stack):
+                frame = ut3.UT3FrameSupercores(*random_arrays(self.rng, stack), (7, 8, 9))
+                on_jax = frame.to_jax()
+                back = on_jax.to_numpy()
+                for other in (on_jax, back):
+                    assert_same(other.supercores, frame.supercores, frame.shape)
+                    self.assertEqual(other.shape, frame.shape)
+                self.assertNotIn(np.ndarray, [type(A) for A in on_jax.supercores])
+                self.assertEqual([type(A) for A in back.supercores], [np.ndarray] * 4)
 
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_contains_jax(self):
@@ -304,9 +310,9 @@ class TestPointsVectorsAndCovectors(unittest.TestCase):
 
     def test_copy(self):
         """The same numbers in the same class, in arrays of its own, those of the frame included."""
-        for cls in AT_A_FRAME:
-            with self.subTest(cls=cls.__name__):
-                p = random_at_a_frame(self.rng, cls)
+        for cls, (K, C) in itertools.product(AT_A_FRAME, K_AND_C):
+            with self.subTest(cls=cls.__name__, K=K, C=C):
+                p = random_at_a_frame(self.rng, cls, K, C)
                 cores, pair = [A.copy() for A in p.frame.supercores], [A.copy() for A in pair_of(p)]
                 copy = p.copy()
                 for A in p.frame.supercores + pair_of(p):
@@ -319,9 +325,9 @@ class TestPointsVectorsAndCovectors(unittest.TestCase):
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_to_jax_and_to_numpy(self):
         """The same numbers in the same class on the other library, those of the frame included."""
-        for cls in AT_A_FRAME:
-            with self.subTest(cls=cls.__name__):
-                p = cls(ut3.UT3FrameSupercores(*random_arrays(self.rng, (2,)), (7, 8, 9)), random_pair(self.rng, (2,) if cls is POINT else (4, 2)))
+        for cls, (K, C) in itertools.product(AT_A_FRAME, K_AND_C):
+            with self.subTest(cls=cls.__name__, K=K, C=C):
+                p = random_at_a_frame(self.rng, cls, K, C)
                 on_jax = p.to_jax()
                 back = on_jax.to_numpy()
                 for other in (on_jax, back):

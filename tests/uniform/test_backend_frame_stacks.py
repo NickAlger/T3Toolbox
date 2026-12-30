@@ -466,7 +466,8 @@ class TestUtvSumTangentStack(unittest.TestCase):
                                        (range(2), (0, 1)), ((-1, 0), (0, 1)), ((), ())]),
                            ((4,), (2, 3), [(None, (0,)), (0, (0,)), (-1, (0,))]),
                            ((4, 2), (), [(None, (0, 1)), (-1, (1,))]),
-                           ((), (2, 3), [(None, ())])]:
+                           ((), (2, 3), [(None, ())]),
+                           ((), (), [(None, ()), ((), ())])]:
             frame, masks, shape = draw(self.rng, stack=C)
             pair = draw_pair(self.rng, frame, masks, shape, K)
             for axis, summed in axes:
