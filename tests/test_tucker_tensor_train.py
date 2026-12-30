@@ -221,6 +221,16 @@ class TestTuckerTensorTrain(unittest.TestCase):
         self.assertTrue(x2.has_minimal_ranks())
         self.assertTrue(x2.has_numerically_minimal_ranks())
 
+    def test_continuation_keeps_the_boundary_legs(self):
+        """A leg belongs to the environment, so continuation never changes its size, also where it is wider than the network can fill."""
+        np.random.seed(0)
+        for tt_ranks in [(9, 2, 2, 1), (2, 2, 2, 7), (9, 2, 2, 7)]:
+            x = t3.TuckerTensorTrain.randn((3, 5, 4), (2, 2, 2), tt_ranks)
+            for tolerance in ({}, {'rtol': 1e-8}):
+                with self.subTest(tt_ranks=tt_ranks, **tolerance):
+                    _, new_tt_ranks = x.continuation_ranks(**tolerance)
+                    self.assertEqual((new_tt_ranks[0], new_tt_ranks[-1]), (tt_ranks[0], tt_ranks[-1]))
+
     def test_continuation_ranks(self):
         import t3toolbox.backend.algebra.ranks as branks
         np.random.seed(0)

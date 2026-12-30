@@ -5483,7 +5483,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         _, ss_tucker, ss_tt = self.t3svd(sharing=sharing)
         ss_tucker = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tucker]
         inner_ss_tt = [s[:ranks.numerical_rank(s, rtol, atol)] for s in ss_tt[1:-1]]
-        ss_tt = [ss_tt[0], *inner_ss_tt, ss_tt[-1]]
+        # The boundary legs keep their sizes: they belong to the environment. The rule reads a rank from the length of its spectrum, and the
+        # T3-SVD reports fewer values at a leg that is wider than the network can fill, so the legs' spectra are padded to the legs' sizes.
+        left_leg, right_leg = (np.concatenate([np.asarray(s), np.zeros(r - len(s), dtype=np.asarray(s).dtype)])
+                               for s, r in ((ss_tt[0], self.tt_ranks[0]), (ss_tt[-1], self.tt_ranks[-1])))
+        ss_tt = [left_leg, *inner_ss_tt, right_leg]
         return ranks.compute_continuation_ranks(
             self.shape, ss_tucker, ss_tt,
             tau=tau, n_chunk=n_chunk, kappa_guard=kappa_guard, max_grow=max_grow, sharing=sharing)

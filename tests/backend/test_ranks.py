@@ -84,6 +84,17 @@ class TestComputeContinuationRanks(unittest.TestCase):
                     one = ranks.compute_continuation_ranks(shape, tucker_sv, tt_sv, tau=10.0, max_grow=1)
                     self.assertEqual(sum(one[0]) + sum(one[1]), sum(len(s) for s in tucker_sv + tt_sv) + 1)
 
+    def test_the_boundary_legs_are_not_compared(self):
+        """The legs belong to the environment: whatever their spectra, the proposal for the other edges is the same, and the legs keep their sizes."""
+        tucker = [np.array([3.0, 1.0]), np.array([5.0, 2.0, 0.5]), np.array([2.0, 1.5])]
+        inner = [np.array([4.0, 1.0]), np.array([6.0, 0.2])]
+        proposals = set()
+        for left, right in [(np.ones(3), np.ones(2)), (np.array([1.0, 1e-20, 0.0]), np.array([7.0, 0.0])), (np.array([1e9, 1.0, 1e-9]), np.array([1.0, 1e-30]))]:
+            n, r = ranks.compute_continuation_ranks((6, 7, 5), tucker, [left, *inner, right])
+            self.assertEqual((r[0], r[-1]), (3, 2))
+            proposals.add((tuple(n), tuple(r)))
+        self.assertEqual(len(proposals), 1)
+
     def test_a_zero_singular_value_makes_the_worst_edge(self):
         """An infinite condition number is the largest, as a huge one is: every other edge grows, also the one of condition number 40, which is the worst of
         those that are finite."""

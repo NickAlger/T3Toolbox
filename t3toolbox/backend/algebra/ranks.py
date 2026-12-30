@@ -535,7 +535,9 @@ def compute_continuation_ranks(
     with ``kappa_max`` the largest condition number (:py:func:`edge_condition_numbers`) of the edges that can grow: the
     Tucker edges and the interior bonds. An edge whose last singular value is zero has an infinite condition number. It is then the
     worst edge, as it is where rounding makes that value tiny instead: it does not grow, and every other edge below ``kappa_guard`` does.
-    The boundary legs ``r_0, r_d`` keep their sizes, and their conditioning is not compared with (:doc:`/boundary_legs`).
+    The boundary legs ``r_0, r_d`` keep their sizes, and their conditioning is not compared with (:doc:`/boundary_legs`). Their two
+    spectra are read for their lengths only, which are taken as the legs' sizes: give each the length of its leg (a T3-SVD reports fewer
+    values at a leg that is wider than the network can fill; pad those with zeros).
 
     The current ranks ``n_i = len(tucker_singular_values[i])`` and ``r_i = len(tt_singular_values[i])``
     are read off the provided singular values. These are meant to be the spectra of one tensor: those of ``t3svd()`` with no
