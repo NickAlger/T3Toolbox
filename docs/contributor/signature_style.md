@@ -66,7 +66,8 @@ not to its callers, and is stated once it has been measured: break it on small r
 `tests/what_functions_ask.json` lists what every function asks for, so a new need shows up in a diff.
 
 **What is passed on.** A property that the result has when the argument has it is stated on the return, `orthonormal frame if old_frame`, and not
-asked of the argument.
+asked of the argument. A return that has one property because an argument has another says so, `orthogonal(tt[0]) if self is orthogonal(tt[d-1])`,
+rather than in a trailing comment.
 
 **Both layers.** A body that only takes its cores site by site usually works on ragged and uniform arrays alike: `RaggedOrUniform`.
 
