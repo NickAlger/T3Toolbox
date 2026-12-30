@@ -83,13 +83,12 @@ Together they stand in the order `W + K + C`, with `C` next to the core's own ax
 
 **Which stacks a function takes is in its signature:** the capital letters in the `Spec`s of its arguments and returns. Most functions take them. The fitting and optimization layers are the exception: what they fit has no stack `C` at this time, which is a limitation.
 
-**A function that takes a stack is tested with one.** A test without a stack cannot see a mistake in one. So a function whose signature allows a stack, and whose tests give it none, has a gap. Usually what a function computes for a stack is what it computes for each element, so the check is the definition, element by element. What makes a stack able to show a mistake:
+**Every function that involves a stack `X`, one of `W`, `K`, `C`, is tested at `X = ()` and at `len(X) > 0`,** unless its signature states a precondition or a limitation about the shape of that stack. No function requires `len(X) > 0` at present; one that turns out to is looked at with suspicion and raised with the maintainer. Usually what a function computes for a stack is what it computes for each element, so the check is the definition, element by element. What makes a stack able to show a mistake:
 
 - elements that differ, in their numbers and in their ranks, so that one element's result cannot pass for another's;
 - a block with two axes of different sizes, since mistakes in counting axes hide when there is one;
 - where a function takes two blocks, both at once and of different shapes. `K` and `C` are the two that get confused, and `K = (3,)` on `C = (3,)` cannot tell them apart;
-- an argument that can be given once for all elements or once for each (a boundary vector, a cap, a scale), in both forms;
-- no stack as well, since that is the commonest input.
+- an argument that can be given once for all elements or once for each (a boundary vector, a cap, a scale), in both forms.
 
 ## Boundary legs
 
