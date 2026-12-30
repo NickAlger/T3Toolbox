@@ -8,8 +8,8 @@ stored as a tensor train.
 This package root re-exports the **frontend** surface: the tensor classes (ragged and uniform) and the uniform layer's
 per-mode object ``PackedVectors``, the frame/coordinates/tangent classes, the core-space vector classes, the geometry
 singletons, the local model
-(``local_model``, ``LocalModel`` and the batches ``ProbeBatch``, ``ApplyBatch`` and ``EntriesBatch``), and
-the optimizers. **Backend users import submodules explicitly** (e.g.
+(``local_model``, ``LocalModel`` and the batches ``ProbeBatch``, ``ApplyBatch`` and ``EntriesBatch``),
+the optimizers, and ``BoundaryMessage``, which the sampling methods take at a cut. **Backend users import submodules explicitly** (e.g.
 ``from t3toolbox.backend.sampling import probing``) -- the backend is namespaced by module and
 deliberately not re-exported here. Naming conventions: ``docs/naming_conventions.md``.
 """
@@ -43,6 +43,7 @@ from t3toolbox.fitting import (
 )
 from t3toolbox.optimizers import gradient_descent, mc_sgd, adam, newton_cg
 from t3toolbox.saving import save, load
+from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
 from t3toolbox import safety
 from t3toolbox.safety import safe, unsafe
 
@@ -103,6 +104,8 @@ __all__ = [
     'load',
     # a function of each element of a stack
     'map_over_stack',
+    # what a neighbouring piece of a chain contributes at a cut, for incoming_left= and incoming_right=
+    'BoundaryMessage',
     # safety mode
     'safety',
     'safe',
