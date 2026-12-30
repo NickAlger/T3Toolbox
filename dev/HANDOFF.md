@@ -31,7 +31,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   chooses (none of it started): his answers to the open questions; the repairs that the expected failures hold; the ledger of what the older tests
   hold that no new file does; then the older tests and the old modules go, with his yes.
   **The repairs are done** (2026-12-30): the findings were gone through with the maintainer one by one and built; `dev/units/uniform_masks/tests/report_2026-12-30.html` says what was decided and what
-  changed, with seven decisions and four pieces of wording that wait for him, and `tests/findings.md` there has every row with its state (129 rows, 22 open). Three expected failures are left, the norm through
+  changed, with seven decisions, which he answered the same day (a line at the top of the page says how), and four pieces of wording for contributor pages that still wait for him, and `tests/findings.md` there has every row with its state (129 rows, 22 open). Three expected failures are left, the norm through
   orthogonalization at extreme sizes, set aside by him. New with the repairs: the type language states that a stack is empty (`Spec(limitations='C=()')`, `docs/type_patterns.md` section 7); a census in
   CI counts which functions the suite calls with each block of axes empty and nonempty (`tools/signature_comments.py groups`); the tests of the uniform layer cover the stacks and the jets both ways.
   Next: the ledger, then the removal of the older tests and the old modules, with his yes.
