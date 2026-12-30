@@ -52,5 +52,24 @@ The part of the error in `T`, on tensors of shape `(5, 6, 7)`:
 
 `tests/test_manifold.py::TestTheOrderOfTheRetraction` checks the three columns.
 
-**The shared retraction** truncates by the grouped T3-SVD, one basis for all modes of a group, which is not the nearest matrix for any one of them. The argument
-does not cover it. That it is of second order is measured ([`curvature_internals.md`](contributor/curvature_internals.md#shared-factors)).
+## The shared retraction
+
+`shared(MANIFOLD, sharing).retract` truncates by the grouped T3-SVD: one basis for all modes of a group, which is not the nearest matrix for any one of them. The
+claim holds for it too, with `T` the space of tied tangent vectors, if no singular value of the group's matricizations of `X`, taken side by side, is zero
+inside the rank kept. It is also measured ([`curvature_internals.md`](contributor/curvature_internals.md#shared-factors)).
+
+The bonds are truncated as before, and steps 1 and 2 hold for them, since a tied vector is a tangent vector. For a group, let `A_i` be the matricization of the
+current tensor at mode `i` of the group, and `P` the projection onto the leading left singular vectors of the `A_i` side by side. Suppose
+`A_i = X_i + V_i + O(‖V‖²)`.
+
+1. **Each `(1 − P) A_i` is `O(‖V‖²)`.** The tied T3s with the rank pattern of `X` form a smooth manifold with tangent space `T`, so one of them is within
+   `O(‖V‖²)` of `X + V`. Its matricizations at the modes of the group have their columns in one space of the rank kept, and of all projections of that rank
+   `P` leaves the least of the `A_i` side by side.
+2. **What is dropped is nearly orthogonal to `T`.** A tied tangent vector has the matricization `Dᵀ B_i + Ḋᵀ Y_i` at mode `i`, where `D` is the group's
+   factor, `X_i = Dᵀ Y_i`, and `Ḋ` is the same for every mode of the group. The range of `Dᵀ` is that of `P` up to `O(‖V‖)`, so the first term has an inner
+   product of `O(‖V‖³)` with `(1 − P) A_i`, times its norm. The second terms, summed over the group, give the inner product of `Ḋᵀ` with
+   `(1 − P) Σ_i A_i Y_iᵀ`. As `Y_i = D A_i + O(‖V‖)`, this is `(1 − P) (Σ_i A_i A_iᵀ) Dᵀ` up to `O(‖V‖³)`. `P` projects onto leading eigenvectors of
+   `Σ_i A_i A_iᵀ` and so commutes with it, which makes that `(1 − P) (Σ_i A_i A_iᵀ) (1 − P) Dᵀ`, of higher order. The cancellation is for the sum over the
+   group and not for each mode: this is where the vector has to be tied.
+3. **The modes are projected one after another**, and not all from the same tensor. The difference has `1 − P` at two modes. It is `O(‖V‖²)`, and a tangent
+   vector has a part of only `O(‖V‖)` there, since each of its terms varies one core and keeps `Dᵀ` at the other mode.
