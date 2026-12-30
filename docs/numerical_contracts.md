@@ -242,7 +242,7 @@ numerically redundant). Which operations actually *need* minimal ranks was settl
 | op | needs minimal? | evidence |
 |---|---|---|
 | `MANIFOLD.inner`/`norm` | **NO** | the gauged coordinate inner product equals the dense HS value *exactly* on a non-minimal orthonormal frame — **orthogonal + gauged suffices** |
-| `manifold_dim` / `T3Frame.tangent_space_dimension` | **NO** | the formula matches the true tangent-space dimension for any ranks |
+| `manifold_dim` / `T3Frame.tangent_space_dimension` | **NO** | `manifold_dim` reduces the ranks to minimal ones first, and is the dimension at the frame of any T3. `tangent_space_dimension` counts the span of the tangents from the frame's own four families of ranks, for a frame whose cores have full rank, orthonormal ones for example ([proof](tangent_space_dimension.md)); at a frame whose ranks are those of no T3's frame it can be larger than the manifold's |
 | `MANIFOLD.retract` | **caveat only** | on a *structurally* non-minimal frame it is still a retraction of second order ([proof](retraction_order.md)), and may *drop* redundant rank (desirable cleanup) — minimal buys only strict rank preservation. At a *numerically rank-deficient* frame (zero singular values inside the minimal ranks: a zero-padded `resize` warm start, `x + x`) it is **not** first-order accurate (the finite-difference ladder stays flat at ~1e-1); warm starts rely on the first Newton steps to leave that point, which they do |
 | `MANIFOLD.randn` / `T3Tangent.gauged` | **NO** | correct on any orthonormal frame |
 | `MANIFOLD.riesz` / `project_ambient` / `transport`, the gauge projections | **NO** | orthogonality suffices |

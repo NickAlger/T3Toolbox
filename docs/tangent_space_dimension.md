@@ -28,6 +28,11 @@ matrix of shape `(rL_i nD_i) x rL_(i+1)`, has independent columns; `R_i`, as a m
 `rR_i x (nD_i rR_(i+1))`, has independent rows. The cores `R_0` and `L_(d-1)` are in no tangent, so nothing is asked of
 them and their outer ranks do not enter.
 
+In the library, `T3Frame.tangent_space_dimension` returns this count, at the ranks of `T3Frame.orthonormal_ranks` (the
+largest within the frame's for which every core can have full rank), and `T3Frame.has_tangent_space_ranks` checks whether
+it is the dimension of the manifold of T3s with the frame's `minimal_ranks`; on the uniform layer the functions are
+`tangent_space_dimension`, `frame_orthonormal_ranks` and `frame_has_tangent_space_ranks`.
+
 ## The left and right bases
 
 Write `X_<k` for the space of tensors on the left leg and the modes `0, ..., k-1`, and `X_>=k` for those on the modes

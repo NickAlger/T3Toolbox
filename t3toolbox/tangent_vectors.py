@@ -281,6 +281,40 @@ class T3Frame(common.ExplicitEquality):
             atol = safety.comparison_rtol(self.data)
         return self.orthogonality_residual <= atol
 
+    def orthonormal_ranks(self) -> Tuple[
+        Annotated[Tuple[int, ...], Spec(name='down_ranks',  value='(mD[0],...,mD[d-1])')],
+        Annotated[Tuple[int, ...], Spec(name='up_ranks',    value='(mU[0],...,mU[d-1])')],
+        Annotated[Tuple[int, ...], Spec(name='left_ranks',  value='(qL[0],...,qL[d])')],
+        Annotated[Tuple[int, ...], Spec(name='right_ranks', value='(qR[0],...,qR[d])')],
+    ]:
+        """The largest ranks ``(down, up, left, right)``, within this frame's, that an orthonormal frame can have
+        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_orthonormal_frame_ranks`).
+
+        No core can have more orthonormal vectors than the space they lie in: ``nD[i] <= N[i]``,
+        ``rL[i+1] <= rL[i] * nD[i]``, ``rR[i] <= nD[i] * rR[i+1]`` and ``nU[i] <= rL[i] * rR[i+1]``. Each family is
+        reduced as far as these ask, and no further; the ranks of a T3 are smaller in general (:py:meth:`minimal_ranks`).
+        The boundary legs keep their sizes (:doc:`/boundary_legs`). Computed from the ranks and the shape, not the cores.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tangent_vectors as bvf
+        >>> down, up = (np.ones((2, 3)), np.ones((2, 4))), (np.ones((1, 1, 1)), np.ones((3, 2, 1)))
+        >>> left, right = (np.ones((1, 2, 3)), np.ones((3, 2, 1))), (np.ones((1, 2, 1)), np.ones((1, 2, 1)))
+        >>> frame = bvf.T3Frame(down, up, left, right)
+        >>> frame.left_ranks, frame.orthonormal_ranks()[2]      # 3 left vectors in 1 * 2 dimensions
+        ((1, 3, 1), (1, 2, 1))
+        """
+        match_types(T3Frame.orthonormal_ranks, locals())
+        return ranks.compute_orthonormal_frame_ranks(self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks)
+
+    def has_orthonormal_ranks(self) -> bool:
+        """True if no family of the frame has a rank that its cores cannot fill: the ranks are their own
+        :py:meth:`orthonormal_ranks`. An orthonormal frame always has them. It reads the ranks and not the cores:
+        whether the cores are orthonormal is :py:meth:`is_orthogonal`."""
+        match_types(T3Frame.has_orthonormal_ranks, locals())
+        return bool(ranks.frame_has_orthonormal_ranks(self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks))
+
     def minimal_ranks(
             self,
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
@@ -288,24 +322,44 @@ class T3Frame(common.ExplicitEquality):
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
         Annotated[Tuple[int, ...], Spec(name='tt ranks',     value='(q[0],...,q[d])')],
     ]:
-        """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks.
+        """The Tucker and TT ranks of the largest T3 that can be a base point at this frame. They are minimal, and at the
+        frame of a T3 they are the T3's own minimal ranks.
 
-        Computed from the rank tuples and the shape, not the core values
-        (:py:meth:`TuckerTensorTrain.get_minimal_ranks`). The boundary legs keep their sizes (:doc:`/boundary_legs`).
-        With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`)."""
+        They are the ranks of the manifold whose tangent space the frame's can be (:py:meth:`has_tangent_space_ranks`).
+        Computed from the ranks and the shape, not the cores
+        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_frame_minimal_ranks`). The boundary legs keep their sizes
+        (:doc:`/boundary_legs`).
+
+        With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`). Limitation: the frame must then
+        have the ranks of the frame of a T3, as one made at a T3 does; ``ValueError`` otherwise.
+
+        Examples
+        --------
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.tangent_vectors as bvf
+        >>> frame = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))).frame
+        >>> print(frame.down_ranks, frame.up_ranks, frame.minimal_ranks())
+        (4, 4, 4) (2, 4, 2) ((2, 4, 2), (1, 2, 2, 1))
+        """
         match_types(T3Frame.minimal_ranks, locals())
-        return t3.TuckerTensorTrain.get_minimal_ranks(self.shape, self.down_ranks, _tensor_tt_ranks(self), sharing)
+        return ranks.compute_frame_minimal_ranks(
+            self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks, sharing=sharing)
 
     def tangent_space_dimension(
             self,
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> int:
-        """The dimension of the tangent space at this frame: the dimension of the manifold of Tucker tensor trains
-        of the frame's shape and ranks, after their reduction to minimal ranks
-        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Rank beyond minimal adds no
-        direction. The tensors are those with their boundary legs (:doc:`/boundary_legs`).
+        """The dimension of the space of tangents at this frame: of the span of their tensors, boundary legs open
+        (:doc:`/boundary_legs`).
+
+        It is counted from the ranks, for a frame whose cores have full rank within them, as those of an orthonormal frame
+        and generic cores do (:py:func:`~t3toolbox.backend.algebra.ranks.compute_tangent_space_dim`,
+        :doc:`/tangent_space_dimension`). At the frame of a T3 it is the dimension of the manifold of Tucker tensor trains
+        of its :py:meth:`minimal_ranks`. At another frame it can be larger, and :py:meth:`has_tangent_space_ranks` tells.
+
         With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`): the tangent space
-        of ``shared(MANIFOLD, sharing)``, whose vectors are tied.
+        of ``shared(MANIFOLD, sharing)``, whose vectors are tied. Limitation: the frame must then have the ranks of the
+        frame of a T3, as one made at a T3 does; ``ValueError`` otherwise.
 
         Examples
         --------
@@ -319,7 +373,38 @@ class T3Frame(common.ExplicitEquality):
         37
         """
         match_types(T3Frame.tangent_space_dimension, locals())
-        return ranks.compute_manifold_dim(self.shape, self.down_ranks, _tensor_tt_ranks(self), sharing=sharing)
+        return ranks.compute_tangent_space_dim(
+            self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks, sharing=sharing)
+
+    def has_tangent_space_ranks(self) -> bool:
+        """True if the space of tangents at this frame is, as far as the ranks can tell, the tangent space at a T3: its
+        dimension (:py:meth:`tangent_space_dimension`) is that of the manifold of T3s with the frame's
+        :py:meth:`minimal_ranks`. It is never smaller.
+
+        True at the frame of any T3, whether or not its ranks are minimal (:py:meth:`has_minimal_ranks`). Where it is False,
+        the space is the tangent space of no such manifold. The ranks do not show a frame that has the right ranks and is the frame of
+        no T3 of those ranks, such as one at the zero tensor, or an augmented frame at a zero-padded point.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.tangent_vectors as bvf
+        >>> x = t3.TuckerTensorTrain.randn((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))      # Tucker ranks to spare
+        >>> frame = bvf.t3_orthogonal_representations(x).frame
+        >>> print(frame.has_tangent_space_ranks(), frame.has_minimal_ranks())
+        True False
+
+        Two left vectors beside one right vector, which no T3 gives:
+
+        >>> down, up = (np.eye(2, 3), np.eye(2, 4)), (np.eye(1).reshape(1, 1, 1), np.eye(2).reshape(2, 2, 1))
+        >>> left, right = (np.eye(2).reshape(1, 2, 2), np.eye(4, 1).reshape(2, 2, 1)), (np.eye(1, 2).reshape(1, 2, 1),) * 2
+        >>> frame = bvf.T3Frame(down, up, left, right)
+        >>> print(frame.is_orthogonal(), frame.tangent_space_dimension(), frame.minimal_ranks(), frame.has_tangent_space_ranks())
+        True 9 ((1, 1), (1, 1, 1)) False
+        """
+        match_types(T3Frame.has_tangent_space_ranks, locals())
+        return bool(ranks.frame_has_tangent_space_ranks(self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks))
 
     def has_minimal_ranks(
             self,
@@ -1713,6 +1798,13 @@ class T3Tangent(_CoordinatesAtFrame):
     numerically equal cores, checked in safe mode; different core shapes raise in every mode. A tangent does not
     carry its base point. A covector at a frame is a :py:class:`T3Cotangent`.
 
+    The tensors of all coordinates at one frame form a linear space, the span of the frame, and a "tangent" is a vector of
+    it. Where the frame is that of a T3 ``x`` of minimal ranks, the span is the tangent space at ``x`` of the manifold of
+    T3s with those ranks. At other frames (an augmented frame, a frame at the zero tensor, cores given by hand) it need not
+    be the tangent space of any manifold; the operations are those of the linear space either way
+    (:doc:`/tangent_space_dimension`, :py:meth:`T3Frame.tangent_space_dimension`,
+    :py:meth:`T3Frame.has_tangent_space_ranks`).
+
     Examples
     --------
     >>> import numpy as np
@@ -2159,6 +2251,11 @@ class T3Cotangent(_CoordinatesAtFrame):
 
     A covector has no tensor of its own: it has no ``to_t3``, ``to_dense`` or ``gauged``. Arithmetic, stacks and
     constructors are those of :py:class:`T3Tangent`, and two cotangents combine when their frames are the same.
+
+    The tangent vectors at a frame form a linear space, the span of the frame, and a "cotangent" is a linear functional on
+    it. Where the frame is that of a T3 ``x`` of minimal ranks, the span is the tangent space at ``x`` of the manifold of
+    T3s with those ranks. At other frames it need not be the tangent space of any manifold; the operations are those of the
+    linear space either way (:py:class:`T3Tangent`, :doc:`/tangent_space_dimension`).
 
     Examples
     --------

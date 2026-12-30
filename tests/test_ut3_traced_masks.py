@@ -24,6 +24,7 @@ NOT_TRACED = {
     'continuation_ranks': 'Python ints, a decision between fits', 'augmented_base_point': 'the completion is drawn on the host, by the ranks',
     'tangent_align_augmented': 'checks the ranks on the host; aligned_augmented_frame compiles its loop itself',
     'corewise_equal': 'a Python bool', 'data_size': 'a Python int', 'tangent_space_dimension': 'a Python int',
+    'frame_has_tangent_space_ranks': 'compares dimensions, Python ints',
 }
 
 
@@ -63,7 +64,8 @@ CALLS = {
         'base_point_to_ut3', 'base_point_consistency_residual', 'base_point_is_consistent', 'base_point_squash_tails')},
     'base_point_allclose': lambda q: ut3.base_point_allclose(q['p'], q['p'], q['fm']),
     **{name: (lambda q, f=getattr(ut3, name): f(q['p'].frame, q['fm'])) for name in (
-        'frame_apply_masks', 'frame_orthogonality_residual', 'frame_is_orthogonal', 'frame_minimal_ranks', 'frame_has_minimal_ranks',
+        'frame_apply_masks', 'frame_orthogonality_residual', 'frame_is_orthogonal', 'frame_orthonormal_ranks',
+        'frame_has_orthonormal_ranks', 'frame_minimal_ranks', 'frame_has_minimal_ranks',
         'frame_squash_tails')},
     'frame_allclose': lambda q: ut3.frame_allclose(q['p'].frame, q['p'].frame, q['fm']),
     **{name: (lambda q, f=getattr(ut3, name): f(q['v'], q['fm'])) for name in (

@@ -1,15 +1,15 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The ranks that a uniform frame can use, and the dimension of the tangent space there: ``frame_minimal_ranks``, ``frame_has_minimal_ranks`` and
-``tangent_space_dimension`` of :py:mod:`t3toolbox.uniform`.
+"""The ranks that a uniform frame can use, and the dimension of its tangent space: ``frame_orthonormal_ranks``, ``frame_has_orthonormal_ranks``,
+``frame_minimal_ranks``, ``frame_has_minimal_ranks``, ``tangent_space_dimension`` and ``frame_has_tangent_space_ranks`` of :py:mod:`t3toolbox.uniform`.
 
 ``T`` is the tensor of a T3 at the frame, ``D``, ``L_0, ..., L_{d-2}, H``, with random cores of the frame's ranks and its boundary legs open. The rank that
 ``T`` needs at an edge is that of ``T`` as a matrix between the two sides of the edge. Random cores need the largest rank that any cores of these sizes
 need, since a smaller one is an algebraic condition on the entries (docs/t3svd_minimal_ranks.md).
 
-The three functions read the ranks of a frame and none of its numbers, so the frames here are not orthonormal. Their ranks are those of a frame at a T3, but for the
-ones that ``frame_has_minimal_ranks`` is to tell from them.
+The functions read the ranks of a frame and none of its numbers, so most frames here are not orthonormal. ``frame_ranks`` gives the ranks of a frame at a T3, and
+``NOT_OF_A_T3`` has ranks that no such frame has.
 """
 import unittest
 
@@ -17,7 +17,8 @@ import numpy as np
 
 import t3toolbox.safety as safety
 import t3toolbox.uniform as ut3
-from _uniform_reference import chain, dense_tangent_element, edge_ranks, frame_blocks, random_frame, random_masks, random_tangent
+from _uniform_reference import (chain, coordinate_real_slots, dense_tangent_element, edge_ranks, frame_blocks, orthonormal_frame, random_frame, random_masks,
+                                random_tangent)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -42,6 +43,14 @@ def own_ranks(n, r):
     return [np.array(k) for k in (n, n, r, r)]
 
 
+NOT_OF_A_T3 = [      # shape, and the ranks D, U, L, R of an orthonormal frame that is the frame of no T3
+    ((3, 4), (2, 2), (1, 2), (1, 2, 1), (1, 1, 1)),
+    ((4, 5, 6), (2, 3, 2), (2, 1, 2), (1, 2, 2, 1), (1, 2, 2, 1)),
+    ((4, 4), (3, 1), (2, 1), (2, 2, 2), (2, 2, 3)),                     # legs of 2 and 3
+    ((3, 4, 3), (2, 2, 3), (3, 2, 1), (2, 3, 1, 1), (2, 2, 3, 2)),      # left and right ranks that cross
+]
+
+
 def full_masks(d, stack, *widths):
     """Masks on which every slot is real, for a frame of the widths ``nD, nU, rL, rR``."""
     return ut3.UT3FrameMasks(*(np.ones((edges,) + stack + (width,), dtype=bool) for edges, width in zip((d, d, d + 1, d + 1), widths)))
@@ -49,6 +58,7 @@ def full_masks(d, stack, *widths):
 
 def frame_with(rng, shape, ranks):
     """A random frame with the ranks ``D, U, L, R``, with one or more slots of padding on every edge."""
+    ranks = [np.asarray(k) for k in ranks]
     masks = ut3.UT3FrameMasks(*(random_masks(rng, len(k), k.shape[1:], width + k.max(), k) for k, width in zip(ranks, (2, 1, 1, 3))))
     return random_frame(rng, shape, masks=masks)
 
@@ -119,7 +129,57 @@ def assert_ranks(actual, expected):
         np.testing.assert_array_equal(a, e)
 
 
+def matrix_rank(M):
+    """The numerical rank of a matrix, which may have a side of size 0."""
+    s = np.linalg.svd(M, compute_uv=False)
+    return int(np.sum(s > 1e-10 * s[0])) if s.size else 0
+
+
+def ranks_of_the_bases(D, U, L, R):
+    """The dimensions of the spaces that the cores of a frame span: the rows of ``D_i``; the left basis ``L_0 ... L_{k-1}`` with its ``D``, and the right
+    basis ``R_k ... R_{d-1}``, each a matrix from bond ``k`` to its leg and modes; and the slices of ``U_i`` between the left basis and the right one."""
+    d = len(D)
+    left, right = [np.eye(L[0].shape[0])], [np.eye(R[-1].shape[2])]             # (legs and modes, bond) and (bond, modes and leg)
+    for i in range(d):
+        left.append(np.einsum('xa,anb,nN->xNb', left[-1], L[i], D[i]).reshape(-1, L[i].shape[2]))
+        right.insert(0, np.einsum('anb,nN,by->aNy', R[d - 1 - i], D[d - 1 - i], right[0]).reshape(R[d - 1 - i].shape[0], -1))
+    up = [np.einsum('xa,acb,by->cxy', left[i], U[i], right[i + 1]).reshape(U[i].shape[1], -1) for i in range(d)]
+    return tuple([matrix_rank(M) for M in family] for family in (D, up, left, right))
+
+
 # --------------------------------------------------------------------------------------------------
+class TestFrameOrthonormalRanks(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(4)
+
+    def test_definition(self):
+        """They are the dimensions of the spaces that generic cores of the frame's ranks span, for each element. A family that spans less than its rank has
+        no orthonormal basis of that rank; the frame has orthonormal ranks where none does."""
+        shape = (3, 4, 3)
+        for name, stack in [('a stack', (2, 15)), ('no stack', ())]:
+            with self.subTest(name):
+                ranks = [self.rng.integers(1, high, (edges,) + stack) for edges, high in ((3, 6), (3, 6), (4, 8), (4, 8))]
+                frame, masks = frame_with(self.rng, shape, ranks)
+                actual, has = ut3.frame_orthonormal_ranks(frame, masks), ut3.frame_has_orthonormal_ranks(frame, masks)
+                self.assertEqual(np.shape(has), stack)
+                for c in np.ndindex(*stack):
+                    expected = ranks_of_the_bases(*frame_blocks(frame, masks, c))
+                    assert_ranks([k[(slice(None),) + c] for k in actual], expected)
+                    self.assertEqual(has[c], all(np.array_equal(k[(slice(None),) + c], e) for k, e in zip(ranks, expected)))
+
+    def test_an_orthonormal_frame(self):
+        """Its ranks are orthonormal ranks."""
+        frame, masks = random_frame(self.rng, stack=(2, 5), orthonormal=True)
+        assert_ranks(ut3.frame_orthonormal_ranks(frame, masks), (masks.down_ranks, masks.up_ranks, masks.left_ranks, masks.right_ranks))
+        self.assertTrue(np.all(ut3.frame_has_orthonormal_ranks(frame, masks)))
+
+    def test_every_slot_real(self):
+        """``masks=None``: the ranks are the widths. Between legs of 2 and 3 there is room for 6 up vectors."""
+        frame, _ = random_frame(self.rng, (8,), masks=full_masks(1, (4,), 7, 9, 2, 3))
+        assert_ranks(ut3.frame_orthonormal_ranks(frame, None), ([4 * [7]], [4 * [6]], [4 * [2], 4 * [2]], [4 * [3], 4 * [3]]))
+        np.testing.assert_array_equal(ut3.frame_has_orthonormal_ranks(frame, None), 4 * [False])
+
+
 class TestFrameMinimalRanks(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(0)
@@ -148,11 +208,27 @@ class TestFrameMinimalRanks(unittest.TestCase):
                 assert_ranks(ut3.frame_minimal_ranks(frame, masks, sharing=SHARING), expected)
 
     def test_a_group_loses_a_rank_to_the_bonds(self):
-        """The bonds are lowered first, and then the group. Mode 1 lowers bond 2 from 5 to 2, which leaves the three tied modes 1 + 2 + 1 columns together,
+        """The bonds are lowered first, and then the group. Mode 1 lowers bond 1 from 5 to 2, which leaves the three tied modes 2 + 1 + 1 columns together,
         one short of the rank 5 of their factor."""
-        frame, masks = frame_with(self.rng, SHAPE, own_ranks((5, 2, 5, 5), (1, 1, 5, 1, 1)))
-        assert_ranks(needed_ranks(self.rng, frame, masks, SHARING), ([4, 2, 4, 4], [1, 1, 2, 1, 1]))
-        assert_ranks(ut3.frame_minimal_ranks(frame, masks, sharing=SHARING), ([4, 2, 4, 4], [1, 1, 2, 1, 1]))
+        frame, masks = frame_with(self.rng, SHAPE, frame_ranks(SHAPE, (5, 2, 5, 5), (1, 5, 1, 1, 1)))
+        self.assertEqual(masks.left_ranks[1], 5)
+        assert_ranks(needed_ranks(self.rng, frame, masks, SHARING), ([4, 2, 4, 4], [1, 2, 1, 1, 1]))
+        assert_ranks(ut3.frame_minimal_ranks(frame, masks, sharing=SHARING), ([4, 2, 4, 4], [1, 2, 1, 1, 1]))
+
+    def test_reversed(self):
+        """The frame read from its other end, where left and right change places, has the ranks in reverse. Here no T3 has the frame's ranks."""
+        for shape, *ranks in NOT_OF_A_T3:
+            with self.subTest(shape=shape, ranks=ranks):
+                D, U, L, R = (k[::-1] for k in ranks)
+                n, r = ut3.frame_minimal_ranks(*frame_with(self.rng, shape, ranks))
+                assert_ranks(ut3.frame_minimal_ranks(*frame_with(self.rng, shape[::-1], (D, U, R, L))), (n[::-1], r[::-1]))
+
+    def test_no_t3_has_the_ranks_of_the_frame(self):
+        """The ranks of the largest T3 with ``n_i`` within both ``D`` and ``U``, and ``r_k`` within both ``L`` and ``R``: by hand. The definition above needs
+        a T3 at the frame."""
+        for (shape, *ranks), expected in zip(NOT_OF_A_T3, [([1, 1], [1, 1, 1]), ([2, 1, 2], [1, 2, 2, 1]), ([2, 1], [2, 2, 3]), ([2, 2, 1], [2, 2, 1, 2])]):
+            with self.subTest(shape=shape, ranks=ranks):
+                assert_ranks(ut3.frame_minimal_ranks(*frame_with(self.rng, shape, ranks)), expected)
 
     def test_every_slot_real(self):
         """``masks=None``: the ranks are the widths, here four different ones. Between legs of 2 and 3, a Tucker rank of 7 comes down to 6."""
@@ -243,6 +319,35 @@ class TestTangentSpaceDimension(unittest.TestCase):
                 for c in np.ndindex(*frame.stack_shape):
                     self.assertEqual(np.asarray(dimension)[c], dimension_of_span(tangent_tensors(self.rng, frame, masks, c, 145)))
 
+    def test_other_frames(self):
+        """The same at frames whose ranks are those of no T3's frame: orthonormal ones, generic ones, and generic cores of more rank than they can fill."""
+        wide = [self.rng.integers(1, high, (edges, 6)) for edges, high in ((3, 5), (3, 5), (4, 4), (4, 4))]
+        cases = [(shape, ranks, orthonormal) for shape, *ranks in NOT_OF_A_T3 for orthonormal in (True, False)] + [((3, 4, 3), wide, False)]
+        for shape, ranks, orthonormal in cases:
+            with self.subTest(shape=shape, orthonormal=orthonormal):
+                frame, masks = frame_with(self.rng, shape, ranks)
+                frame = orthonormal_frame(frame, masks) if orthonormal else frame
+                dimension = ut3.tangent_space_dimension(frame, masks)
+                for c in np.ndindex(*frame.stack_shape):
+                    self.assertEqual(np.asarray(dimension)[c], dimension_of_span(tangent_tensors(self.rng, frame, masks, c, 145)))
+
+    def test_trace_of_the_gauge_projection(self):
+        """At an orthonormal frame, ``gauged`` is a projection of the coordinates along those that give the zero tensor, and its trace is the dimension of
+        what it keeps: of the space of tangents. No dense tensor is made, so the frames are larger. An entry of the trace is a unit coordinate at a real
+        slot, gauged, at that slot."""
+        shape = (12, 14, 13, 15)
+        for ranks in [((5, 4, 6, 3), (4, 6, 3, 3), (2, 6, 5, 4, 2), (2, 4, 6, 3, 2)), ((3, 5, 2, 6), (3, 2, 8, 5), (1, 3, 4, 7, 3), (6, 4, 6, 5, 3))]:
+            with self.subTest(ranks=ranks):
+                frame, masks = frame_with(self.rng, shape, ranks)
+                frame = orthonormal_frame(frame, masks)
+                slots = [np.argwhere(real) for real in coordinate_real_slots(shape, frame.N, masks)]
+                K = (sum(map(len, slots)),)
+                at = [tuple(np.insert(s, 1, k, axis=1).T) for s, k in zip(slots, np.split(np.arange(*K), [len(slots[0])]))]
+                V, H = np.zeros((4,) + K + (frame.nU, frame.N)), np.zeros((4,) + K + (frame.rL, frame.nD, frame.rR))
+                V[at[0]], H[at[1]] = 1.0, 1.0
+                V, H = ut3.gauged(ut3.UT3TangentSupercores(frame, (V, H)), masks).coordinates
+                self.assertAlmostEqual(ut3.tangent_space_dimension(frame, masks), np.sum(V[at[0]]) + np.sum(H[at[1]]), places=8)
+
     def test_sharing(self):
         """With tied factors, it is the dimension of the space that the tied tangent vectors span. They are the derivative of the map from tied cores
         to ``T``. In the frame without a stack, modes 0 and 2 could each use 2 of their 3 ranks."""
@@ -260,9 +365,44 @@ class TestTangentSpaceDimension(unittest.TestCase):
         np.testing.assert_array_equal(ut3.tangent_space_dimension(frame, None), 4 * [1 * (5 + 6 - 1)])
 
 
+class TestFrameHasTangentSpaceRanks(unittest.TestCase):
+    """Whether the space of tangents has the dimension of the tangent space at the largest T3 with ``n_i`` within both ``D`` and ``U``, and ``r_k`` within both
+    ``L`` and ``R``."""
+    def setUp(self):
+        self.rng = np.random.default_rng(5)
+
+    def test_at_the_frame_of_a_t3(self):
+        """It has, for each element, also where the T3 has ranks to spare."""
+        n, r = self.rng.integers(1, 6, (3, 2, 10)), self.rng.integers(1, 6, (4, 2, 10))
+        frame, masks = frame_with(self.rng, (4, 5, 6), frame_ranks((4, 5, 6), n, r))
+        self.assertFalse(np.all(ut3.frame_has_minimal_ranks(frame, masks)))
+        np.testing.assert_array_equal(ut3.frame_has_tangent_space_ranks(frame, masks), np.ones((2, 10), dtype=bool))
+
+    def test_definition(self):
+        """By the spans of the tangents at frames of any ranks, and of the derivative of the map from cores of the ranks ``n, r`` to their tensor."""
+        shape = (3, 4, 3)
+        D, U, L, R = (self.rng.integers(1, 3, (edges, 8)) for edges in (3, 3, 4, 4))
+        frame, masks = frame_with(self.rng, shape, (D, U, L, R))
+        t3 = frame_with(self.rng, shape, own_ranks(np.minimum(D, U), np.concatenate([L[:1], np.minimum(L, R)[1:-1], R[-1:]])))
+        expected = [dimension_of_span(tangent_tensors(self.rng, frame, masks, (c,), 100))
+                    == dimension_of_span(tied_tangent_tensors(self.rng, *t3, (c,), (0, 1, 2), 100)) for c in range(8)]
+        self.assertTrue(any(expected) and not all(expected))
+        np.testing.assert_array_equal(ut3.frame_has_tangent_space_ranks(frame, masks), expected)
+
+    def test_single_frames(self):
+        """Without a stack, and with ``masks=None``: 2 left and 2 up ranks at one mode are no more than a T3 has, and 1 up rank beside 2 down ranks is less
+        than its bonds could fill."""
+        for shape, *ranks in NOT_OF_A_T3:
+            self.assertFalse(ut3.frame_has_tangent_space_ranks(*frame_with(self.rng, shape, ranks)))
+        for nU, expected in [(2, True), (1, False)]:
+            frame, _ = random_frame(self.rng, (5, 6), masks=full_masks(2, (4,), 2, nU, 2, 2))
+            np.testing.assert_array_equal(ut3.frame_has_tangent_space_ranks(frame, None), 4 * [expected])
+
+
 class TestRefusals(unittest.TestCase):
     """What does not fit together raises, in safe and in unsafe mode."""
     FUNCTIONS = (ut3.frame_minimal_ranks, ut3.frame_has_minimal_ranks, ut3.tangent_space_dimension)
+    WITHOUT_SHARING = (ut3.frame_orthonormal_ranks, ut3.frame_has_orthonormal_ranks, ut3.frame_has_tangent_space_ranks)
 
     def setUp(self):
         self.rng = np.random.default_rng(3)
@@ -278,7 +418,7 @@ class TestRefusals(unittest.TestCase):
         frame, masks = random_frame(self.rng, stack=(2,))
         for k in range(4):
             wider = [np.pad(m, [(0, 0), (0, 0), (0, int(j == k))]) for j, m in enumerate(masks.data)]
-            for f in self.FUNCTIONS:
+            for f in self.FUNCTIONS + self.WITHOUT_SHARING:
                 with self.subTest(f.__name__, mask=k):
                     self.assert_refused(f, frame, ut3.UT3FrameMasks(*wider))
 
@@ -289,6 +429,19 @@ class TestRefusals(unittest.TestCase):
             for f in self.FUNCTIONS:
                 with self.subTest(f.__name__, sharing=sharing):
                     self.assert_refused(f, frame, masks, sharing=sharing)
+
+    def test_sharing_away_from_the_frame_of_a_t3(self):
+        """A limitation: with tied factors, the ranks of a frame have to be those of the frame of a T3, in every element. Here one rank of one element is
+        lowered: of ``U`` or of ``R``. And at the frames that no T3 has, labels that tie nothing are refused too."""
+        n, r = [[2, 2], [3, 3], [2, 2]], [[1, 1], [2, 2], [2, 2], [1, 1]]
+        cases = [((5, 6, 5), frame_ranks((5, 6, 5), n, r), (0, 1, 0)) for _ in range(2)]
+        cases[0][1][1][1, 1] -= 1
+        cases[1][1][3][1, 1] -= 1
+        for shape, ranks, sharing in cases + [(shape, ranks, range(len(shape))) for shape, *ranks in NOT_OF_A_T3]:
+            frame, masks = frame_with(self.rng, shape, ranks)
+            for f in (ut3.frame_minimal_ranks, ut3.tangent_space_dimension):
+                with self.subTest(f.__name__, shape=shape):
+                    self.assert_refused(f, frame, masks, sharing=tuple(sharing))
 
     def test_unequal_ranks_in_a_group(self):
         """Down ranks that differ within a group, in one element of the stack, have no minimal ranks and no dimension."""

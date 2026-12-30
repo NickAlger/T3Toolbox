@@ -189,11 +189,15 @@ would clip it there and untie the group. `TuckerTensorTrain.get_minimal_ranks(�
 The per-mode reduction clips mode 0 to 2 and so **unties** the group; the group ceiling keeps the
 shared rank at 4.
 
-**Dimension.** `manifold.manifold_dim(s, sharing=…)`, or `frame.tangent_space_dimension(sharing=…)`, is the shared submanifold's dimension: the
+**Dimension.** `manifold.manifold_dim(s, sharing=…)`, or `frame.tangent_space_dimension(sharing=…)` at the frame of a T3, is the shared submanifold's dimension: the
 reduction to minimal ranks is the *shared* one, the TT-core term is unchanged (TT cores are never
 tied), and each group contributes **one** Stiefel term `n_g(N_g − n_g)` instead of one per mode.
 (Both papers prove the single-trailing-block case; the arbitrary-partition formula is our extension,
 validated against dense tangent-space ranks.)
+
+A limitation: with `sharing`, a frame's `tangent_space_dimension` and `minimal_ranks` answer only where the frame has the
+ranks of the frame of a T3, as one made at a T3 does, and raise `ValueError` elsewhere. The dimension of the tied vectors
+at a frame of any ranks is not known.
 
 **Continuation.** In rank continuation ([`rank_continuation.md`](rank_continuation.md)) a group's
 Tucker edges are **one edge**: one `κ_g` from the group spectrum competes in the pool, one growth

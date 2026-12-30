@@ -250,6 +250,13 @@ class TestSharedMinimalRanks(unittest.TestCase):
                                                      sharing=(0, 0, 1)),
                          ((5, 5, 3), (1, 3, 3, 1)))
 
+    def test_a_group_loses_a_rank_to_a_bond_between_its_modes(self):
+        # the left-to-right phase lowers bond 2 from 5 to 1*2 after mode 0 was visited: the three tied modes then have
+        # 1 + 2 + 1 = 4 columns together, one short of the rank 5 of their factor
+        self.assertEqual(ranks.compute_minimal_ranks((5, 6, 5, 5), (5, 2, 5, 5), (1, 1, 5, 1, 1),
+                                                     sharing=('a', 'b', 'a', 'a')),
+                         ((4, 2, 4, 4), (1, 1, 2, 1, 1)))
+
     def test_none_and_all_singletons_match_unshared_exactly(self):
         rng = np.random.default_rng(0)
         for trial in range(50):
@@ -510,6 +517,107 @@ class TestOrthogonalRepresentationRanks(unittest.TestCase):
         for c in range(2):
             ref = ranks.compute_orthogonal_representation_ranks(shape, tuple(tk[:, c]), tuple(tt[:, c]))
             self.assertEqual((tuple(down[:, c]), tuple(up[:, c]), tuple(left[:, c]), tuple(right[:, c])), ref)
+
+
+def random_frame_ranks(rng, shape, orthonormal, stack=()):
+    """Random ranks ``D, U, L, R`` for a frame, 1 to 5; ``orthonormal``: drawn within what the cores of an orthonormal frame can fill."""
+    d = len(shape)
+    D, U, L, R = (rng.integers(1, 6, (edges,) + stack) for edges in (d, d, d + 1, d + 1))
+    if orthonormal:
+        for i in range(d):
+            D[i] = rng.integers(1, np.minimum(D[i], shape[i]) + 1)
+        for i in range(d):
+            L[i + 1] = rng.integers(1, np.minimum(L[i + 1], L[i] * D[i]) + 1)
+        for i in reversed(range(d)):
+            R[i] = rng.integers(1, np.minimum(R[i], D[i] * R[i + 1]) + 1)
+        for i in range(d):
+            U[i] = rng.integers(1, np.minimum(U[i], L[i] * R[i + 1]) + 1)
+    return D, U, L, R
+
+
+def as_tuples(family_of_ranks):
+    return tuple(tuple(int(k) for k in family) for family in family_of_ranks)
+
+
+class TestFrameRankFunctions(unittest.TestCase):
+    """The ranks and the dimension that the four families of ranks of a frame give (docs/tangent_space_dimension.md): integers only. What they mean, by
+    spans of dense tensors, is tested in tests/test_tangent_vectors.py and tests/uniform/test_frame_ranks.py."""
+    # shape, D, U, L, R; then the dimension, the minimal ranks and the manifold dimension there, by hand
+    CASES = [(((3, 4), (2, 2), (1, 2), (1, 2, 1), (1, 1, 1)), 9, ((1, 1), (1, 1, 1)), 6),
+             (((4, 5, 6), (2, 3, 2), (2, 1, 2), (1, 2, 2, 1), (1, 2, 2, 1)), 26, ((2, 1, 2), (1, 2, 2, 1)), 20),
+             (((6, 6, 6), (4, 4, 4), (2, 4, 2), (1, 2, 2, 1), (1, 2, 2, 1)), 40, ((2, 4, 2), (1, 2, 2, 1)), 40)]      # of a T3 with ranks to spare
+
+    def test_by_hand(self):
+        for args, dimension, minimal, of_the_manifold in self.CASES:
+            with self.subTest(ranks=args):
+                self.assertTrue(ranks.frame_has_orthonormal_ranks(*args))
+                self.assertEqual(ranks.compute_tangent_space_dim(*args), dimension)
+                self.assertEqual(ranks.compute_frame_minimal_ranks(*args), minimal)
+                self.assertEqual(ranks.compute_manifold_dim(args[0], *minimal), of_the_manifold)
+                self.assertEqual(ranks.frame_has_tangent_space_ranks(*args), dimension == of_the_manifold)
+
+    def test_orthonormal_ranks(self):
+        """By hand: D to the mode sizes, L from the left, R from the right, U between them; the legs 1 and 2 stay. Ranks that an orthonormal frame can
+        have do not change, and the function applied twice does what it does once."""
+        lowered = ((3, 2), (4, 6), (1, 3, 6), (2, 4, 2))
+        self.assertEqual(ranks.compute_orthonormal_frame_ranks((3, 4), (5, 2), (4, 9), (1, 4, 9), (2, 7, 2)), lowered)
+        rng = np.random.default_rng(0)
+        for d in (1, 2, 3, 5):
+            shape = tuple(int(N) for N in rng.integers(1, 7, d))
+            can = random_frame_ranks(rng, shape, True, (200,))
+            self.assertTrue(np.all(ranks.frame_has_orthonormal_ranks(shape, *can)))
+            once = ranks.compute_orthonormal_frame_ranks(shape, *random_frame_ranks(rng, shape, False, (200,)))
+            self.assertTrue(all(np.array_equal(a, b) for a, b in zip(once, ranks.compute_orthonormal_frame_ranks(shape, *once))))
+
+    def test_dimension_and_minimal_ranks_at_the_frame_of_a_t3(self):
+        """They are the dimension of the T3's manifold and its minimal ranks, whatever its ranks and legs, 0 included."""
+        rng = np.random.default_rng(1)
+        for d in (1, 2, 3, 5):
+            shape = tuple(int(N) for N in rng.integers(1, 7, d))
+            n, r = rng.integers(0, 8, (d, 200)), rng.integers(0, 8, (d + 1, 200))
+            args = (shape,) + ranks.compute_orthogonal_representation_ranks(shape, n, r)
+            np.testing.assert_array_equal(ranks.compute_tangent_space_dim(*args), ranks.compute_manifold_dim(shape, n, r))
+            for a, b in zip(ranks.compute_frame_minimal_ranks(*args), ranks.compute_minimal_ranks(shape, n, r)):
+                np.testing.assert_array_equal(a, b)
+            self.assertTrue(np.all(ranks.frame_has_tangent_space_ranks(*args)))
+
+    def test_the_dimension_is_at_least_that_of_the_manifold(self):
+        """At ranks that an orthonormal frame can have; both occur, equal and larger."""
+        rng = np.random.default_rng(2)
+        for d in (1, 2, 3, 4):
+            shape = tuple(int(N) for N in rng.integers(2, 7, d))
+            args = (shape,) + random_frame_ranks(rng, shape, True, (1000,))
+            dimension = ranks.compute_tangent_space_dim(*args)
+            of_the_manifold = ranks.compute_manifold_dim(shape, *ranks.compute_frame_minimal_ranks(*args))
+            self.assertTrue(np.all(dimension >= of_the_manifold))
+            self.assertTrue(np.any(dimension == of_the_manifold) and np.any(dimension > of_the_manifold))
+            np.testing.assert_array_equal(ranks.frame_has_tangent_space_ranks(*args), dimension == of_the_manifold)
+
+    def test_a_stack_is_its_elements(self):
+        """Arrays ``(d,) + C`` and ``(d+1,) + C`` give for each element what its tuples give."""
+        rng, shape = np.random.default_rng(3), (3, 4, 5)
+        D, U, L, R = random_frame_ranks(rng, shape, False, (2, 3))
+        orthonormal, minimal = ranks.compute_orthonormal_frame_ranks(shape, D, U, L, R), ranks.compute_frame_minimal_ranks(shape, D, U, L, R)
+        single = [f(shape, D, U, L, R) for f in (ranks.compute_tangent_space_dim, ranks.frame_has_orthonormal_ranks, ranks.frame_has_tangent_space_ranks)]
+        for c in np.ndindex(2, 3):
+            args = (shape,) + as_tuples(k[(slice(None),) + c] for k in (D, U, L, R))
+            self.assertEqual(as_tuples(k[(slice(None),) + c] for k in orthonormal), ranks.compute_orthonormal_frame_ranks(*args))
+            self.assertEqual(as_tuples(k[(slice(None),) + c] for k in minimal), ranks.compute_frame_minimal_ranks(*args))
+            self.assertEqual([k[c] for k in single], [f(*args) for f in (ranks.compute_tangent_space_dim, ranks.frame_has_orthonormal_ranks,
+                                                                         ranks.frame_has_tangent_space_ranks)])
+
+    def test_sharing_is_limited_to_the_frame_of_a_t3(self):
+        """A limitation. At the frame of a T3 the numbers are those of the shared reduction; ``rR[0]`` and ``rL[d]``, on no coordinate, may be anything."""
+        shape, sharing = (6, 6, 4), (0, 0, 1)
+        D, U, L, R = ranks.compute_orthogonal_representation_ranks(shape, (4, 4, 3), (1, 2, 2, 1))
+        for args in [(D, U, L, R), (D, U, L[:-1] + (5,), (5,) + R[1:])]:
+            self.assertEqual(ranks.compute_tangent_space_dim(shape, *args, sharing=sharing), 32)               # TestSharedManifoldDim
+            self.assertEqual(ranks.compute_frame_minimal_ranks(shape, *args, sharing=sharing), ((4, 4, 2), (1, 2, 2, 1)))
+        for args in [(D, (2, 3, 2), L, R), (D, U, (1, 1, 2, 1), R), (D, U, L, (1, 1, 2, 1)), ((7, 7, 3), U, L, R)]:        # U, L, R, D
+            for f in (ranks.compute_tangent_space_dim, ranks.compute_frame_minimal_ranks):
+                with self.subTest(f.__name__, ranks=args), self.assertRaises(ValueError):
+                    f(shape, *args, sharing=sharing)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,6 +47,8 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` 
 | 7 | `shared(MANIFOLD).retract` refuses a tied vector in safe mode when every Tucker rank equals its mode size: the tangent then has no Tucker part (rounding level), and `fv_tied_coordinates_residual` divides noise by noise. 15 of 19 such points refused the geometry's own `randn` (2026-12-21; the old code too). A reference that takes in the TT coordinates would do | U24, stage 1 | ran | F |
 | 8 | **One Tucker coordinate for each group**: up cores orthonormalized together over a group, so that "tied" means equal down cores and equal Tucker coordinates, the maintainer's definition; it settles item 3 and the clipping of the projection (item 6). `ONE_COORDINATE_PER_GROUP.md`, with a script | the maintainer, 2026-12-22 | ran | B, agreed for later |
 | 9 | One form for `SharedFrameData` on the two layers (the maintainer, 2026-12-16: "a difference in form between ragged and uniform is a code smell"); `minimal_ranks` and `has_minimal_ranks` have no `sharing=` | U2 | read | B, with the item above |
+| 10 | The dimension of the tied vectors at a frame of any ranks is not known: the count of `docs/tangent_space_dimension.md` is for vectors that are not tied. Today `tangent_space_dimension` and `minimal_ranks` of a frame, given `sharing=`, answer only at a frame with the ranks of the frame of a T3 and raise elsewhere, a limitation | U25, finding 78 | ran | open mathematics |
+| 11 | Whether `sharing=` belongs on the frame's functions at all (`minimal_ranks`, `has_minimal_ranks`, `tangent_space_dimension`): tied vectors are defined at a base point, and a frame alone has none | U25, finding 78 | read | D |
 
 ## Read first
 

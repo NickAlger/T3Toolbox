@@ -11,6 +11,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
+from _uniform_reference import chain
 
 np.random.seed(0)
 tol = 1e-9
@@ -693,6 +694,117 @@ class TestTangentVectors(unittest.TestCase):
         self.assertEqual(F.up_ranks, tuple(c.shape[1] for c in F.data[1]))            # (2, 4, 2)
         self.assertNotEqual(F.down_ranks, F.up_ranks)
 
+
+
+NOT_OF_A_T3 = [      # shape, and the ranks D, U, L, R of an orthonormal frame that is the frame of no T3
+    ((3, 4), (2, 2), (1, 2), (1, 2, 1), (1, 1, 1)),
+    ((4, 5, 6), (2, 3, 2), (2, 1, 2), (1, 2, 2, 1), (1, 2, 2, 1)),
+    ((4, 4), (3, 1), (2, 1), (2, 2, 2), (2, 2, 3)),                     # legs of 2 and 3
+    ((3, 4, 3), (2, 2, 3), (3, 2, 1), (2, 3, 1, 1), (2, 2, 3, 2)),      # left and right ranks that cross
+]
+
+
+class TestFrameRanks(unittest.TestCase):
+    """What the four families of ranks of a frame allow, and the dimension of the space of its tangents."""
+    def setUp(self):
+        np.random.seed(11)
+
+    @staticmethod
+    def generic(shape, D, U, L, R, stack=()):
+        return _random_frame_coordinates((shape, D, U, L, R, stack))[0]
+
+    @staticmethod
+    def orthonormal(shape, D, U, L, R):
+        """A random orthonormal frame of these ranks, which must allow one."""
+        def q(rows, k):                                                                 # k orthonormal vectors over the axes `rows`
+            return np.linalg.qr(randn(int(np.prod(rows)), k))[0].reshape(rows + (k,))
+        d = range(len(shape))
+        return bvf.T3Frame(tuple(q((shape[i],), D[i]).T for i in d), tuple(np.moveaxis(q((L[i], R[i + 1]), U[i]), 2, 1) for i in d),
+                           tuple(q((L[i], D[i]), L[i + 1]) for i in d), tuple(np.moveaxis(q((D[i], R[i + 1]), R[i]), 2, 0) for i in d))
+
+    @staticmethod
+    def dimension_of_span(frame, count):
+        """Of the tensors of ``count`` random tangents, the legs open: sums of ``2d`` chains, each with one core that is a coordinate."""
+        D, U, L, R = (list(cores) for cores in frame.data)
+        tensors = []
+        for _ in range(count):
+            V, H = ([randn(*s) for s in slots] for slots in frame.coordinate_shapes)
+            tensors.append(sum(chain(D[:j] + [V[j]] + D[j + 1:], L[:j] + [U[j]] + R[j + 1:]) + chain(D, L[:j] + [H[j]] + R[j + 1:])
+                               for j in range(frame.d)).ravel())
+        s = np.linalg.svd(np.array(tensors), compute_uv=False)
+        dimension = int(np.sum(s > 1e-10 * s[0]))
+        assert dimension < count
+        return dimension
+
+    @staticmethod
+    def of_a_t3(shape, n, r):
+        return bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(shape, n, r)).frame
+
+    def test_dimension_is_that_of_the_span(self):
+        """At frames of T3s, with ranks to spare or without, at orthonormal frames of no T3, and at generic cores of more rank than they can fill."""
+        for frame in ([self.of_a_t3((3, 4, 3), (2, 2, 2), (1, 2, 2, 1)), self.of_a_t3((4, 4, 4), (4, 3, 2), (1, 2, 2, 3)), self.of_a_t3((5,), (3,), (2, 3))]
+                      + [self.orthonormal(*case) for case in NOT_OF_A_T3]
+                      + [self.generic((3, 4, 3), (4, 2, 3), (2, 5, 3), (1, 4, 3, 2), (3, 2, 5, 1)), self.generic((2, 3), (3, 1), (2, 3), (2, 7, 1), (1, 1, 2))]):
+            with self.subTest(frame.structure):
+                self.assertEqual(frame.tangent_space_dimension(), self.dimension_of_span(frame, 145))
+
+    def test_dimension_of_a_stack(self):
+        """All frames of a stack have one set of ranks, and one dimension."""
+        for case in NOT_OF_A_T3:
+            self.assertEqual(self.generic(*case, stack=(2, 3)).tangent_space_dimension(), self.dimension_of_span(self.generic(*case), 145))
+
+    def test_dimension_is_the_trace_of_the_gauge_projection(self):
+        """At an orthonormal frame, ``gauged`` is a projection of the coordinates along those that give the zero tensor. Its trace is the dimension of what it
+        keeps. No dense tensor is made, so the frame is larger."""
+        frame = self.orthonormal((12, 14, 13, 15), (5, 4, 6, 3), (4, 6, 3, 3), (2, 6, 5, 4, 2), (2, 4, 6, 3, 2))
+        sizes = [[int(np.prod(s)) for s in slots] for slots in frame.coordinate_shapes]
+        unit = np.split(np.eye(sum(sizes[0] + sizes[1])), np.cumsum(sizes[0] + sizes[1])[:-1], axis=1)              # K: one for each coordinate
+        V, H = (tuple(a.reshape((-1,) + s) for a, s in zip(part, slots)) for part, slots in zip((unit[:4], unit[4:]), frame.coordinate_shapes))
+        V, H = bvf.T3Tangent(frame, (V, H)).gauged().coordinates
+        projection = np.concatenate([a.reshape(len(a), -1) for a in V + H], axis=1)
+        self.assertAlmostEqual(frame.tangent_space_dimension(), np.trace(projection), places=8)
+
+    def test_orthonormal_ranks(self):
+        """Each family is lowered to what its cores can fill, in the order D, L and R, U: by hand."""
+        frame = self.generic((3, 4), (5, 2), (4, 9), (1, 4, 9), (2, 7, 2))
+        self.assertEqual(frame.orthonormal_ranks(), ((3, 2), (4, 6), (1, 3, 6), (2, 4, 2)))
+        self.assertFalse(frame.has_orthonormal_ranks())
+        for case in NOT_OF_A_T3:
+            frame = self.orthonormal(*case)
+            self.assertEqual(frame.orthonormal_ranks(), case[1:])
+            self.assertTrue(frame.has_orthonormal_ranks())
+
+    def test_minimal_ranks(self):
+        """At the frame of a T3 they are the T3's own. Read from the other end of the chain, they are in reverse, also at a frame of no T3."""
+        for structure in [((6, 6, 6), (4, 4, 4), (1, 2, 2, 1)), ((5, 6, 7), (3, 6, 2), (3, 2, 5, 2)), ((3, 7), (5, 5), (2, 9, 4))]:
+            x = t3.TuckerTensorTrain.randn(*structure)
+            self.assertEqual(bvf.t3_orthogonal_representations(x).frame.minimal_ranks(), x.minimal_ranks())
+        for (shape, D, U, L, R), expected in zip(NOT_OF_A_T3, [((1, 1), (1, 1, 1)), ((2, 1, 2), (1, 2, 2, 1)), ((2, 1), (2, 2, 3)), ((2, 2, 1), (2, 2, 1, 2))]):
+            self.assertEqual(self.generic(shape, D, U, L, R).minimal_ranks(), expected)
+            n, r = self.generic(shape[::-1], D[::-1], U[::-1], R[::-1], L[::-1]).minimal_ranks()
+            self.assertEqual((n[::-1], r[::-1]), expected)
+
+    def test_has_tangent_space_ranks(self):
+        """True at the frame of a T3, of minimal ranks or not. False where the tangents span more than the tangent space at a T3 of the minimal ranks."""
+        spare = self.of_a_t3((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))
+        self.assertFalse(spare.has_minimal_ranks())
+        self.assertTrue(spare.has_tangent_space_ranks())
+        self.assertTrue(self.of_a_t3((6, 6, 6), (2, 4, 2), (1, 2, 2, 1)).has_tangent_space_ranks())
+        for case in NOT_OF_A_T3:
+            frame = self.generic(*case)
+            self.assertGreater(self.dimension_of_span(frame, 145), self.dimension_of_span(self.of_a_t3(case[0], *frame.minimal_ranks()), 145))
+            self.assertFalse(frame.has_tangent_space_ranks())
+
+    def test_sharing_away_from_the_frame_of_a_t3(self):
+        """A limitation: with tied factors, the ranks of a frame have to be those of the frame of a T3."""
+        for case in NOT_OF_A_T3:
+            frame = self.generic(*case)
+            for f in (frame.minimal_ranks, frame.tangent_space_dimension):
+                with self.assertRaises(ValueError):
+                    f(sharing=tuple(range(frame.d)))
+        frame = self.of_a_t3((6, 6, 4), (4, 4, 3), (1, 2, 2, 1))
+        self.assertEqual(frame.minimal_ranks(sharing=(0, 0, 1)), ((4, 4, 2), (1, 2, 2, 1)))         # by hand, in tests/backend/test_ranks.py
+        self.assertEqual(frame.tangent_space_dimension(sharing=(0, 0, 1)), 32)
 
 
 class TestReviewC13Frames(unittest.TestCase):

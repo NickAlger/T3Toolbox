@@ -32,6 +32,11 @@ __all__ = [
     'compute_manifold_dim',
     'has_minimal_ranks',
     'frame_has_minimal_ranks',
+    'compute_orthonormal_frame_ranks',
+    'frame_has_orthonormal_ranks',
+    'compute_frame_minimal_ranks',
+    'compute_tangent_space_dim',
+    'frame_has_tangent_space_ranks',
 ]
 
 
@@ -948,3 +953,287 @@ def frame_has_minimal_ranks(
     filled = xnp.all(up == xnp.minimum(down, left[:-1] * right[1:]), axis=0)                         # what each mode's TT core can fill
     return (xnp.all(left[1:-1] == right[1:-1], axis=0) & ends & filled
             & has_minimal_ranks(shape, down, xnp.concatenate([left[:-1], right[-1:]]), sharing=sharing))     # the tensors' TT ranks
+
+
+def compute_orthonormal_frame_ranks(
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        down_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        up_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        left_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+        right_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+) -> Tuple[
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='down_ranks', value='(mD[0],...,mD[d-1])')],
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='up_ranks', value='(mU[0],...,mU[d-1])')],
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='left_ranks', value='(qL[0],...,qL[d])')],
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='right_ranks', value='(qR[0],...,qR[d])')],
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+    ],
+]:  # in the form of down_ranks
+    '''The largest ranks, within those given, that an orthonormal frame can have: no core has more orthonormal vectors
+    than the space they lie in.
+
+    1. The down cores: ``nD[i] = min(nD[i], N[i])``.
+    2. The left cores, left to right: ``rL[i+1] = min(rL[i+1], rL[i] * nD[i])``.
+    3. The right cores, right to left: ``rR[i] = min(rR[i], nD[i] * rR[i+1])``.
+    4. The up cores: ``nU[i] = min(nU[i], rL[i] * rR[i+1])``.
+
+    The boundary legs ``rL[0]`` and ``rR[d]`` keep their sizes (:doc:`/boundary_legs`). They are also the ranks that
+    generic cores of the given ranks have as matrices, each core between the bases that the cores before it span.
+
+    Examples
+    --------
+    Three left vectors do not fit in ``rL[0] * nD[0] = 1 * 2`` dimensions:
+
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> ranks.compute_orthonormal_frame_ranks((3, 4), (2, 2), (1, 2), (1, 3, 1), (1, 1, 1))
+    ((2, 2), (1, 2), (1, 2, 1), (1, 1, 1))
+    '''
+    s = match_types(compute_orthonormal_frame_ranks, locals())
+    d, shape = s['d'], s['N']
+    xnp = mask_numpy(down_ranks, up_ranks, left_ranks, right_ranks)
+    down, up, left, right = (list(xnp.asarray(k)) for k in (down_ranks, up_ranks, left_ranks, right_ranks))
+    for i in range(d):
+        down[i] = xnp.minimum(down[i], shape[i])
+    for i in range(d):
+        left[i + 1] = xnp.minimum(left[i + 1], left[i] * down[i])
+    for i in range(d - 1, -1, -1):
+        right[i] = xnp.minimum(right[i], down[i] * right[i + 1])
+    for i in range(d):
+        up[i] = xnp.minimum(up[i], left[i] * right[i + 1])
+    if isinstance(down_ranks, Sequence):
+        return (tuple(int(n) for n in down), tuple(int(n) for n in up),
+                tuple(int(r) for r in left), tuple(int(r) for r in right))
+    return xnp.stack(down), xnp.stack(up), xnp.stack(left), xnp.stack(right)
+
+
+def frame_has_orthonormal_ranks(
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        down_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        up_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        left_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+        right_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    '''True, per stack element, if an orthonormal frame can have these ranks: they are their own
+    :py:func:`compute_orthonormal_frame_ranks`. The ranks of an orthonormal frame always are.
+
+    Examples
+    --------
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> print(ranks.frame_has_orthonormal_ranks((3, 4), (2, 2), (1, 2), (1, 2, 1), (1, 1, 1)))
+    True
+    >>> print(ranks.frame_has_orthonormal_ranks((3, 4), (2, 2), (1, 2), (1, 3, 1), (1, 1, 1)))    # 3 > 1 * 2
+    False
+    '''
+    match_types(frame_has_orthonormal_ranks, locals())
+    given = (down_ranks, up_ranks, left_ranks, right_ranks)
+    xnp = mask_numpy(given)
+    down, up, left, right = (xnp.all(xnp.asarray(a) == xnp.asarray(b), axis=0)
+                             for a, b in zip(given, compute_orthonormal_frame_ranks(shape, *given)))
+    return down & up & left & right
+
+
+def _require_ranks_of_a_t3_frame(
+        shape, down_ranks, up_ranks, left_ranks, right_ranks,  # as below
+        who: str,                                              # the caller, for the message
+) -> None:
+    """The limitation of ``sharing=`` at a frame: the ranks are those of the frame of a T3, in every stack element. ``rR[0]`` and ``rL[d]``
+    are on no coordinate and are not looked at. The values of traced ranks are not known, and are not checked."""
+    if is_traced((down_ranks, up_ranks, left_ranks, right_ranks)):
+        return
+    down, up, left, right = (np.asarray(k) for k in (down_ranks, up_ranks, left_ranks, right_ranks))
+    of_t3 = compute_orthogonal_representation_ranks(shape, down, np.concatenate([left[:-1], right[-1:]]))
+    if not (np.array_equal(down, of_t3[0]) and np.array_equal(up, of_t3[1])
+            and np.array_equal(left[:-1], of_t3[2][:-1]) and np.array_equal(right[1:], of_t3[3][1:])):
+        raise ValueError('%s: sharing= is limited, for now, to a frame with the ranks of the frame of a T3 '
+                         '(compute_orthogonal_representation_ranks); these are not: down %s, up %s, left %s, right %s'
+                         % (who, down.tolist(), up.tolist(), left.tolist(), right.tolist()))
+
+
+def compute_frame_minimal_ranks(
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        down_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        up_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        left_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+        right_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Tuple[
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+    ],
+]:  # in the form of down_ranks
+    '''The Tucker and TT ranks of the largest T3 that can be a base point at a frame of these ranks: the
+    :py:func:`compute_minimal_ranks` of ``n[i] = min(nD[i], nU[i])`` and ``r[k] = min(rL[k], rR[k])``, with the boundary
+    legs ``r[0] = rL[0]`` and ``r[d] = rR[d]``. At the frame of a T3 they are the T3's own minimal ranks.
+
+    They are the ranks of the manifold whose tangent space the frame's can be; :py:func:`frame_has_tangent_space_ranks`
+    says whether, as far as the ranks can tell, it is one.
+
+    With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`). Limitation: the ranks must then be
+    those of the frame of a T3 (:py:func:`compute_orthogonal_representation_ranks`), ``ValueError`` otherwise.
+
+    Examples
+    --------
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> ranks.compute_frame_minimal_ranks((3, 4), (2, 2), (1, 2), (1, 2, 1), (1, 1, 1))
+    ((1, 1), (1, 1, 1))
+    '''
+    match_types(compute_frame_minimal_ranks, locals())
+    xnp = mask_numpy(down_ranks, up_ranks, left_ranks, right_ranks)
+    down, up, left, right = (xnp.asarray(k) for k in (down_ranks, up_ranks, left_ranks, right_ranks))
+    if sharing is None:
+        n, r = xnp.minimum(down, up), xnp.concatenate([left[:1], xnp.minimum(left[1:-1], right[1:-1]), right[-1:]])
+    else:
+        _require_ranks_of_a_t3_frame(shape, down, up, left, right, 'compute_frame_minimal_ranks')
+        n, r = down, xnp.concatenate([left[:-1], right[-1:]])
+    if isinstance(down_ranks, Sequence):
+        n, r = tuple(n.tolist()), tuple(r.tolist())
+    return compute_minimal_ranks(shape, n, r, sharing=sharing)
+
+
+def compute_tangent_space_dim(
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        down_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        up_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        left_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+        right_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Union[int, Annotated[NDArray, Spec(tags='int', shape='C')]]:  # an int where C = ()
+    '''The dimension of the space of tangents at a frame of these ranks, one for each element of a stack: at the ranks of
+    :py:func:`compute_orthonormal_frame_ranks`, the number of coordinates minus the number of gauge directions::
+
+          sum_i nU[i] N[i]   +  sum_i rL[i] nD[i] rR[i+1]
+        - sum_i nU[i] nD[i]  -  sum_(0<k<d) rL[k] rR[k]
+
+    It is the dimension of the span of the tangents' tensors, boundary legs open, where the cores have full rank within
+    their ranks, as those of an orthonormal frame and generic cores do. The proof: :doc:`/tangent_space_dimension`. It is
+    :py:func:`compute_manifold_dim` at the frame of a T3, and can be larger than that of
+    :py:func:`compute_frame_minimal_ranks` at another frame (:py:func:`frame_has_tangent_space_ranks`).
+
+    With ``sharing``, the dimension of the space of tied vectors (:doc:`/sharing`). Limitation: the ranks must then be
+    those of the frame of a T3 (:py:func:`compute_orthogonal_representation_ranks`), ``ValueError`` otherwise.
+
+    Examples
+    --------
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> ranks.compute_tangent_space_dim((3, 4), (2, 2), (1, 2), (1, 2, 1), (1, 1, 1))      # the frame of no T3
+    9
+    '''
+    match_types(compute_tangent_space_dim, locals())
+    host = host_masks((down_ranks, up_ranks, left_ranks, right_ranks), 'compute_tangent_space_dim', 'ranks')   # the dimension is a Python integer
+    if sharing is not None:
+        _require_ranks_of_a_t3_frame(shape, *host, 'compute_tangent_space_dim')
+        down, _, left, right = host
+        return compute_manifold_dim(shape, down, np.concatenate([left[:-1], right[-1:]]), sharing=sharing)
+    nD, nU, rL, rR = compute_orthonormal_frame_ranks(shape, *host)
+    N = np.reshape(shape, (-1,) + (1,) * (nD.ndim - 1))
+    coordinates = np.sum(nU * N, axis=0) + np.sum(rL[:-1] * nD * rR[1:], axis=0)
+    gauge_directions = np.sum(nU * nD, axis=0) + np.sum(rL[1:-1] * rR[1:-1], axis=0)
+    dimension = coordinates - gauge_directions
+    return dimension if np.ndim(dimension) else int(dimension)
+
+
+def frame_has_tangent_space_ranks(
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        down_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        up_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        left_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+        right_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    '''True, per stack element, if the space of tangents at a frame of these ranks (:py:func:`compute_tangent_space_dim`) is no
+    larger than the tangent space at a T3 of the frame's minimal ranks (:py:func:`compute_frame_minimal_ranks`,
+    :py:func:`compute_manifold_dim`). It is never smaller.
+
+    True at the frame of any T3, of minimal ranks or not. Where it is False, the space is the tangent space of no manifold of
+    T3s with those ranks. Where it is True the space can be one, as far as the ranks can tell: they do not show a frame that is
+    not the frame of a T3 of those ranks, such as one at the zero tensor or an augmented frame at a zero-padded point.
+
+    Examples
+    --------
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> print(ranks.frame_has_tangent_space_ranks((3, 4), (2, 2), (1, 2), (1, 2, 1), (1, 1, 1)))     # dimension 9, manifold 6
+    False
+    >>> of_a_t3 = ranks.compute_orthogonal_representation_ranks((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))
+    >>> print(ranks.frame_has_tangent_space_ranks((6, 6, 6), *of_a_t3), ranks.frame_has_minimal_ranks((6, 6, 6), *of_a_t3))
+    True False
+    '''
+    match_types(frame_has_tangent_space_ranks, locals())
+    given = (down_ranks, up_ranks, left_ranks, right_ranks)
+    of_the_manifold = compute_manifold_dim(shape, *compute_frame_minimal_ranks(shape, *given))
+    return np.equal(compute_tangent_space_dim(shape, *given), of_the_manifold)

@@ -57,6 +57,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   ones. What makes ragged cores still needs masks with values. In signatures a mask is tagged `bool`, where it was `HOST bool`.
 - **`UT3Masks` and `UT3FrameMasks` are arguments of `jax.jit`**, their arrays data: `jax.jit(f)(x, masks)` for the supercores and masks of `t3toolbox.uniform`. From the enclosing scope, or with
   `static_argnums`, they are constants, as before. Masks given on jax stay there; numpy ones are copied.
+- **`tangent_space_dimension` and `minimal_ranks` of a frame read all four families of its ranks.** At the frame of a T3 nothing changes. At a frame whose ranks are those of no T3's
+  frame, `tangent_space_dimension` is the dimension of the span of the tangents, where it was that of a manifold the frame does not belong to (9 where it was 10, for
+  down `(2, 2)`, up `(1, 2)`, left `(1, 2, 1)`, right `(1, 1, 1)` on shape `(3, 4)`), and `minimal_ranks` gives the ranks of the largest T3 that can be a base point there. With `sharing=` both
+  raise `ValueError` at such a frame, a limitation. `T3Frame` and `t3toolbox.uniform`; the proof is in `docs/tangent_space_dimension.md`.
 - **`continuation_ranks` does not compare an edge with the boundary legs.** A leg never grows, but its condition number counted in the largest one, so a leg with a small component let stiff
   edges grow. With legs of size 1 nothing changes.
 - **The raw uniform backend: functions of a uniform T3 without its masks.** `ut3_reverse`, `ut3_segment`, `ut3_concatenate`, `ut3_widened`, `ut3_stack` and `ut3_unstack` take
@@ -723,6 +727,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   `plan_within`, `measured_plan` and `augmented_start` take the geometries of `t3toolbox.uniform` and the pair of the arrays and the masks, and return pairs. With `use_jit=True` the masks are data of the
   compiled programs: a fit at other ranks in arrays of the same widths compiles nothing. In the backend, `UT3ManifoldGeometryOps(shape)` and `UT3CorewiseGeometryOps(shape)`, whose
   points are `(cores, masks)`.
+- **What the ranks of a frame allow**: `T3Frame.orthonormal_ranks`, the largest within the frame's that an orthonormal frame can have, with `has_orthonormal_ranks`; and
+  `T3Frame.has_tangent_space_ranks`, whether the space of tangents is no larger than the tangent space at a T3 of the frame's minimal ranks. In `t3toolbox.uniform`, `frame_orthonormal_ranks`,
+  `frame_has_orthonormal_ranks`, `frame_has_tangent_space_ranks`. In the backend, `ranks.compute_orthonormal_frame_ranks`, `frame_has_orthonormal_ranks`, `compute_frame_minimal_ranks`,
+  `compute_tangent_space_dim`, `frame_has_tangent_space_ranks`.
 - **`map_over_stack(func, x, masks, ...)`**, in `t3toolbox` and in `t3toolbox.uniform`: `func` of each element of a stack, in nested tuples shaped like the stack. It takes the objects of
   either layer that have `unstack()`, and is for what has no result for the stack as a whole: an operation that takes no stack, such as a dense tensor with an open leg on the uniform layer, or
   values whose shapes differ from one element to the next.

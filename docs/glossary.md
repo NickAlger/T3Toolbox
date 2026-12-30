@@ -104,7 +104,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **minimal ranks** (`has_minimal_ranks`, `minimal_ranks`; also: structurally minimal). Ranks with no structural
   redundancy, judged by integer arithmetic: `ni ≤ Ni`, `ni ≤ ri·r(i+1)`, `ri ≤ ni·r(i+1)`, `r(i+1) ≤ ri·ni`. No
   operation needs them for correctness. A boundary leg keeps its size: it counts as a mode. The fitting layer reduces `x0` itself on a manifold geometry, on both layers; a
-  corewise geometry keeps the ranks it is given.
+  corewise geometry keeps the ranks it is given. A frame's (`T3Frame.minimal_ranks`, `frame_minimal_ranks`) are the ranks
+  of the largest T3 that can be a base point at it.
   [What minimal ranks means](t3svd_minimal_ranks.md#what-minimal-ranks-means)
 - **mode** (also: index, physical index, leg; `d` = number of modes, the tensor's order). One index of the represented
   tensor. "Order" also means derivative order; see **jet**. [Notation](entries_apply_probe.md#notation)
@@ -363,8 +364,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   an embedded submanifold of the dense tensor space. [User guide](user_guide.rst)
 - **`MANIFOLD`** (`ManifoldGeometry`, `ManifoldGeometryOps`). The Riemannian geometry: orthonormal gauged frame, HS
   metric, gauge projection, T3-SVD retraction. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
-- **manifold dimension** (`manifold_dim`, `tangent_space_dimension`). The dimension of the fixed-rank (or shared)
-  manifold at given ranks; correct for any ranks. [Rank machinery](sharing.md#rank-machinery-minimal-ranks-dimension-continuation)
+- **manifold dimension** (`manifold_dim`). The dimension of the fixed-rank (or shared) manifold at given ranks, reduced
+  to minimal ones first. At the frame of a T3 it is the dimension of the **tangent space of a frame**. [Rank machinery](sharing.md#rank-machinery-minimal-ranks-dimension-continuation)
 - **movement** (the loops' and `augmented_start`'s `movements`). How far a pass turned the new directions: the largest
   over stores of `‖g_old − P⁺P⁺ᵀ g_old‖_F`; 0 at a fixed point. One per pass run.
   [The schedule](aligned_augmented_frame.md#the-schedule)
@@ -374,6 +375,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **orthogonal representation** (`t3_orthogonal_representations`, `ut3_…`; `t3svd_orthogonal_representations`). A point
   factored into an orthonormal frame plus its **centers**: a `T3BasePoint`. The `t3svd_` form
   uses the T3-SVD gauge and also returns the singular values. [Frame-coordinates](frame_variations.md)
+- **orthonormal ranks** (`T3Frame.orthonormal_ranks`, `has_orthonormal_ranks`; uniform `frame_orthonormal_ranks`). The
+  largest ranks, within a frame's, that an orthonormal frame can have: no core has more orthonormal vectors than the
+  space they lie in. Weaker than **minimal ranks**. [The bound of each core](frame_variations.md)
 - **pair** (`T3Cotangent.pair`, `T3CorewiseCotangent.pair`). A covector applied to a vector: at a frame, the vector
   gauged, then the coordinate dot (independent of the vector's coordinates); in the core space, the dot of all
   entries. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
@@ -435,6 +439,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **tangent metric** (`T3FrameWeights`, `UT3FrameWeights`). Diagonal weights on a tangent's coordinates (`down`, `up`,
   `left`, `right`, each length `d`), absorbed into the coordinates but batched with the frame stack `C`.
   [`T3FrameWeights`](weighting.md#t3frameweights--a-metric-on-a-tangent)
+- **tangent space of a frame** (`tangent_space_dimension`, `has_tangent_space_ranks`; also: the span of the frame). The
+  linear space of the tensors of all coordinates at the frame. At the frame of a T3 of minimal ranks it is the tangent
+  space of the **manifold** there; at another frame it need not be the tangent space of any manifold.
+  [Its dimension](tangent_space_dimension.md)
 - **tied projection** (`Π_sh`; `shared(MANIFOLD, s).project_tied`, the Riesz map of `shared(COREWISE, s)`; also:
   `project_tied`). The projection onto the tied tangent subspace in the geometry's own metric: a tilted post-pass on
   the manifold, the per-group mean on corewise.
