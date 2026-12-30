@@ -65,6 +65,7 @@ AXIS_SIZE = {'d': 2, 't': 3, 'r': 3, 's': 2, 'u': 3, 'k': 2, 'a': 2, 'i': 3, 'b'
 # fourth bond `l`; each new size differs from every other letter in the strings that use it, so a
 # transposed new axis is a shape error, not only a value mismatch.
 AXIS_SIZE.update({'l': 4, 'n': 6, 'x': 7, 'z': 5})
+AXIS_SIZE.update({'m': 5, 'q': 3, 'y': 3})        # a frame made orthonormal: a matrix and its QR factorization, the middle leg of a core
 
 # (W_shape, K_shape, C_shape): empty / single / multi-axis blocks, where the bookkeeping bites
 SHAPE_MATRIX = [
@@ -107,6 +108,16 @@ HISTORICAL = {
     'Cxa,Cxib->Caib': '',
     'Cxu,Cun->Cxn': '',
     'dCaib,dCaic->dCbc': '',
+    # A frame made orthonormal, and aligned (fv_/ufv_orthonormalized, augmented_frames): a factor, or a matrix, has its stack alone
+    # beside single axes (C, or S for modes and stack together), and K then follows from the coordinates.
+    'Cmq,Cmn->Cqn': '',
+    'Smq,Smn->Sqn': '',
+    'Cxa,Cyj,Cajb->Cxyb': '',
+    'Sxa,Syj,Sajb->Sxyb': '',
+    'Cxa,Cyj,Czb,KCajb->KCxyz': '',
+    'dCxa,dCyj,dCzb,dKCajb->dKCxyz': '',
+    'Cxc,KCco->KCxo': '',
+    'dCxc,dKCco->dKCxo': '',
     'CWa,Caib,CiW->CWb': '',
     'CWa,Caib,Wo,Cio->CWb': '',
     'Caib,kWCi->kWCab': '',

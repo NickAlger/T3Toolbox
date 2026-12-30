@@ -1056,7 +1056,7 @@ class UT3BasePoint(common.ExplicitEquality):
     ) -> Annotated['UT3Tangent', Spec(frame='F', properties='gauged')]:
         """The point as a vector of its own tangent space: zero coordinates except ``Hc[d-1]`` in the last TT slot.
 
-        These coordinates are gauged. ``(x.as_tangent() + v).to_ut3()`` is the tensor ``x + v``.
+        These coordinates are gauged. ``(x.as_tangent() + v).to_ut3()`` is the tensor ``x + v``, closed as in :py:meth:`UT3Tangent.to_ut3`.
 
         Examples
         --------
@@ -1852,12 +1852,12 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             self,
     ) -> Annotated[
         'ut3.UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
-        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mnD[i]⊕mnU[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mrL[i]⊕mrR[i], mnD[i]⊕mnU[i], mrL[i+1]⊕mrR[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mm'),
-        Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
-    ]:  # m = nD+nU, q = rL+rR; mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = False⊕mrR[d]
+        Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+K+C+(m,)',   value='mnD⊕mnU'),
+        Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mrL⊕mrR')
+    ]:  # m = nD+nU, q = rL+rR
         """The vector's tensor as a uniform Tucker tensor train of doubled ranks, with stack ``K + C``.
 
         Every TT core is ``[[L, H], [0, R]]``, so every bond has two blocks, and so have the legs: the vector's left leg, the
@@ -1865,8 +1865,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         real too, for a change of what closes the leg. So the chain is closed by the vectors of :py:meth:`to_ut3_boundaries`, and not by ones.
         :py:meth:`to_dense` takes and gives legs of the frame's widths.
 
-        The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
-        vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
+        The cores hold blocks of comparable size, whatever the norm of the vector. The tensor ``x + v`` is
+        ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point, closed the same way
         (:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`)."""
         cores = utv_operations.utv_to_ut3(*self._masked_data())
         masks = utv_operations.utv_to_ut3_masks(self.frame.masks.data, self.tangent_stack_shape)

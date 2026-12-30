@@ -1165,21 +1165,20 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             v: 'cv.UT3CorewiseTangent',  # stack K+C, this tensor's masks
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='squashed if self'),
         Spec(name='tucker_supercore',       shape='(d,)+K+C+(n+n, N)',    real='(mn[i]⊕mn[i], N[i])'),
-        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, n+n, q)', real='(mq[i], mn[i]⊕mn[i], mq[i+1])'),
+        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, n+n, q)', real='(mr[i]⊕mr[i], mn[i]⊕mn[i], mr[i+1]⊕mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
-        Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
-    ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = False⊕mr[d]
+        Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mr⊕mr')
+    ]:  # q = r+r
         """The tensor of the core-space vector ``v`` at this point, a uniform T3 of doubled ranks.
 
         The uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward`: the sum of the
         ``2d`` trains that each have one core replaced by its direction.
 
-        Every TT core is ``[[G, dG], [0, G]]``, so each interior slot axis has this tensor's masks twice, ``[m, m]``, and where ``x`` is
-        padded the masks have gaps. The legs have two blocks like the bonds: this tensor's left leg is in the first, ``[m, False]``, and
-        its right leg in the second, ``[False, m]``. :py:meth:`pushforward_boundaries` gives the closing vectors, and
+        Every TT core is ``[[G, dG], [0, G]]``, so each bond, the legs included, has this tensor's mask twice, ``[m, m]``, and where ``x`` is
+        padded the masks have gaps. This tensor's left leg is the first block of the chain's, and its right leg the second block. The
+        other block of each is real too. :py:meth:`pushforward_boundaries` gives the closing vectors, and
         the matrices that join the chain to an object on this tensor's legs (:doc:`/boundary_legs`). ``v`` must be a
         :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent` with this tensor's padded shapes and masks.
 
