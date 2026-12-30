@@ -21,6 +21,9 @@ import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.t3_linalg as t3la
 import t3toolbox.backend.algebra.t3_orthogonalization as t3orth
 import t3toolbox.backend.algebra.t3_svd as t3svd
+import t3toolbox.backend.algebra.ut3_svd as ut3_svd
+import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.uniform as ut3
 
 
 def _t3(rng, shape, tucker_ranks, tt_ranks, stack=()):
@@ -162,6 +165,22 @@ class TestRefusals(unittest.TestCase):
             with self.subTest(function=name, argument=argument):
                 with self.assertRaisesRegex(kind, r'^%s: .*%s' % (name, re.escape(argument))):
                     call()
+
+    def test_rank_caps_are_given_by_name(self):
+        """The two rank caps of a T3-SVD are both integers: given by position they raise, on both layers, in place of being swapped."""
+        x = t3.TuckerTensorTrain(*_t3(np.random.default_rng(0), (4, 5, 6), (2, 3, 2), (1, 3, 4, 1)))
+        ux, masks = ut3.from_t3(x)
+        sharing_labels = (0, 1, 2)
+        for name, call in [('TuckerTensorTrain.t3svd', x.t3svd),
+                           ('TuckerTensorTrain.share', lambda *caps: x.share(sharing_labels, *caps)),
+                           ('backend t3svd', lambda *caps: t3svd.t3svd(x.data, *caps)),
+                           ('backend t3_share_tucker_factors', lambda *caps: t3svd.t3_share_tucker_factors(x.data, sharing_labels, *caps)),
+                           ('ut3.t3svd', lambda *caps: ut3.t3svd(ux, masks, *caps)),
+                           ('backend ut3svd', lambda *caps: ut3_svd.ut3svd(ux.supercores, ux.shape, masks.data, *caps))]:
+            with self.subTest(name):
+                call()
+                with self.assertRaises(TypeError):
+                    call(2, 3)
 
 
 class TestAccepted(unittest.TestCase):

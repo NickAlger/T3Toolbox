@@ -75,9 +75,9 @@ class TestWhatTheReturnsState(unittest.TestCase):
                 ask(T3.right_svd_tt_core, x, ii + 1)
             tied = x.share(SHARING)
             for y, sharing in ((x, None), (tied, SHARING)):
-                ask(T3.t3svd, y, 2, sharing=sharing)
+                ask(T3.t3svd, y, max_tt_ranks=2, sharing=sharing)
                 ask(T3.rank_adjustment_sweep, y, sharing=sharing)
-            ask(T3.share, x, SHARING, 3)
+            ask(T3.share, x, SHARING, max_tt_ranks=3)
             n = tuple(k + 1 for k in tied.tucker_ranks)
             ask(T3.resize, tied, SHAPE, n, tied.tt_ranks, sharing=SHARING)
         ask(T3.ones, SHAPE, (2,))

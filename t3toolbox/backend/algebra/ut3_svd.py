@@ -66,6 +66,7 @@ def ut3svd(
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 
+        *,
         max_tucker_ranks: Union[
             None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d')]
         ] = None,  # one cap, one per mode, or one per mode and stack element, (d,)+C

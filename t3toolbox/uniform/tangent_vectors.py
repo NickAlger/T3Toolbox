@@ -993,7 +993,7 @@ def orthogonal_representations(
 def t3svd_orthogonal_representations(
         x:               UT3Supercores,
         masks:           Union[UT3Masks, None],  # x's; required; None: every slot is real
-        **t3svd_kwargs,                          # passed to t3svd: max_tt_ranks, max_tucker_ranks, assume_orthogonal, sharing
+        **t3svd_kwargs,                          # passed to t3svd: max_tucker_ranks, max_tt_ranks, assume_orthogonal, sharing
 ) -> Tuple[
     Annotated[UT3BasePointSupercores, Spec(properties='orthonormal frame')],
     Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
@@ -1003,7 +1003,7 @@ def t3svd_orthogonal_representations(
     """The T3-SVD of ``x``, with an orthonormal frame at it: the point, the masks of the frame, and the singular values of the Tucker edges and of the
     bonds.
 
-    The keywords are those of :py:func:`~t3toolbox.uniform.tucker_tensor_train.t3svd`. ``max_tt_ranks`` and ``max_tucker_ranks`` truncate, and then
+    The keywords are those of :py:func:`~t3toolbox.uniform.tucker_tensor_train.t3svd`. ``max_tucker_ranks`` and ``max_tt_ranks`` truncate, and then
     the point is the truncated tensor. Where nothing is truncated, the down cores of the frame are the singular basis of each mode, and its left cores
     give that of each bond.
 

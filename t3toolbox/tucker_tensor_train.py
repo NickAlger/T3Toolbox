@@ -5081,8 +5081,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def t3svd(
             self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')],
-            max_tt_ranks:       Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
+
+            *,
             max_tucker_ranks:   Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
+            max_tt_ranks:       Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
             rtol:               Optional[float] = None,  # requires C = ()
             atol:               Optional[float] = None,  # requires C = ()
             assume_orthogonal:  bool = False,
@@ -5104,14 +5106,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ----------
         self: TuckerTensorTrain
             The Tucker tensor train. ``structure=((N0,...,N(d-1)), (n0,...,n(d-1)), (r0,r1,...,rd))``
-        max_tt_ranks: int or Sequence[int], optional
-            Maximum TT-ranks ``ri``. A scalar caps every bond; a sequence is per-bond,
-            e.g., ``(1,5,5,5,1)`` with ``len(max_tt_ranks)=d+1``.
-            Default: no max TT rank truncation (``None``).
         max_tucker_ranks: int or Sequence[int], optional
             Maximum Tucker ranks ``ni``. A scalar caps every mode; a sequence is per-mode,
             e.g., ``(5,5,5)`` with ``len(max_tucker_ranks)=d``.
             Default: no max Tucker rank truncation (``None``).
+        max_tt_ranks: int or Sequence[int], optional
+            Maximum TT-ranks ``ri``. A scalar caps every bond; a sequence is per-bond,
+            e.g., ``(1,5,5,5,1)`` with ``len(max_tt_ranks)=d+1``.
+            Default: no max TT rank truncation (``None``).
         rtol: float, optional
             Relative tolerance for truncation (in the Frobenius norm), applied **per truncation step**
             (see Notes -- the overall error can be larger). Default: no ``rtol`` truncation (``None``).
@@ -5343,7 +5345,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         result = ragged_t3svd.t3svd(
             self.data,
-            max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks,
+            max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
             rtol=rtol, atol=atol, assume_orthogonal=assume_orthogonal, sharing=sharing,
         )
         return TuckerTensorTrain(*result[0]), result[1], result[2]
@@ -5352,12 +5354,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             self,
             sharing: Annotated[Sequence, Spec(len='d')],  # one hashable group label per mode
 
-            max_tt_ranks: Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
-            max_tucker_ranks: Union[
-                None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]
-            ] = None,  # equal within groups
-            rtol:  Optional[float] = None,  # requires C = ()
-            atol:  Optional[float] = None,  # requires C = ()
+            *,
+            max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,  # equal within groups
+            max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
+            rtol:              Optional[float] = None,  # requires C = ()
+            atol:              Optional[float] = None,  # requires C = ()
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(properties='orthogonal(tt[d-1]), tied, squashed if self'),
@@ -5423,7 +5424,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 'Use max_tucker_ranks/max_tt_ranks for stacked input, or unstack first.')
         result = ragged_t3svd.t3_share_tucker_factors(
             self.data, sharing,
-            max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, rtol=rtol, atol=atol)
+            max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks, rtol=rtol, atol=atol)
         return TuckerTensorTrain(*result[0])
 
     def continuation_ranks(

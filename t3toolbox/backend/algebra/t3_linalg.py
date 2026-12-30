@@ -534,7 +534,7 @@ def t3m_form_then_round(
     if max_tucker_ranks is None and max_tt_ranks is None and rtol is None and atol is None:
         return product
     rounded, _, _ = ragged_t3svd.t3svd(
-        product, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, rtol=rtol, atol=atol)    # the boundary legs are kept
+        product, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks, rtol=rtol, atol=atol)    # the boundary legs are kept
     return rounded
 
 
@@ -870,7 +870,7 @@ def t3m_swap(
     if need_cleanup:
         rounded, _, _ = ragged_t3svd.t3svd(
             (tucker_cores, tt_cores),
-            max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, rtol=rtol, atol=atol)
+            max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks, rtol=rtol, atol=atol)
         return rounded
     return tucker_cores, tt_cores
 

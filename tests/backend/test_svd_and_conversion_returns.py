@@ -99,7 +99,7 @@ class TestWhatTheReturnsState(unittest.TestCase):
                     self.ask(svd, *y, max_tucker_ranks=2, max_tt_ranks=(1, 2, 3, 1), **sharing)
                     for direction in ('left_to_right', 'right_to_left'):
                         self.ask(sweep, *y, direction, **sharing)
-                self.ask(t3_svd.t3_share_tucker_factors, x, SHARING, 2)
+                self.ask(t3_svd.t3_share_tucker_factors, x, SHARING, max_tt_ranks=2)
         T = np.random.default_rng(0).standard_normal((2,) + SHAPE)
         self.assertEqual(self.ask(t3_svd.dense_t3svd, T, (2,), 2, 3), 2)
 

@@ -88,6 +88,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   zeros could get either of two proposals. Now every other edge below `kappa_guard` grows.
 - **`continuation_ranks` has no `rtol` and `atol` any more**, on both layers. The ranks to grow from are the minimal ranks, what cores of these shapes can achieve, and the condition number of an edge is
   `sigma_1 / sigma_r` at that rank. A small `sigma_r` says that the edge is badly conditioned and the others should grow; a tolerance that cut it away hid that.
+- **The rank caps of a T3-SVD are keyword-only, and `max_tucker_ranks` comes before `max_tt_ranks`**, as in the rest of the library: `TuckerTensorTrain.t3svd` and `.share`, `t3svd` of
+  `t3toolbox.uniform`, and in the backend `t3svd`, `t3_share_tucker_factors` and `ut3svd`. The options after the caps (`rtol`, `atol`, `assume_orthogonal`, `sharing`) are keyword-only with them.
+  The functions had the caps in different orders, so a call with caps by position could swap them; it raises `TypeError` now.
 - **The raw uniform backend: functions of a uniform T3 without its masks.** `ut3_reverse`, `ut3_segment`, `ut3_concatenate`, `ut3_widened`, `ut3_stack` and `ut3_unstack` take
   and return `cores = (tucker_supercore, tt_supercore)`, in which every slot of the Tucker and TT edges is real, where they took and returned the whole `.data` (`ut3_unstack` returns a tree of
   such pairs, and `ut3_stack` takes one). **A function that reads the mode sizes takes `shape`, static integers, as an argument of its own**, after the arrays: `ut3_norm(cores, shape)`, one `shape`

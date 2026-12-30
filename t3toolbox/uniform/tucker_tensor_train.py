@@ -1067,12 +1067,13 @@ def t3svd(
         x:      Annotated[UT3Supercores, Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')],
         masks:  Union[UT3Masks, None],  # required; None: every slot is real
 
-        max_tt_ranks: Union[
-            None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d+1')]
-        ] = None,  # one cap, one per bond, or one per bond and stack element, (d+1,)+C
+        *,
         max_tucker_ranks: Union[
             None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d')]
         ] = None,  # one cap, one per mode, or one per mode and stack element, (d,)+C
+        max_tt_ranks: Union[
+            None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d+1')]
+        ] = None,  # one cap, one per bond, or one per bond and stack element, (d+1,)+C
 
         assume_orthogonal:  bool = False,                                         # x is right-orthogonal already: skip that sweep
         sharing:            Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
@@ -1096,8 +1097,8 @@ def t3svd(
     """The T3-SVD: the same tensor in left-orthogonal cores, or its approximation at lower ranks. Returns the new supercores, their masks, and the singular
     values at the Tucker edges and at the bonds.
 
-    - ``max_tt_ranks``, ``max_tucker_ranks``: one cap for all edges, one for each edge, or one for each edge and stack element, of shape ``(d+1,) + C`` or
-      ``(d,) + C``. ``None`` is no cap. Ranks are chosen by caps alone and not by a tolerance, so that they do not depend on the numbers.
+    - ``max_tucker_ranks``, ``max_tt_ranks``: one cap for all edges, one for each edge, or one for each edge and stack element, of shape ``(d,) + C`` or
+      ``(d+1,) + C``. ``None`` is no cap. Ranks are chosen by caps alone and not by a tolerance, so that they do not depend on the numbers.
     - ``assume_orthogonal=True`` skips the first sweep. ``x`` must be right-orthogonal (:py:func:`is_right_orthogonal`), which is checked in safe mode.
     - ``sharing``, a label for each mode, truncates the modes of equal label together, to one common basis. Their Tucker factors must be tied, which is
       checked in safe mode, and their caps equal. Each of them reports the singular values of the group (:doc:`/sharing`).

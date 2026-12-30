@@ -40,8 +40,10 @@ def t3svd(
             ],
             Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')
         ],
-        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
+
+        *,
         max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
+        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
 
         rtol:               Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
         atol:               Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
@@ -109,7 +111,8 @@ def t3svd(
     if sharing is not None:
         groups = sharing_module.validate_sharing(sharing, s['N'])
         if sharing_module.nontrivial_groups(groups):
-            return _t3svd_shared(x, groups, max_tt_ranks, max_tucker_ranks, rtol, atol, assume_orthogonal)
+            return _t3svd_shared(x, groups, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
+                                 rtol=rtol, atol=atol, assume_orthogonal=assume_orthogonal)
         # all-singleton partition: fall through to the literal unshared sweep (bit-identical)
 
     # Orthogonalize (Tucker down-orthogonal, TT right-orthogonal) -- skipped if asserted right-orthogonal
@@ -164,9 +167,11 @@ def _t3svd_shared(
             ],
             Spec(properties='tied')
         ],  # within groups (checked by the frontend)
-        groups:            Tuple[Tuple[int, ...], ...],                         # the partition, canonical (validate_sharing)
+        groups: Tuple[Tuple[int, ...], ...],  # the partition, canonical (validate_sharing)
+
+        *,
+        max_tucker_ranks:  Annotated[Sequence[Optional[int]], Spec(len='d')],  # equal within each group
         max_tt_ranks:      Annotated[Sequence[Optional[int]], Spec(len='d+1')],
-        max_tucker_ranks:  Annotated[Sequence[Optional[int]], Spec(len='d')],   # equal within each group
 
         rtol:               Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
         atol:               Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
@@ -359,14 +364,14 @@ def t3_rank_adjustment_sweep(
             no_tk = (None,) * num_cores
             no_tt = (None,) * (num_cores + 1)
             if direction == 'left_to_right':
-                y, _, _ = _t3svd_shared(x, groups, no_tt, no_tk, None, None,
+                y, _, _ = _t3svd_shared(x, groups, max_tucker_ranks=no_tk, max_tt_ranks=no_tt,
                                         assume_orthogonal=True,   # no prep, like the unshared sweep
                                         )
                 return y
             else:
                 xr = (tuple(x[0][::-1]), tt_operations.tt_reverse(x[1]))
-                yr, _, _ = _t3svd_shared(xr, _reversed_groups(groups, num_cores), no_tt, no_tk,
-                                         None, None, assume_orthogonal=True)
+                yr, _, _ = _t3svd_shared(xr, _reversed_groups(groups, num_cores), max_tucker_ranks=no_tk, max_tt_ranks=no_tt,
+                                         assume_orthogonal=True)
                 return (tuple(yr[0][::-1]), tt_operations.tt_reverse(yr[1]))
         # all-singleton partition: fall through to the literal unshared sweep (bit-identical)
 
@@ -391,11 +396,13 @@ def t3_share_tucker_factors(
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
-        sharing:           Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
-        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
+        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+
+        *,
         max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
-        rtol:              Optional[float] = None,              # tail tolerance, as in truncated_svd; requires C = ()
-        atol:              Optional[float] = None,              # tail tolerance, as in truncated_svd; requires C = ()
+        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
+        rtol:              Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:              Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -437,7 +444,7 @@ def t3_share_tucker_factors(
     groups = sharing_module.validate_sharing(sharing, s['N'])
     nontrivial = sharing_module.nontrivial_groups(groups)
     if not nontrivial:
-        return t3svd(x, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks,
+        return t3svd(x, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
                      rtol=rtol, atol=atol)
 
     use_jax = tree_contains_jax(x)
@@ -458,7 +465,7 @@ def t3_share_tucker_factors(
 
     # step 2: the grouped rounding does ALL the rank/tolerance selection
     return t3svd((tuple(new_tucker), tuple(new_tt)),
-                 max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks,
+                 max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
                  rtol=rtol, atol=atol, sharing=sharing)
 
 
