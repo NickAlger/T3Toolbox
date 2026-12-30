@@ -43,7 +43,6 @@ VECTORS = {                                       # the frame, and the stack K o
     'as many vectors as frames, one mode':    (dict(shape=(4,), stack=(2,)), (2,)),
 }
 
-SMALLER_THAN_A_FRAME = [(0, 2, 2, 3, 3), (2, 0, 2, 3, 3), (2, 2, 0, 3, 3), (2, 2, 2, 0, 3), (2, 2, 2, 3, 0)]       # d, nD, nU, rL, rR
 
 def random_arrays(rng, stack=()):
     """Four arrays that fit together as ``D, U, L, R``, with d = 3, N = 9, nD = 4, nU = 5, rL = 6 and rR = 7. They are for the mode sizes ``(7, 8, 9)``."""
@@ -151,11 +150,10 @@ class TestUT3FrameSupercores(unittest.TestCase):
                     ut3.UT3FrameSupercores(*parts)
 
     def test_smallest_sizes(self):
-        """At least one mode, and each of the four widths at least 1: a limitation."""
-        for d, nD, nU, rL, rR in SMALLER_THAN_A_FRAME:
-            arrays = [np.zeros((d,) + core) for core in ((nD, 5), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))]
-            with self.subTest(d=d, nD=nD, nU=nU, rL=rL, rR=rR), self.assertRaisesRegex(ValueError, 'UT3FrameSupercores'):
-                ut3.UT3FrameSupercores(*arrays, (4, 5)[:d])
+        """At least one mode: a limitation. A width may be 0."""
+        with self.assertRaisesRegex(ValueError, 'UT3FrameSupercores'):
+            ut3.UT3FrameSupercores(*(np.zeros((0,) + core) for core in ((2, 5), (3, 2, 3), (3, 2, 3), (3, 2, 3))), ())
+        ut3.UT3FrameSupercores(*(np.zeros((2,) + core) for core in ((0, 5), (0, 0, 0), (0, 0, 0), (0, 0, 0))), (4, 5))
 
     def test_every_rank_zero(self):
         """At widths of 1 without a real slot, whatever stands in the padding, the tensor of a vector is zero."""
@@ -421,11 +419,10 @@ class TestUT3FrameMasks(unittest.TestCase):
                         ut3.UT3FrameMasks(*parts)
 
     def test_smallest_sizes(self):
-        """At least one mode, and each of the four widths at least 1: a limitation."""
-        for d, nD, nU, rL, rR in SMALLER_THAN_A_FRAME:
-            arrays = [np.zeros(size, dtype=bool) for size in ((d, nD), (d, nU), (d + 1, rL), (d + 1, rR))]
-            with self.subTest(d=d, nD=nD, nU=nU, rL=rL, rR=rR), self.assertRaisesRegex(ValueError, 'UT3FrameMasks'):
-                ut3.UT3FrameMasks(*arrays)
+        """At least one mode: a limitation. A width may be 0."""
+        with self.assertRaisesRegex(ValueError, 'UT3FrameMasks'):
+            ut3.UT3FrameMasks(*(np.zeros(size, dtype=bool) for size in ((0, 2), (0, 2), (1, 3), (1, 3))))
+        ut3.UT3FrameMasks(*(np.zeros((edges, 0), dtype=bool) for edges in (2, 2, 3, 3)))
 
     def test_never_changes(self):
         """Masks are the key of a compiled program: writing to the arrays they were made from does not reach them, and they cannot be written to."""

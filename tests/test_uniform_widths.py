@@ -214,7 +214,7 @@ class TestWidenedAndNarrowed(unittest.TestCase):
         for name in PATTERNS:
             with self.subTest(pattern=name):
                 x, _, _ = ut3._from_data(_point(name)).t3svd()
-                n = max(1, int(x.tucker_ranks.max()))                                    # a stored width is at least 1
+                n = max(1, int(x.tucker_ranks.max()))                                    # rank 0 is stored at width 1
                 r = int(np.nonzero(x.masks.tt_edge_mask)[-1].max(initial=-1)) + 1       # a leg's slots stay, so the last one counts
                 self.assertTrue(name in ('gaps', 'gaps, wide legs', 'stack, gaps, legs') or r == x.tt_ranks.max())
                 y = x.narrowed(n=n, r=r)

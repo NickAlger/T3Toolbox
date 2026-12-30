@@ -105,6 +105,8 @@ def tt_left_orthogonalize(
                          'pad_masks at None.')
 
     init = tt_cores[0]
+    if is_uniform and s['d'] > 1 and init.shape[-2] == 0 < init.shape[-1]:   # r n < r: the SVD has too few columns for the bond
+        linalg._refuse_stored_width_zero('tt_left_orthogonalize')
     if pad_masks is None:
         step, xs = _tt_left_step, (tt_cores[1:],)
     else:

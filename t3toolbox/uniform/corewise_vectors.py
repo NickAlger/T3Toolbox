@@ -75,7 +75,7 @@ from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
 from t3toolbox.uniform.tucker_tensor_train import UT3Supercores, _all_of, _given, _map_leaves, _masked, _notes
-from t3toolbox.uniform.masks import UT3Masks, _require_smallest_sizes
+from t3toolbox.uniform.masks import UT3Masks, _require_a_mode
 from t3toolbox.uniform.packed_vectors import PackedVectors, _NO_OPEN_RIGHT_LEG
 
 if common.jax_available:
@@ -105,8 +105,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
     def validate(self) -> None:
         """Check that the parts fit together: one ``d``, one stack, one ``n``, and ``shape`` within the padded ``N``."""
         match_types(_CorewiseCoordinates.validate, locals(), who=type(self).__name__)
-        dB, dG = self.coordinates
-        _require_smallest_sizes(type(self).__name__, self.d, n=dB.shape[-2], r=dG.shape[-1])
+        _require_a_mode(type(self).__name__, self.d)
 
     def __post_init__(self):
         if isinstance(self.coordinates, (tuple, list)):
@@ -243,7 +242,7 @@ class UT3CorewiseTangentSupercores(_CorewiseCoordinates):
     It is read through the masks of ``x``, and like the supercores of ``x`` it may hold anything at the slots that are not real. Sums and multiples need
     no masks. ``ut3.COREWISE.randn(x, masks)`` draws one, and ``ut3.COREWISE.retract(x, v, masks)`` is the point ``x + v``.
 
-    Limitations, as for the point: there is at least one mode, and ``n`` and ``r`` are at least 1.
+    Limitation, as for the point: there is at least one mode.
 
     The tensor of a vector is :py:func:`pushforward`. Vectors with one tensor can still differ, by a motion of the cores that leaves the tensor of ``x``
     in place.
@@ -281,7 +280,7 @@ class UT3CorewiseCotangentSupercores(_CorewiseCoordinates):
     The transposes, such as :py:func:`apply_corewise_transpose`, give covectors, and ``ut3.COREWISE.riesz(g, masks)`` the vector that represents one, the
     gradient. A covector has no tensor.
 
-    Limitations, as for the point: there is at least one mode, and ``n`` and ``r`` are at least 1.
+    Limitation, as for the point: there is at least one mode.
 
     What the arrays hold at the slots that are not real is arbitrary, also in a result of the library, and two arrays that differ only there are the same
     covector. An optimizer from elsewhere that takes norms or dots of the raw arrays, as line searches and BFGS do, would count it: give that one the

@@ -149,12 +149,13 @@ class TestUt3Narrowed(unittest.TestCase):
                 ut3_narrowed(x.supercores, wrong, n=4, r=5)
 
     def test_width_zero(self):
-        """Where every rank is 0 the smallest width is 1. A width of 0 is refused, and is not the same as a width not given."""
-        x, masks = random_t3(self.rng, n=4, r=5, tucker_ranks=0, tt_ranks=0)
+        """Where every rank is 0 a width can be 0, which is not the same as a width not given. A real slot is not dropped."""
+        y, y_masks = random_t3(self.rng, n=4, r=5)
         for widths in (dict(n=0), dict(r=0)):
-            with self.subTest(**widths), self.assertRaises(ValueError):
-                ut3_narrowed(x.supercores, masks.data, **widths)
-        for widths, expected in [(dict(n=1), (1, 5)), (dict(r=1), (4, 1))]:
+            with self.subTest('real slots', **widths), self.assertRaises(ValueError):
+                ut3_narrowed(y.supercores, y_masks.data, **widths)
+        x, masks = random_t3(self.rng, n=4, r=5, tucker_ranks=0, tt_ranks=0)
+        for widths, expected in [(dict(n=0), (0, 5)), (dict(r=0), (4, 0))]:
             with self.subTest(**widths):
                 new_cores, new_masks = ut3_narrowed(x.supercores, masks.data, **widths)
                 self.assertEqual(widths_of(new_cores), expected)

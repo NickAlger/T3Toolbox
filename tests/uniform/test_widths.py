@@ -138,6 +138,18 @@ class TestMasksNarrowed(unittest.TestCase):
                     self.assertEqual((narrow.n, narrow.r), (n, r))
                     assert_same_slots(narrow, masks)
 
+    def test_width_zero(self):
+        """Where every rank is 0 a width can be 0, of the masks and of the supercores. A real slot is not dropped."""
+        x, masks = random_t3(self.rng, n=4, r=5, tucker_ranks=0, tt_ranks=0)
+        _, with_real_slots = random_t3(self.rng, n=4, r=5)
+        for widths, expected in [(dict(n=0), (0, 5)), (dict(r=0), (4, 0))]:
+            with self.subTest(**widths):
+                for part in (x, masks):
+                    narrow = part.narrowed(**widths)
+                    self.assertEqual((narrow.n, narrow.r), expected)
+                with self.assertRaises(ValueError):
+                    with_real_slots.narrowed(**widths)
+
     def test_a_real_slot_is_not_dropped(self):
         """One real slot past the new width, at any edge of any stack element, the boundary legs among them, is refused."""
         _, masks = random_t3(self.rng, (4, 5), stack=(2, 3), n=4, r=5)
@@ -155,6 +167,24 @@ class TestMasksNarrowed(unittest.TestCase):
         for widths in (dict(n=7), dict(r=10), dict(n=-1), dict(r=-1)):
             with self.subTest(**widths), self.assertRaises(ValueError):
                 masks.narrowed(**widths)
+
+
+class TestAStoredWidthOfZero(unittest.TestCase):
+    """Allowed and not promised. The steps that fail at it refuse it: each names itself."""
+
+    def test_refusals(self):
+        rng = np.random.default_rng(5)
+        for step, call, sizes in [('tt_squash_tails', ut3.squash_tails, dict(r=0, tt_ranks=0)),
+                                  ('tt_squash_tails', ut3.norm, dict(r=0, tt_ranks=0)),
+                                  ('tt_left_orthogonalize', ut3.norm, dict(n=0, tucker_ranks=0)),
+                                  ('tt_left_orthogonalize', ut3.norm, dict(shape=(0, 0, 0), N=0)),
+                                  ('ut3svd', ut3.t3svd, dict(n=0, tucker_ranks=0)),
+                                  ('ut3svd', lambda x, masks: ut3.rank_adjustment_sweep(x, masks, sharing='aaa'),
+                                   dict(shape=(4, 4, 4), n=0, tucker_ranks=0)),
+                                  ('pad_safe_svd', ut3.up_orthogonalize_tt_cores, dict(n=0, tucker_ranks=0, r=0, tt_ranks=0))]:
+            x, masks = random_t3(rng, **sizes)
+            with self.subTest(step, **sizes), self.assertRaisesRegex(ValueError, step + ' does not take a stored width of 0'):
+                call(x, masks)
 
 
 class TestResize(unittest.TestCase):

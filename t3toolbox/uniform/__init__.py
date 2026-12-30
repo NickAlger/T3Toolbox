@@ -27,8 +27,9 @@ What is stored in the padding is arbitrary, in the arrays that a function return
 arrays through the masks, or set the padding to zero with :py:func:`~t3toolbox.uniform.tucker_tensor_train.apply_masks`. The real slots need not be the
 first ones: after a direct sum there can be gaps between them.
 
-**Two limitations.** An object of this layer has at least one mode, and its padded rank widths are at least 1: an edge of rank 0 is stored as slots that are not
-real. The classes refuse anything else. The backend's functions on raw arrays ask for the same and do not check it.
+**Two limitations.** An object of this layer has at least one mode; the classes refuse anything else, and the backend's functions on raw arrays ask for the same
+and do not check it. A stored width of 0 is allowed and not promised: some functions work at it, and others refuse it. For results that are promised, store an
+edge of rank 0 at a width of 1 or more with no real slot.
 
 **Functions and methods.** What has to know the real slots is a function here, with the masks as a required argument: ``ut3.norm(x, masks)``. What
 can be done to each part alone is a method of both, under one name: ``x.segment(1, 3)`` and ``masks.segment(1, 3)``. A function that returns a new

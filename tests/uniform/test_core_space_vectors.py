@@ -135,11 +135,12 @@ class TestTheObjects(unittest.TestCase):
                         changed.validate()
 
     def test_smallest_sizes(self):
-        """At least one mode, and widths of at least 1, as for the point: a limitation."""
+        """At least one mode, as for the point: a limitation. A width may be 0."""
         for cls in CLASSES:
-            for d, n, r in [(0, 2, 3), (2, 0, 3), (2, 2, 0)]:
-                with self.subTest(cls=cls.__name__, d=d, n=n, r=r), self.assertRaisesRegex(ValueError, cls.__name__):
-                    cls((np.zeros((d, n, 5)), np.zeros((d, r, n, r))), (4, 5)[:d])
+            with self.subTest(cls=cls.__name__):
+                with self.assertRaisesRegex(ValueError, cls.__name__):
+                    cls((np.zeros((0, 2, 5)), np.zeros((0, 3, 2, 3))), ())
+                cls((np.zeros((2, 0, 5)), np.zeros((2, 0, 0, 0))), (4, 5))
 
     def test_parts_are_not_replaced(self):
         """The object is frozen, so parts that fitted when it was made still do."""

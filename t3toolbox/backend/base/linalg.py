@@ -13,7 +13,7 @@ orthonormal columns continuing a fixed orthonormal block, tolerance-free), and `
 array-in, array-out helpers with no T3 semantics.
 """
 import functools
-from typing import Annotated, Any, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, NoReturn, Optional, Sequence, Tuple, Union
 from types import ModuleType
 
 import numpy as np
@@ -598,6 +598,14 @@ def _haar_sketch(M: int) -> Annotated[NDArray, Spec(tags='HOST float', shape='(M
     return Q * np.where(d == 0.0, 1.0, d)
 
 
+def _refuse_stored_width_zero(
+        who:  str,  # the function that does not take it
+) -> NoReturn:
+    """The refusal of the functions of the uniform layer that fail at a stored width of 0."""
+    raise ValueError('%s does not take a stored width of 0 (n, r or N), and this call needs it. Store an edge of rank 0 at a width of 1 or more with no real slot: '
+                     'x.widened(n=, r=) and masks.widened(n=, r=). Where every mode has size 0, pad the Tucker supercore to N = 1' % who)
+
+
 def pad_safe_svd(
         A:         Annotated[NDArray, Spec(shape='stack+(N, M)')],  # zero on the padded rows and columns
         row_mask:  NDArray,                                         # bool, broadcastable to stack+(N,): True on a real row
@@ -704,6 +712,8 @@ def pad_safe_svd(
     s = match_types(pad_safe_svd, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax((A, row_mask, col_mask)))
     N, M = s['N'], s['M']
+    if N == M == 0:
+        _refuse_stored_width_zero('pad_safe_svd')
     if N < M:  # static branch on concrete padded shapes: run tall, swap the factors back
         U_T, ss, Vt_T = pad_safe_svd(A.swapaxes(-2, -1), col_mask, row_mask)
         return Vt_T.swapaxes(-2, -1), ss, U_T.swapaxes(-2, -1)

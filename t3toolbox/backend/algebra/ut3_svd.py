@@ -532,6 +532,8 @@ def _ut3svd_supercores(
     stack_shape = frame_supercore.shape[1:-2]
     n, N = frame_supercore.shape[-2:]
     r = tt_supercore.shape[-1]
+    if n == 0 < r:                                                    # r n < r: the SVD has too few columns for the bond
+        linalg._refuse_stored_width_zero('the sweep of ut3svd')
 
     step_masks = None
     if content is not None:
@@ -710,6 +712,8 @@ def _ut3svd_shared_supercores(
     stack_shape = frame_supercore.shape[1:-2]
     n, N = frame_supercore.shape[-2:]
     r = tt_supercore.shape[-1]
+    if n == 0 < r:                                                    # as in _ut3svd_supercores
+        linalg._refuse_stored_width_zero('the sweep of ut3svd')
 
     # tied to rounding is tied: made exact BEFORE the factors are orthogonalized, as the ragged sweep says why
     ref_index = np.arange(d)

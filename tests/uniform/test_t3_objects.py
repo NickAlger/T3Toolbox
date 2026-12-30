@@ -81,10 +81,10 @@ class TestUT3Supercores(unittest.TestCase):
                     ut3.UT3Supercores(*parts)
 
     def test_smallest_sizes(self):
-        """At least one mode, and widths of at least 1: a limitation. A mode size may be 0."""
-        for d, n, r, shape in [(0, 2, 3, ()), (2, 0, 3, (4, 5)), (2, 2, 0, (4, 5))]:
-            with self.subTest(d=d, n=n, r=r), self.assertRaisesRegex(ValueError, 'UT3Supercores'):
-                ut3.UT3Supercores(np.zeros((d, n, 5)), np.zeros((d, r, n, r)), shape)
+        """At least one mode: a limitation. A width and a mode size may be 0."""
+        with self.assertRaisesRegex(ValueError, 'UT3Supercores'):
+            ut3.UT3Supercores(np.zeros((0, 2, 5)), np.zeros((0, 3, 2, 3)), ())
+        ut3.UT3Supercores(np.zeros((2, 0, 5)), np.zeros((2, 0, 0, 0)), (4, 5))
         ut3.UT3Supercores(np.zeros((2, 1, 5)), np.zeros((2, 1, 1, 1)), (4, 0))
 
     def test_the_zero_tensor(self):
@@ -211,10 +211,10 @@ class TestUT3Masks(unittest.TestCase):
                     ut3.UT3Masks(*parts)
 
     def test_smallest_sizes(self):
-        """At least one mode, and widths of at least 1: a limitation."""
-        for d, n, r in [(0, 2, 3), (2, 0, 3), (2, 2, 0)]:
-            with self.subTest(d=d, n=n, r=r), self.assertRaisesRegex(ValueError, 'UT3Masks'):
-                ut3.UT3Masks(np.zeros((d, n), dtype=bool), np.zeros((d + 1, r), dtype=bool))
+        """At least one mode: a limitation. A width may be 0."""
+        with self.assertRaisesRegex(ValueError, 'UT3Masks'):
+            ut3.UT3Masks(np.zeros((0, 2), dtype=bool), np.zeros((1, 3), dtype=bool))
+        ut3.UT3Masks(np.zeros((2, 0), dtype=bool), np.zeros((3, 0), dtype=bool))
 
     def test_never_changes(self):
         """Masks are the key of a compiled program: writing to the arrays they were made from does not reach them, and they cannot be written to."""

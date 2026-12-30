@@ -152,6 +152,8 @@ def _tt_squash_tails_uniform(
     """The uniform path of :py:func:`tt_squash_tails`, after its parse. With ``d = 1`` both ends are the one core.
     The two bond legs may have different padded widths (a frame's up store, ``(rL, n, rR)``)."""
     G = tt_supercore
+    if 0 in (G.shape[-3], G.shape[-1]):                               # a closed leg is kept in slot 0
+        linalg._refuse_stored_width_zero('tt_squash_tails')
     e0_left = np.eye(G.shape[-3], dtype=G.dtype)[0]                   # slot 0 of the padded left leg, HOST
     e0_right = np.eye(G.shape[-1], dtype=G.dtype)[0]                  # slot 0 of the padded right leg, HOST
 

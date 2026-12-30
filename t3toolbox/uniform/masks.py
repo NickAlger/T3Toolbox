@@ -48,18 +48,13 @@ def _pieces(
     return _all_of(cls, pieces, who)
 
 
-def _require_smallest_sizes(
-        who:       str,  # the class, for the message
-        d:         int,  # the number of modes
-        **widths:  int,  # the padded rank widths, by name
+def _require_a_mode(
+        who:  str,  # the class, for the message
+        d:    int,  # the number of modes
 ) -> None:
-    """Two limitations of the uniform layer: an object has at least one mode, and stores at least one slot for every edge. ``ValueError`` otherwise."""
+    """A limitation of the uniform layer: an object has at least one mode. ``ValueError`` otherwise."""
     if d < 1:
         raise ValueError('%s: no modes (d = 0). A limitation of the uniform layer: an object has at least one mode' % who)
-    for name, width in widths.items():
-        if width < 1:
-            raise ValueError('%s: the padded width %s is 0. A limitation of the uniform layer: a width is at least 1, and an edge of rank 0 is stored '
-                             'as slots that are not real' % (who, name))
 
 
 def _map_leaf_pairs(
@@ -92,7 +87,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
     The rank of an edge is the number of its real slots, and may differ over the stack ``C``. The real slots are often the first ones, but need not
     be: after :py:meth:`direct_sum` there can be gaps. The mode sizes are not here: they are the ``shape`` that stands with the arrays.
 
-    Limitations: there is at least one mode, and ``n`` and ``r`` are at least 1. An edge of rank 0 has a row without a real slot.
+    Limitation: there is at least one mode. An edge of rank 0 has a row without a real slot.
 
     The methods from :py:meth:`direct_sum` on are those of the arrays, under the same names: ``masks.reverse()`` are the masks of ``x.reverse()``.
 
@@ -142,7 +137,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         object is made.
         """
         match_types(UT3Masks.validate, locals(), who='UT3Masks')
-        _require_smallest_sizes('UT3Masks', len(self.tucker_edge_mask), n=self.n, r=self.r)
+        _require_a_mode('UT3Masks', len(self.tucker_edge_mask))
 
     def __repr__(self) -> str:
         return 'UT3Masks(tucker_ranks=%s, tt_ranks=%s, n=%d, r=%d, stack_shape=%s)' % (
@@ -290,8 +285,8 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         If one of those slots is real, ``ValueError``: dropping it would change the tensor.
         """
         for name, new, mask in (('n', n, self.tucker_edge_mask), ('r', r, self.tt_edge_mask)):
-            if new is not None and not 1 <= new <= mask.shape[-1]:
-                raise ValueError('UT3Masks.narrowed: %s=%d must be at least 1 and at most the present width %d' % (name, new, mask.shape[-1]))
+            if new is not None and not 0 <= new <= mask.shape[-1]:
+                raise ValueError('UT3Masks.narrowed: %s=%d must be between 0 and the present width %d' % (name, new, mask.shape[-1]))
             if new is not None and mask[..., new:].any():
                 raise ValueError('UT3Masks.narrowed: %s=%d drops real slots; the last one is slot %d'
                                  % (name, new, np.flatnonzero(mask.reshape(-1, mask.shape[-1]).any(axis=0))[-1]))
@@ -344,7 +339,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     The real slots need not come first. They may differ from element to element of the stack ``C``, and so may the ranks.
 
-    Limitations: there is at least one mode, and each of the four widths is at least 1. An edge of rank 0 has a row without a real slot.
+    Limitation: there is at least one mode. An edge of rank 0 has a row without a real slot.
 
     You rarely make one by hand: masks come with the frame, from :py:func:`~t3toolbox.uniform.tangent_vectors.orthogonal_representations` for one. Under
     ``jax.jit`` they are data as an argument, and constants from the enclosing scope, as :py:class:`~t3toolbox.uniform.masks.UT3Masks` are.
@@ -381,8 +376,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
         """Check that the arrays are the masks of one frame: boolean, with one ``d`` and one stack, and ``d + 1`` rows of left and right masks. Runs
         when one is made."""
         match_types(UT3FrameMasks.validate, locals(), who='UT3FrameMasks')
-        nD, nU, rL, rR = (m.shape[-1] for m in self.data)
-        _require_smallest_sizes('UT3FrameMasks', len(self.down_mask), nD=nD, nU=nU, rL=rL, rR=rR)
+        _require_a_mode('UT3FrameMasks', len(self.down_mask))
 
     def __repr__(self) -> str:
         return 'UT3FrameMasks(%s, %s, stack_shape=%s)' % (

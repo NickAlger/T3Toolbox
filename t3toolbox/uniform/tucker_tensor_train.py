@@ -34,7 +34,7 @@ import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform.masks import UT3Masks, _all_of, _pieces, _require_smallest_sizes
+from t3toolbox.uniform.masks import UT3Masks, _all_of, _pieces, _require_a_mode
 from t3toolbox.uniform.packed_vectors import PackedVectors, _NO_OPEN_RIGHT_LEG, _sample_notes
 
 if common.jax_available:
@@ -70,7 +70,7 @@ class UT3Supercores(common.ExplicitEquality):
     least the largest size it has to hold. In mode ``i`` the first ``shape[i]`` of the ``N`` slots are real. The "1" at each end is a vector of ones by
     default (:doc:`/boundary_legs`).
 
-    Limitations: there is at least one mode, and ``n`` and ``r`` are at least 1. An edge of rank 0 is stored as slots that are not real.
+    Limitation: there is at least one mode. An edge of rank 0 is stored as slots that are not real.
 
     A stack ``C`` of tensors of one shape stands after the mode axis. Its elements may differ in rank, which those of a ragged stack cannot
     (:doc:`/uniform_ranks_and_varieties`).
@@ -106,7 +106,7 @@ class UT3Supercores(common.ExplicitEquality):
     def validate(self) -> None:
         """Check that the parts fit together: one ``d``, one stack, one ``n``, and ``shape`` within the padded ``N``. Run when the object is made."""
         match_types(UT3Supercores.validate, locals(), who='UT3Supercores')
-        _require_smallest_sizes('UT3Supercores', self.d, n=self.n, r=self.r)
+        _require_a_mode('UT3Supercores', self.d)
 
     def __post_init__(self):
         self.validate()
@@ -460,10 +460,10 @@ def _notes(x, order=(), **values):
 
 
 def _narrower(who, n, r, n0, r0):
-    """The widths asked for, checked: at least 1 and at most the present ones."""
+    """The widths asked for, checked: between 0 and the present ones."""
     n, r = n0 if n is None else operator.index(n), r0 if r is None else operator.index(r)          # an integer: 2.7 raises TypeError
-    if not (1 <= n <= n0 and 1 <= r <= r0):
-        raise ValueError('%s: the widths n=%d, r=%d must be at least 1 and at most the present ones, n=%d, r=%d' % (who, n, r, n0, r0))
+    if not (0 <= n <= n0 and 0 <= r <= r0):
+        raise ValueError('%s: the widths n=%d, r=%d must be between 0 and the present ones, n=%d, r=%d' % (who, n, r, n0, r0))
     return n, r
 
 

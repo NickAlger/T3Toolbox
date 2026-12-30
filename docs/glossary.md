@@ -140,8 +140,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   The common sizes a uniform object's cores are padded to: Tucker `n`, TT `r`, mode `N ≥ max Ni`. A frame's stores
   each have their own: `nD` the down store's (the Tucker factor's rows), `nU` the up store's (the up core's mode leg),
   `rL`, `rR` the left and right stores' bonds. `nD` and `nU` swapped meaning in 2026.5.0.
-  Two limitations of the uniform layer: `n`, `r`, `nD`, `nU`, `rL`, `rR` are at least 1 (an edge of rank 0 is stored as slots that
-  are not real), and an object has at least one mode.
+  Two limitations of the uniform layer: an object has at least one mode, and a stored width of 0 is allowed but not promised (some
+  functions work at it, others refuse it). For results that are promised, store rank 0 at a width of 1 or more with no real slot.
   No function takes them from the ranks: `x.widened(n=, r=)` and `x.narrowed(n=, r=)` change them, and the tensor stays.
   [The layout](uniform_supercore_layout.md#the-layout)
 - **prefix mask** (`common.prefix_mask`; also: canonical form). A mask whose real slots are `[0, rank)`. `ut3svd` and
