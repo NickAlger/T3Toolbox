@@ -10,6 +10,7 @@ operations -- plus edge condition-number diagnostics.
 
 ``normalize_max_ranks`` is internal to the library.
 """
+import operator
 import warnings
 
 import numpy as np
@@ -47,16 +48,17 @@ def normalize_max_ranks(
         who:     str = 'normalize_max_ranks',                # the caller and what it calls spec, for the messages
         name:    str = 'spec',
 ) -> Annotated[Tuple[Optional[int], ...], Spec(len='length')]:  # None where there is no cap
-    '''Normalize a max-rank specification to a per-position tuple.
+    '''Normalize a specification of ranks, or of caps on them, to a per-position tuple.
 
     ``None`` -> no cap anywhere; a scalar caps every position uniformly; a sequence is per-position
     (length-checked). A negative cap raises ``ValueError``. Shared by :py:func:`t3svd` and the
-    elementwise-multiply (``t3m``) backends so a scalar like ``max_tt_ranks=4`` works the same everywhere.
+    elementwise-multiply (``t3m``) backends, and the functions that take target ranks, so a scalar like
+    ``max_tt_ranks=4`` works the same everywhere.
     '''
     if spec is None:
         return (None,) * length
-    if isinstance(spec, (int, np.integer)):
-        spec = (int(spec),) * length
+    if isinstance(spec, int) or getattr(spec, 'shape', None) == ():      # one integer, in any form the argument check takes
+        spec = (operator.index(spec),) * length
     spec = tuple(spec)
     if len(spec) != length:
         raise ValueError(
@@ -376,7 +378,7 @@ def oversampled_ranks(
     '''
     s = match_types(oversampled_ranks, locals())
     sharing = None if sharing is None else tuple(sharing)
-    if isinstance(p, bool) or not isinstance(p, (int, np.integer)) or p < 0:
+    if p < 0:
         raise ValueError('oversampled_ranks: p must be a non-negative int, got %r' % (p,))
     p = int(p)
     if isinstance(tucker_ranks, Sequence) and isinstance(tt_ranks, Sequence):

@@ -1349,15 +1349,9 @@ def continuation_ranks(
 def resize(
         x:      Annotated[UT3Supercores, Spec(properties='tied if sharing')],
         masks:  Union[UT3Masks, None],  # required; None: every slot is real
-        tucker_ranks: Union[
-            Annotated[Sequence[int], Spec(len='d')],
-            Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
-        ],  # new; one per mode, S = (), or one per mode and stack element, S = C; at most x.n
-        tt_ranks: Union[
-            Annotated[Sequence[int], Spec(len='d+1')],
-            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
-        ],  # new; one per bond, T = (), or one per bond and stack element, T = C; at most x.r
-        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # new: one, per mode, or (d,)+C; at most x.n
+        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # new: one, legs included, per bond, or (d+1,)+C; at most x.r
+        sharing:       Optional[Annotated[Sequence, Spec(len='d')]] = None,                    # a hashable group label per mode
 ) -> Tuple[
     Annotated[
         UT3Supercores,
@@ -1372,7 +1366,7 @@ def resize(
         Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
         Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')
     ],
-]:  # mm[i] has tucker_ranks[i] real slots, mq[i] tt_ranks[i]
+]:  # mm[i] has tucker_ranks[i] real slots, mq[i] tt_ranks[i]; those of one integer, that many
     """The T3 at other ranks, in arrays of the same widths. An edge that grows gets zero slots, and the tensor stays the same. One that shrinks keeps the first of its
     real slots, which cuts the cores as they are; :py:func:`t3svd` with ``max_tucker_ranks=``, ``max_tt_ranks=`` gives a good approximation at lower ranks instead.
 

@@ -123,6 +123,17 @@ class TestTheMethodsRefuseFirst(unittest.TestCase):
                     call()
 
 
+class TestOneRankForAll(unittest.TestCase):
+    def test_resize(self):
+        """One integer is the rank of every edge, the boundary legs included."""
+        x = _t3(np.random.default_rng(5), (5, 6, 7), (2, 3, 4), (1, 3, 4, 1), stack=(2,))
+        for k in (3, np.array(3)):
+            y, z = x.resize((5, 6, 7), k, k), x.resize((5, 6, 7), (3, 3, 3), (3, 3, 3, 3))
+            self.assertEqual(y.structure, ((5, 6, 7), (3, 3, 3), (3, 3, 3, 3), (2,)))
+            for a, b in zip(y.tucker_cores + y.tt_cores, z.tucker_cores + z.tt_cores):
+                np.testing.assert_allclose(a, b)
+
+
 class TestNewlyRefused(unittest.TestCase):
     """Inputs the old code took and the parse now refuses, because the function's meaning excludes them."""
 
@@ -146,6 +157,13 @@ class TestNewlyRefused(unittest.TestCase):
                 with self.assertRaisesRegex(TypeError,
                                             r'^%s: self .* other .*from_t3\(x\).*to_t3\(\)' % re.escape(name)):
                     call()
+
+    def test_a_list_added_or_subtracted(self):
+        x = _t3(np.random.default_rng(4), (5, 6, 7), (2, 3, 4), (1, 3, 4, 1))
+        for name, call in [('x + s', lambda s: x + s), ('x - s', lambda s: x - s), ('s - x', lambda s: s - x)]:
+            for s in ([2.0], (2.0,)):
+                with self.subTest(name, s=repr(s)), self.assertRaisesRegex(TypeError, 's must be .*got a (list|tuple)'):
+                    call(s)
 
     def test_weights_of_another_stack_in_allclose(self):
         """Unstacked weights against stacked ones were compared over the whole stack at once."""

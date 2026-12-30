@@ -24,6 +24,8 @@ the same magnitude, and the regularizer is a term of the full objective, not a s
 import dataclasses as dc
 from typing import Annotated, Optional, Tuple
 
+import numpy as np
+
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.algebra.sharing import SharedFrameData
 from t3toolbox.backend.base.common import *
@@ -113,6 +115,12 @@ class IdentityRegularizer(Regularizer):
     ``range(H)``). ``X_ref = 0``. The ``point_tangent`` = ``v_X`` construction (the attachment point as a
     single gauged tangent term) is in ``docs/contributor/fitting_internals.md`` §"The base point as a tangent"."""
     strength: float                        # λ >= 0  (0 disables the regularizer)
+
+    def __post_init__(self):               # a Python float: the regularizer is part of the compilation key, and an array has no hash
+        if np.shape(self.strength) != ():
+            raise TypeError('IdentityRegularizer: strength is one number; got %r' % (self.strength,))
+        if not is_traced(self.strength):
+            object.__setattr__(self, 'strength', float(self.strength))
 
     def value(self, geom, x_cores):   # the types of these four: Regularizer's
         return 0.5 * self.strength * geom.point_norm_sq(x_cores)

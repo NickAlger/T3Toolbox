@@ -864,10 +864,14 @@ class LocalModel:
         return self._scaled(self.f)
 
     @property
-    def regularization(self) -> Union[float, NDArray]:   # ρ(X) at X = geom.point_cores(frame, centers), per element of C; 0.0 if none
+    def regularization(self) -> Union[float, NDArray]:   # ρ(X) at the point X of (frame, centers), per element of C; 0.0 if none
         if self.regularizer is None:
             return 0.0
-        return self.regularizer.value(self.geom, self.geom.point_cores(self.frame, self.centers))
+        x = self.geom.point_cores(self.frame, self.centers)
+        if isinstance(self.geom, (bgeo.UT3ManifoldGeometryOps, bgeo.UT3CorewiseGeometryOps)):   # their points are (cores, masks)
+            masks = self.frame[-1]
+            x = x, (masks if self.centers is None else ufv_masking.ufv_point_cores_masks(masks))
+        return self.regularizer.value(self.geom, x)
 
     @property
     def objective(self) -> Annotated[NDArray, Spec(shape='C')]:  # ½<r, M r>  (+ ρ(X) if regularized)

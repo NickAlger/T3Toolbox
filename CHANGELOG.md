@@ -764,6 +764,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **One integer for all ranks** in `resize`, `augmented_base_point` (`T3BasePoint.augmented`), `tangent_align_augmented` (`T3Tangent.align_augmented`) and `aligned_augmented_frame`
+  (`fv_aligned_augmented_frame`), on both layers. It is the rank of every edge, the boundary legs included, as in `ut3.randn`.
 - **`orthonormalized`: an orthonormal frame of the same space.** The space of tangents of the result contains that of the frame given, and equals it where the cores have full rank within
   their ranks. A method of `T3Frame`, and of `T3BasePoint` and `T3Tangent`, which keep their tensors; in `t3toolbox.uniform`, `frame_orthonormalized`, `base_point_orthonormalized` and
   `tangent_orthonormalized`; in the backend, `fv_orthonormalized` and `ufv_orthonormalized`.
@@ -869,6 +871,14 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **A local model of `t3toolbox.uniform` with a regularizer**: `objective_value`, `evaluate`, and the backend's `objective` and `regularization` raised `TypeError`.
+- **A sharing in which every label is different** (`shared(MANIFOLD, 'abc')`) is the unshared case in a local model too. `gn_hessian`, `hessian`, `quadratic`, `gn_quadratic` and `evaluate` raised `TypeError`.
+- **`t3_entries_ambient_transpose` of one sample on jax is in double precision** where its `c` was made from a Python number; it came out in single precision.
+- **`stacking.stack` over no axes keeps the shape `()`** of a number; on numpy it became `(1,)`.
+- **An integer array of shape `()` is taken as a rank cap, and wherever else an integer is asked for**: `t3svd` and its relatives, `oversampled_ranks`, the passes and the oversampling of the alignment,
+  `switch_k`, `pack_vectors`, `pinned_completion`.
+- **`IdentityRegularizer` keeps its strength as a Python float**, so that an array of shape `()` works with `use_jit=True`; a list, or an array with axes, raises `TypeError`.
+- `x - [2.0]` is refused as `x + [2.0]` is, and the `stack` methods of the ragged classes refuse an empty tree by name.
 - **Factors or vectors with a `nan` do not count as shared or tied**, on both layers (`has_shared_tucker_factors`, the tied-vector check of a shared geometry; backend `tucker_sharing_residual`,
   `ut3_sharing_residual`, `fv_tied_coordinates_residual`, `ufv_tied_coordinates_residual`). A `nan` in the first factor of a group, or in the coordinates, gave the residual 0. The residual is `nan` now.
 - **`UT3Masks` and `UT3FrameMasks` can be printed inside a compiled function that takes them.** The ranks have no values there and the `repr` raised; they are printed as `[3 traced]`, for 3 edges.

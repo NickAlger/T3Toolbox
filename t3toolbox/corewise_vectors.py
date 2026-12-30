@@ -25,6 +25,7 @@ import t3toolbox.safety as safety
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
@@ -292,6 +293,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
     ):             # of this class, the tree's levels before the leaves' own stack
         """Stack a nested tuple of objects of this class, of one core shape and stack, over new leading axes; the
         inverse of :py:meth:`unstack`."""
+        stacking.require_no_empty_branch(tree, '%s.stack' % cls.__name__)
         leaves = []                                     # (how the user writes it, the object), in order
 
         def _walk(t, path):

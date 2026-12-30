@@ -185,6 +185,7 @@ class TestResize(unittest.TestCase):
             ('from rank 0 and to it', (o, o_masks), ((2, 3, 0), (1, 2, 3, 0))),
             ('one for all elements',  (z, z_masks), ((4, 2, 1), (3, 2, 5, 1))),
             ('one for each element',  (z, z_masks), (self.rng.integers(0, 5, (3, 2, 3)), self.rng.integers(0, 6, (4, 2, 3)))),
+            ('one for all edges',     (z, z_masks), (2, 3)),
             ('one mode',              (w, w_masks), ((2,), (4, 1))),
         ]:
             with self.subTest(name):

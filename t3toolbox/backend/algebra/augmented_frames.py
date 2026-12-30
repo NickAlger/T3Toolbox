@@ -1055,8 +1055,9 @@ def fv_aligned_augmented_frame(
     s = match_types(fv_aligned_augmented_frame, locals(), notes=_NO_STACK_NOTES)
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
-        if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
+        if value < 0:
             raise ValueError('%s must be a non-negative int, got %r' % (name, value))
+    max_passes, oversampled_passes, oversampling = int(max_passes), int(oversampled_passes), int(oversampling)
     shape = s['N']
     old_stores = (s['old_nD'], s['old_nU'], s['old_rL'], s['old_rR'])
     _require_orthonormal_ranks('fv_aligned_augmented_frame', 'old_frame', shape, old_stores)

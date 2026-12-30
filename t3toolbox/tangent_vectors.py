@@ -519,6 +519,7 @@ class T3Frame(common.ExplicitEquality):
         >>> print(bool(bvf.T3Frame.stack(frame.unstack()).allclose(frame, rtol=0.0).all()))
         True
         """
+        stacking.require_no_empty_branch(xx, 'T3Frame.stack')
         leaves = []                                     # (how the user writes it, the frame), in order
 
         def _data(xs, path):
@@ -1223,6 +1224,7 @@ class T3BasePoint(common.ExplicitEquality):
             xx,  # nested tuples of T3BasePoint
     ) -> 'T3BasePoint':  # the tree's levels before the points' own stack
         """Stack a nested tuple of base points into one; the inverse of :py:meth:`unstack`."""
+        stacking.require_no_empty_branch(xx, 'T3BasePoint.stack')
         frame, centers = tv_operations.tv_stack_frame_stack(
             stacking.apply_func_to_leaf_subtrees(xx, lambda p: _of_class(p, T3BasePoint, 'T3BasePoint.stack').data, None))
         return T3BasePoint(T3Frame(*frame), centers)
@@ -1358,8 +1360,8 @@ class T3BasePoint(common.ExplicitEquality):
                 Spec(point='X', properties='tied if sharing', limitations='squashed')
             ],  # rank 0: the zero tensor
 
-            tucker_ranks:  Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')],  # the target's
-            tt_ranks:      Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')],    # the target's; 1 at both ends
+            tucker_ranks:  Union[int, Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')]],  # the target's; one, or per mode
+            tt_ranks:      Union[int, Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')]],    # the target's; one, or per bond, 1 at both ends
 
             sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
             seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
@@ -1401,6 +1403,8 @@ class T3BasePoint(common.ExplicitEquality):
         """
         match_types(T3BasePoint.augmented, locals(), notes=_X_OLD_NOTES)
         old_frame, old_centers = _old_base_point_data(x_old, sharing, 'T3BasePoint.augmented')
+        tucker_ranks = ranks.normalize_max_ranks(tucker_ranks, x_old.d, 'T3BasePoint.augmented', 'tucker_ranks')
+        tt_ranks = ranks.normalize_max_ranks(tt_ranks, x_old.d + 1, 'T3BasePoint.augmented', 'tt_ranks')
         tucker_ranks, tt_ranks = ranks.manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, sharing, 'T3BasePoint.augmented',
                                                       *_t3_ranks(T3Frame(*old_frame).structure[1:5]))
         frame = augmented_frames.fv_augmented_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing, seed=seed)
@@ -1829,6 +1833,7 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
     ) -> '_CoordinatesAtFrame':  # of this class
         """Stack a nested tuple of objects of this class at one frame over a new outer stack ``K``; the inverse of
         :py:meth:`unstack_tangents`. Every leaf must be at the same frame, with the same ``K``."""
+        stacking.require_no_empty_branch(tree, '%s.stack_tangents' % cls.__name__)
         leaves = _flatten_leaves(tree, cls)
         first = leaves[0]
         for t in leaves[1:]:
@@ -1844,6 +1849,7 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
     ) -> '_CoordinatesAtFrame':  # of this class
         """Stack a nested tuple of objects of this class at different frames over the frame stack ``C``; the inverse of
         :py:meth:`unstack_frame`. The leaves share the structure and the stack ``K``."""
+        stacking.require_no_empty_branch(tree, '%s.stack_frame' % cls.__name__)
         leaves = _flatten_leaves(tree, cls)
         v0 = leaves[0]
         for t in leaves[1:]:
@@ -2390,10 +2396,10 @@ class T3Tangent(_CoordinatesAtFrame):
             old_tucker_ranks:  Annotated[Sequence[int], Spec(value='(old_n[0],...,old_n[d-1])')],  # the zero tensor: (0,)*d
             old_tt_ranks:      Annotated[Sequence[int], Spec(value='(old_r[0],...,old_r[d])')],    # the zero tensor: (1, 0, ..., 0, 1)
 
-            tucker_ranks:  Optional[Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')]] = None,  # output; None =
-                                                                                                                #   the frame's own
-            tt_ranks:      Optional[Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')]] = None,    # output; None =
-                                                                                                                #   the frame's own
+            tucker_ranks:  Union[None, int, Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')]] = None,  # output; one, or per mode;
+                                                                                                                        #   None = the frame's own
+            tt_ranks:      Union[None, int, Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')]] = None,    # output; one, or per bond;
+                                                                                                                        #   None = the frame's own
 
             sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
             update:   Collection[str] = ('D', 'U', 'L', 'R'),               # store letters, any order: 'D' down,
@@ -2456,6 +2462,8 @@ class T3Tangent(_CoordinatesAtFrame):
         old_stores = (ranks.compute_orthogonal_representation_ranks(self.shape, old_tucker_ranks, old_tt_ranks) if old_up_ranks is None else
                       tuple(tuple(k) for k in (old_tucker_ranks, old_up_ranks, old_tt_ranks, old_right_ranks)))
         if tucker_ranks is not None and tt_ranks is not None:
+            tucker_ranks = ranks.normalize_max_ranks(tucker_ranks, self.d, 'T3Tangent.align_augmented', 'tucker_ranks')
+            tt_ranks = ranks.normalize_max_ranks(tt_ranks, self.d + 1, 'T3Tangent.align_augmented', 'tt_ranks')
             tucker_ranks, tt_ranks = ranks.manifold_ranks(self.shape, tucker_ranks, tt_ranks, sharing, 'T3Tangent.align_augmented',
                                                           *_t3_ranks(old_stores))
         frame, coordinates = fv_operations.fv_orthonormalized(self.frame.data, self.coordinates, old_stores)
@@ -2751,11 +2759,11 @@ def fv_aligned_augmented_frame(
             Spec(name='left_tt_cores',     len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])'),
             Spec(name='right_tt_cores',    len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')
         ],  # of the old point, orthonormal or not. Of any ranks. Limitations: no stack, and legs of size 1
-        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
-        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
-        hint:          Any,                                                        # opaque: handed to `project` unread
-        project:       Callable,                                                   # project(frame, hint) -> a T3Tangent at
-                                                                                   #   frame, e.g. MANIFOLD.project_ambient
+        tucker_ranks:  Union[int, Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')]],  # the target's; one, or per mode
+        tt_ranks:      Union[int, Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')]],    # the target's; one, or per bond, r[0] = r[d] = 1
+        hint:          Any,                                                                    # opaque: handed to `project` unread
+        project:       Callable,                                                               # project(frame, hint) -> a T3Tangent at
+                                                                                               #   frame, e.g. MANIFOLD.project_ambient
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 
@@ -2911,6 +2919,8 @@ def fv_aligned_augmented_frame(
     safety.check_numerical_properties(fv_aligned_augmented_frame, locals())
     old_frame = (old_frame.to_numpy() if use_jit else old_frame).orthonormalized()    # under use_jit on the host: its small steps
                                                                                       #   would each be compiled
+    tucker_ranks = ranks.normalize_max_ranks(tucker_ranks, old_frame.d, 'fv_aligned_augmented_frame', 'tucker_ranks')
+    tt_ranks = ranks.normalize_max_ranks(tt_ranks, old_frame.d + 1, 'fv_aligned_augmented_frame', 'tt_ranks')
     tucker_ranks, tt_ranks = ranks.manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, sharing, 'fv_aligned_augmented_frame',
                                                   *_t3_ranks(old_frame.structure[1:5]))
     frame, movements = augmented_frames.fv_aligned_augmented_frame(

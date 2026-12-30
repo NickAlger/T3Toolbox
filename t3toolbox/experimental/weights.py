@@ -263,6 +263,7 @@ class T3Weights(common.ExplicitEquality):
     @staticmethod
     def stack(xx) -> 'T3Weights':  # array-like tree of T3Weights -> one stacked T3Weights
         """Stack an array-like tree of T3Weights into one (mirrors ``TuckerTensorTrain.stack``)."""
+        stacking.require_no_empty_branch(xx, 'T3Weights.stack')
         xx_tuples = stacking.apply_func_to_leaf_subtrees(xx, lambda x: x.data, None)
         return T3Weights(*stacking.basic_ragged_stack(xx_tuples))
 
@@ -891,6 +892,7 @@ class T3FrameWeights(common.ExplicitEquality):
             xx,  # nested tuples of T3FrameWeights
     ) -> 'T3FrameWeights':  # the tree's levels before the weights' own stack
         """Stack an array-like tree of frame-weights into one ."""
+        stacking.require_no_empty_branch(xx, 'T3FrameWeights.stack')
         xx_tuples = stacking.apply_func_to_leaf_subtrees(xx, lambda x: x.data, None)
         return T3FrameWeights(*stacking.basic_ragged_stack(xx_tuples))
 

@@ -1140,7 +1140,7 @@ class TestFrontendSwitchNewton(unittest.TestCase):
         with mock.patch.object(bopt, 'newton_cg', side_effect=stub) as spy:
             topt.newton_cg(t3m.MANIFOLD, self.batch, self.x0, **opts)
         self.assertEqual({k: spy.call_args.kwargs[k] for k in opts}, opts)
-        for name, value in (('switch_tau', np.float64(0.0)), ('switch_k', np.int64(0)),
+        for name, value in (('switch_tau', np.float64(0.0)), ('switch_k', np.int64(0)), ('switch_k', np.array(0)),
                             ('switch_cg_forcing_power', np.float32(0.875)), ('switch_track', 'all')):
             with self.subTest(alone=name):
                 with mock.patch.object(bopt, 'newton_cg', side_effect=stub) as spy:

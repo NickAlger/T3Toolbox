@@ -869,12 +869,12 @@ def damped_pseudo_inverse(
 
 def _pinned_count(
         who:  str,  # the calling function, for the message
-        k:    Any,  # the number of completion columns asked for
+        k:    int,  # the number of completion columns asked for
         s:    int,  # the number of pinned columns
         n:    int,  # the number of rows
 ) -> None:
-    '''Refuse a ``k`` that is not a count, or more columns than ``R^n`` leaves beside ``s`` pinned ones.'''
-    if isinstance(k, bool) or not isinstance(k, (int, np.integer)) or k < 0:
+    '''Refuse a negative ``k``, or more columns than ``R^n`` leaves beside ``s`` pinned ones.'''
+    if k < 0:
         raise ValueError('%s: k must be a non-negative int, got %r' % (who, k))
     if s + k > n:
         raise ValueError('%s: s + k = %d + %d exceeds n = %d: no %d orthonormal columns complete %d pinned '

@@ -9,7 +9,7 @@ ragged/uniform twins. This is one of three distinct meanings of "stacking" in th
 distinct from leading ``stack_shape`` batch axes on one object's cores, and from the uniform
 supercore representation (``docs/batching_and_stacking.md``).
 
-``tree_depth``, ``get_first_leaf`` and ``trees_have_same_structure`` are internal to the library.
+``tree_depth``, ``require_no_empty_branch``, ``get_first_leaf`` and ``trees_have_same_structure`` are internal to the library.
 """
 import math
 import numpy as np
@@ -48,6 +48,17 @@ def tree_depth(
     if not _is_branch(t):
         return 0
     return tree_depth(t[0])+1
+
+def require_no_empty_branch(
+        t:    Any,  # nested tuples of objects to be stacked
+        who:  str,  # the calling function, for the message
+) -> None:
+    """``ValueError`` where a tuple of the tree, or the tree itself, is empty: a stack of no element has no shape."""
+    if _is_branch(t):
+        if len(t) == 0:
+            raise ValueError('%s: the tree has an empty tuple in it, or is one; a stack of no element has no shape' % who)
+        for branch in t:
+            require_no_empty_branch(branch, who)
 
 def get_first_leaf(
         xx: Any,  # nested tuples of leaves
@@ -287,8 +298,9 @@ def stack(
             stacked = xnp.moveaxis(stacked, source=tuple(range(len(axes))), destination=tuple(axes))
 
             # Ensure the final array is in contiguous memory order (numpy only;
-            # jax arrays are managed by the compiler and have no ascontiguousarray)
-            if use_jax:
+            # jax arrays are managed by the compiler and have no ascontiguousarray;
+            # it would give an array of shape () an axis)
+            if use_jax or stacked.ndim == 0:
                 return stacked
             return xnp.ascontiguousarray(stacked)
 

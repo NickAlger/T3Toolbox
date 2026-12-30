@@ -1265,8 +1265,8 @@ def _check_switch_options(
     if switch_tau is not None and (isinstance(switch_tau, bool) or not isinstance(switch_tau, numbers.Real)
                                    or not 0.0 <= switch_tau < 1.0):
         raise ValueError("newton_cg: switch_tau must be a number in [0, 1); got %r" % (switch_tau,))
-    if switch_k is not None and (isinstance(switch_k, bool) or not isinstance(switch_k, numbers.Integral)
-                                 or switch_k < 0):
+    if switch_k is not None and (np.ndim(switch_k) != 0 or np.asarray(switch_k).dtype.kind not in 'iu'   # an integer, in any form the argument
+                                 or switch_k < 0):                                                     #   check takes; it is not first here
         raise ValueError("newton_cg: switch_k must be an int >= 0 (not a bool); got %r" % (switch_k,))
     if switch_track is not None and (not isinstance(switch_track, str) or switch_track.lower() not in _SWITCH_TRACKS):
         raise ValueError("newton_cg: switch_track must be None, 'countable' or 'all' (case-insensitive); got %r"

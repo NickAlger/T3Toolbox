@@ -167,7 +167,8 @@ def t3_entries_ambient_transpose(
     # one-hot CP factors e_{index_i}, elm_shape = W + (Ni,). eye(N)[index] follows numpy index semantics
     # (a negative index wraps), exactly like the forward t3_entries and the tangent/corewise transposes; the
     # former `arange(N) == index` scatter matched nothing for a negative index and silently returned zero factors.
-    ww = tuple(xnp.eye(N, dtype=xnp.result_type(c, xnp.float32))[index[i]] for i, N in enumerate(shape))
+    dtype = xnp.result_type(xnp.asarray(c).dtype, xnp.float32)    # c itself, a number or a jax scalar made from one, would count as single
+    ww = tuple(xnp.eye(N, dtype=dtype)[index[i]] for i, N in enumerate(shape))
     return apply.t3_apply_ambient_transpose(ww, c, sum_over_samples=sum_over_samples)
 
 

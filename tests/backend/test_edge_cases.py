@@ -14,9 +14,12 @@ import t3toolbox.fitting as t3f
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as t3o
 import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.corewise_vectors as cv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking, t3_linalg, t3_operations, t3_svd, tv_operations, ufv_conversions, ufv_masking,
                                        ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
-from t3toolbox.backend.base import common, corewise as cw
+from t3toolbox.backend.base import common, corewise as cw, linalg
 from t3toolbox.backend.optimization import fitting, geometry
 from t3toolbox.backend.sampling import data_preparation, packing, probing, sampling_variables, ut3_sampling
 
@@ -31,6 +34,30 @@ class TestTrees(unittest.TestCase):
         for tree, axes in ((((a,), (b, c)), (0, 1)), (((a,), (b, c)), (0,)), (((a, b), (c, (a,))), (0,))):
             with self.subTest(tree=len(tree)), self.assertRaisesRegex(ValueError, 'stack: '):
                 stacking.stack(tree, axes)
+
+    def test_numbers_as_leaves(self):
+        """A leaf of shape ``()`` keeps it over no axes, and becomes a vector over one: ``unstack`` and ``stack`` are inverses."""
+        for name, two in (('array', np.array(2.5)), ('number', 2.5)):
+            with self.subTest(name):
+                self.assertEqual(np.shape(stacking.stack(two, ())), ())
+                vector, number = stacking.stack((np.ones(3), two), ())
+                self.assertEqual((vector.shape, number.shape, float(number)), ((3,), (), 2.5))
+        a = np.array([1.0, 2.0, 3.0])
+        np.testing.assert_array_equal(stacking.stack(stacking.unstack(a, (0,)), (0,)), a)
+
+    def test_a_tree_with_no_element(self):
+        """A stack of nothing has no shape: refused by the name of the method, also where one branch alone is empty."""
+        classes = [(T3, 'stack', 'TuckerTensorTrain.stack'), (T3Weights, 'stack', 'T3Weights.stack'), (t3w.T3FrameWeights, 'stack', 'T3FrameWeights.stack'),
+                   (bvf.T3Frame, 'stack', 'T3Frame.stack'), (bvf.T3BasePoint, 'stack', 'T3BasePoint.stack')]
+        classes += [(c, method, '%s.%s' % (c.__name__, method)) for c in (bvf.T3Tangent, bvf.T3Cotangent) for method in ('stack_tangents', 'stack_frame')]
+        classes += [(c, 'stack', '%s.stack' % c.__name__) for c in (cv.T3CorewiseTangent, cv.T3CorewiseCotangent)]
+        for cls, method, name in classes:
+            for tree in ((), [], ((), ())):
+                with self.subTest(name, tree=repr(tree)), self.assertRaisesRegex(ValueError, '^%s: .*no element' % name):
+                    getattr(cls, method)(tree)
+        x = T3.randn((4, 5), (2, 2), (1, 2, 1))
+        with self.assertRaisesRegex(ValueError, '^TuckerTensorTrain.stack: '):
+            T3.stack(((x,), ()))
 
     def test_a_negative_axis_counts_from_each_arrays_own_end(self):
         A, B = np.arange(8.).reshape(4, 2), np.arange(60.).reshape(5, 6, 2)
@@ -62,6 +89,37 @@ class TestTrees(unittest.TestCase):
         self.assertEqual(cw.corewise_stack_dot(X, X, 0), 5.0)
         with self.assertRaisesRegex(ValueError, 'out of range'):
             cw.corewise_stack_sum((np.ones((2, 3)),), 1, 1)
+
+
+class TestIntegers(unittest.TestCase):
+    def test_an_array_of_no_axes_is_an_integer(self):
+        """``f(np.array(k)) = f(k)``, for functions that read an integer by themselves."""
+        np.random.seed(0)
+        x, small = T3.randn((5, 6, 5), (3, 3, 3), (1, 3, 3, 1)), T3.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1))
+        y, y_masks = ut3.from_t3(x)
+        P, A = np.linalg.qr(np.random.randn(7, 2))[0], np.random.randn(7, 4)
+        target, frame = ((3, 3, 3), (1, 3, 3, 1)), M.base_point(small).frame
+        (p, p_masks), widths = ut3.MANIFOLD.base_point(*ut3.from_t3(small)), ufv_masking.ufv_frame_widths(6, 3, 3)
+
+        def project(frame, masks, z):
+            return ut3.MANIFOLD.project_ambient(frame, z[0], masks, z[1])
+
+        def movements(**options):                                                    # of the ragged loop and of the uniform one
+            return (np.array(bvf.fv_aligned_augmented_frame(frame, *target, x, M.project_ambient, tol=0.0, **options)[1]),
+                    np.array(ut3.aligned_augmented_frame(p.frame, p_masks, *target, (y, y_masks), project, widths, tol=0.0, **options)[2]))
+
+        for name, k, f in [
+                ('t3svd', 2, lambda k: x.t3svd(max_tucker_ranks=k, max_tt_ranks=k)[0].data),
+                ('ut3.t3svd', 2, lambda k: ut3.to_dense(*ut3.t3svd(y, y_masks, max_tucker_ranks=k, max_tt_ranks=k)[:2])),
+                ('oversampled_ranks', 1, lambda k: ranks.oversampled_ranks((5, 6, 5), (2, 2, 2), (1, 2, 2, 1), k)),
+                ('pinned_completion', 3, lambda k: linalg.pinned_completion(P, A, k)),
+                ('pinned_leading_columns', 3, lambda k: linalg.pinned_leading_columns(P, A, k)),
+                ('pack_vectors', 8, lambda k: packing.pack_vectors([np.ones(4), np.ones(5)], N=k)),
+                ('max_passes', 2, lambda k: movements(max_passes=k)),
+                ('oversampled_passes', 1, lambda k: movements(oversampled_passes=k, max_passes=3)),
+                ('oversampling', 1, lambda k: movements(oversampling=k, max_passes=3))]:
+            with self.subTest(name):
+                self.assertLess(cw.corewise_err(f(np.array(k)), f(k)), 1e-10)
 
 
 class TestT3s(unittest.TestCase):

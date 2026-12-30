@@ -901,11 +901,12 @@ class LocalModel:
             gauged = utv_operations.utv_oblique_gauge_projection(frame[:4], p.coordinates, *frame[4:])
         else:
             gauged = tv_operations.tv_oblique_gauge_projection(self._frame.data, raw)
-        if isinstance(self.geometry, t3m.SharedManifoldGeometry):     # safe mode: a tangent of the shared manifold
-            self.geometry._require_tied_vector(self._frame, gauged, self.backend.geom_aux, 'LocalModel',
+        shared_data = self.backend.geom_aux                           # None: no modes are grouped, and every vector is tied
+        if shared_data is not None and isinstance(self.geometry, t3m.SharedManifoldGeometry):   # safe mode: a tangent of the shared manifold
+            self.geometry._require_tied_vector(self._frame, gauged, shared_data, 'LocalModel',
                                                'an untied one is not a tangent of the shared manifold')
-        if isinstance(self.geometry, ut3_apart_manifold.UT3SharedManifoldGeometry):
-            self.geometry._require_tied_vector(dc.replace(p, coordinates=tuple(gauged)), self._frame[1], self.backend.geom_aux, 'LocalModel')
+        if shared_data is not None and isinstance(self.geometry, ut3_apart_manifold.UT3SharedManifoldGeometry):
+            self.geometry._require_tied_vector(dc.replace(p, coordinates=tuple(gauged)), self._frame[1], shared_data, 'LocalModel')
         return tuple(gauged) if _is_uniform_frame(self._frame) else gauged
 
     def _covector(

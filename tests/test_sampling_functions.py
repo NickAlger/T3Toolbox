@@ -555,6 +555,29 @@ def embedded(ragged_blocks, uniform_blocks):
     return ind, emb
 
 
+class TestOneEntryScattered(unittest.TestCase):
+    """``t3_entries_ambient_transpose`` with no stack: the number at the index and zeros elsewhere, in double precision."""
+    def check(self, xnp):
+        for form, c in (('an array', xnp.asarray(np.pi)), ('a number', np.pi)):
+            with self.subTest(form):
+                factors = bentries.t3_entries_ambient_transpose(tuple(xnp.asarray(k) for k in (1, 2, 3)), (4, 5, 6), c)
+                want = np.zeros((4, 5, 6))
+                want[1, 2, 3] = np.pi
+                np.testing.assert_allclose(np.einsum('ra,rb,rc->abc', *factors), want, rtol=1e-14)
+                self.assertEqual({f.dtype for f in factors}, {np.dtype(np.float64)})
+
+    def test_numpy(self):
+        self.check(np)
+
+    @unittest.skipUnless(common.jax_available, 'jax not available')
+    def test_jax(self):
+        import jax
+        import jax.numpy as jnp
+        self.addCleanup(jax.config.update, 'jax_enable_x64', jax.config.jax_enable_x64)
+        jax.config.update('jax_enable_x64', True)
+        self.check(jnp)
+
+
 class TestTheCorewiseTangent(unittest.TestCase):
     """``t3_*_corewise_tangent`` (P12b): ``J x_dot`` at a point along a stack ``K`` of core directions."""
 

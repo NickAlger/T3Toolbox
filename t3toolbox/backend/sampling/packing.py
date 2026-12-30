@@ -297,9 +297,7 @@ def pack_vectors(
     if s['d'] == 0:
         raise ValueError('pack_vectors: vectors has no mode (an empty %s)' % type(vectors).__name__)
     widths = s['N']
-    if N is None:
-        N = max(widths)
-    N = _read_int(N, 'pack_vectors: N')
+    N = max(widths) if N is None else int(N)
     widest = int(np.argmax(widths))
     if N < widths[widest]:
         raise ValueError('pack_vectors: N = %d is below the width of vectors[%d], %d (N >= max(N_i): padding never '

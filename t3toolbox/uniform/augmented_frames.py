@@ -57,9 +57,9 @@ def augmented_base_point(
             Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',            value='(N[0],...,N[d-1])')
         ],  # rank 0: the zero tensor. Limitation: with a stack, in every element or in none
-        masks:         Union[Annotated[UT3Masks, Spec(limitations='squashed')], None],  # x's; required; None: every slot is real
-        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],         # target: per mode, or (d,)+C
-        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],       # target: per bond, or (d+1,)+C. Limitation: 1 at both ends
+        masks:         Union[Annotated[UT3Masks, Spec(limitations='squashed')], None],         # x's; required; None: every slot is real
+        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # target: one, per mode, or (d,)+C
+        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # target: one, per bond, or (d+1,)+C. Limitation: 1 at both ends
 
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
         seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
@@ -178,8 +178,8 @@ def tangent_align_augmented(
         masks:  Union[Annotated[UT3FrameMasks, Spec(limitations='squashed')], None],  # the frame's; required; None: every slot is real
         split:  Tuple[int, int],  # the pair Na, Rb that augmented_base_point returns
 
-        tucker_ranks:  Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # output: per mode, or (d,)+C;   None: the present ones
-        tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # output: per bond, or (d+1,)+C; None: the present ones
+        tucker_ranks:  Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # output: one, per mode, or (d,)+C;   None: the present ones
+        tt_ranks:      Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # output: one, per bond, or (d+1,)+C; None: the present ones
 
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
         update:   Collection[str] = ('D', 'U', 'L', 'R'),               # as T3Tangent.align_augmented
@@ -274,10 +274,10 @@ def aligned_augmented_frame(
             ],
             None,
         ],  # its masks; required; None: every slot is real
-        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
-        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
-        hint:          Any,                                                        # opaque: handed to `project` unread
-        project:       Callable,                                                   # project(frame, masks, hint) -> a UT3TangentSupercores at frame
+        tucker_ranks:  Union[int, Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')]],  # the target's; one, or per mode
+        tt_ranks:      Union[int, Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')]],    # the target's; one, or per bond, r[0] = r[d] = 1
+        hint:          Any,                                                                    # opaque: handed to `project` unread
+        project:       Callable,                                                               # project(frame, masks, hint) -> a UT3TangentSupercores at frame
         level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared

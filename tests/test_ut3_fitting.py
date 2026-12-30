@@ -15,6 +15,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform as ut3
 import t3toolbox.uniform_tucker_tensor_train as old
 from t3toolbox.backend.base import common
+from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 
 SHAPE, LABELS = (6, 6, 5), (0, 0, 1)
 RANKS = (2, 2, 3), (1, 2, 2, 1)
@@ -90,6 +91,48 @@ class TestLocalModel(unittest.TestCase):
         self.assertIsInstance(model.gradient, ut3.UT3CorewiseCotangentSupercores)
         np.testing.assert_allclose(ut3.pair(model.hessian(v), v, masks), model.quadratic(v), rtol=1e-9)
         self.assertIsInstance(model.base_point[0], ut3.UT3Supercores)
+
+    def test_a_regularizer(self):
+        """``evaluate(p)`` is the model of the misfit plus ``½ λ ‖X + p‖²``, in the norm of the tensors (corewise: of the cores), with a stack and without; at
+        ``p = 0`` it is the objective."""
+        rng, lam = np.random.default_rng(2), 0.3
+        for C in ((), (2,)):
+            np.random.seed(3)
+            x0 = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
+            x0 = t3.TuckerTensorTrain((x0.tucker_cores[0],) * 2 + x0.tucker_cores[2:], x0.tt_cores)          # tied for LABELS
+            x, masks = widths(*ut3.from_t3(x0))
+            batch = fitting.ApplyBatch((), [rng.standard_normal((40, N)) for N in SHAPE], rng.standard_normal((40,) + C)).pack()
+            for which, (_, geom) in GEOMETRIES.items():
+                with self.subTest(which=which, C=C):
+                    plain = fitting.local_model(geom, batch, (x, masks))
+                    model = fitting.local_model(geom, batch, (x, masks), regularizer=IdentityRegularizer(lam))
+                    at = (plain.base_point[0],) if which == 'shared manifold' else ()
+                    p = -0.01 * geom.riesz(*at, plain.gradient, plain.base_point[1])
+                    if 'manifold' in which:
+                        X = x0.to_dense()
+                        norm_sq = lambda T: np.sum(T ** 2, axis=(-3, -2, -1))
+                        before, after = norm_sq(X), norm_sq(X + ut3.tangent_to_dense(p, plain.base_point[1]))
+                    else:                                                                                    # the retraction adds the cores
+                        norm_sq = lambda tree: np.array([sum(np.sum(A ** 2) for A in y.tucker_cores + y.tt_cores) for y in (tree if C else [tree])]).reshape(C)
+                        before, after = norm_sq(x0.unstack()), norm_sq(ut3.to_t3(*plain.retract(p)))
+                    np.testing.assert_allclose(model.objective_value, plain.objective_value + 0.5 * lam * before, rtol=1e-10)
+                    np.testing.assert_allclose(model.evaluate(p), plain.evaluate(p) + 0.5 * lam * after, rtol=1e-10)
+
+    def test_a_sharing_that_groups_nothing(self):
+        """With a label for each mode the model is the unshared one, on each layer."""
+        batch, x0, _ = problem('apply', noise=0.1)
+        x, masks = ut3.from_t3(x0)
+        for layer, base, share, point, data in (('ragged', t3m.MANIFOLD, t3m.shared, x0, batch), ('uniform', ut3.MANIFOLD, ut3.shared, (x, masks), batch.pack()),
+                                                ('old uniform', t3m.MANIFOLD, t3m.shared, old.UniformTuckerTensorTrain.from_t3(x0), batch.pack())):
+            for hessian in ('gauss_newton', 'exact'):
+                with self.subTest(layer=layer, hessian=hessian):
+                    unshared, shared = (fitting.local_model(geometry, data, point, hessian=hessian) for geometry in (base, share(base, 'abc')))
+                    p = base.riesz(unshared.gradient, *((unshared.base_point[1],) if layer == 'uniform' else ()))
+                    pair = (lambda g: ut3.tangent_pair(g, p, unshared.base_point[1])) if layer == 'uniform' else (lambda g: g.pair(p))
+                    for name in ('gn_quadratic', 'quadratic', 'evaluate'):
+                        np.testing.assert_allclose(getattr(shared, name)(p), getattr(unshared, name)(p), rtol=1e-10)
+                    for name in ('gn_hessian', 'hessian'):
+                        np.testing.assert_allclose(pair(getattr(shared, name)(p)), pair(getattr(unshared, name)(p)), rtol=1e-10)
 
     def test_a_given_base_point(self):
         batch, x0, _ = problem('apply')
@@ -204,6 +247,18 @@ class TestOptimizers(unittest.TestCase):
                     (x, masks), own = run(geom, start)
                     np.testing.assert_allclose(own['losses'], stats['losses'], rtol=1e-9)
                     np.testing.assert_allclose(ut3.to_dense(x, masks), y.to_dense(), atol=1e-9)
+
+    def test_the_strength_of_a_regularizer(self):
+        """One number, in any form, also where the fit is compiled; anything with an axis is refused by name."""
+        batch, x0, _ = problem('apply')
+        forms = [0.5, np.float64(0.5), np.array(0.5)] + ([common.to_jax(np.array(0.5))] if common.jax_available else [])
+        for form in forms:
+            self.assertEqual(IdentityRegularizer(form), IdentityRegularizer(0.5))
+            self.assertEqual(hash(IdentityRegularizer(form)), hash(IdentityRegularizer(0.5)))
+        optimizers.newton_cg(t3m.MANIFOLD, batch, x0, regularizer=IdentityRegularizer(np.array(0.5)), max_newton=1, use_jit=True)
+        for bad in ([0.5], np.array([0.5]), np.array([0.5, 0.5])):
+            with self.subTest(repr(bad)), self.assertRaisesRegex(TypeError, 'IdentityRegularizer: strength'):
+                IdentityRegularizer(bad)
 
     def test_ranks_that_are_not_minimal(self):
         """Such a start is reduced, in arrays of the same widths."""

@@ -62,6 +62,8 @@ def augmentations(rng):
     yield ('two stack axes, one set of ranks', *random_t3(rng, SHAPE, (2, 3), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1])), (3, 2, 3), (1, 3, 3, 1))
     yield ('TT ranks for each element, Tucker ranks for all', *random_t3(rng, (4, 5, 6, 4), (2,), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 2, 1])),
            (3, 3, 3, 3), np.array([[1, 1], [3, 3], [3, 4], [3, 3], [1, 1]]))
+    yield ('one Tucker rank for all', *random_t3(rng, SHAPE, (2,), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1])), 3, (1, 3, 3, 1))
+    yield ('one rank for all', *random_t3(rng, (5,), (2,), tucker_ranks=1, legs=(1, 1)), 1, 1)
     yield ('ranks of x not minimal', *random_t3(rng, SHAPE, n=6, tucker_ranks=np.array([5, 3, 3]), tt_ranks=np.array([1, 4, 3, 1])), (4, 4, 4), (1, 4, 4, 1))
     x, masks = random_t3(rng, SHAPE, **STACKED, junk=0.0)
     yield ('cores of zeros', ut3.UT3Supercores(*(0.0 * A for A in x.supercores), SHAPE), masks, *LARGER)

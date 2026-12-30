@@ -1382,8 +1382,9 @@ def ufv_aligned_augmented_frame(
     match_types(ufv_aligned_augmented_frame, locals(), notes={'old_frame': _NO_STACK_NOTES['old_frame']})
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
-        if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
+        if value < 0:
             raise ValueError('%s must be a non-negative int, got %r' % (name, value))
+    max_passes, oversampled_passes, oversampling = int(max_passes), int(oversampled_passes), int(oversampling)
     jitted = bool(use_jit) and jax_or_warn('use_jit=True')      # no jax: a warning, then eager on numpy
     if jitted:                                                  # asking for jit opts into jax: the old frame's
         old_frame = tuple(tree_to_jax(a) for a in old_frame)    #   supercores
