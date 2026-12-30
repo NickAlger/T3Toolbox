@@ -248,9 +248,10 @@ class UT3FrameSupercores(common.ExplicitEquality):
 
     @staticmethod
     def concatenate(
-            pieces: Sequence['UT3FrameSupercores'],  # in order, with one stack
-    ) -> 'UT3FrameSupercores':                       # the joined frame, at the largest widths of the pieces
-        """The pieces joined end to end, padded to their largest widths; the inverse of :py:meth:`segment`, which has an example.
+            pieces: Sequence['UT3FrameSupercores'],  # in order, with one stack and one nD, nU, rL, rR, N
+    ) -> 'UT3FrameSupercores':                       # the joined frame
+        """The pieces joined end to end; the inverse of :py:meth:`segment`, which has an example. The pieces are stored at one set of widths, or the join
+        is refused, ``ValueError``; :py:meth:`widened` widens them first.
 
         At a seam slot ``k`` of one piece meets slot ``k`` of the next, so the same slots must be real in both. The arrays cannot tell;
         :py:meth:`UT3FrameMasks.concatenate <t3toolbox.uniform.masks.UT3FrameMasks.concatenate>`, which gives the masks of the result,
@@ -258,6 +259,38 @@ class UT3FrameSupercores(common.ExplicitEquality):
         pieces = _pieces(UT3FrameSupercores, pieces, 'UT3FrameSupercores.concatenate')
         return UT3FrameSupercores(*ufv_operations.ufv_concatenate([f.supercores for f in pieces], 'UT3FrameSupercores.concatenate'),
                                   tuple(N_i for f in pieces for N_i in f.shape))
+
+    def widened(
+            self,
+            nD:  Optional[int] = None,  # the padded down width of the result,  at least the present one (None: the present one)
+            nU:  Optional[int] = None,  # the padded up width of the result,    at least the present one (None: the present one)
+            rL:  Optional[int] = None,  # the padded left width of the result,  at least the present one (None: the present one)
+            rR:  Optional[int] = None,  # the padded right width of the result, at least the present one (None: the present one)
+            N:   Optional[int] = None,  # the padded mode size of the result,   at least the present one (None: the present one)
+    ) -> Annotated[
+        'UT3FrameSupercores',
+        Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, M)',      real='(mmD[i], N[i])'),
+        Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='shape',                 value='(N[0],...,N[d-1])')
+    ]:  # mD = nD, mU = nU, sL = rL, sR = rR, M = N, the widths asked for; orthonormal if self is, on the slots of the masks widened with it
+        """The same frame at larger padded widths; ``None`` keeps a width. The ranks and the ``shape`` stay. Its masks are
+        ``masks.widened(nD, nU, rL, rR)``. Frames of different widths can be stacked or joined once all have the largest ones.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> frame, masks = ut3.random_orthogonal_frame((5, 6, 7), (2, 3, 2), (1, 2, 3, 1))
+        >>> wide, wide_masks = frame.widened(nD=4, rL=6, N=8), masks.widened(nD=4, rL=6)
+        >>> print(wide)
+        UT3FrameSupercores(shape=(5, 6, 7), N=8, nD=4, nU=3, rL=6, rR=3)
+        >>> print(ut3.frame_is_orthogonal(wide, wide_masks))
+        True
+        """
+        return UT3FrameSupercores(*ufv_operations.ufv_widened(self.supercores, nD, nU, rL, rR, N), self.shape)
 
     def unstack(self):  # a nested tuple shaped like C of UT3FrameSupercores without a stack
         """The frames of the stack ``C``, in a nested tuple of its shape. Their masks are ``masks.unstack()``."""
@@ -344,9 +377,10 @@ class _AtFrame(common.ExplicitEquality):
     @classmethod
     def concatenate(
             cls,
-            pieces: Sequence,  # of this class, in order, with one stack
-    ) -> '_AtFrame':  # of this class, at the largest widths of the pieces
-        """The pieces joined end to end, padded to their largest widths; the inverse of :py:meth:`segment`. The masks are joined with
+            pieces: Sequence,  # of this class, in order, with one stack and one nD, nU, rL, rR, N
+    ) -> '_AtFrame':  # of this class
+        """The pieces joined end to end; the inverse of ``segment``. The pieces are stored at one set of widths, or the join is refused,
+        ``ValueError``; ``widened`` widens them first. The masks are joined with
         :py:meth:`UT3FrameMasks.concatenate <t3toolbox.uniform.masks.UT3FrameMasks.concatenate>`, which raises if the pieces do not fit.
 
         Vectors that were gauged as pieces are in general not gauged once joined, and pieces of different points in general do not join to a
@@ -531,6 +565,40 @@ class _Coordinates(_AtFrame):
         frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop, type(self).__name__ + '.segment')
         return type(self)(UT3FrameSupercores(*frame, self.shape[start:stop]), pair)
 
+    def widened(
+            self,
+            nD:  Optional[int] = None,  # the padded down width of the result,  at least the present one (None: the present one)
+            nU:  Optional[int] = None,  # the padded up width of the result,    at least the present one (None: the present one)
+            rL:  Optional[int] = None,  # the padded left width of the result,  at least the present one (None: the present one)
+            rR:  Optional[int] = None,  # the padded right width of the result, at least the present one (None: the present one)
+            N:   Optional[int] = None,  # the padded mode size of the result,   at least the present one (None: the present one)
+    ) -> Annotated[
+        '_Coordinates',
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(mD, M)',      real='(mmD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
+        Spec(name='coordinates.V',               shape='(d,)+K+C+(mU, M)',      real='(mmU[i], N[i])'),
+        Spec(name='coordinates.H',               shape='(d,)+K+C+(sL, mD, sR)', real='(msL[i], mmD[i], msR[i+1])')
+    ]:  # of this class; mD = nD, mU = nU, sL = rL, sR = rR, M = N, the widths asked for
+        """The same at larger padded widths, the frame's and with them the coordinates'; ``None`` keeps a width. The masks are
+        ``masks.widened(nD, nU, rL, rR)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+        >>> v = ut3.MANIFOLD.randn(p.frame, masks, (4,))                   # K = (4,)
+        >>> w, w_masks = v.widened(nU=4, rR=5, N=9), masks.widened(nU=4, rR=5)
+        >>> print(v.tt_coordinates.shape, w.tt_coordinates.shape, np.allclose(ut3.tangent_to_dense(w, w_masks), ut3.tangent_to_dense(v, masks)))
+        (3, 4, 2, 3, 2) (3, 4, 2, 3, 5) True
+        """
+        frame, pair = utv_operations.utv_widened(self.frame.supercores, self._pair, nD, nU, rL, rR, N)
+        return type(self)(UT3FrameSupercores(*frame, self.shape), pair)
+
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class UT3BasePointSupercores(_AtFrame):
@@ -632,6 +700,40 @@ class UT3BasePointSupercores(_AtFrame):
         ``masks.segment(start, stop)``. The boundary legs are the bonds that were cut, so the tensor of the piece is read with them open."""
         frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop, type(self).__name__ + '.segment')
         return type(self)(UT3FrameSupercores(*frame, self.shape[start:stop]), pair)
+
+    def widened(
+            self,
+            nD:  Optional[int] = None,  # the padded down width of the result,  at least the present one (None: the present one)
+            nU:  Optional[int] = None,  # the padded up width of the result,    at least the present one (None: the present one)
+            rL:  Optional[int] = None,  # the padded left width of the result,  at least the present one (None: the present one)
+            rR:  Optional[int] = None,  # the padded right width of the result, at least the present one (None: the present one)
+            N:   Optional[int] = None,  # the padded mode size of the result,   at least the present one (None: the present one)
+    ) -> Annotated[
+        'UT3BasePointSupercores',
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(mD, M)',      real='(mmD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)', real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
+        Spec(name='centers.Vc',                  shape='(d,)+C+(mU, M)',      real='(mmU[i], N[i])'),
+        Spec(name='centers.Hc',                  shape='(d,)+C+(sL, mD, sR)', real='(msL[i], mmD[i], msR[i+1])')
+    ]:  # mD = nD, mU = nU, sL = rL, sR = rR, M = N, the widths asked for
+        """The same point at larger padded widths, the frame's and with them the centers'; ``None`` keeps a width. The masks are
+        ``masks.widened(nD, nU, rL, rR)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        >>> p, masks = ut3.MANIFOLD.base_point(x, x_masks)
+        >>> q, q_masks = p.widened(nD=4, rL=3), masks.widened(nD=4, rL=3)
+        >>> print(np.allclose(ut3.to_dense(*ut3.base_point_to_ut3(q, q_masks)), ut3.to_dense(x, x_masks)))
+        True
+        """
+        frame, pair = utv_operations.utv_widened(self.frame.supercores, self._pair, nD, nU, rL, rR, N)
+        return type(self)(UT3FrameSupercores(*frame, self.shape), pair)
 
     def as_tangent(
             self: Annotated['UT3BasePointSupercores', Spec(frame='F')],

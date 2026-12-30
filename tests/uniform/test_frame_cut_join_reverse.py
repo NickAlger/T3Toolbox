@@ -27,8 +27,9 @@ POINT, VECTOR, COVECTOR = AT_A_FRAME = (ut3.UT3BasePointSupercores, ut3.UT3Tange
 
 STACKS = [((), ()), ((), (4, 2)), ((2, 3), ()), ((2, 3), (4, 2))]               # C and K; a point has no K
 
-FRAME_PIECES = [dict(), dict(stack=(2, 3)), dict(empty_bond=True)]              # for fitting_pieces
-PIECES = [(dict(), ()), (dict(), (4, 2)), (dict(stack=(2, 3)), ()), (dict(stack=(2, 3)), (4, 2)), (dict(empty_bond=True), ())]     # and K
+FRAME_PIECES = [dict(), dict(stack=(2, 3)), dict(empty_bond=True), dict(stack=(2,), own_widths=True)]              # for fitting_pieces
+PIECES = [(dict(), ()), (dict(), (4, 2)), (dict(stack=(2, 3)), ()), (dict(stack=(2, 3)), (4, 2)), (dict(empty_bond=True), ()),
+          (dict(stack=(2,), own_widths=True), (3,))]                             # and K
 
 SLICES = [  # start, stop, and the modes first <= i < last that they mean in a chain of four
     (None, None, 0, 4),
@@ -86,14 +87,15 @@ def piece_masks(masks, first, last):
 
 
 WHOLE_SHAPE = (4, 5, 3, 6, 2)                       # of three pieces joined, with the modes 0, then 1 and 2, then 3 and 4
+WIDTHS = dict(nD=6, nU=5, rL=6, rR=7)                # of its edges
 
 
-def fitting_pieces(rng, stack=(), empty_bond=False):
-    """Three frames that fit end to end: ``(frames, their masks, the masks of the whole chain)``.
+def fitting_pieces(rng, stack=(), empty_bond=False, own_widths=False):
+    """Three frames that fit end to end: ``(frames, their masks, the masks of the whole chain)``, at the widths ``WIDTHS``.
 
     The masks of the whole are drawn first, and a piece has its rows of them, so the two bonds where pieces meet, 1 and 3, are the same on both sides. The
-    middle piece is the widest: it has two slots more on every edge, and the last of them is real on the edges that it does not share. ``empty_bond``: left
-    bond 1 has no real slot."""
+    last slot is real on the edges that the middle piece does not share, and the last two are padding on every other. ``own_widths``: the first and the last
+    piece are stored without those two. ``empty_bond``: left bond 1 has no real slot."""
     def edges(count, width, of_the_middle):
         rows = np.concatenate([random_masks(rng, count, stack, width), np.zeros((count,) + stack + (2,), dtype=bool)], axis=-1)
         rows[of_the_middle, ..., -1] = True
@@ -103,10 +105,25 @@ def fitting_pieces(rng, stack=(), empty_bond=False):
         mL[1] = False
     whole = ut3.UT3FrameMasks(mD, mU, mL, mR)
     x_masks, y_masks, z_masks = piece_masks(whole, 0, 1), piece_masks(whole, 1, 3), piece_masks(whole, 3, 5)
-    x_masks, z_masks = (ut3.UT3FrameMasks(*(m[..., :-2] for m in masks.data)) for masks in (x_masks, z_masks))
-    x, y, z = (random_frame(rng, WHOLE_SHAPE[first:last], N=N, masks=masks)[0]
+    if own_widths:
+        x_masks, z_masks = (ut3.UT3FrameMasks(*(m[..., :-2] for m in masks.data)) for masks in (x_masks, z_masks))
+    x, y, z = (random_frame(rng, WHOLE_SHAPE[first:last], N=N if own_widths else 8, masks=masks)[0]
                for first, last, N, masks in [(0, 1, 5, x_masks), (1, 3, 8, y_masks), (3, 5, 7, z_masks)])
     return [x, y, z], [x_masks, y_masks, z_masks], whole
+
+
+def one_wider(rng, K=(), cls=ut3.UT3TangentSupercores):
+    """For each width of a frame, its name and two pieces of a chain that differ in that width alone: ``(name, vectors, masks)``. The bonds where they meet have
+    the same real slots."""
+    base = dict(nD=4, nU=3, rL=5, rR=6)
+    _, whole = random_frame(rng, WHOLE_SHAPE, **base)
+    for k, name in enumerate([*base, 'N']):
+        rows = [m.copy() for m in piece_masks(whole, 2, 5).data]
+        if name != 'N':
+            rows[k] = np.pad(rows[k], [(0, 0)] * (rows[k].ndim - 1) + [(0, 1)])
+        masks = [piece_masks(whole, 0, 2), ut3.UT3FrameMasks(*rows)]
+        frames = [random_frame(rng, WHOLE_SHAPE[:2], N=7, masks=masks[0])[0], random_frame(rng, WHOLE_SHAPE[2:], N=8 if name == 'N' else 7, masks=masks[1])[0]]
+        yield name, [random_tangent(rng, f, m, K, cls=cls) for f, m in zip(frames, masks)], masks
 
 
 # --------------------------------------------------------------------------------------------------
@@ -155,10 +172,11 @@ class TestFrameConcatenate(unittest.TestCase):
         self.rng = np.random.default_rng(2)
 
     def test_definition(self):
-        """The cores of the pieces, one piece after the other, at the largest widths among them."""
+        """The cores of the pieces, one piece after the other: for pieces stored at one set of widths, and for pieces of different widths that are widened
+        first."""
         for options in FRAME_PIECES:
             frames, masks, whole_masks = fitting_pieces(self.rng, **options)
-            whole = ut3.UT3FrameSupercores.concatenate(frames)
+            whole = ut3.UT3FrameSupercores.concatenate([f.widened(**WIDTHS, N=8) for f in frames] if 'own_widths' in options else frames)
             self.assertEqual(whole.shape, WHOLE_SHAPE)
             self.assertEqual(widths(whole), widths(frames[1]))
             for c in np.ndindex(*whole.stack_shape):
@@ -181,6 +199,12 @@ class TestFrameConcatenate(unittest.TestCase):
             ut3.UT3FrameSupercores.concatenate([frame, other])
         with self.assertRaisesRegex(TypeError, 'concatenate'):
             ut3.UT3FrameSupercores.concatenate([frame, masks])
+
+    def test_refuses_different_widths(self):
+        """A piece that is wider in one of the five widths alone: that width is named."""
+        for name, (v, w), _ in one_wider(self.rng):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, r'UT3FrameSupercores.concatenate.*\b%s = .*widened' % name):
+                ut3.UT3FrameSupercores.concatenate([v.frame, w.frame])
 
     def test_refuses_pieces_that_are_not_a_flat_sequence(self):
         """A nested tuple of pieces, a generator, and a piece by itself."""
@@ -229,11 +253,12 @@ class TestMasksConcatenate(unittest.TestCase):
         self.rng = np.random.default_rng(5)
 
     def test_definition(self):
-        """The edges of the pieces in order, at the largest widths among them; the left and the right bond where two pieces meet count once."""
+        """The edges of the pieces in order, the left and the right bond where two pieces meet once: for pieces stored at one set of widths, and for pieces of
+        different widths that are widened first."""
         for options in FRAME_PIECES:
             _, masks, whole_masks = fitting_pieces(self.rng, **options)
             with self.subTest(**options):
-                assert_same_masks(ut3.UT3FrameMasks.concatenate(masks), whole_masks)
+                assert_same_masks(ut3.UT3FrameMasks.concatenate([m.widened(**WIDTHS) for m in masks] if 'own_widths' in options else masks), whole_masks)
 
     def test_one_piece(self):
         """One piece is the whole chain."""
@@ -242,14 +267,14 @@ class TestMasksConcatenate(unittest.TestCase):
 
     def test_refuses_bonds_with_different_real_slots(self):
         """Where two pieces meet, slot k is joined with slot k, on the left bond and on the right one. So they do not fit if as many slots are real but others, if
-        one has more, or if a slot past the width of the other is real: on either bond, where either pair of pieces meets, in the second of two stack elements
+        one has more, or if a slot is real that the other did not store before it was widened: on either bond, where either pair of pieces meets, in the second of two stack elements
         alone."""
         changes = {
             'other slots':           lambda slots: np.roll(slots, 1),
             'one more slot':         lambda slots: slots | (np.arange(slots.size) == np.argmin(slots)),
-            'a slot past the width': lambda slots: slots | (np.arange(slots.size) == slots.size - 1),
+            'a slot that was not stored': lambda slots: slots | (np.arange(slots.size) == slots.size - 1),
         }
-        _, (x, y, z), _ = fitting_pieces(self.rng, (2,))
+        x, y, z = (m.widened(**WIDTHS) for m in fitting_pieces(self.rng, (2,), own_widths=True)[1])
         for name, change in changes.items():
             for side in ('left', 'right'):
                 for end in (0, -1):
@@ -269,6 +294,13 @@ class TestMasksConcatenate(unittest.TestCase):
             ut3.UT3FrameMasks.concatenate([piece_masks(masks, 0, 1), piece_masks(twice, 1, 3)])
         with self.assertRaisesRegex(TypeError, 'concatenate'):
             ut3.UT3FrameMasks.concatenate([masks, frame])
+
+    def test_refuses_different_widths(self):
+        """A piece that is wider in one of the four widths alone, although the bonds that meet have the same real slots: that width is named."""
+        for name, _, masks in one_wider(self.rng):
+            if name != 'N':                                                     # the modes have no mask
+                with self.subTest(name), self.assertRaisesRegex(ValueError, r'UT3FrameMasks.concatenate.*\b%s = .*widened' % name):
+                    ut3.UT3FrameMasks.concatenate(masks)
 
     def test_refuses_pieces_that_are_not_a_flat_sequence(self):
         """A nested tuple of pieces, a generator, and a piece by itself."""
@@ -356,12 +388,13 @@ class TestAtAFrameConcatenate(unittest.TestCase):
         self.rng = np.random.default_rng(8)
 
     def test_definition(self):
-        """At the joined frame, the V and H of the pieces, one piece after the other."""
+        """At the joined frame, the V and H of the pieces, one piece after the other: for pieces stored at one set of widths, and for pieces of different widths
+        that are widened first."""
         for cls in AT_A_FRAME:
             for options, K in PIECES:
                 frames, masks, whole_masks = fitting_pieces(self.rng, **options)
                 pieces = [random_tangent(self.rng, f, m, () if cls is POINT else K, cls=cls) for f, m in zip(frames, masks)]
-                whole = cls.concatenate(pieces)
+                whole = cls.concatenate([p.widened(**WIDTHS, N=8) for p in pieces] if 'own_widths' in options else pieces)
                 self.assertIs(type(whole), cls)
                 self.assertEqual(whole.shape, WHOLE_SHAPE)
                 self.assertEqual(widths(whole.frame), widths(frames[1]))
@@ -415,6 +448,13 @@ class TestAtAFrameConcatenate(unittest.TestCase):
             v = random_tangent(self.rng, frame, masks, cls=cls)
             for name, pieces in [('nested', ((v,), v)), ('generator', (piece for piece in (v, v))), ('one piece', v)]:
                 with self.subTest(cls.__name__, given=name), self.assertRaisesRegex(TypeError, cls.__name__ + '.concatenate'):
+                    cls.concatenate(pieces)
+
+    def test_refuses_different_widths(self):
+        """A piece at a frame that is wider in one of the five widths alone: that width is named."""
+        for cls in AT_A_FRAME:
+            for name, pieces, _ in one_wider(self.rng, () if cls is POINT else (2,), cls):
+                with self.subTest(cls.__name__, wider=name), self.assertRaisesRegex(ValueError, cls.__name__ + r'.concatenate.*\b%s = .*widened' % name):
                     cls.concatenate(pieces)
 
     def test_refuses_two_stacks_of_vectors(self):

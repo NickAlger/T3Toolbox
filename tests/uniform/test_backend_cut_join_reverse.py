@@ -155,7 +155,7 @@ class TestUt3Concatenate(unittest.TestCase):
         x, _ = random_t3(self.rng, N=7, n=4, r=5)
         with self.assertRaisesRegex(ValueError, 'ut3_concatenate'):
             ut3_concatenate([])
-        for word, options in [('stack', dict(stack=(2,))), ('width', dict(N=8)), ('width', dict(n=5)), ('width', dict(r=6))]:
+        for word, options in [('stack', dict(stack=(2,))), (r'\bN = .*ut3_widened', dict(N=8)), (r'\bn = .*ut3_widened', dict(n=5)), (r'\br = .*ut3_widened', dict(r=6))]:
             y, _ = random_t3(self.rng, **{**dict(N=7, n=4, r=5), **options})
             with self.subTest(**options), self.assertRaisesRegex(ValueError, 'ut3_concatenate.*' + word):
                 ut3_concatenate([x.supercores, y.supercores])
@@ -224,7 +224,7 @@ class TestUt3ConcatenateMasks(unittest.TestCase):
         _, masks = random_t3(self.rng, n=4, r=5)
         with self.assertRaisesRegex(ValueError, 'ut3_concatenate_masks'):
             ut3_concatenate_masks([])
-        for word, options in [('stack', dict(stack=(2,))), ('width', dict(n=5)), ('width', dict(r=6))]:
+        for word, options in [('stack', dict(stack=(2,))), (r'\bn = .*ut3_widened_masks', dict(n=5)), (r'\br = .*ut3_widened_masks', dict(r=6))]:
             _, other = random_t3(self.rng, legs=(masks.tt_edge_mask[-1], 3), **{**dict(n=4, r=5), **options})
             with self.subTest(**options), self.assertRaisesRegex(ValueError, 'ut3_concatenate_masks.*' + word):
                 ut3_concatenate_masks([masks.data, other.data])

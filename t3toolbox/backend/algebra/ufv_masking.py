@@ -30,6 +30,7 @@ __all__ = [
     'ufv_squash_tails_masks',
     'ufv_segment_masks',
     'ufv_concatenate_masks',
+    'ufv_widened_masks',
     'ufv_unstack_masks',
     'ufv_stack_masks',
 ]
@@ -400,29 +401,70 @@ def ufv_segment_masks(
     return down[i:j], up[i:j], left[i:j + 1], right[i:j + 1]
 
 
+def ufv_widened_masks(
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        nD:  Optional[int] = None,  # the down width of the result,  at least the present one (None: the present one)
+        nU:  Optional[int] = None,  # the up width of the result,    at least the present one (None: the present one)
+        rL:  Optional[int] = None,  # the left width of the result,  at least the present one (None: the present one)
+        rR:  Optional[int] = None,  # the right width of the result, at least the present one (None: the present one)
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')],
+    ],
+    Spec(properties='squashed if frame_masks, prefix masks if frame_masks')
+]:  # mD = nD, mU = nU, sL = rL, sR = rR, the widths that are asked for; the same real slots
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_widened`: the new slots of every edge are not real. The modes have no mask,
+    so there is no width ``N`` here.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+    >>> masks = ufv_masking.ufv_make_frame_masks([2, 1], [1, 2], [1, 2, 1], [1, 2, 1], 2, 2, 2, 2)
+    >>> down, up, left, right = ufv_masking.ufv_widened_masks(masks, rL=4)
+    >>> print(left.astype(int).tolist(), right.shape)
+    [[1, 0, 0, 0], [1, 1, 0, 0], [1, 0, 0, 0]] (3, 2)
+    """
+    match_types(ufv_widened_masks, locals())
+    down, up, left, right = frame_masks
+    widths = ut3_masking._wider('ufv_widened_masks', nD=(nD, down.shape[-1]), nU=(nU, up.shape[-1]), rL=(rL, left.shape[-1]), rR=(rR, right.shape[-1]))
+    xnp = mask_numpy(frame_masks)
+    return tuple(xnp.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, width - m.shape[-1]),)) for m, width in zip(frame_masks, widths))
+
+
 def ufv_concatenate_masks(
-        pieces: Sequence[Tuple[NDArray, NDArray, NDArray, NDArray]],  # the frame masks of the pieces, in order, with one stack C; seam masks
-                                                                      #   equal slot by slot
+        pieces: Sequence[Tuple[NDArray, NDArray, NDArray, NDArray]],  # the frame masks of the pieces, in order, with one stack C and one
+                                                                      #   nD, nU, rL, rR; seam masks equal slot by slot
         who:     Optional[str] = None,                                # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
     Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
     Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
     Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-]:  # at the largest widths of the pieces
+]:  # the masks of the joined frame
     """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_concatenate`.
 
     The join contracts slot with slot, so at each seam the last left and right masks of one piece must equal the first ones of the
-    next, slot by slot; otherwise ``ValueError``. A slot that a narrower piece does not store is not real."""
+    next, slot by slot; otherwise ``ValueError``. The pieces are stored at one set of widths, or the join is refused;
+    :py:func:`ufv_widened_masks` widens them first."""
     who = who or 'ufv_concatenate_masks'
     if len(pieces) < 1:
         raise ValueError('%s needs at least one piece; got none' % who)
     stacks = {match_types(who, **{'pieces[%d]' % k: (m, UNIFORM_FRAME_MASKS)})['C'] for k, m in enumerate(pieces)}
     if len(stacks) > 1:
         raise ValueError('%s: the pieces have different stacks C %s' % (who, sorted(stacks)))
+    down, up, left, right = zip(*pieces)
+    nD, nU, rL, rR = ([m.shape[-1] for m in family] for family in (down, up, left, right))
+    ut3_masking._require_one_width(who, 'ufv_widened_masks, or masks.widened(nD=, nU=, rL=, rR=)', nD=nD, nU=nU, rL=rL, rR=rR)
     xnp = mask_numpy(pieces)
-    down, up, left, right = ([xnp.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, max(o.shape[-1] for o in family) - m.shape[-1]),)) for m in family]
-                             for family in zip(*pieces))
     return (xnp.concatenate(down, axis=0), xnp.concatenate(up, axis=0),
             ut3_masking._join_bond_masks(left, ('left mask', 'left mask'), who),
             ut3_masking._join_bond_masks(right, ('right mask', 'right mask'), who))

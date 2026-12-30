@@ -246,16 +246,16 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
 
     @staticmethod
     def concatenate(
-            pieces: Sequence['UT3Masks'],  # in order, with one stack
+            pieces: Sequence['UT3Masks'],  # in order, with one stack and one n, r
     ) -> 'UT3Masks':
-        """The masks of the pieces joined, at the largest widths among them.
+        """The masks of the pieces joined. The pieces are stored at one set of widths ``n``, ``r``, or the join is refused, ``ValueError``;
+        :py:meth:`widened` widens them first.
 
         Where two pieces meet, slot ``k`` of one leg is joined with slot ``k`` of the other. So the two legs must have the same real slots, and not only the
         same number of them; ``ValueError`` otherwise.
         """
         pieces = _pieces(UT3Masks, pieces, 'UT3Masks.concatenate')
-        n, r = (max(getattr(m, width) for m in pieces) for width in ('n', 'r'))
-        return UT3Masks(*ut3_masking.ut3_concatenate_masks([m.widened(n=n, r=r).data for m in pieces], 'UT3Masks.concatenate'))
+        return UT3Masks(*ut3_masking.ut3_concatenate_masks([m.data for m in pieces], 'UT3Masks.concatenate'))
 
     def widened(
             self,
@@ -456,9 +456,10 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     @staticmethod
     def concatenate(
-            pieces: Sequence['UT3FrameMasks'],  # in order, with one stack
+            pieces: Sequence['UT3FrameMasks'],  # in order, with one stack and one nD, nU, rL, rR
     ) -> 'UT3FrameMasks':
-        """The masks of pieces joined end to end, at their largest widths.
+        """The masks of pieces joined end to end. The pieces are stored at one set of widths ``nD, nU, rL, rR``, or the join is refused, ``ValueError``;
+        :py:meth:`widened` widens them first.
 
         At a seam slot ``k`` of one piece meets slot ``k`` of the next, so the same slots must be real in both; otherwise ``ValueError``. The number
         of them is not enough: ``[1, 0, 1]`` does not fit ``[1, 1, 0]``.
@@ -479,6 +480,35 @@ class UT3FrameMasks(common.ValueHashedMasks):
         """
         pieces = _pieces(UT3FrameMasks, pieces, 'UT3FrameMasks.concatenate')
         return UT3FrameMasks(*ufv_masking.ufv_concatenate_masks([m.data for m in pieces], 'UT3FrameMasks.concatenate'))
+
+    def widened(
+            self,
+            nD:  Optional[int] = None,  # the padded down width of the result,  at least the present one (None: the present one)
+            nU:  Optional[int] = None,  # the padded up width of the result,    at least the present one (None: the present one)
+            rL:  Optional[int] = None,  # the padded left width of the result,  at least the present one (None: the present one)
+            rR:  Optional[int] = None,  # the padded right width of the result, at least the present one (None: the present one)
+    ) -> Annotated[
+        'UT3FrameMasks',
+        Spec(properties='squashed if self, prefix masks if self'),
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(sR,)', value='msR')
+    ]:  # mD = nD, mU = nU, sL = rL, sR = rR, the widths asked for; the same real slots
+        """The masks of ``frame.widened(nD, nU, rL, rR)``, and of what stands at the frame: the new slots come last and are not real. ``None`` keeps a
+        width. The modes have no mask, so there is no ``N`` here.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> frame, masks = ut3.random_orthogonal_frame((5, 6, 7), (2, 3, 2), (1, 2, 3, 1))
+        >>> wide = masks.widened(rL=6)
+        >>> print(masks.frame_left_mask.shape, wide.frame_left_mask.shape, wide.left_ranks)
+        (4, 3) (4, 6) [1 2 3 1]
+        """
+        return UT3FrameMasks(*ufv_masking.ufv_widened_masks(self.data, nD, nU, rL, rR))
 
     def unstack(self):  # a nested tuple shaped like C of UT3FrameMasks without a stack
         """The masks of the elements of ``frame.unstack()``: a nested tuple of the shape of the stack ``C``."""

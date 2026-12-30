@@ -414,6 +414,19 @@ class TestDispatch(unittest.TestCase):
                 self.assert_jit_jax(lambda a: t3m.MANIFOLD.norm(a), u)
                 self.assert_jit_jax(lambda a: a.allclose(a), u)
 
+    def test_jit_widened_frames_and_vectors(self):
+        """The uniform frame, vectors at it and a point widened, under ``jit``: the functions of the arrays, and the methods, which call them."""
+        import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+        import t3toolbox.backend.algebra.utv_operations as utv_operations
+        import t3toolbox.uniform as ut3_new
+        p, _ = ut3_new.MANIFOLD.base_point(*ut3_new.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,), use_jax=True))
+        v = ut3_new.UT3TangentSupercores(p.frame, tuple(jnp.stack([A, A], axis=1) for A in p.centers))                 # K = (2,)
+        self.assert_jit_jax(lambda f: ufv_operations.ufv_widened(f, 4, 5, 6, 7, 8), p.frame.supercores)
+        self.assert_jit_jax(lambda f, c: utv_operations.utv_widened(f, c, 4, 5, 6, 7, 8), v.frame.supercores, v.coordinates)
+        for x in (p.frame, p, v):
+            with self.subTest(type(x).__name__):
+                self.assert_jit_jax(lambda y: y.widened(4, 5, 6, 7, 8), x)
+
     # ---------------------------------------------------- jit bucket: symmetric probe derivatives
     def test_jit_the_interpreter_on_multi_group_strings(self):
         # the grouped-einsum interpreter directly: ndim solve + expansion at trace time (static string/lens); a
@@ -787,7 +800,7 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.algebra.ut3_operations as uo
         n, r, shape = self.ux.n + 1, self.ux.r + 2, self.ux.shape
         numpy_cores = ut3.UniformTuckerTensorTrain.from_t3(self.x_np).supercores
-        for name, fn in {'reverse': uo.ut3_reverse, 'segment': lambda x: uo.ut3_segment(x, 1, 3), 'widened': lambda x: uo.ut3_widened(x, n, r),
+        for name, fn in {'reverse': uo.ut3_reverse, 'segment': lambda x: uo.ut3_segment(x, 1, 3), 'widened': lambda x: uo.ut3_widened(x, n, r, max(shape) + 1),
                          'concatenate': lambda x: uo.ut3_concatenate([x, x]), 'stack': lambda x: uo.ut3_stack((x, x)),
                          'unstack': lambda x: uo.ut3_unstack(uo.ut3_stack((x, x))),
                          'to_dense': lambda x: uc.ut3_to_dense(x, shape, 'open'), 'direct_sum': lambda x: ul.ut3_direct_sum(x, x),

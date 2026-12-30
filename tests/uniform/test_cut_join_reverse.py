@@ -58,17 +58,20 @@ def random_orthogonal(rng, toward):
     return orthogonal_t3(x, masks, toward), masks
 
 
-def fitting_pieces(rng, stack=(), seam_rank=None):
-    """Three pieces ``(xs, masks)`` of 2, 1 and 2 modes, whose legs have the same real slots where they meet: as many as ``seam_rank``, or 1 to 3 at random.
-    The piece in the middle has the largest ``N``, ``n`` and ``r``."""
+ONE_WIDTH = [dict(n=5, r=6, N=8)] * 3
+OWN_WIDTHS = [dict(n=3, r=4, N=5), dict(n=5, r=6, N=8), dict(n=4, r=5, N=7)]
+
+
+def fitting_pieces(rng, stack=(), seam_rank=None, widths=ONE_WIDTH):
+    """Three pieces ``(xs, masks)`` of 2, 1 and 2 modes, whose legs have the same real slots where they meet: as many as ``seam_rank``, or 1 to 3 at random."""
     left, right = rng.integers(1, 4, (2,) + stack) if seam_rank is None else (seam_rank, seam_rank)
-    x, x_masks = random_t3(rng, (4, 5), stack, n=3, r=4, legs=(2, left))
-    z, z_masks = random_t3(rng, (6, 2), stack, n=4, r=5, legs=(right, 3))
-    y, y_masks = random_t3(rng, (3,), stack, n=5, r=6, N=8, legs=(x_masks.tt_edge_mask[-1], z_masks.tt_edge_mask[0]))
+    x, x_masks = random_t3(rng, (4, 5), stack, legs=(2, left), **widths[0])
+    z, z_masks = random_t3(rng, (6, 2), stack, legs=(right, 3), **widths[2])
+    y, y_masks = random_t3(rng, (3,), stack, legs=(x_masks.tt_edge_mask[-1], z_masks.tt_edge_mask[0]), **widths[1])
     return [x, y, z], [x_masks, y_masks, z_masks]
 
 
-def joined(masks, n, r):
+def joined(masks, n=5, r=6):
     """The masks of the chain of the three pieces, edge by edge, at widths ``n`` and ``r``: a slot that a piece does not store is not real."""
     def padded(edges, width):
         return np.stack([np.concatenate([e, np.zeros(e.shape[:-1] + (width - e.shape[-1],), dtype=bool)], axis=-1) for e in edges])
@@ -139,10 +142,11 @@ class TestSupercoresConcatenate(unittest.TestCase):
         self.rng = np.random.default_rng(2)
 
     def test_definition(self):
-        """The tensors of the pieces, contracted over the legs where they meet, for each element of the stack; at the largest widths among the pieces."""
-        for name, options in INPUTS.items():
+        """The tensors of the pieces, contracted over the legs where they meet, for each element of the stack: for pieces stored at one set of widths, and for
+        pieces of different widths that are widened first."""
+        for name, options in [*INPUTS.items(), ('widened first', dict(stack=(2,), widths=OWN_WIDTHS))]:
             xs, masks = fitting_pieces(self.rng, **options)
-            y, y_masks = ut3.UT3Supercores.concatenate(xs), joined(masks, n=5, r=6)
+            y, y_masks = ut3.UT3Supercores.concatenate([x.widened(n=5, r=6, N=8) for x in xs] if 'widths' in options else xs), joined(masks)
             self.assertEqual(y.shape, (4, 5, 3, 6, 2))
             self.assertEqual((y.N, y.n, y.r), (8, 5, 6))
             for c in np.ndindex(*y.stack_shape):
@@ -166,6 +170,15 @@ class TestSupercoresConcatenate(unittest.TestCase):
             ut3.UT3Supercores.concatenate([x, y])
         with self.assertRaisesRegex(TypeError, 'concatenate'):
             ut3.UT3Supercores.concatenate([x, masks])
+
+    def test_refuses_different_widths(self):
+        """A piece that is wider in one of n, r and N alone: that width is named."""
+        x, _ = random_t3(self.rng, n=4, r=5, N=7)
+        for name, width in [('n', 5), ('r', 6), ('N', 8)]:
+            y, _ = random_t3(self.rng, **{**dict(n=4, r=5, N=7), name: width})
+            for pieces in ([x, y], [y, x]):
+                with self.subTest(name), self.assertRaisesRegex(ValueError, r'UT3Supercores.concatenate.*\b%s = .*widened' % name):
+                    ut3.UT3Supercores.concatenate(pieces)
 
     def test_refuses_pieces_that_are_not_a_flat_sequence(self):
         """A nested tuple of pieces, a generator, and a piece by itself."""
@@ -211,11 +224,13 @@ class TestMasksConcatenate(unittest.TestCase):
         self.rng = np.random.default_rng(5)
 
     def test_definition(self):
-        """The edges of the pieces in order, at the largest widths among them; the bond where two pieces meet counts once."""
-        for name, options in [('no stack', dict()), ('two stack axes', dict(stack=(2, 3))), ('legs without a real slot', dict(seam_rank=0))]:
+        """The edges of the pieces in order, the bond where two pieces meet once: for pieces stored at one set of widths, and for pieces of different widths that
+        are widened first."""
+        for name, options in [('no stack', dict()), ('two stack axes', dict(stack=(2, 3))), ('legs without a real slot', dict(seam_rank=0)),
+                              ('widened first', dict(stack=(2,), widths=OWN_WIDTHS))]:
             _, masks = fitting_pieces(self.rng, **options)
             with self.subTest(name):
-                assert_same_masks(ut3.UT3Masks.concatenate(masks), joined(masks, n=5, r=6))
+                assert_same_masks(ut3.UT3Masks.concatenate([m.widened(n=5, r=6) for m in masks] if 'widths' in options else masks), joined(masks))
 
     def test_one_piece(self):
         """One piece is the whole chain."""
@@ -223,14 +238,14 @@ class TestMasksConcatenate(unittest.TestCase):
         assert_same_masks(ut3.UT3Masks.concatenate([masks]), masks)
 
     def test_refuses_legs_with_different_real_slots(self):
-        """Slot k of one leg is joined with slot k of the other. So two legs do not fit if as many slots are real but others, if one has more, or if a slot past
-        the width of the other is real; at either bond where pieces meet, and in the second of two stack elements alone."""
+        """Slot k of one leg is joined with slot k of the other. So two legs do not fit if as many slots are real but others, if one has more, or if a slot is
+        real that the other did not store before it was widened; at either bond where pieces meet, and in the second of two stack elements alone."""
         def masks(*legs, r):
             return random_t3(self.rng, (4, 5), (2,), r=r, legs=legs)[1]
         leg = np.array([[1, 1, 0, 0], [1, 0, 1, 0]], dtype=bool)
-        x, y, z = masks(2, leg, r=4), masks(leg, leg, r=4), masks(leg, 3, r=4)
+        x, y, z = (m.widened(r=6) for m in (masks(2, leg, r=4), masks(leg, leg, r=4), masks(leg, 3, r=4)))
         for name, slots in [('other slots', [0, 1, 1, 0, 0, 0]), ('more slots', [1, 1, 1, 0, 0, 0]),
-                            ('a slot past the width', [1, 0, 1, 0, 0, 1])]:
+                            ('a slot that was not stored', [1, 0, 1, 0, 0, 1])]:
             wrong = np.array([[1, 1, 0, 0, 0, 0], slots], dtype=bool)
             for bond, pieces in [(2, [masks(2, wrong, r=6), y, z]), (4, [x, y, masks(wrong, 3, r=6)])]:
                 with self.subTest(name, bond=bond), self.assertRaisesRegex(ValueError, 'UT3Masks.concatenate, at bond %d' % bond):
@@ -246,6 +261,14 @@ class TestMasksConcatenate(unittest.TestCase):
             ut3.UT3Masks.concatenate([masks, stacked])
         with self.assertRaisesRegex(TypeError, 'concatenate'):
             ut3.UT3Masks.concatenate([masks, x])
+
+    def test_refuses_different_widths(self):
+        """A piece that is wider in n or in r alone, although the legs that meet have the same real slots: that width is named."""
+        _, masks = random_t3(self.rng, n=4, r=5)
+        for name, width in [('n', 5), ('r', 6)]:
+            _, other = random_t3(self.rng, legs=(masks.tt_edge_mask[-1], 3), **{**dict(n=4, r=5), name: width})
+            with self.subTest(name), self.assertRaisesRegex(ValueError, r'UT3Masks.concatenate.*\b%s = .*widened' % name):
+                ut3.UT3Masks.concatenate([masks, other])
 
     def test_refuses_pieces_that_are_not_a_flat_sequence(self):
         """A nested tuple of pieces, a generator, and a piece by itself."""

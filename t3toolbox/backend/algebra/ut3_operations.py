@@ -278,17 +278,19 @@ def ut3_widened(
         ],
         n:  Optional[int] = None,  # the Tucker width of the result, at least the present one (None: the present one)
         r:  Optional[int] = None,  # the TT width of the result,     at least the present one (None: the present one)
+        N:  Optional[int] = None,  # the mode width of the result,   at least the present one (None: the present one)
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, M)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)')],
-]:  # m = n, q = r, the widths that are asked for
-    """The same tensor with zero slots appended to every Tucker and TT edge, up to the widths ``(n, r)``; the mode sizes do not change. A boundary leg is as wide
-    as the bonds, so it widens with them, and the entries that a closing vector has at its new slots do not matter.
-    The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks`."""
+]:  # m = n, q = r, M = N, the widths that are asked for
+    """The same tensor with zero slots appended to every Tucker and TT edge, up to the widths ``(n, r)``, and to every mode, up to ``N``; the mode sizes,
+    the T3's ``shape``, do not change. A boundary leg is as wide as the bonds, so it widens with them, and the entries that a closing vector has at its new
+    slots do not matter. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks`."""
     match_types(ut3_widened, locals())
     tk, tt = cores
     n0, r0 = tk.shape[-2], tt.shape[-1]
-    n, r = ut3_masking._wider('ut3_widened', n, r, n0, r0)
+    n, r, N = ut3_masking._wider('ut3_widened', n=(n, n0), r=(r, r0), N=(N, tk.shape[-1]))
+    tk = _widen_modes(tk, N)
     if (n, r) == (n0, r0):
         return tk, tt
     xnp, _, _ = get_backend(True, tree_contains_jax(cores))
@@ -491,10 +493,9 @@ def ut3_concatenate(
     """Join uniform T3 pieces end to end: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_concatenate` (inverse of :py:func:`ut3_segment`).
 
-    Every slot is real here, so the legs that meet at a seam have one width; pieces of different widths or stacks raise
-    ``ValueError``. Pieces with masks are brought to one width first (:py:func:`ut3_widened`,
-    :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks`); that their real slots fit at the seams is checked where the
-    masks are joined, :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks`.
+    The pieces have one stack and are stored at one set of widths ``N``, ``n``, ``r``, or the join is refused, ``ValueError``; :py:func:`ut3_widened` widens
+    them first. That the real slots of pieces with masks fit at the seams is checked where the masks are joined,
+    :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks`.
     """
     who = who or 'ut3_concatenate'
     if len(xx) < 1:
@@ -502,10 +503,8 @@ def ut3_concatenate(
     stacks = {match_types(who, **{'xx[%d]' % k: (x, UNIFORM_T3_CORES)})['C'] for k, x in enumerate(xx)}
     if len(stacks) > 1:
         raise ValueError('%s: the pieces have different stack shapes %s' % (who, sorted(stacks)))
-    widths = {(tk.shape[-1], tk.shape[-2], tt.shape[-1]) for tk, tt in xx}
-    if len(widths) > 1:
-        raise ValueError('%s: the pieces have different widths (N, n, r): %s. ut3_widened brings n and r to one width'
-                         % (who, sorted(widths)))
+    ut3_masking._require_one_width(who, 'ut3_widened, or x.widened(n=, r=, N=)', n=[tk.shape[-2] for tk, _ in xx], r=[tt.shape[-1] for _, tt in xx],
+                                   N=[tk.shape[-1] for tk, _ in xx])
     xnp, _, _ = get_backend(True, tree_contains_jax(xx))
     tks, tts = zip(*xx)
     return xnp.concatenate(tks, axis=0), xnp.concatenate(tts, axis=0)

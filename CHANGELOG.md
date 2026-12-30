@@ -73,6 +73,11 @@ All notable changes to T3Toolbox are documented here. The format follows
   not bool; a closing vector of another width in `ut3_squash_tails_masks` and `ufv_squash_tails_masks`; left masks of another width in `utv_corewise_lift_transpose`; and, on both layers, a
   negative `curvature_damping` in an array, or one of a shape that is neither `()` nor `C`. `ut3.stack_tangents(())` raises `ValueError`, where it raised `TypeError`. More of the errors name the function that
   was called. Accepted now: a `range` as the `axis` of `sum_tangents`, and a plain number in `utv_scale` where there is no stack.
+- **The joins of `t3toolbox.uniform` and of the uniform backend refuse pieces stored at different widths**, `ValueError`, where most of them padded the narrower ones: every `concatenate` method, of
+  the arrays and of the masks, and `ufv_concatenate`, `ufv_concatenate_masks`, `utv_concatenate`. The arrays cannot tell whether the slots that only the wider piece stores are real. Widen the pieces
+  first, for example `a.widened(n=5, r=4, N=7)` and `a_masks.widened(n=5, r=4)`. New for that: `widened` of a frame, a point, a tangent and a covector, with `nD=`, `nU=`, `rL=`, `rR=`, `N=`, and of
+  `UT3FrameMasks`; in the backend `ufv_widened`, `utv_widened`, `ufv_widened_masks`; and `N=`, the padded mode size, in `UT3Supercores.widened` and `ut3_widened`. The pieces that `segment` cuts have
+  one set of widths. The `concatenate` methods of `UniformTuckerTensorTrain`, `UT3Frame`, `UT3BasePoint`, `UT3Tangent` and `UT3Cotangent` pad as before.
 - **Errors of the uniform layer name the function that was called, and the argument at fault**, where they named a private helper, another function or none: `ut3.zeros`, `ones` and `randn`; `segment` of
   every object; an index out of range and jets with no slots in the samplings of `t3toolbox.uniform`; `ut3.augmented_base_point`; `x + v` for a point and a vector of the space of cores; and in the
   backend the mode sizes given to `ut3_norm`, `ut3_inner`, the derivatives of the inner product and `utv_to_dense`, and the masks made from ranks. Two raise another type: a stack of no element, `ut3_stack(())` and its

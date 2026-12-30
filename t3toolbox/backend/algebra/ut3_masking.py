@@ -210,16 +210,27 @@ def ut3_require_same_slots(
 
 
 def _wider(
-        who:  str,            # the caller named in an error
-        n:    Optional[int],  # the widths asked for (None: the present one)
-        r:    Optional[int],
-        n0:   int,            # the present ones
-        r0:   int,
-) -> Tuple[int, int]:  # the widths of the result; ValueError if one is less than the present one
-    n, r = n0 if n is None else n, r0 if r is None else r
-    if n < n0 or r < r0:
-        raise ValueError('%s: the widths (n=%d, r=%d) must be >= the present ones (n=%d, r=%d)' % (who, n, r, n0, r0))
-    return n, r
+        who:       str,                        # the caller named in an error
+        **widths:  Tuple[Optional[int], int],  # by name, the width asked for (None: the present one) and the present one
+) -> Tuple[int, ...]:  # the widths of the result; ValueError if one is less than the present one
+    new = {name: old if asked is None else asked for name, (asked, old) in widths.items()}
+    if any(new[name] < old for name, (_, old) in widths.items()):
+        text = lambda sizes: ', '.join('%s=%d' % size for size in sizes)
+        raise ValueError('%s: the widths (%s) must be >= the present ones (%s)'
+                         % (who, text(new.items()), text((name, old) for name, (_, old) in widths.items())))
+    return tuple(new.values())
+
+
+def _require_one_width(
+        who:       str,            # the caller named in an error
+        widening:  str,            # what brings the pieces to one width, for the error
+        **widths:  Sequence[int],  # by name, the width of each piece
+) -> None:
+    """``ValueError`` where the pieces of a join are stored at different widths. Which slots are real does not matter here."""
+    differ = ['%s = %s' % (name, list(sizes)) for name, sizes in widths.items() if len(set(sizes)) > 1]
+    if differ:
+        raise ValueError('%s: the pieces are stored at different widths: %s, one for each piece. Widen them to one first: %s'
+                         % (who, '; '.join(differ), widening))
 
 
 def _segment_sites(
@@ -253,7 +264,7 @@ def ut3_widened_masks(
     match_types(ut3_widened_masks, locals())
     tkm, ttm = masks
     n0, r0 = tkm.shape[-1], ttm.shape[-1]
-    n, r = _wider('ut3_widened_masks', n, r, n0, r0)
+    n, r = _wider('ut3_widened_masks', n=(n, n0), r=(r, r0))
     xnp = mask_numpy(masks)
     return (xnp.pad(tkm, ((0, 0),) * (tkm.ndim - 1) + ((0, n - n0),)),
             xnp.pad(ttm, ((0, 0),) * (ttm.ndim - 1) + ((0, r - r0),)))
@@ -294,7 +305,8 @@ def ut3_concatenate_masks(
 
     The join contracts slot with slot, so at each seam the right end mask of one piece must equal the left end mask of the next
     slot by slot: slot ``k`` is component ``k``, and equal numbers of real slots are not enough. A seam whose masks differ raises
-    ``ValueError``, and so do pieces with different stacks, or stored at different widths, which :py:func:`ut3_widened_masks` makes one.
+    ``ValueError``, and so do pieces with different stacks. The pieces are stored at one set of widths, or the join is refused;
+    :py:func:`ut3_widened_masks` widens them first.
     """
     who = who or 'ut3_concatenate_masks'
     if len(pieces) < 1:
@@ -302,10 +314,7 @@ def ut3_concatenate_masks(
     stacks = {match_types(who, **{'pieces[%d]' % k: (m, UNIFORM_T3_MASKS)})['C'] for k, m in enumerate(pieces)}
     if len(stacks) > 1:
         raise ValueError('%s: the pieces have different stack shapes %s' % (who, sorted(stacks)))
-    widths = {(tkm.shape[-1], ttm.shape[-1]) for tkm, ttm in pieces}
-    if len(widths) > 1:
-        raise ValueError('%s: the pieces are stored at different widths (n, r): %s. ut3_widened_masks brings them to one'
-                         % (who, sorted(widths)))
+    _require_one_width(who, 'ut3_widened_masks, or masks.widened(n=, r=)', n=[tkm.shape[-1] for tkm, _ in pieces], r=[ttm.shape[-1] for _, ttm in pieces])
     return (mask_numpy(pieces).concatenate([tkm for tkm, _ in pieces], axis=0),
             _join_bond_masks([ttm for _, ttm in pieces], ('right leg', 'left leg'), who))
 

@@ -529,7 +529,8 @@ True
 
 Slot `k` of one is joined to slot `k` of the other, so **the same slots must be real in both**. It is the uniform form of the ragged rule that the two sizes agree, and a mismatch raises `ValueError`:
 `[1, 0, 0, 1, 0]` does not fit `[1, 1, 0, 0, 0]`, although each has two real slots. The width of a uniform object is how many slots it stores, and a slot that is not stored is not real: `widened` gives the same object. So the widths may differ, `[1, 0, 1]` fits `[1, 0, 1, 0, 0]`,
-and a real slot past the other's width is a mismatch: it does not fit `[1, 0, 1, 0, 1]`.
+and a real slot past the other's width is a mismatch: it does not fit `[1, 0, 1, 0, 1]`. The joins of `t3toolbox.uniform` and of the backend ask for more: the pieces are stored at one
+set of widths, and `widened` brings them there first.
 
 | Where | The two legs |
 |---|---|

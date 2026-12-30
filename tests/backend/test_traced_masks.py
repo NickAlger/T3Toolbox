@@ -106,6 +106,7 @@ CALLS = {
     'ufv_squash_tails_masks': lambda q: ufv_masking.ufv_squash_tails_masks(q['fm']),
     'ufv_segment_masks': lambda q: ufv_masking.ufv_segment_masks(q['fm'], 1, 3),
     'ufv_concatenate_masks': lambda q: ufv_masking.ufv_concatenate_masks([ufv_masking.ufv_segment_masks(q['fm'], 0, 1), ufv_masking.ufv_segment_masks(q['fm'], 1)]),
+    'ufv_widened_masks': lambda q: ufv_masking.ufv_widened_masks(q['fm'], 7, 8, 9, 10),
     'ufv_unstack_masks': lambda q: ufv_masking.ufv_unstack_masks(q['fm']),
     'ufv_stack_masks': lambda q: ufv_masking.ufv_stack_masks((q['fm'], q['fm'])),
     'ut3_corewise_frame_masks': lambda q: ufv_conversions.ut3_corewise_frame_masks(q['masks']),

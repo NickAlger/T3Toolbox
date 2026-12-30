@@ -20,17 +20,18 @@ import unittest
 import numpy as np
 
 import t3toolbox.uniform as ut3
-from t3toolbox.backend.algebra.ufv_masking import ufv_concatenate_masks, ufv_frame_reverse_masks, ufv_segment_masks
-from t3toolbox.backend.algebra.ufv_operations import ufv_concatenate, ufv_coordinates_reverse, ufv_frame_reverse, ufv_segment
-from t3toolbox.backend.algebra.utv_operations import utv_concatenate, utv_segment
+from t3toolbox.backend.algebra.ufv_masking import ufv_concatenate_masks, ufv_frame_reverse_masks, ufv_segment_masks, ufv_widened_masks
+from t3toolbox.backend.algebra.ufv_operations import ufv_concatenate, ufv_coordinates_reverse, ufv_frame_reverse, ufv_segment, ufv_widened
+from t3toolbox.backend.algebra.utv_operations import utv_concatenate, utv_segment, utv_widened
 from _uniform_reference import assert_close, coordinate_blocks, frame_blocks, random_frame, random_masks, random_tangent
 
 SHAPE = (4, 5, 6, 3)
 
 STACKS = [((), ()), ((), (4, 2)), ((2, 3), ()), ((2, 3), (4, 2))]               # C and K
 
-FRAME_PIECES = [dict(), dict(stack=(2, 3)), dict(empty_bond=True)]              # for fitting_pieces
-PIECES = [(dict(), ()), (dict(), (4, 2)), (dict(stack=(2, 3)), ()), (dict(stack=(2, 3)), (4, 2)), (dict(empty_bond=True), ())]     # and K
+FRAME_PIECES = [dict(), dict(stack=(2, 3)), dict(empty_bond=True), dict(stack=(2,), own_widths=True)]              # for fitting_pieces
+PIECES = [(dict(), ()), (dict(), (4, 2)), (dict(stack=(2, 3)), ()), (dict(stack=(2, 3)), (4, 2)), (dict(empty_bond=True), ()),
+          (dict(stack=(2,), own_widths=True), (3,))]                             # and K
 
 SLICES = [  # start, stop, and the modes first <= i < last that they mean in a chain of four
     (None, None, 0, 4),
@@ -85,14 +86,15 @@ def piece_masks(masks, first, last):
 
 
 WHOLE_SHAPE = (4, 5, 3, 6, 2)                       # of three pieces joined, with the modes 0, then 1 and 2, then 3 and 4
+WIDTHS = dict(nD=6, nU=5, rL=6, rR=7)                # of its edges
 
 
-def fitting_pieces(rng, stack=(), empty_bond=False):
-    """Three frames that fit end to end: ``(frames, their masks, the masks of the whole chain)``.
+def fitting_pieces(rng, stack=(), empty_bond=False, own_widths=False):
+    """Three frames that fit end to end: ``(frames, their masks, the masks of the whole chain)``, at the widths ``WIDTHS``.
 
     The masks of the whole are drawn first, and a piece has its rows of them, so the two bonds where pieces meet, 1 and 3, are the same on both sides. The
-    middle piece is the widest: it has two slots more on every edge, and the last of them is real on the edges that it does not share. ``empty_bond``: left
-    bond 1 has no real slot."""
+    last slot is real on the edges that the middle piece does not share, and the last two are padding on every other. ``own_widths``: the first and the last
+    piece are stored without those two. ``empty_bond``: left bond 1 has no real slot."""
     def edges(count, width, of_the_middle):
         rows = np.concatenate([random_masks(rng, count, stack, width), np.zeros((count,) + stack + (2,), dtype=bool)], axis=-1)
         rows[of_the_middle, ..., -1] = True
@@ -102,10 +104,25 @@ def fitting_pieces(rng, stack=(), empty_bond=False):
         mL[1] = False
     whole = ut3.UT3FrameMasks(mD, mU, mL, mR)
     x_masks, y_masks, z_masks = piece_masks(whole, 0, 1), piece_masks(whole, 1, 3), piece_masks(whole, 3, 5)
-    x_masks, z_masks = (ut3.UT3FrameMasks(*(m[..., :-2] for m in masks.data)) for masks in (x_masks, z_masks))
-    x, y, z = (random_frame(rng, WHOLE_SHAPE[first:last], N=N, masks=masks)[0]
+    if own_widths:
+        x_masks, z_masks = (ut3.UT3FrameMasks(*(m[..., :-2] for m in masks.data)) for masks in (x_masks, z_masks))
+    x, y, z = (random_frame(rng, WHOLE_SHAPE[first:last], N=N if own_widths else 8, masks=masks)[0]
                for first, last, N, masks in [(0, 1, 5, x_masks), (1, 3, 8, y_masks), (3, 5, 7, z_masks)])
     return [x, y, z], [x_masks, y_masks, z_masks], whole
+
+
+def one_wider(rng, K=(), cls=ut3.UT3TangentSupercores):
+    """For each width of a frame, its name and two pieces of a chain that differ in that width alone: ``(name, vectors, masks)``. The bonds where they meet have
+    the same real slots."""
+    base = dict(nD=4, nU=3, rL=5, rR=6)
+    _, whole = random_frame(rng, WHOLE_SHAPE, **base)
+    for k, name in enumerate([*base, 'N']):
+        rows = [m.copy() for m in piece_masks(whole, 2, 5).data]
+        if name != 'N':
+            rows[k] = np.pad(rows[k], [(0, 0)] * (rows[k].ndim - 1) + [(0, 1)])
+        masks = [piece_masks(whole, 0, 2), ut3.UT3FrameMasks(*rows)]
+        frames = [random_frame(rng, WHOLE_SHAPE[:2], N=7, masks=masks[0])[0], random_frame(rng, WHOLE_SHAPE[2:], N=8 if name == 'N' else 7, masks=masks[1])[0]]
+        yield name, [random_tangent(rng, f, m, K, cls=cls) for f, m in zip(frames, masks)], masks
 
 
 # --------------------------------------------------------------------------------------------------
@@ -167,10 +184,11 @@ class TestUfvConcatenate(unittest.TestCase):
         self.rng = np.random.default_rng(3)
 
     def test_definition(self):
-        """The cores of the pieces, one piece after the other, at the largest widths among them."""
+        """The cores of the pieces, one piece after the other: for pieces stored at one set of widths, and for pieces of different widths that are widened
+        first."""
         for options in FRAME_PIECES:
             frames, masks, whole_masks = fitting_pieces(self.rng, **options)
-            whole = ufv_concatenate([f.supercores for f in frames])
+            whole = ufv_concatenate([ufv_widened(f.supercores, **WIDTHS, N=8) if 'own_widths' in options else f.supercores for f in frames])
             self.assertEqual([A.shape[1:] for A in whole], [A.shape[1:] for A in frames[1].supercores])
             for c in np.ndindex(*frames[1].stack_shape):
                 with self.subTest(**options, element=c):
@@ -190,6 +208,12 @@ class TestUfvConcatenate(unittest.TestCase):
             ufv_concatenate([])
         with self.assertRaisesRegex(ValueError, 'ufv_concatenate.*stack'):
             ufv_concatenate([frame.supercores, other.supercores])
+
+    def test_refuses_different_widths(self):
+        """A piece that is wider in one of the five widths alone: that width is named."""
+        for name, (v, w), _ in one_wider(self.rng):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, r'ufv_concatenate.*\b%s = .*ufv_widened' % name):
+                ufv_concatenate([v.frame.supercores, w.frame.supercores])
 
 
 # --------------------------------------------------------------------------------------------------
@@ -224,11 +248,13 @@ class TestUtvConcatenate(unittest.TestCase):
         self.rng = np.random.default_rng(5)
 
     def test_definition(self):
-        """The cores of the frames, and the V and H, of the pieces, one piece after the other, at the largest widths among them."""
+        """The cores of the frames, and the V and H, of the pieces, one piece after the other: for pieces stored at one set of widths, and for pieces of different
+        widths that are widened first."""
         for options, K in PIECES:
             frames, masks, whole_masks = fitting_pieces(self.rng, **options)
             pieces = [random_tangent(self.rng, f, m, K) for f, m in zip(frames, masks)]
-            arrays, coordinates = utv_concatenate([(v.frame.supercores, v.coordinates) for v in pieces])
+            arrays, coordinates = utv_concatenate([utv_widened(v.frame.supercores, v.coordinates, **WIDTHS, N=8) if 'own_widths' in options
+                                                   else (v.frame.supercores, v.coordinates) for v in pieces])
             whole = ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*arrays, WHOLE_SHAPE), coordinates)
             for s in np.ndindex(*whole.stack_shape):
                 with self.subTest(**options, element=s):
@@ -264,6 +290,12 @@ class TestUtvConcatenate(unittest.TestCase):
         for name, x, y in [('C', piece((), ()), piece((2,), ())), ('K', piece((), (2,)), piece((), (3,))), ('K and C', piece((), (2,)), piece((2,), ()))]:
             with self.subTest(differ=name), self.assertRaisesRegex(ValueError, 'concatenate.*stack'):
                 utv_concatenate([x, y])
+
+    def test_refuses_different_widths(self):
+        """A piece at a frame that is wider in one of the five widths alone: that width is named."""
+        for name, pieces, _ in one_wider(self.rng, (2,)):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, r'utv_concatenate.*\b%s = .*utv_widened' % name):
+                utv_concatenate([(v.frame.supercores, v.coordinates) for v in pieces])
 
 
 # --------------------------------------------------------------------------------------------------
@@ -305,11 +337,13 @@ class TestUfvConcatenateMasks(unittest.TestCase):
         self.rng = np.random.default_rng(8)
 
     def test_definition(self):
-        """The edges of the pieces in order, at the largest widths among them; the left and the right bond where two pieces meet count once."""
+        """The edges of the pieces in order, the left and the right bond where two pieces meet once: for pieces stored at one set of widths, and for pieces of
+        different widths that are widened first."""
         for options in FRAME_PIECES:
             _, masks, whole_masks = fitting_pieces(self.rng, **options)
             with self.subTest(**options):
-                assert_same_masks(ufv_concatenate_masks([m.data for m in masks]), whole_masks)
+                pieces = [ufv_widened_masks(m.data, **WIDTHS) if 'own_widths' in options else m.data for m in masks]
+                assert_same_masks(ufv_concatenate_masks(pieces), whole_masks)
 
     def test_one_piece(self):
         """One piece is the whole chain."""
@@ -318,14 +352,14 @@ class TestUfvConcatenateMasks(unittest.TestCase):
 
     def test_refuses_bonds_with_different_real_slots(self):
         """Where two pieces meet, slot k is joined with slot k, on the left bond and on the right one. So they do not fit if as many slots are real but others, if
-        one has more, or if a slot past the width of the other is real: on either bond, where either pair of pieces meets, in the second of two stack elements
+        one has more, or if a slot is real that the other did not store before it was widened: on either bond, where either pair of pieces meets, in the second of two stack elements
         alone."""
         changes = {
             'other slots':           lambda slots: np.roll(slots, 1),
             'one more slot':         lambda slots: slots | (np.arange(slots.size) == np.argmin(slots)),
-            'a slot past the width': lambda slots: slots | (np.arange(slots.size) == slots.size - 1),
+            'a slot that was not stored': lambda slots: slots | (np.arange(slots.size) == slots.size - 1),
         }
-        x, y, z = (m.data for m in fitting_pieces(self.rng, (2,))[1])
+        x, y, z = (ufv_widened_masks(m.data, **WIDTHS) for m in fitting_pieces(self.rng, (2,), own_widths=True)[1])
         for name, change in changes.items():
             for family, side in [(2, 'left'), (3, 'right')]:
                 for end in (0, -1):
@@ -342,6 +376,13 @@ class TestUfvConcatenateMasks(unittest.TestCase):
             ufv_concatenate_masks([])
         with self.assertRaisesRegex(ValueError, 'ufv_concatenate_masks.*stack'):
             ufv_concatenate_masks([piece_masks(masks, 0, 1).data, piece_masks(twice, 1, 3).data])
+
+    def test_refuses_different_widths(self):
+        """A piece that is wider in one of the four widths alone, although the bonds that meet have the same real slots: that width is named."""
+        for name, _, masks in one_wider(self.rng):
+            if name != 'N':                                                     # the modes have no mask
+                with self.subTest(name), self.assertRaisesRegex(ValueError, r'ufv_concatenate_masks.*\b%s = .*ufv_widened_masks' % name):
+                    ufv_concatenate_masks([m.data for m in masks])
 
 
 if __name__ == '__main__':

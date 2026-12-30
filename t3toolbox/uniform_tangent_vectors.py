@@ -480,12 +480,18 @@ class UT3Frame(common.ExplicitEquality):
         [1, 2, 3, 2, 1] True
         """
         frames = bvf._require_pieces(frames, UT3Frame, 'UT3Frame.from_t3frame(frame)')
-        return UT3Frame._joined(ufv_operations.ufv_concatenate([f.supercores for f in frames]), frames)
+        widths = UT3Frame._largest_widths(frames)
+        return UT3Frame._joined(ufv_operations.ufv_concatenate([ufv_operations.ufv_widened(f.supercores, *widths) for f in frames]), frames)
+
+    @staticmethod
+    def _largest_widths(frames):  # nD, nU, rL, rR, N; no piece: the join refuses it
+        return tuple(max((getattr(f, width) for f in frames), default=0) for width in ('nD', 'nU', 'rL', 'rR', 'N'))
 
     @staticmethod
     def _joined(supercores, frames):  # the supercores of the pieces joined, as a UT3Frame with their mode sizes and masks
+        *widths, _ = UT3Frame._largest_widths(frames)
         return UT3Frame(*supercores, sum((f.shape for f in frames), ()),
-                        UT3FrameMasks(*masking.ufv_concatenate_masks([f.masks.data for f in frames])))
+                        UT3FrameMasks(*masking.ufv_concatenate_masks([masking.ufv_widened_masks(f.masks.data, *widths) for f in frames])))
 
     @staticmethod
     def random_orthogonal(
@@ -1207,7 +1213,8 @@ class UT3BasePoint(common.ExplicitEquality):
         The uniform twin of :py:meth:`T3BasePoint.concatenate
         <t3toolbox.tangent_vectors.T3BasePoint.concatenate>`."""
         points = bvf._require_pieces(points, UT3BasePoint, 'UT3BasePoint.from_t3basepoint(x)')
-        frame, centers = utv_operations.utv_concatenate([(p.frame.supercores, p.centers) for p in points])
+        widths = UT3Frame._largest_widths([p.frame for p in points])
+        frame, centers = utv_operations.utv_concatenate([utv_operations.utv_widened(p.frame.supercores, p.centers, *widths) for p in points])
         return UT3BasePoint(UT3Frame._joined(frame, [p.frame for p in points]), centers)
 
     def allclose(
@@ -1719,7 +1726,8 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         """Join pieces end to end: the frames as in :py:meth:`UT3Frame.concatenate` (padded to common widths), the
         coordinates padded alike and concatenated. The gauge is not kept across the join."""
         pieces = bvf._require_pieces(pieces, cls, 'UT3Tangent.from_t3tangent(v) or UT3Cotangent.from_t3cotangent(g)')
-        frame, coordinates = utv_operations.utv_concatenate([(v.frame.supercores, v.coordinates) for v in pieces])
+        widths = UT3Frame._largest_widths([v.frame for v in pieces])
+        frame, coordinates = utv_operations.utv_concatenate([utv_operations.utv_widened(v.frame.supercores, v.coordinates, *widths) for v in pieces])
         return cls(UT3Frame._joined(frame, [v.frame for v in pieces]), coordinates)
 
     # ---- stacks ---------------------------------------------------------------------------------------------------

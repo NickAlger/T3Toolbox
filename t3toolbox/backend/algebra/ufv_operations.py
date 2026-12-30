@@ -41,6 +41,7 @@ __all__ = [
     'ufv_squash_tails',
     'ufv_segment',
     'ufv_concatenate',
+    'ufv_widened',
     'ufv_save',
     'ufv_load',
     'ufv_frame_save',
@@ -366,20 +367,60 @@ def _pad_trailing(
     return linalg.pad_or_truncate(A, [(0, 0)] * nl + [(0, w - a) for w, a in zip(widths, A.shape[nl:])])
 
 
+def ufv_widened(
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+        ],
+        nD:  Optional[int] = None,  # the down width of the result,  at least the present one (None: the present one)
+        nU:  Optional[int] = None,  # the up width of the result,    at least the present one (None: the present one)
+        rL:  Optional[int] = None,  # the left width of the result,  at least the present one (None: the present one)
+        rR:  Optional[int] = None,  # the right width of the result, at least the present one (None: the present one)
+        N:   Optional[int] = None,  # the mode width of the result,  at least the present one (None: the present one)
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, M)')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)')],
+]:  # mD = nD, mU = nU, sL = rL, sR = rR, M = N, the widths that are asked for
+    """The same frame with zero slots appended to every edge, up to the widths ``nD, nU, rL, rR``, and to every mode, up to ``N``; the mode sizes do not
+    change. The frame's boundary legs are as wide as its left and its right bonds and widen with them; the entries that a closing vector has at the new slots
+    do not matter. The masks: :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_widened_masks`. A new slot is not real, so the frame is orthonormal on
+    its real slots if it was, and not as arrays.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+    >>> frame = np.ones((3, 2, 7)), np.ones((3, 4, 3, 5)), np.ones((3, 4, 2, 4)), np.ones((3, 5, 2, 5))      # nD=2, nU=3, rL=4, rR=5, N=7
+    >>> print([A.shape for A in ufv_operations.ufv_widened(frame, rL=6, N=8)])
+    [(3, 2, 8), (3, 6, 3, 5), (3, 6, 2, 6), (3, 5, 2, 5)]
+    """
+    match_types(ufv_widened, locals())
+    D, U, L, R = frame
+    nD, nU, rL, rR, N = ut3_masking._wider('ufv_widened', nD=(nD, D.shape[-2]), nU=(nU, U.shape[-2]), rL=(rL, L.shape[-1]), rR=(rR, R.shape[-1]),
+                                           N=(N, D.shape[-1]))
+    return _pad_trailing(D, (nD, N)), _pad_trailing(U, (rL, nU, rR)), _pad_trailing(L, (rL, nD, rL)), _pad_trailing(R, (rR, nD, rR))
+
+
 def ufv_concatenate(
-        frames: Sequence[Tuple[NDArray, NDArray, NDArray, NDArray]],  # the pieces (D, U, L, R), in order, with one stack C
+        frames: Sequence[Tuple[NDArray, NDArray, NDArray, NDArray]],  # the pieces (D, U, L, R), in order, with one stack C and one
+                                                                      #   nD, nU, rL, rR, N
         who:    Optional[str] = None,                                 # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
     Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
     Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
     Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
-]:  # the joined frame, at the largest widths of the pieces
+]:  # the joined frame
     """Join uniform frame pieces end to end: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_concatenate` (inverse of :py:func:`ufv_segment`).
 
-    The pieces are zero-padded to common widths ``N, nD, nU, rL, rR``. That their real slots fit at the seams is checked where the
-    masks are joined, :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_concatenate_masks`.
+    The pieces have one stack and are stored at one set of widths ``nD, nU, rL, rR, N``, or the join is refused, ``ValueError``; :py:func:`ufv_widened`
+    widens them first. That their real slots fit at the seams is checked where the masks are joined,
+    :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_concatenate_masks`.
     """
     who = who or 'ufv_concatenate'
     if len(frames) < 1:
@@ -387,10 +428,12 @@ def ufv_concatenate(
     stacks = {match_types(who, **{'frames[%d]' % k: (f, UNIFORM_FRAME_STORES)})['C'] for k, f in enumerate(frames)}
     if len(stacks) > 1:
         raise ValueError('%s: the pieces have different stacks C %s' % (who, sorted(stacks)))
-    N, nD, nU, rL, rR = (max(f[k].shape[-j] for f in frames) for k, j in ((0, 1), (0, 2), (1, 2), (2, 1), (3, 1)))
+    ut3_masking._require_one_width(who, 'ufv_widened, with coordinates utv_widened, or .widened(nD=, nU=, rL=, rR=, N=)',
+                                   nD=[D.shape[-2] for D, _, _, _ in frames], nU=[U.shape[-2] for _, U, _, _ in frames],
+                                   rL=[L.shape[-1] for _, _, L, _ in frames], rR=[R.shape[-1] for _, _, _, R in frames],
+                                   N=[D.shape[-1] for D, _, _, _ in frames])
     xnp, _, _ = get_backend(True, tree_contains_jax(frames))
-    return tuple(xnp.concatenate([_pad_trailing(f[k], widths) for f in frames], axis=0)
-                 for k, widths in enumerate(((nD, N), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))))
+    return tuple(xnp.concatenate(family, axis=0) for family in zip(*frames))
 
 
 def ufv_save(

@@ -471,10 +471,10 @@ True
 ```
 
 A join concatenates the supercores, the shapes and the Tucker masks, and the TT masks without the
-last row of `x`. The padded sizes `N`, `n`, `r` must be equal (here 12, 5 and 3), and so must the TT
-ranks at the joint; nothing checks this. Pad `n` and `r` with
-[`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened) and
-[`ut3_widened_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks):
+last row of `x`. The padded sizes `N`, `n`, `r` must be equal (here 12, 5 and 3), and so must the real
+slots at the joint. Pieces of different padded sizes are widened first, with
+[`ut3_widened(x, n=, r=, N=)`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened) and
+[`ut3_widened_masks(masks, n=, r=)`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks):
 
 ```python
 z, z_masks = ut3_operations.ut3_concatenate([x, y]), ut3_masking.ut3_concatenate_masks([x_masks, y_masks])

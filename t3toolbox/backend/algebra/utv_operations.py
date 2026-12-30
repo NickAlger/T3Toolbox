@@ -65,6 +65,7 @@ __all__ = [
     'utv_squash_tails',
     'utv_segment',
     'utv_concatenate',
+    'utv_widened',
 ]
 
 
@@ -1417,11 +1418,58 @@ def utv_segment(
     return piece, tuple(c[slice(start, stop)] for c in coordinates)
 
 
+def utv_widened(
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)')],
+        ],
+        nD:  Optional[int] = None,  # the down width of the result,  at least the present one (None: the present one)
+        nU:  Optional[int] = None,  # the up width of the result,    at least the present one (None: the present one)
+        rL:  Optional[int] = None,  # the left width of the result,  at least the present one (None: the present one)
+        rR:  Optional[int] = None,  # the right width of the result, at least the present one (None: the present one)
+        N:   Optional[int] = None,  # the mode width of the result,  at least the present one (None: the present one)
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, M)')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)')],
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(mU, M)')],
+        Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(sL, mD, sR)')],
+    ],
+]:  # mD = nD, mU = nU, sL = rL, sR = rR, M = N, the widths that are asked for
+    """The same vectors at larger widths: the frame widened (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_widened`), and zero slots appended
+    to the coordinates (or centers) on the same edges and modes. The masks: :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_widened_masks`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.utv_operations as utv_operations
+    >>> frame = np.ones((3, 2, 7)), np.ones((3, 4, 3, 5)), np.ones((3, 4, 2, 4)), np.ones((3, 5, 2, 5))      # nD=2, nU=3, rL=4, rR=5, N=7
+    >>> _, (V, H) = utv_operations.utv_widened(frame, (np.ones((3, 3, 7)), np.ones((3, 4, 2, 5))), rL=6, N=8)
+    >>> print(V.shape, H.shape)
+    (3, 3, 8) (3, 6, 2, 5)
+    """
+    match_types(utv_widened, locals())
+    D, U, L, R = frame = ufv_operations.ufv_widened(frame, nD, nU, rL, rR, N)
+    V, H = coordinates
+    return frame, (ufv_operations._pad_trailing(V, (U.shape[-2], D.shape[-1])),
+                   ufv_operations._pad_trailing(H, (L.shape[-1], D.shape[-2], R.shape[-1])))
+
+
 def utv_concatenate(
         pieces: Sequence[Tuple[
             Tuple[NDArray, NDArray, NDArray, NDArray],
             Tuple[NDArray, NDArray],
-        ]],  # pairs (frame, (V, H)), in order, each a frame and coordinates at it, all with one stack
+        ]],  # pairs (frame, (V, H)), in order, each a frame and coordinates at it, all with one stack and one nD, nU, rL, rR, N
         who: Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Tuple[
@@ -1434,24 +1482,21 @@ def utv_concatenate(
         Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)')],
         Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)')],
     ],
-]:  # the pieces joined, at the largest widths
+]:  # the pieces joined
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_concatenate`: the frames joined
-    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_concatenate`, which pads to common widths), and the
-    coordinates zero-padded to the same widths and concatenated. The coordinates must have one stack ``K + C``. The masks:
+    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_concatenate`), and the coordinates concatenated. The coordinates must have one stack
+    ``K + C``. The pieces are stored at one set of widths, or the join is refused, ``ValueError``; :py:func:`utv_widened` widens them first. The masks:
     :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_concatenate_masks`."""
     who = who or 'utv_concatenate'
     if len(pieces) < 1:
         raise ValueError('%s needs at least one piece; got none' % who)
-    D, U, L, R = frame = ufv_operations.ufv_concatenate([f for f, _ in pieces], who)
+    frame = ufv_operations.ufv_concatenate([f for f, _ in pieces], who)
     stacks = {tuple(c[0].shape[1:-2]) for _, c in pieces}
     if len(stacks) > 1:
         raise ValueError('%s: the pieces have different stacks K + C %s' % (who, sorted(stacks)))
     for k, (f, c) in enumerate(pieces):
         match_types(who, **{'frames[%d]' % k: (f, UNIFORM_FRAME_STORES), 'coordinates[%d]' % k: (c, UNIFORM_COORDINATES)})
-    N, nD, nU, rL, rR = D.shape[-1], D.shape[-2], U.shape[-2], L.shape[-1], R.shape[-1]
     xnp, _, _ = get_backend(True, tree_contains_jax([c for _, c in pieces]))
-    V = xnp.concatenate([ufv_operations._pad_trailing(c[0], (nU, N)) for _, c in pieces], axis=0)
-    H = xnp.concatenate([ufv_operations._pad_trailing(c[1], (rL, nD, rR)) for _, c in pieces], axis=0)
-    return frame, (V, H)
+    return frame, tuple(xnp.concatenate(family, axis=0) for family in zip(*(c for _, c in pieces)))
 
 

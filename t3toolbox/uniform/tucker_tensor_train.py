@@ -361,37 +361,47 @@ class UT3Supercores(common.ExplicitEquality):
 
     @staticmethod
     def concatenate(
-            pieces: Sequence['UT3Supercores'],  # in order, with one stack
-    ) -> 'UT3Supercores':                       # the joined chain, at the largest widths of the pieces
-        """The pieces joined end to end, in order: the inverse of :py:meth:`segment`, which has an example. The pieces have one stack; the result has the
-        largest widths among them.
+            pieces: Sequence['UT3Supercores'],  # in order, with one stack and one N, n, r
+    ) -> 'UT3Supercores':                       # the joined chain
+        """The pieces joined end to end, in order: the inverse of :py:meth:`segment`, which has an example. The pieces have one stack and are stored at one
+        set of widths ``N``, ``n``, ``r``, or the join is refused, ``ValueError``; :py:meth:`widened` widens them first, and has an example.
 
         The masks: :py:meth:`UT3Masks.concatenate <t3toolbox.uniform.masks.UT3Masks.concatenate>`. It raises ``ValueError`` where two legs that
         meet do not have the same real slots. The arrays alone cannot show that, so join the masks too.
         """
         pieces = _pieces(UT3Supercores, pieces, 'UT3Supercores.concatenate')
-        N, n, r = (max(getattr(x, width) for x in pieces) for width in ('N', 'n', 'r'))
-        cores = [ut3_operations.ut3_widened(x.supercores, n=n, r=r) for x in pieces]
-        return UT3Supercores(*ut3_operations.ut3_concatenate([(ut3_operations._widen_modes(B, N), G) for B, G in cores], 'UT3Supercores.concatenate'),
+        return UT3Supercores(*ut3_operations.ut3_concatenate([x.supercores for x in pieces], 'UT3Supercores.concatenate'),
                              tuple(N_i for x in pieces for N_i in x.shape))
 
     def widened(
             self,
             n:  Optional[int] = None,  # the padded Tucker width of the result, at least self.n (None: self.n)
             r:  Optional[int] = None,  # the padded TT width of the result,     at least self.r (None: self.r)
+            N:  Optional[int] = None,  # the padded mode size of the result,    at least self.N (None: self.N)
     ) -> Annotated[
         'UT3Supercores',
-        Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tucker_supercore', shape='(d,)+C+(m, M)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',            value='(N[0],...,N[d-1])')
-    ]:  # m = n, q = r, the widths asked for; orthogonal towards the core that self is, on the slots of the masks widened with it
-        """The same tensor at larger padded widths; ``None`` keeps a width. The ranks stay. The masks:
-        :py:meth:`UT3Masks.widened <t3toolbox.uniform.masks.UT3Masks.widened>`.
+    ]:  # m = n, q = r, M = N, the widths asked for; orthogonal towards the core that self is, on the slots of the masks widened with it
+        """The same tensor at larger padded widths; ``None`` keeps a width. The ranks and the ``shape`` stay. The masks:
+        :py:meth:`UT3Masks.widened <t3toolbox.uniform.masks.UT3Masks.widened>`, which has no ``N``, since the modes have no mask.
 
-        T3s of different widths can be stacked once all have the largest ones; :py:meth:`stack` has an example. The padded mode size is chosen in
-        :py:func:`from_t3`.
+        T3s of different widths can be stacked or joined once all have the largest ones; :py:meth:`stack` has an example of a stack. A join:
+
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> (x, x_masks), (y, y_masks) = ut3.randn((4, 5), (2, 3), (1, 3, 2)), ut3.randn((7,), (4,), (2, 1))
+        >>> print((x.n, x.r, x.N), (y.n, y.r, y.N))
+        (3, 3, 5) (4, 2, 7)
+        >>> z = ut3.UT3Supercores.concatenate([x.widened(n=4, r=3, N=7), y.widened(n=4, r=3, N=7)])
+        >>> z_masks = ut3.UT3Masks.concatenate([x_masks.widened(n=4, r=3), y_masks.widened(n=4, r=3)])
+        >>> X, Y = ut3.to_dense(x, x_masks, right_boundary='open'), ut3.to_dense(y, y_masks, left_boundary='open')
+        >>> print(np.allclose(ut3.to_dense(z, z_masks), np.einsum('ija,ak->ijk', X, Y)))
+        True
         """
-        return UT3Supercores(*ut3_operations.ut3_widened(self.supercores, n=n, r=r), self.shape)
+        return UT3Supercores(*ut3_operations.ut3_widened(self.supercores, n=n, r=r, N=N), self.shape)
 
     def narrowed(
             self,
