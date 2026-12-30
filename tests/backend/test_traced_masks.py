@@ -91,7 +91,7 @@ CALLS = {
     'ut3_direct_sum_stack_masks': lambda q: ut3_masking.ut3_direct_sum_stack_masks(ut3_masking.ut3_corewise_add_masks(q['masks'], (2,)), 0),
     'ut3_corewise_add_masks': lambda q: ut3_masking.ut3_corewise_add_masks(q['masks'], (2,)),
     'ut3_pushforward_masks': lambda q: ut3_masking.ut3_pushforward_masks(q['masks'], (2,)),
-    'ut3_on_point_legs_masks': lambda q: ut3_masking.ut3_on_point_legs_masks(ut3_masking.ut3_pushforward_masks(q['masks'], (2,)), r),
+    'ut3_fixed_environment_masks': lambda q: ut3_masking.ut3_fixed_environment_masks(ut3_masking.ut3_pushforward_masks(q['masks'], (2,)), r),
     'ut3_widened_masks': lambda q: ut3_masking.ut3_widened_masks(q['masks'], 7, 8),
     'ut3_unstack_masks': lambda q: ut3_masking.ut3_unstack_masks(q['masks']),
     'ut3_stack_masks': lambda q: ut3_masking.ut3_stack_masks((q['masks'], q['masks2'])),

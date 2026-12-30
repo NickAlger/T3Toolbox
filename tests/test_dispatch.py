@@ -334,7 +334,7 @@ class TestDispatch(unittest.TestCase):
         frame = self.frame  # close over the fixed frame (aux_data); never a traced arg
         self.assert_jit_jax(lambda a: a.to_dense(), self.v)
         self.assert_jit_jax(lambda a: a.to_t3(), self.v)
-        self.assert_jit_jax(lambda a: a.to_t3_on_point_legs(), self.v)
+        self.assert_jit_jax(lambda a: a.to_t3_fixed_environment(), self.v)
         self.assert_jit_jax(lambda a: a.to_t3_boundaries(), self.v)
         self.assert_jit_jax(lambda a, b: a.to_t3_boundaries(b, 'open'), self.v, jnp.ones(self.v.frame.left_ranks[0]))
         self.assert_jit_jax(lambda a: t3m.MANIFOLD.retract(self.p, a), self.v)
@@ -2311,7 +2311,7 @@ class TestDispatch(unittest.TestCase):
             self.assert_jit_jax(lambda c, u: t3m.COREWISE.riesz(c).coordinate_dot(u), g, t3m.COREWISE.randn(x))
             self.assert_jit_jax(lambda c, u: c.pair(u), g, t3m.COREWISE.randn(x))
             self.assert_jit_jax(lambda c: t3m.shared(t3m.COREWISE, (0, 1, 2)).riesz(c).coordinate_norm(), g)
-        self.assert_jit_jax(lambda y, u: y.pushforward_on_point_legs(u), self.x, t3m.COREWISE.randn(self.x, (2,)))
+        self.assert_jit_jax(lambda y, u: y.pushforward_fixed_environment(u), self.x, t3m.COREWISE.randn(self.x, (2,)))
         v, a = t3m.COREWISE.randn(self.ux, (2,)), jnp.arange(1.0, self.ux.r + 1)
         w = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(self.ux).frame, (2,))                 # beside pushforward, and the same of a tangent
         self.assert_jit_jax(lambda y, u: y.pushforward_boundaries(u, 'open', 'open'), self.ux, v)

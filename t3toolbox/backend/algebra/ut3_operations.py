@@ -28,7 +28,7 @@ __all__ = [
     'ut3_corewise_add',
     'ut3_pushforward',
     'ut3_pushforward_boundaries',
-    'ut3_on_point_legs',
+    'ut3_fixed_environment',
     'ut3_reverse',
     'ut3_segment',
     'ut3_concatenate',
@@ -204,7 +204,7 @@ def ut3_pushforward_boundaries(
     return _two_block_boundaries(left_boundary, right_boundary, r, r, s['K'], s['C'], x[1], 'ut3_pushforward_boundaries')
 
 
-def ut3_on_point_legs(
+def ut3_fixed_environment(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)')],
@@ -214,11 +214,11 @@ def ut3_on_point_legs(
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)')],
 ]:
-    """The uniform T3 of a tangent, or of a pushforward, with the boundary legs of the point: ``[I, 0]`` is contracted into its left leg and
-    ``[0; I]`` into its right leg. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_on_point_legs_masks`.
+    """The uniform T3 of a tangent, or of a pushforward, with the environment held fixed: ``[I, 0]`` is contracted into its left leg and
+    ``[0; I]`` into its right leg, which leaves the boundary legs of the point. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_fixed_environment_masks`.
 
     The result is the derivative ``dX`` with open legs. Slot ``k`` of each leg is the point's slot ``k``, so it can be added to the point, and
-    what closes the point closes it, with anything appended to a vector: the widths stay. The ragged twin is :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_on_point_legs`.
+    what closes the point closes it, with anything appended to a vector: the widths stay. The ragged twin is :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_fixed_environment`.
 
     Examples
     --------
@@ -230,11 +230,11 @@ def ut3_on_point_legs(
     >>> chain, chain_masks = ut3.pushforward(x, ut3.COREWISE.randn(x, masks), masks)
     >>> chain_masks.tt_edge_mask[[0, -1]].astype(int).tolist()
     [[1, 1, 0, 1, 1, 0], [1, 0, 0, 1, 0, 0]]
-    >>> cores = ut3_operations.ut3_on_point_legs(chain.supercores, x.r)
-    >>> ut3_masking.ut3_on_point_legs_masks(chain_masks.data, x.r)[1][[0, -1]].astype(int).tolist()
+    >>> cores = ut3_operations.ut3_fixed_environment(chain.supercores, x.r)
+    >>> ut3_masking.ut3_fixed_environment_masks(chain_masks.data, x.r)[1][[0, -1]].astype(int).tolist()
     [[1, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0]]
     """
-    match_types(ut3_on_point_legs, locals())
+    match_types(ut3_fixed_environment, locals())
     tk, tt = cores
     xnp, _, _ = get_backend(True, tree_contains_jax(tt))
     r, none = tt.shape[-1], ((0, 0),)

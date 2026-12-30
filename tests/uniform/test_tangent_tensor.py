@@ -264,7 +264,7 @@ class TestTangentToUt3(unittest.TestCase):
                 ut3.tangent_to_ut3(v, masks)
 
 
-class TestTangentToUt3OnPointLegs(unittest.TestCase):
+class TestTangentToUt3FixedEnvironment(unittest.TestCase):
     """The tensor of the vector on the legs of the point: slot k of each leg is slot k of the frame's leg, and no slot after those is real."""
 
     def setUp(self):
@@ -279,13 +279,13 @@ class TestTangentToUt3OnPointLegs(unittest.TestCase):
                 expected = np.zeros(v.stack_shape + v.shape)
                 for s in np.ndindex(*v.stack_shape):
                     expected[s] = ref.dense_tangent_element(v, masks, s, a[s][:rL], b[s][:rR])
-                assert_close(ref.dense(*ut3.tangent_to_ut3_on_point_legs(v, masks), a, b), expected)
+                assert_close(ref.dense(*ut3.tangent_to_ut3_fixed_environment(v, masks), a, b), expected)
 
     def test_masks(self):
         """The legs have the real slots of the point's legs, and the other edges those of tangent_to_ut3."""
         frame, masks = ref.random_frame(self.rng, stack=(2,), rL=5, rR=6)
         v = ref.random_tangent(self.rng, frame, masks, (3,))
-        (_, chain_masks), (_, y_masks) = ut3.tangent_to_ut3(v, masks), ut3.tangent_to_ut3_on_point_legs(v, masks)
+        (_, chain_masks), (_, y_masks) = ut3.tangent_to_ut3(v, masks), ut3.tangent_to_ut3_fixed_environment(v, masks)
         np.testing.assert_array_equal(y_masks.tucker_edge_mask, chain_masks.tucker_edge_mask)
         np.testing.assert_array_equal(y_masks.tt_edge_mask[1:-1], chain_masks.tt_edge_mask[1:-1])
         for leg, real in [(0, masks.frame_left_mask[0]), (-1, masks.frame_right_mask[-1])]:
@@ -295,14 +295,14 @@ class TestTangentToUt3OnPointLegs(unittest.TestCase):
         """With open legs it is the dense tensor of the vector with open legs."""
         frame, masks = ref.random_frame(self.rng, legs=(2, 3))
         v = ref.random_tangent(self.rng, frame, masks)
-        assert_close(ut3.to_dense(*ut3.tangent_to_ut3_on_point_legs(v, masks), 'open', 'open'), ut3.tangent_to_dense(v, masks, 'open', 'open'))
+        assert_close(ut3.to_dense(*ut3.tangent_to_ut3_fixed_environment(v, masks), 'open', 'open'), ut3.tangent_to_dense(v, masks, 'open', 'open'))
 
     def test_added_to_the_point(self):
         """The point plus it is the T3 of x + dX, in one environment a, b."""
         x, x_masks = ref.random_t3(self.rng, stack=(2,), legs=(2, 3))
         p, masks = ut3.MANIFOLD.base_point(x, x_masks)
         v = ut3.MANIFOLD.randn(p.frame, masks)
-        y, y_masks = ut3.tangent_to_ut3_on_point_legs(v, masks)
+        y, y_masks = ut3.tangent_to_ut3_fixed_environment(v, masks)
         a, b = self.rng.standard_normal((2, y.r))
         z, z_masks = x.direct_sum(y), x_masks.direct_sum(y_masks)
         T = ref.dense(z, z_masks, np.concatenate([a[:x.r], a]), np.concatenate([b[:x.r], b]))
@@ -311,8 +311,8 @@ class TestTangentToUt3OnPointLegs(unittest.TestCase):
     def test_refuses_what_does_not_fit(self):
         """v is a tangent vector, and the masks are those of its frame."""
         for name, v, masks, error in misfits(self.rng):
-            with self.subTest(name), self.assertRaisesRegex(error, 'tangent_to_ut3_on_point_legs'):
-                ut3.tangent_to_ut3_on_point_legs(v, masks)
+            with self.subTest(name), self.assertRaisesRegex(error, 'tangent_to_ut3_fixed_environment'):
+                ut3.tangent_to_ut3_fixed_environment(v, masks)
 
 
 class TestTangentToUt3Boundaries(unittest.TestCase):

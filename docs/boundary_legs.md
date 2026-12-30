@@ -411,13 +411,13 @@ The environment is the point's, `a` and `b`. What differs is how an object is at
 |---|---|---|
 | [`v.to_t3_boundaries(a, b)`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_boundaries), [`x.pushforward_boundaries(w, a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward_boundaries); uniform: [`v.to_ut3_boundaries(a, b)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries), [`x.pushforward_boundaries(w, a, b)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward_boundaries) | the vectors `(a, 0)` and `(0, b)` that close the chain | the environment is given by closing vectors of the point |
 | the same functions with `'open'`, `'open'` | the matrices `(I, 0)` and `(0, I)`: row `k` closes the chain where the environment is slot `k` of the point's leg | the chain is joined to another object on the point's legs: on the uniform layer, the boundary arguments of `project_ambient`, and the matrix between two legs in `inner` |
-| [`v.to_t3_on_point_legs()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_on_point_legs), [`x.pushforward_on_point_legs(w)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward_on_point_legs); uniform: [`ut3.tangent_to_ut3_on_point_legs(v, masks)`](#t3toolbox.uniform.tangent_vectors.tangent_to_ut3_on_point_legs), [`ut3.pushforward_on_point_legs(x, w, masks)`](#t3toolbox.uniform.corewise_vectors.pushforward_on_point_legs) | the tensor `dX` as a T3 with the legs of `x`, closed by `a` and `b` | it is added to `x`, or truncated: the retraction truncates this T3 of `x + v` |
+| [`v.to_t3_fixed_environment()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_fixed_environment), [`x.pushforward_fixed_environment(w)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward_fixed_environment); uniform: [`ut3.tangent_to_ut3_fixed_environment(v, masks)`](#t3toolbox.uniform.tangent_vectors.tangent_to_ut3_fixed_environment), [`ut3.pushforward_fixed_environment(x, w, masks)`](#t3toolbox.uniform.corewise_vectors.pushforward_fixed_environment) | the tensor `dX` as a T3 with the legs of `x`, closed by `a` and `b` | it is added to `x`, or truncated: the retraction truncates this T3 of `x + v` |
 
 A retraction gives a point again, closed by what closes `x`, and `transport` a tangent at the new point, in the same environment. A projection is orthogonal for the tensors with their legs as axes: closed
 with an `a` and a `b` afterwards, it is not in general the projection of the closed tensor. For that, squash first.
 
 ```python
->>> dX = u.to_t3_on_point_legs()                             # u is a tangent at x, whose legs have sizes 2 and 3
+>>> dX = u.to_t3_fixed_environment()                         # u is a tangent at x, whose legs have sizes 2 and 3
 >>> u.to_t3().tt_ranks, dX.tt_ranks
 ((4, 4, 4, 6), (2, 4, 4, 3))
 >>> bool(np.allclose(u.to_t3().to_dense(*u.to_t3_boundaries(a, b)), u.to_dense(a, b)))

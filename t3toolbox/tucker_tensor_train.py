@@ -4736,7 +4736,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         match_types(TuckerTensorTrain.pushforward, locals())
         return TuckerTensorTrain(*ragged_operations.t3_pushforward(self.data, v.coordinates))
 
-    def pushforward_on_point_legs(
+    def pushforward_fixed_environment(
             self,
             v: 'cv.T3CorewiseTangent',
     ) -> Annotated[
@@ -4744,7 +4744,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i]+n[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], n[i]+n[i], q[i+1])')
     ]:  # q[i] = r[i] + r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
-        """The derivative of :py:meth:`pushforward` as a T3 with this tensor's own boundary legs, which can be added to this tensor.
+        """The derivative of :py:meth:`pushforward` as a T3, with the environment held fixed: it has this tensor's own boundary legs, and can be added to this tensor.
 
         It is :py:meth:`pushforward` with ``[I, 0]`` contracted into the left leg and ``[0; I]`` into the right one, so what closes this
         tensor closes it (:doc:`/boundary_legs`).
@@ -4757,7 +4757,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2))               # a right leg of size 2
         >>> v = t3m.COREWISE.randn(x)
-        >>> dX = x.pushforward_on_point_legs(v)
+        >>> dX = x.pushforward_fixed_environment(v)
         >>> print(dX.tt_ranks)
         (1, 4, 6, 2)
         >>> b = np.array([3.0, 4.0])
@@ -4765,8 +4765,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> bool(np.allclose(dX.to_dense(right_boundary=b), closed))
         True
         """
-        match_types(TuckerTensorTrain.pushforward_on_point_legs, locals())
-        return TuckerTensorTrain(*ragged_operations.t3_on_point_legs(
+        match_types(TuckerTensorTrain.pushforward_fixed_environment, locals())
+        return TuckerTensorTrain(*ragged_operations.t3_fixed_environment(
             ragged_operations.t3_pushforward(self.data, v.coordinates), self.tt_ranks[0], self.tt_ranks[-1]))
 
     def pushforward_boundaries(

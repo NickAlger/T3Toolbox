@@ -472,7 +472,7 @@ def _require_the_frames_legs(
         if a != b:
             raise ValueError('%s: the %s boundary leg of the tensor has size %d and that of the frame %d. The projection contracts the two '
                              'with each other, so they need one size; to close a leg of the tensor, squash it first (squash_tails). The legs of the T3 of '
-                             'a tangent have two blocks: use MANIFOLD.transport, or the T3 on the legs of its point, to_t3_on_point_legs().' % (who, side, a, b))
+                             'a tangent have two blocks: use MANIFOLD.transport, or the T3 on the legs of its point, to_t3_fixed_environment().' % (who, side, a, b))
 
 
 def tv_project_t3_onto_tangent_space(
@@ -1143,7 +1143,7 @@ def tv_retract(
     '''
     s = match_types(tv_retract, locals())
     d = s['d']
-    doubled = t3_operations.t3_on_point_legs(
+    doubled = t3_operations.t3_fixed_environment(
         tv_to_t3(frame, _add_point_coordinates(centers, coordinates), shared_data=shared_data), s['rL'][0], s['rR'][d])
     sharing_labels = (None if shared_data is None
                       else sharing_module.groups_to_labels(shared_data.groups))

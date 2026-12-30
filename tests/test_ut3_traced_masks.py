@@ -70,7 +70,7 @@ CALLS = {
         'frame_squash_tails', 'frame_orthonormalized')},
     'frame_allclose': lambda q: ut3.frame_allclose(q['p'].frame, q['p'].frame, q['fm']),
     **{name: (lambda q, f=getattr(ut3, name): f(q['v'], q['fm'])) for name in (
-        'tangent_apply_masks', 'tangent_squash_tails', 'tangent_to_ut3', 'tangent_to_ut3_on_point_legs', 'tangent_to_dense', 'gauged', 'gauge_residual', 'is_gauged',
+        'tangent_apply_masks', 'tangent_squash_tails', 'tangent_to_ut3', 'tangent_to_ut3_fixed_environment', 'tangent_to_dense', 'gauged', 'gauge_residual', 'is_gauged',
         'tangent_coordinate_norm', 'normalized', 'tangent_orthonormalized')},
     **{name: (lambda q, f=getattr(ut3, name): f(q['v'], q['v'], q['fm'])) for name in ('tangent_add', 'tangent_coordinate_dot', 'tangent_allclose')},
     'stack_tangents': lambda q: ut3.stack_tangents((q['v'], q['v']), q['fm']),
@@ -91,7 +91,7 @@ CALLS = {
     'corewise_allclose': lambda q: ut3.corewise_allclose(q['d'], 2.0 * q['d'], q['m']),
     'pair': lambda q: ut3.pair(CO(q), q['d'], q['m']),
     'pushforward': lambda q: ut3.pushforward(q['x'], q['d'], q['m']),
-    'pushforward_on_point_legs': lambda q: ut3.pushforward_on_point_legs(q['x'], q['d'], q['m']),
+    'pushforward_fixed_environment': lambda q: ut3.pushforward_fixed_environment(q['x'], q['d'], q['m']),
     'entries_corewise_tangent': lambda q: ut3.entries_corewise_tangent(q['x'], q['index'], q['d'], q['m']),
     'apply_corewise_tangent': lambda q: ut3.apply_corewise_tangent(q['x'], q['ww'], q['d'], q['m']),
     'probe_corewise_tangent': lambda q: ut3.probe_corewise_tangent(q['x'], q['ww'], q['d'], q['m']),

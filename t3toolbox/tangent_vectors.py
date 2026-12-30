@@ -1940,7 +1940,7 @@ class T3Tangent(_CoordinatesAtFrame):
 
         The cores hold blocks of comparable size, whatever the norm of the vector. The tensor ``x + v`` is
         ``(x.as_tangent() + v).to_t3()``, with ``x`` the base point, closed the same way. For a T3 with the legs of ``x``:
-        :py:meth:`to_t3_on_point_legs`.
+        :py:meth:`to_t3_fixed_environment`.
 
         Examples
         --------
@@ -1961,14 +1961,14 @@ class T3Tangent(_CoordinatesAtFrame):
         """
         return t3.TuckerTensorTrain(*tv_operations.tv_to_t3(self.frame.data, self.coordinates))
 
-    def to_t3_on_point_legs(
+    def to_t3_fixed_environment(
             self,
     ) -> Annotated[
         't3.TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='K+C+(nD[i]+nU[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], nD[i]+nU[i], q[i+1])')
     ]:  # q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
-        """The vector's tensor as a T3 with the boundary legs of the point ``x``: the T3 to add to ``x``.
+        """The vector's tensor as a T3, with the environment held fixed: it has the boundary legs of the point ``x``, and is the T3 to add to ``x``.
 
         It is :py:meth:`to_t3` with ``[I, 0]`` contracted into the left leg and ``[0; I]`` into the right one, so what closes ``x``
         closes it. :py:meth:`to_t3` has a second block on each leg, for the message of a neighbouring piece (:doc:`/boundary_legs`).
@@ -1981,14 +1981,14 @@ class T3Tangent(_CoordinatesAtFrame):
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 1))              # a left leg of size 2
         >>> v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame)
-        >>> dX = v.to_t3_on_point_legs()
+        >>> dX = v.to_t3_fixed_environment()
         >>> print(dX.tt_ranks)
         (2, 4, 4, 1)
         >>> a = np.array([3.0, 4.0])
         >>> bool(np.allclose((x + dX).to_dense(a), x.to_dense(a) + v.to_dense(a)))
         True
         """
-        return t3.TuckerTensorTrain(*t3_operations.t3_on_point_legs(
+        return t3.TuckerTensorTrain(*t3_operations.t3_fixed_environment(
             tv_operations.tv_to_t3(self.frame.data, self.coordinates), self.frame.left_ranks[0], self.frame.right_ranks[-1]))
 
     def to_t3_boundaries(

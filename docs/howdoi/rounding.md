@@ -356,7 +356,7 @@ a uniform stack.
 Complete program: [rounding_tangent.py](../../examples/howdoi/rounding_tangent.py)
 
 For a tangent vector `u` at `x`, the T3 `x + u` has doubled ranks.
-[`to_t3_on_point_legs`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_on_point_legs) gives it with the first and the last TT rank of `x`.
+[`to_t3_fixed_environment`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_fixed_environment) gives it with the first and the last TT rank of `x`.
 [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract) rounds it back to the ranks of
 `x` with `t3svd`:
 
@@ -369,7 +369,7 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 p = t3t.MANIFOLD.base_point(x)
 u = 0.1 * t3t.MANIFOLD.randn(p.frame)
 
-shifted = (p.as_tangent() + u).to_t3_on_point_legs()  # x + u
+shifted = (p.as_tangent() + u).to_t3_fixed_environment()  # x + u
 print(shifted.ranks)
 
 x_new = t3t.MANIFOLD.retract(p, u)
@@ -557,7 +557,7 @@ Tangent vectors. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`retract`](#t3toolbox.manifold.ManifoldGeometry.retract).
-[`T3Tangent.to_t3_on_point_legs`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_on_point_legs)
+[`T3Tangent.to_t3_fixed_environment`](#t3toolbox.tangent_vectors.T3Tangent.to_t3_fixed_environment)
 
 Backend, ragged T3s. [`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
 [`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd),

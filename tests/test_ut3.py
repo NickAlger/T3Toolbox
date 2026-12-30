@@ -877,7 +877,7 @@ class TestCorewiseVectors(unittest.TestCase):
         x, m = ut3.from_t3(a, n=4, r=3)
         w = ut3.from_t3corewisetangent(v, x, m)
         np.testing.assert_allclose(ut3.coordinate_norm(w, m), v.coordinate_norm())
-        np.testing.assert_allclose(ut3.to_dense(*ut3.pushforward(x, w, m), *ut3.pushforward_boundaries(x, w)), a.pushforward_on_point_legs(v).to_dense(), atol=1e-10)
+        np.testing.assert_allclose(ut3.to_dense(*ut3.pushforward(x, w, m), *ut3.pushforward_boundaries(x, w)), a.pushforward_fixed_environment(v).to_dense(), atol=1e-10)
 
     def test_refusals(self):
         g = ut3.UT3CorewiseCotangentSupercores(self.u.coordinates, self.x.shape)

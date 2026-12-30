@@ -15,7 +15,7 @@ import t3toolbox.tangent_vectors as bvf
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.tv_operations as tv
-from t3toolbox.backend.algebra.t3_operations import t3_on_point_legs
+from t3toolbox.backend.algebra.t3_operations import t3_fixed_environment
 
 _STRUCT = ((5, 6, 7), (3, 2, 4), (1, 2, 3, 1))               # asymmetric everywhere
 _NONMIN = ((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))               # over-ranked Tucker: nD != nU slack
@@ -182,7 +182,7 @@ class TestTheT3OfATangent(unittest.TestCase):
     def test_on_the_legs_of_the_point(self):
         """With ``[I, 0]`` and ``[0; I]`` contracted into its legs it has the legs of the point, and ``a``, ``b`` close it to ``a dX b``."""
         for K, C, frame, coordinates, (a, a_dot, b_dot, b) in self.cases():
-            dX = t3_on_point_legs(tv.tv_to_t3(frame, coordinates), a.shape[-1], b.shape[-1])
+            dX = t3_fixed_environment(tv.tv_to_t3(frame, coordinates), a.shape[-1], b.shape[-1])
             self.assertEqual((dX[1][0].shape[-3], dX[1][-1].shape[-1]), (a.shape[-1], b.shape[-1]))
             got = t3c.t3_to_dense(dX, *(np.broadcast_to(e, K + e.shape) for e in (a, b)))
             for index, want in self.three_terms(K, C, frame, coordinates, (a, 0 * a_dot, 0 * b_dot, b)):

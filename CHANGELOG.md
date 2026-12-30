@@ -55,8 +55,8 @@ All notable changes to T3Toolbox are documented here. The format follows
     `v`, also where the legs of the point have size 1, and nothing raises**: take `v.to_dense()`, or close it as `v.to_t3().to_dense(*v.to_t3_boundaries())`, or first `v.to_t3().squash_tails(*v.to_t3_boundaries())` to add
     it, compare it or project it. New: `T3Tangent.to_t3_boundaries`, `TuckerTensorTrain.pushforward_boundaries`, and in the backend `tv_to_t3_boundaries`, `t3_pushforward_boundaries`, which take the
     closing vectors of the point (default: ones). `v.to_dense`, the samplings, `retract` and `transport` give what they gave.
-  - **New: the T3 of a tangent and of a pushforward on the legs of the point**, the T3 to add to `x`: `T3Tangent.to_t3_on_point_legs`, `TuckerTensorTrain.pushforward_on_point_legs`, and on the
-    uniform layer `ut3.tangent_to_ut3_on_point_legs`, `ut3.pushforward_on_point_legs`; in the backend `t3_on_point_legs`, `ut3_on_point_legs` and `ut3_on_point_legs_masks`, which take the two-block chain.
+  - **New: the T3 of a tangent and of a pushforward on the legs of the point**, the T3 to add to `x`: `T3Tangent.to_t3_fixed_environment`, `TuckerTensorTrain.pushforward_fixed_environment`, and on the
+    uniform layer `ut3.tangent_to_ut3_fixed_environment`, `ut3.pushforward_fixed_environment`; in the backend `t3_fixed_environment`, `ut3_fixed_environment` and `ut3_fixed_environment_masks`, which take the two-block chain.
   - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths; only the masks say what the ranks are. So do the
     functions built on them: the frame of `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, the start of a uniform fit.
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an

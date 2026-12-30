@@ -84,7 +84,7 @@ if common.jax_available:
 __all__ = [
     'UT3CorewiseTangentSupercores', 'UT3CorewiseCotangentSupercores', 'corewise_apply_masks', 'coordinate_dot',
     'coordinate_norm', 'pair', 'corewise_allclose', 'from_t3corewisetangent', 'to_t3corewisetangent',
-    'from_t3corewisecotangent', 'to_t3corewisecotangent', 'pushforward', 'pushforward_boundaries', 'pushforward_on_point_legs',
+    'from_t3corewisecotangent', 'to_t3corewisecotangent', 'pushforward', 'pushforward_boundaries', 'pushforward_fixed_environment',
     'entries_corewise_tangent', 'apply_corewise_tangent', 'probe_corewise_tangent', 'entries_corewise_transpose', 'apply_corewise_transpose',
     'probe_corewise_transpose', 'entries_corewise_hessian', 'apply_corewise_hessian', 'probe_corewise_hessian',
 ]
@@ -547,7 +547,7 @@ def from_t3corewisetangent(
     >>> v = t3t.COREWISE.randn(a)
     >>> x, masks = ut3.from_t3(a)
     >>> uv = ut3.from_t3corewisetangent(v, x, masks)
-    >>> print(np.allclose(ut3.to_dense(*ut3.pushforward(x, uv, masks), *ut3.pushforward_boundaries(x, uv)), a.pushforward_on_point_legs(v).to_dense()))
+    >>> print(np.allclose(ut3.to_dense(*ut3.pushforward(x, uv, masks), *ut3.pushforward_boundaries(x, uv)), a.pushforward_fixed_environment(v).to_dense()))
     True
     """
     match_types(from_t3corewisetangent, locals())
@@ -677,7 +677,7 @@ def pushforward(
             UT3Masks(*ut3_masking.ut3_pushforward_masks(_given(x, masks).data, K)))
 
 
-def pushforward_on_point_legs(
+def pushforward_fixed_environment(
         x: UT3Supercores,
         v: Annotated[
             UT3CorewiseTangentSupercores,
@@ -699,7 +699,7 @@ def pushforward_on_point_legs(
         Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ],
 ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = mr[d]⊕False
-    """The derivative of :py:func:`pushforward` as a uniform T3 with the boundary legs of ``x``, and its masks. It can be added to ``x``.
+    """The derivative of :py:func:`pushforward` as a uniform T3, with the environment held fixed, and its masks. It has the boundary legs of ``x``, and can be added to ``x``.
 
     It is :py:func:`pushforward` with ``[I, 0]`` contracted into the left leg and ``[0; I]`` into the right one: slot ``k`` of each leg is slot ``k`` of
     the leg of ``x``. What closes ``x`` closes it, with anything appended to a vector to make it ``q`` long (:doc:`/boundary_legs`).
@@ -711,7 +711,7 @@ def pushforward_on_point_legs(
     >>> np.random.seed(0)
     >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 3))                   # legs of sizes 2 and 3
     >>> v, a, b = ut3.COREWISE.randn(x, masks), np.random.randn(x.r), np.random.randn(x.r)
-    >>> y, y_masks = ut3.pushforward_on_point_legs(x, v, masks)
+    >>> y, y_masks = ut3.pushforward_fixed_environment(x, v, masks)
     >>> print(y_masks.tt_ranks)
     [2 4 6 3]
     >>> closed = ut3.to_dense(*ut3.pushforward(x, v, masks), *ut3.pushforward_boundaries(x, v, a, b))
@@ -719,10 +719,10 @@ def pushforward_on_point_legs(
     >>> print(np.allclose(ut3.to_dense(y, y_masks, wide(a), wide(b)), closed))
     True
     """
-    match_types(pushforward_on_point_legs, locals())
+    match_types(pushforward_fixed_environment, locals())
     y, y_masks = pushforward(x, v, masks)
-    return (UT3Supercores(*ut3_operations.ut3_on_point_legs(y.supercores, x.r), x.shape),
-            UT3Masks(*ut3_masking.ut3_on_point_legs_masks(y_masks.data, x.r)))
+    return (UT3Supercores(*ut3_operations.ut3_fixed_environment(y.supercores, x.r), x.shape),
+            UT3Masks(*ut3_masking.ut3_fixed_environment_masks(y_masks.data, x.r)))
 
 
 def pushforward_boundaries(

@@ -734,7 +734,7 @@ class ManifoldGeometry:
         safety.check_numerical_properties(ManifoldGeometry.transport, locals())
         if uniform:
             return _transport_uniform(v, frame, None, 'ManifoldGeometry.transport')
-        return _project_ambient(frame, v.to_t3_on_point_legs(), 'contraction', None, 'ones', 'ones',
+        return _project_ambient(frame, v.to_t3_fixed_environment(), 'contraction', None, 'ones', 'ones',
                                 'ManifoldGeometry.transport')
 
     @overload
@@ -1187,7 +1187,7 @@ class SharedManifoldGeometry:
         safety.check_numerical_properties(SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         if uniform:
             return _transport_uniform(v, x.frame, self._companion(x, shared_data), who)
-        return _project_ambient(x.frame, v.to_t3_on_point_legs(), 'contraction', self._companion(x, shared_data),
+        return _project_ambient(x.frame, v.to_t3_fixed_environment(), 'contraction', self._companion(x, shared_data),
                                 'ones', 'ones', who)
 
     @overload

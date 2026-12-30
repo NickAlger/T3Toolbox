@@ -570,7 +570,7 @@ def utv_retract(
     D, _U, L, R = frame
     rL, rR = L.shape[-1], R.shape[-1]
     # [I, 0] M[0] ... M[d-1] [0; I] = x + v, on the legs of x: closed by what closes x.
-    doubled, doubled_masks = ut3_operations.ut3_on_point_legs(doubled, rL), ut3_masking.ut3_on_point_legs_masks(doubled_masks, rL)
+    doubled, doubled_masks = ut3_operations.ut3_fixed_environment(doubled, rL), ut3_masking.ut3_fixed_environment_masks(doubled_masks, rL)
     ss, n_K = s['K'] + s['C'], len(s['K'])            # K + C, the stack of the shifted UT3
 
     down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_masks

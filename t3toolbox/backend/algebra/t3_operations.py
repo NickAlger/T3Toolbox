@@ -21,7 +21,7 @@ __all__ = [
     't3_squash_tails',
     't3_pushforward',
     't3_pushforward_boundaries',
-    't3_on_point_legs',
+    't3_fixed_environment',
     't3_segment',
     't3_concatenate',
     'tucker_change_core_shapes',
@@ -190,7 +190,7 @@ def _two_block_boundaries(
             beside_zeros(right_boundary, right_leg[1], right_leg[0], False))
 
 
-def t3_on_point_legs(
+def t3_fixed_environment(
         chain: Tuple[
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='S+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='S+(r[i], n[i], r[i+1])')],
@@ -201,12 +201,12 @@ def t3_on_point_legs(
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='S+(n[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='S+(q[i], n[i], q[i+1])')],
 ]:  # q = r, but q[0] = r0 and q[d] = rd
-    """The T3 of a tangent, or of a pushforward, with the boundary legs of the point: ``[I, 0]`` is contracted into its left leg and
-    ``[0; I]`` into its right leg.
+    """The T3 of a tangent, or of a pushforward, with the environment held fixed: ``[I, 0]`` is contracted into its left leg and
+    ``[0; I]`` into its right leg, which leaves the boundary legs of the point.
 
     The result is the derivative ``dX`` with open legs. What closes the point closes it, and it can be added to the point.
     :py:func:`t3_pushforward_boundaries` closes the two-block legs and keeps them. The uniform twin is
-    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_on_point_legs`.
+    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_fixed_environment`.
 
     Examples
     --------
@@ -216,7 +216,7 @@ def t3_on_point_legs(
     >>> np.random.seed(0)
     >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 1)) for _ in range(2))
     >>> chain = t3_operations.t3_pushforward(x.data, y.data)
-    >>> dX = t3.TuckerTensorTrain(*t3_operations.t3_on_point_legs(chain, 2, 1))
+    >>> dX = t3.TuckerTensorTrain(*t3_operations.t3_fixed_environment(chain, 2, 1))
     >>> print(dX.tt_ranks)
     (2, 4, 6, 1)
     >>> a = np.array([3.0, 4.0])
@@ -224,7 +224,7 @@ def t3_on_point_legs(
     >>> bool(np.allclose(dX.to_dense(a), t3.TuckerTensorTrain(*chain).to_dense(left, right)))
     True
     """
-    match_types(t3_on_point_legs, locals())
+    match_types(t3_fixed_environment, locals())
     tucker_cores, tt_cores = chain
     tt_cores = list(tt_cores)
     tt_cores[0] = tt_cores[0][..., :r0, :, :]

@@ -232,7 +232,7 @@ def _manifold_curvature_data(
     else:
         lift_factors = sharing_module.fv_tied_lift_factors(frame, centers, curvature_damping, shared_data)
     point = fv_operations.fv_point_cores(frame, centers)
-    z = t3_operations.t3_on_point_legs(tops.tv_to_t3(frame, misfit_riemannian_gradient), frame[2][0].shape[-3], frame[3][-1].shape[-1])
+    z = t3_operations.t3_fixed_environment(tops.tv_to_t3(frame, misfit_riemannian_gradient), frame[2][0].shape[-3], frame[3][-1].shape[-1])
     z_sweep = t3_linalg.t3_precompute_inner_product_sweep(z, point)
     return ManifoldCurvatureData(lift_factors, point, z, z_sweep, _lift_sigma_min(lift_factors))
 
@@ -1221,8 +1221,8 @@ def _uniform_manifold_curvature_data(
     shape, frame_masks = frame_data[4:]
     gradient = ufv_masking.ufv_apply_coordinates_masks(tuple(misfit_riemannian_gradient), shape, ufv_masking.ufv_coordinate_masks(frame_masks))
     rL = frame_data[2].shape[-1]
-    z_masks = ut3_masking.ut3_on_point_legs_masks(utv_ops.utv_to_ut3_masks(frame_masks), rL)      # on the point's legs, which ones close
-    z = ut3_operations.ut3_on_point_legs(utv_ops.utv_to_ut3(frame_data[:4], gradient), rL)
+    z_masks = ut3_masking.ut3_fixed_environment_masks(utv_ops.utv_to_ut3_masks(frame_masks), rL)      # on the point's legs, which ones close
+    z = ut3_operations.ut3_fixed_environment(utv_ops.utv_to_ut3(frame_data[:4], gradient), rL)
     z = (*ut3_masking.ut3_apply_masks(z, shape, z_masks), shape, z_masks)
     point_masks = ufv_masking.ufv_point_cores_masks(frame_masks)
     point = ut3_masking.ut3_apply_masks(ufv_operations.ufv_point_cores(frame_data[:4], centers), shape, point_masks)

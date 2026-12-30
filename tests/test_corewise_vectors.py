@@ -133,7 +133,7 @@ class TestPushforward(unittest.TestCase):
             with self.subTest(d=d, C=stack, K=K):
                 x = t3.TuckerTensorTrain.randn(*STRUCTS[d], stack_shape=stack)
                 v = C.randn(x, K)
-                dX = x.pushforward_on_point_legs(v)
+                dX = x.pushforward_fixed_environment(v)
                 self.assertEqual((dX.tt_ranks[0], dX.tt_ranks[-1]), (x.tt_ranks[0], x.tt_ranks[-1]))
                 got = dX.to_dense(left_boundary='open', right_boundary='open')
                 for kk in stack_indices(K):

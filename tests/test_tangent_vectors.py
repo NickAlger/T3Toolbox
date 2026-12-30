@@ -484,19 +484,19 @@ class TestTangentVectors(unittest.TestCase):
                 np.testing.assert_allclose(joined.to_dense(left_boundary='open', right_boundary='open'), whole, atol=1e-12 * np.linalg.norm(whole))
 
     def test_the_t3_on_the_points_legs(self):
-        """``v.to_t3_on_point_legs()`` is the tensor of ``v`` with its legs open, on the legs of ``x``, so ``x`` plus it is ``x + v``."""
+        """``v.to_t3_fixed_environment()`` is the tensor of ``v`` with its legs open, on the legs of ``x``, so ``x`` plus it is ``x + v``."""
         OPEN = dict(left_boundary='open', right_boundary='open')
         x = t3.TuckerTensorTrain.randn((4, 5, 6, 3), (3, 4, 3, 2), (2, 3, 4, 3, 5), stack_shape=(2,))
         frame = t3m.MANIFOLD.base_point(x).frame
         for K in ((), (3,)):
             with self.subTest(K=K):
                 v = t3m.MANIFOLD.randn(frame, K, entrywise=True)
-                dX = v.to_t3_on_point_legs()
+                dX = v.to_t3_fixed_environment()
                 self.assertEqual((dX.tt_ranks[0], dX.tt_ranks[-1], dX.stack_shape), (2, 5, K + (2,)))
                 self.check_relerr(v.to_dense(**OPEN), dX.to_dense(**OPEN))
         v = t3m.MANIFOLD.randn(frame, entrywise=True)
         a, b = np.random.randn(2), np.random.randn(5)
-        self.check_relerr(x.to_dense(a, b) + v.to_dense(a, b), (x + v.to_t3_on_point_legs()).to_dense(a, b))
+        self.check_relerr(x.to_dense(a, b) + v.to_dense(a, b), (x + v.to_t3_fixed_environment()).to_dense(a, b))
 
     def test_consistency_residual_is_the_dense_definition(self):
         # max over the 2d centers of ||T_i - P||, per stack element, P = Hc[d-1] in its slot: on

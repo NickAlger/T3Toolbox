@@ -178,7 +178,7 @@ class TestUniformProblem(unittest.TestCase):
                 # at the uniform frame. Transport p through the ambient embedding instead: project
                 # p's doubled-rank T3 onto the tangent space at the frame the uniform problem builds
                 # (exact -- p already lies in that tangent space, which is gauge-independent).
-                uframe, up = ubv.ut3_orthogonal_representations(self.ux0).frame, ut3.UniformTuckerTensorTrain.from_t3(p.to_t3_on_point_legs())
+                uframe, up = ubv.ut3_orthogonal_representations(self.ux0).frame, ut3.UniformTuckerTensorTrain.from_t3(p.to_t3_fixed_environment())
                 proj = utv_operations.utv_project_ut3_onto_tangent_space(
                     uframe.supercores, up.supercores, uframe.shape, uframe.masks.data, up.masks.data)
                 p_u = (proj[0], proj[1])

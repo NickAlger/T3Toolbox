@@ -50,7 +50,7 @@ __all__ = [
     'tangent_space_dimension', 'frame_has_tangent_space_ranks', 'frame_orthonormalized', 'frame_squash_tails',
     'base_point_squash_tails', 'base_point_orthonormalized', 'tangent_apply_masks', 'tangent_unit', 'tangent_squash_tails',
     'tangent_orthonormalized', 'tangent_to_ut3',
-    'tangent_to_ut3_boundaries', 'tangent_to_ut3_on_point_legs', 'tangent_to_dense', 'tangent_add', 'stack_tangents', 'gauged', 'gauge_residual',
+    'tangent_to_ut3_boundaries', 'tangent_to_ut3_fixed_environment', 'tangent_to_dense', 'tangent_add', 'stack_tangents', 'gauged', 'gauge_residual',
     'is_gauged', 'tangent_coordinate_dot', 'tangent_coordinate_norm', 'normalized', 'tangent_allclose', 'tangent_pair',
     'cotangent_add', 'cotangent_coordinate_dot', 'cotangent_allclose',
 ]
@@ -1863,7 +1863,7 @@ def tangent_to_ut3(
 
     **To close it as the vector is closed, use the vectors** ``(a, 0)`` **and** ``(0, b)`` **of** :py:func:`tangent_to_ut3_boundaries`; without arguments they
     are those for ones. Ones on the whole leg, the default of :py:func:`~t3toolbox.uniform.tucker_tensor_train.to_dense`, would add the other two terms.
-    For a T3 with the legs of the point: :py:func:`tangent_to_ut3_on_point_legs`. More: :doc:`/boundary_legs`.
+    For a T3 with the legs of the point: :py:func:`tangent_to_ut3_fixed_environment`. More: :doc:`/boundary_legs`.
 
     Examples
     --------
@@ -1887,7 +1887,7 @@ def tangent_to_ut3(
             UT3Masks(*utv_operations.utv_to_ut3_masks(_given(v.frame, masks).data, v.tangent_stack_shape)))
 
 
-def tangent_to_ut3_on_point_legs(
+def tangent_to_ut3_fixed_environment(
         v:      UT3TangentSupercores,
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 ) -> Tuple[
@@ -1903,7 +1903,7 @@ def tangent_to_ut3_on_point_legs(
         Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ],
 ]:  # m = nD+nU, q = rL+rR; mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, but mq[0] = mrL[0]⊕False and mq[d] = mrR[d]⊕False
-    """The tensor of a tangent vector as a uniform T3 with the boundary legs of the point ``x``, and its masks: the T3 to add to ``x``.
+    """The tensor of a tangent vector as a uniform T3, with the environment held fixed, and its masks: it has the boundary legs of the point ``x``, and is the T3 to add to ``x``.
 
     It is :py:func:`tangent_to_ut3` with ``[I, 0]`` contracted into the left leg and ``[0; I]`` into the right one: slot ``k`` of each leg is slot ``k`` of
     the leg of ``x``. What closes ``x`` closes it, with anything appended to a vector to make it ``q`` long. :py:func:`tangent_to_ut3` has a second block on
@@ -1917,18 +1917,18 @@ def tangent_to_ut3_on_point_legs(
     >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (3, 2, 2, 1))                          # a left leg of size 3
     >>> p, masks = ut3.MANIFOLD.base_point(x, x_masks)
     >>> v = ut3.MANIFOLD.randn(p.frame, masks)
-    >>> y, y_masks = ut3.tangent_to_ut3_on_point_legs(v, masks)
+    >>> y, y_masks = ut3.tangent_to_ut3_fixed_environment(v, masks)
     >>> print(y_masks.tt_ranks)
     [3 4 4 1]
     >>> z, z_masks = x.direct_sum(y), x_masks.direct_sum(y_masks)                           # x + v
     >>> print(np.allclose(ut3.to_dense(z, z_masks), ut3.to_dense(x, x_masks) + ut3.tangent_to_dense(v, masks)))
     True
     """
-    match_types(tangent_to_ut3_on_point_legs, locals())
+    match_types(tangent_to_ut3_fixed_environment, locals())
     y, y_masks = tangent_to_ut3(v, masks)
     rL = v.frame.left_tt_supercore.shape[-1]
-    return (UT3Supercores(*ut3_operations.ut3_on_point_legs(y.supercores, rL), v.shape),
-            UT3Masks(*ut3_masking.ut3_on_point_legs_masks(y_masks.data, rL)))
+    return (UT3Supercores(*ut3_operations.ut3_fixed_environment(y.supercores, rL), v.shape),
+            UT3Masks(*ut3_masking.ut3_fixed_environment_masks(y_masks.data, rL)))
 
 
 def tangent_to_ut3_boundaries(

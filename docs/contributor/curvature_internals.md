@@ -47,7 +47,7 @@ retraction.
 | the lift `L`: `Ḃ_i = (S_iᵀ)^{+ε} V_i`, `Ġ_i = H_i ×₃ T_i^{+ε}` (`i ≤ d−2`), `Ġ_{d−1} = H_{d−1}` | `tv_operations.tv_corewise_lift`, `tv_corewise_lift_transpose`; factors `fv_lift_factors` | raw core directions of the point's cores `θ = (D, (L_0, …, L_{d−2}, H_{d−1}))` (`fv_point_cores`) |
 | the filter `f(σ) = σ/(σ²+ε²)`, clipped, `f(0) = 0` | `linalg.filtered_reciprocal`, `damped_pseudo_inverse` | `ε = curvature_damping·‖X‖_HS`; `eps=None` is the tied solve's filter |
 | `K_c θ̂ = d/ds ∇_θ⟨c, S(Φ(θ + sθ̂))⟩` | `t3_{probe,apply,entries}_corewise_hessian` and the `ut3_*` twins (`backend/sampling/`), each one engine call wanting `Kp`; in a fit, the oracle's `Kp` | the two-hole sweep; raw `K + C` |
-| `Z = grad f` as a doubled-rank T3; `K_Z θ̂` | `tv_to_t3(frame, g)`; `t3_linalg.t3_inner_product_corewise_hessian[_from_sweep]` | the geometry's `tangential_curvature` |
+| `Z = grad f` as a doubled-rank T3 with the point's legs; `K_Z θ̂` | `t3_fixed_environment(tv_to_t3(frame, g), ...)`; `t3_linalg.t3_inner_product_corewise_hessian[_from_sweep]` | the geometry's `tangential_curvature` |
 | the model | `backend.optimization.fitting.LocalModel.hvp`, `curvature_hvp`; `fitting.local_model(..., hessian='exact')` | a covector, no Riesz map; `p` must be gauged (below) |
 | corewise exact | `GN + K_{AᵀMr}` | no lift and no gradient term: the plain Hessian of `f ∘ Φ` |
 | regularizer | `H_R p = λp` (the lowered `p`, on gauged coordinates) | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
@@ -132,9 +132,10 @@ instead, reusing the model's held variables (`held=`); a variant that stores the
 [`deferred_and_rejected.md`](deferred_and_rejected.md).
 
 **The T3-to-T3 term.** `K_{grad f}` is the same second derivative for `θ ↦ ⟨Z, Φ(θ)⟩` at the misfit
-gradient `Z` (a doubled-rank T3, `tv_to_t3`): the ungauged kernel `t3_inner_product_corewise_transpose`
-(which `tv_project_t3_onto_tangent_space` gauges), its precomputed sweep, and the two-hole through the
-dotted zippers `tt_zipper_tangent_*`. Its cost does not depend on the number of samples.
+gradient `Z` (a doubled-rank T3 with the point's legs: `tv_to_t3`, then `t3_fixed_environment`): the
+ungauged kernel `t3_inner_product_corewise_transpose` (which `tv_project_t3_onto_tangent_space`
+gauges), its precomputed sweep, and the two-hole through the dotted zippers `tt_zipper_tangent_*`.
+Its cost does not depend on the number of samples.
 
 ## Model-level rules
 

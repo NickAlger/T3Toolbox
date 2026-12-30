@@ -313,7 +313,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (uniform: `.to_ut3()`; in the
   backend: add `fv_point_coordinates` to the coordinates first). Its boundary legs have two blocks like its bonds, one for a
   message of order 1 and one for a message of order `ε`, so closing vectors `a`, `b` of the tangent are
-  [`(a, 0)` and `(0, b)`](boundary_legs.md#the-t3-of-a-tangent) there (`to_t3_boundaries`; uniform: `to_ut3_boundaries`). `to_t3_on_point_legs` keeps
+  [`(a, 0)` and `(0, b)`](boundary_legs.md#the-t3-of-a-tangent) there (`to_t3_boundaries`; uniform: `to_ut3_boundaries`). `to_t3_fixed_environment` keeps
   the point's own legs instead. [Frame-coordinates](frame_variations.md)
 - **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the tensor's
   boundary legs `rL0` and `rRd`, so every slot of an augmented frame built from it is a completion.

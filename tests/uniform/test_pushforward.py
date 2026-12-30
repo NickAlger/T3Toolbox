@@ -137,7 +137,7 @@ class TestPushforward(unittest.TestCase):
                 ut3.pushforward(x, w, w_masks)
 
 
-class TestPushforwardOnPointLegs(unittest.TestCase):
+class TestPushforwardFixedEnvironment(unittest.TestCase):
     def test_definition(self):
         """The derivative of the tensor of x along v on the legs of x: closed by a and b, the derivative closed by a and b. Slot k of each leg is slot k of
         the leg of x, and what is appended to a and b to fill the wider legs is junk."""
@@ -147,7 +147,7 @@ class TestPushforwardOnPointLegs(unittest.TestCase):
                 x, masks = ref.random_t3(rng, **options)
                 v = random_vector(rng, x, masks, K)
                 a, b = rng.standard_normal((2,) + v.stack_shape + (2 * x.r,))
-                z, z_masks = ut3.pushforward_on_point_legs(x, v, masks)
+                z, z_masks = ut3.pushforward_fixed_environment(x, v, masks)
                 assert_close(ref.dense(z, z_masks, a, b), derivative(x, v, masks, a[..., :x.r], b[..., :x.r]))
                 for leg in (0, -1):
                     np.testing.assert_array_equal(z_masks.tt_edge_mask[leg][..., :x.r], np.broadcast_to(masks.tt_edge_mask[leg], v.stack_shape + (x.r,)))

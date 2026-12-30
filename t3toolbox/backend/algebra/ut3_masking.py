@@ -37,7 +37,7 @@ __all__ = [
     'ut3_direct_sum_stack_masks',
     'ut3_corewise_add_masks',
     'ut3_pushforward_masks',
-    'ut3_on_point_legs_masks',
+    'ut3_fixed_environment_masks',
     'ut3_widened_masks',
     'ut3_unstack_masks',
     'ut3_stack_masks',
@@ -390,7 +390,7 @@ def ut3_pushforward_masks(
     return tuple(xnp.concatenate([m, m], axis=-1) for m in ut3_corewise_add_masks(masks, K))
 
 
-def ut3_on_point_legs_masks(
+def ut3_fixed_environment_masks(
         masks: Tuple[
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+S+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+S+(r,)', value='mr')],
@@ -400,8 +400,8 @@ def ut3_on_point_legs_masks(
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+S+(n,)',   value='mn')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+S+(r,)', value='mq')],
 ]:  # mq = mr, but mq[0] is the first block of mr[0] and mq[d] the second of mr[d], followed by False
-    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_on_point_legs`."""
-    match_types(ut3_on_point_legs_masks, locals())
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_fixed_environment`."""
+    match_types(ut3_fixed_environment_masks, locals())
     tkm, ttm = masks
     r, none = ttm.shape[-1], ((0, 0),)
     xnp = mask_numpy(masks)

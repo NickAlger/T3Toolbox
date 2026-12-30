@@ -164,7 +164,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
                 'fv_lift_factors':                  lambda f: fvo.fv_lift_factors(f, centers, 1e-3),
                 'fv_centers_consistency_residual':  lambda f: fvo.fv_centers_consistency_residual(f, centers),
                 'tv_retract':                       lambda f: tvo.tv_retract(f, centers, v),
-                "tv_to_t3, on the point's legs":    lambda f: t3ops.t3_on_point_legs(tvo.tv_to_t3(f, v), f[2][0].shape[-3], f[3][-1].shape[-1]),
+                "tv_to_t3, on the point's legs":    lambda f: t3ops.t3_fixed_environment(tvo.tv_to_t3(f, v), f[2][0].shape[-3], f[3][-1].shape[-1]),
                 'tv_to_dense':                      lambda f: tvo.tv_to_dense(f, v),
             }
             for junk in (_with_junk(frame, self.rng), _with_reshaped_junk(frame, self.rng)):
