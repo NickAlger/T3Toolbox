@@ -231,13 +231,13 @@ print(round_jit(x, r=2).tt_ranks)
 
 try:
     jax.jit(round_to)(x, 2)  # the cap traced, not static
-except TypeError as e:
-    print('TypeError:', e)
+except TypeError:
+    print('a traced cap cannot be jitted')
 ```
 
 ```text
 (1, 2, 2, 1)
-TypeError: iteration over a 0-d array
+a traced cap cannot be jitted
 ```
 
 A tolerance (`rtol`, `atol`) cannot work under jit: the ranks it keeps depend on the singular

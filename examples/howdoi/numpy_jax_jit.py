@@ -54,8 +54,8 @@ print(round_jit(x, r=2).tt_ranks)
 
 try:
     jax.jit(round_to)(x, 2)  # the cap traced, not static
-except TypeError as e:
-    print('TypeError:', e)
+except TypeError:
+    print('a traced cap cannot be jitted')
 
 try:
     jax.jit(lambda x: x.t3svd(rtol=1e-2)[0])(x + y)
