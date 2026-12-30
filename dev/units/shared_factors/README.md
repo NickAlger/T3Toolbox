@@ -49,6 +49,7 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` 
 | 9 | One form for `SharedFrameData` on the two layers (the maintainer, 2026-12-16: "a difference in form between ragged and uniform is a code smell"); `minimal_ranks` and `has_minimal_ranks` have no `sharing=` | U2 | read | B, with the item above |
 | 10 | The dimension of the tied vectors at a frame of any ranks is not known: the count of `docs/tangent_space_dimension.md` is for vectors that are not tied. Today `tangent_space_dimension` and `minimal_ranks` of a frame, given `sharing=`, answer only at a frame with the ranks of the frame of a T3 and raise elsewhere, a limitation | U25, finding 78 | ran | open mathematics |
 | 11 | Whether `sharing=` belongs on the frame's functions at all (`minimal_ranks`, `has_minimal_ranks`, `tangent_space_dimension`): tied vectors are defined at a base point, and a frame alone has none | U25, finding 78 | read | D |
+| 12 | Whether the alignment functions (`aligned_augmented_frame`, `tangent_align_augmented`; ragged `fv_aligned_augmented_frame`, `T3Tangent.align_augmented`) should tie untied down cores themselves. Today a frame that is not tied is refused in safe mode. One factor that spans every mode's old one needs room in the target ranks: up to the sum of the old Tucker ranks of a group | U25, finding 94 | ran | D |
 
 ## Read first
 

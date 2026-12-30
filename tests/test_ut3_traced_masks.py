@@ -61,16 +61,17 @@ CALLS = {
     'probe': lambda q: ut3.probe(q['x'], q['ww'], q['m']),
     # frames, points, vectors
     **{name: (lambda q, f=getattr(ut3, name): f(q['p'], q['fm'])) for name in (
-        'base_point_to_ut3', 'base_point_consistency_residual', 'base_point_is_consistent', 'base_point_squash_tails')},
+        'base_point_to_ut3', 'base_point_consistency_residual', 'base_point_is_consistent', 'base_point_squash_tails',
+        'base_point_orthonormalized')},
     'base_point_allclose': lambda q: ut3.base_point_allclose(q['p'], q['p'], q['fm']),
     **{name: (lambda q, f=getattr(ut3, name): f(q['p'].frame, q['fm'])) for name in (
         'frame_apply_masks', 'frame_orthogonality_residual', 'frame_is_orthogonal', 'frame_orthonormal_ranks',
         'frame_has_orthonormal_ranks', 'frame_minimal_ranks', 'frame_has_minimal_ranks',
-        'frame_squash_tails')},
+        'frame_squash_tails', 'frame_orthonormalized')},
     'frame_allclose': lambda q: ut3.frame_allclose(q['p'].frame, q['p'].frame, q['fm']),
     **{name: (lambda q, f=getattr(ut3, name): f(q['v'], q['fm'])) for name in (
         'tangent_apply_masks', 'tangent_squash_tails', 'tangent_to_ut3', 'tangent_to_dense', 'gauged', 'gauge_residual', 'is_gauged', 'tangent_coordinate_norm',
-        'normalized')},
+        'normalized', 'tangent_orthonormalized')},
     **{name: (lambda q, f=getattr(ut3, name): f(q['v'], q['v'], q['fm'])) for name in ('tangent_add', 'tangent_coordinate_dot', 'tangent_allclose')},
     'stack_tangents': lambda q: ut3.stack_tangents((q['v'], q['v']), q['fm']),
     'tangent_pair': lambda q: ut3.tangent_pair(q['g'], q['v'], q['fm']),

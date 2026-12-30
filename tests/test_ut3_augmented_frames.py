@@ -74,8 +74,8 @@ class TestAugmentedFrames(unittest.TestCase):
                                        new_masks if 'tucker_ranks' not in options else masks, self.x, self.x_masks)
                 want, want_movement = ubv.UT3Tangent(ubv.UT3Frame(*p.frame.supercores, SHAPE, masks), v.coordinates).align_augmented(split, **options)
                 np.testing.assert_allclose(movement, want_movement, rtol=1e-10)
-                for a, b in zip(ut3.frame_apply_masks(frame, new_masks).supercores, want.apply_masks().supercores):
-                    np.testing.assert_allclose(a, b, atol=1e-10)
+                np.testing.assert_allclose(ut3.tangent_to_dense(project(frame, new_masks, self.hint), new_masks),       # one space; the sign of a new
+                                           t3m.MANIFOLD.project_ambient(want, bundled(*self.hint)).to_dense(), atol=1e-8)    # vector is free
 
     def test_the_aligned_frame(self):
         """Against the old class, eager and compiled; more of the hint than the start has."""

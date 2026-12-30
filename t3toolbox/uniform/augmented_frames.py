@@ -21,7 +21,8 @@ from t3toolbox.backend.algebra.augmented_frames import ALIGN_ALTERNATE, ALIGN_MA
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
-from t3toolbox.uniform.tangent_vectors import UT3BasePointSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given
+from t3toolbox.uniform.tangent_vectors import (UT3BasePointSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given, _orthonormalized,
+                                               frame_orthonormalized)
 from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3
 from t3toolbox.uniform.masks import _manifold_ranks
 
@@ -41,11 +42,11 @@ def _t3_ranks(
     Annotated[NDArray, Spec(name='tucker', tags='HOST int', shape='(d,)+C')],
     Annotated[NDArray, Spec(name='tt',     tags='HOST int', shape='(d+1,)+C')],
 ]:
-    """The ranks of the T3 whose frame has these masks, or whose frame is the old block of one: the down ranks, and the left ranks with the right leg."""
-    down, _, left, right = (np.asarray(m) for m in common.host_masks(tuple(frame_masks), who))
+    """The least ranks of a T3 whose frame can hold a frame of these masks, or the old block of one: at each edge the larger of its two ranks. At the frame of a T3
+    they are those of the T3."""
     Na, Rb = split
-    left, right = left[..., :Rb].sum(axis=-1), right[..., :Rb].sum(axis=-1)
-    return down[..., :Na].sum(axis=-1), np.concatenate([left[:-1], right[-1:]])
+    down, up, left, right = (np.asarray(m)[..., :w].sum(axis=-1) for m, w in zip(common.host_masks(tuple(frame_masks), who), (Na, Na, Rb, Rb)))
+    return np.maximum(down, up), np.concatenate([left[:1], np.maximum(left[1:-1], right[1:-1]), right[-1:]])
 
 
 def augmented_base_point(
@@ -156,8 +157,8 @@ def base_point_at_augmented_frame(
         ],  # those of p's frame; required; None: every slot is real
         masks: Union[UT3FrameMasks, None],  # those of frame; required; None: every slot is real
 ) -> Annotated[UT3BasePointSupercores, Spec(point='X', frame='F', properties='orthonormal frame if frame')]:  # its masks are masks
-    """The point ``p`` at an augmented frame of its own, such as :py:func:`aligned_augmented_frame` gives: the same tensor, its centers padded with zeros. Its masks are
-    those of ``frame``.
+    """The point ``p`` at an augmented frame of its own, such as :py:func:`aligned_augmented_frame` gives from an orthonormal frame of ``p``: the same tensor, its centers
+    padded with zeros. Its masks are those of ``frame``.
 
     That ``frame`` holds the frame of ``p`` is not checked. A store with fewer real slots than that of ``p``, or a boundary leg with other real slots, raises
     ``ValueError``."""
@@ -168,8 +169,8 @@ def base_point_at_augmented_frame(
 
 
 def tangent_align_augmented(
-        v:      UT3TangentSupercores,                                                        # no stack K
-        masks:  Union[Annotated[UT3FrameMasks, Spec(limitations='squashed')], None],         # the frame's; required; None: every slot is real
+        v:      Annotated[UT3TangentSupercores, Spec(properties='tied if sharing')],  # of its frame only: one down core for a group. No stack K
+        masks:  Union[Annotated[UT3FrameMasks, Spec(limitations='squashed')], None],  # the frame's; required; None: every slot is real
         split:  Tuple[int, int],  # the pair Na, Rb that augmented_base_point returns
 
         tucker_ranks:  Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # output: per mode, or (d,)+C;   None: the present ones
@@ -180,7 +181,7 @@ def tangent_align_augmented(
 ) -> Tuple[
     Annotated[
         UT3FrameSupercores,
-        Spec(properties='orthonormal frame'),
+        Spec(properties='orthonormal frame, tied if sharing'),
         Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnew_nD[i], N[i])'),
         Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])'),
         Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
@@ -198,8 +199,20 @@ def tangent_align_augmented(
 ]:
     """One alignment step: the frame of ``v`` with its new blocks turned towards the directions that ``v`` has there, its masks, and how far they moved.
 
-    The frame is one of :py:func:`augmented_base_point`, whose ``split`` says where the old blocks end; those stay. Lower output ranks change the masks only. What a
-    step does is explained at :py:meth:`T3Tangent.align_augmented <t3toolbox.tangent_vectors.T3Tangent.align_augmented>`. The masks must not be traced.
+    The frame is one of :py:func:`augmented_base_point`, whose ``split`` says where the old blocks end, or another in which the old vectors of each core have no part in the
+    new slots beside them (not checked).
+
+    It need not be orthonormal, nor its vectors independent: the step first takes ``v`` to an orthonormal frame, as :py:func:`tangent_orthonormalized` does, and the new frame
+    is orthonormal. The space of the old
+    blocks, which are a frame of their own, is contained in the space of the new frame, and an orthonormal old block stays as it is, up to rounding.
+
+    Neither the frame nor its old blocks need have the ranks of the frame of a T3. Limitation: the boundary legs have size 1.
+
+    Lower output ranks change the masks only. What a step does is explained at
+    :py:meth:`T3Tangent.align_augmented <t3toolbox.tangent_vectors.T3Tangent.align_augmented>`. The masks must not be traced.
+
+    ``sharing`` gives a label for each mode, the same one for modes whose Tucker factors are tied (:doc:`/sharing`). The down cores of ``v.frame`` must then be equal within
+    each group, which is checked in safe mode.
 
     Examples
     --------
@@ -216,12 +229,15 @@ def tangent_align_augmented(
     True True
     """
     match_types(tangent_align_augmented, locals())
+    if sharing is not None:                                     # of a tangent the property is about more: its coordinates too
+        safety._require_tied(v.frame, sharing, 'tangent_align_augmented', 'the frame of v', _given(v.frame, masks).data)
+    v, masks = _orthonormalized(v, masks, split)
     frame = v.frame
     if tucker_ranks is not None and tt_ranks is not None:
         tucker_ranks, tt_ranks = _manifold_ranks(v.shape, tucker_ranks, tt_ranks, frame.stack_shape, sharing, 'tangent_align_augmented',
-                                                 _t3_ranks(_given(frame, masks).data, 'tangent_align_augmented', split))
+                                                 _t3_ranks(masks.data, 'tangent_align_augmented', split))
     stores, new_masks, movement = uniform_augmented_frames.utv_align_augmented_frame(
-        frame.supercores, v.coordinates, v.shape, _given(frame, masks).data, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
+        frame.supercores, v.coordinates, v.shape, masks.data, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
     return UT3FrameSupercores(*stores, v.shape), UT3FrameMasks(*new_masks), movement
 
 
@@ -236,12 +252,13 @@ def _projection_on_data(
 def aligned_augmented_frame(
         old_frame: Annotated[
             UT3FrameSupercores,
+            Spec(properties='tied if sharing'),
             Spec(name='down_tucker_supercore', shape='(d,)+(old_nD, N)',              real='(mold_nD[i], N[i])'),
             Spec(name='up_tt_supercore',       shape='(d,)+(old_rL, old_nU, old_rR)', real='(mold_rL[i], mold_nU[i], mold_rR[i+1])'),
             Spec(name='left_tt_supercore',     shape='(d,)+(old_rL, old_nD, old_rL)', real='(mold_rL[i], mold_nD[i], mold_rL[i+1])'),
             Spec(name='right_tt_supercore',    shape='(d,)+(old_rR, old_nD, old_rR)', real='(mold_rR[i], mold_nD[i], mold_rR[i+1])'),
             Spec(name='shape',                 value='(N[0],...,N[d-1])')
-        ],  # of the old point, whatever its ranks; no stack: a limitation
+        ],  # of the old point, orthonormal or not. It may have any ranks. Limitations: no stack, and boundary legs of size 1
         old_masks: Union[
             Annotated[
                 UT3FrameMasks,
@@ -270,7 +287,7 @@ def aligned_augmented_frame(
 ) -> Tuple[
     Annotated[
         UT3FrameSupercores,
-        Spec(properties='orthonormal frame'),
+        Spec(properties='orthonormal frame, tied if sharing'),
         Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])'),
         Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])'),
         Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
@@ -287,16 +304,29 @@ def aligned_augmented_frame(
     ],
     Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:
-    """A frame at larger ranks that contains the old one and whose new directions are aligned with a hint, its masks, and how far each pass moved it.
+    """An orthonormal frame at larger ranks whose space contains that of the old frame and whose new directions are aligned with a hint, its masks, and how far each
+    pass moved it.
+
+    The space of a frame is that of the tensors of its tangents (:doc:`/tangent_space_dimension`): every tangent at the old frame is a tangent at the new one. In the
+    first real slots of the new frame is :py:func:`frame_orthonormalized` of the old one, which is the old frame itself, up to rounding, if that is orthonormal.
 
     It starts from the random completion of :py:func:`augmented_base_point` and takes steps like :py:func:`tangent_align_augmented`, each with the projection of the hint onto the
     tangent space at its own frame, until a pass moves less than ``tol`` or ``max_passes`` are done. ``max_passes=0`` gives the random completion. The method, the
     options and what can be said of the result are explained at :py:func:`t3toolbox.tangent_vectors.fv_aligned_augmented_frame`, the ragged function, and in the guide,
     :doc:`/aligned_augmented_frame`.
 
+    ``old_frame`` may have any ranks, with the left and the right ones different, or the up and the down ones. The result has the ranks of the frame of a T3 of the target
+    ranks ``n, r``, and each of them must be at least the old one there, after those above :py:func:`frame_orthonormal_ranks` are lowered; ``ValueError`` otherwise. So ``n[i]`` is at
+    least the old down and up ranks, ``r[k]`` at least the old left and right ones, and the product of ``n[0], ..., n[k-1]`` at least ``r[k]``'s old right one. Limitation: the
+    boundary legs have size 1.
+
     ``level_widths`` are the padded widths of the result, those of the frame of a T3 padded to ``n`` and ``r``: ``ufv_frame_widths(x.N, n, r)``
     (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths`). The target ranks must fit them. In the result the real slots are the first ones, but on the
-    boundary legs, which keep theirs. The old point at the new frame is :py:func:`base_point_at_augmented_frame`.
+    boundary legs, which keep theirs. The old point at the new frame is :py:func:`base_point_at_augmented_frame`, given the point at an orthonormal frame, as
+    ``MANIFOLD.base_point`` and :py:func:`base_point_orthonormalized` make it.
+
+    ``sharing`` gives a label for each mode, the same one for modes whose Tucker factors are tied (:doc:`/sharing`). The down cores of ``old_frame`` must then be equal
+    within each group, which is checked in safe mode.
 
     With ``use_jit=True`` the loop is one compiled program, for every set of ranks at the same widths. ``project`` must then be traceable, its masks traced, and the
     same function object from call to call, since a new one compiles again.
@@ -324,7 +354,12 @@ def aligned_augmented_frame(
     True
     """
     match_types(aligned_augmented_frame, locals())
+    safety.check_numerical_properties(aligned_augmented_frame, locals())
     shape, old = old_frame.shape, _given(old_frame, old_masks).data
+    if use_jit:                                                 # on the host: its small steps would each be compiled
+        old_frame, old = old_frame.to_numpy(), common.host_masks(old, 'aligned_augmented_frame', 'old_masks')
+    old_frame, old_masks = frame_orthonormalized(old_frame, UT3FrameMasks(*old))
+    old = old_masks.data
     tucker_ranks, tt_ranks = _manifold_ranks(shape, tucker_ranks, tt_ranks, (), sharing, 'aligned_augmented_frame',
                                              _t3_ranks(old, 'aligned_augmented_frame'))
     if use_jit and common.jax_available:

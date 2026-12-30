@@ -421,11 +421,10 @@ class TestStructuralErrors(unittest.TestCase):
         augmented_frames.fv_augmented_frame(self.old, *self.target)
 
     def test_old_frame_layout(self):
-        """The old frame must have an orthogonal representation's layout, read off its down and left widths. Cores
-        that do not fit together are refused by the parse, which names the function and the argument."""
+        """The old frame must have ranks that an orthonormal frame can have. Cores that do not fit together are refused by the parse, which names the function and the argument."""
         down, up, left, right = self.old
         cases = {
-            'an up width':        (self.replaced('up', 1, np.zeros((2, 3, 2))), 'old_frame up\\[1\\]'),
+            'an up width':        (self.replaced('up', 0, np.zeros((1, 3, 2))), 'the up ranks of old_frame'),
             'a right width':      (self.replaced('right', 1, np.zeros((3, 2, 2))), 'fv_augmented_frame: old_frame'),
             'inconsistent left':  (self.replaced('left', 0, np.zeros((1, 2, 3))), 'fv_augmented_frame: old_frame'),
             'left boundary bond': (self.replaced('left', 0, np.zeros((2, 2, 2))), 'fv_augmented_frame: old_frame'),
@@ -798,11 +797,11 @@ class TestStepDegenerateAndStructural(StepAsserts):
         bad_frame = (down, up[:1] + (np.zeros((2, 3, 2)),) + up[2:], left, right)
         with self.assertRaisesRegex(ValueError, 'tv_align_augmented_frame: frame'):
             self.step(frame=bad_frame)
-        wide_up = (down, up[:1] + (np.zeros(up[1].shape[:1] + (up[1].shape[1] + 1,) + up[1].shape[2:]),) + up[2:],
+        wide_up = (down, up[:1] + (np.zeros(up[1].shape[:1] + (up[1].shape[1] + 20,) + up[1].shape[2:]),) + up[2:],
                    left, right)
         V, H = self.coordinates
-        wide_V = V[:1] + (np.zeros((V[1].shape[0] + 1, V[1].shape[1])),) + V[2:]
-        with self.assertRaisesRegex(ValueError, 'tv_align_augmented_frame: frame up\\[1\\]'):    # fits, not the layout
+        wide_V = V[:1] + (np.zeros((V[1].shape[0] + 20, V[1].shape[1])),) + V[2:]
+        with self.assertRaisesRegex(ValueError, 'the up ranks of frame'):    # fits, but not orthonormal
             self.step(frame=wide_up, coordinates=(wide_V, H))
         V, H = self.coordinates
         with self.assertRaisesRegex(ValueError, 'tv_align_augmented_frame: coordinates.V\\[0\\]'):

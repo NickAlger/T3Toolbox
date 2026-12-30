@@ -215,11 +215,11 @@ class TestUfvAugmentedFrame(unittest.TestCase):
             with self.subTest(name), self.assertRaises(error):
                 ufv_augmented_frame(old.supercores, SHAPE, old_masks.data, **{**good, **options})
 
-    def test_refuses_ranks_of_no_point(self):
-        """An old frame whose up, left or right ranks are not those that its down and TT ranks give it, in one element of the stack."""
-        for k, i in [(1, 1), (2, 1), (3, 1), (3, 2)]:
+    def test_refuses_ranks_of_no_orthonormal_frame(self):
+        """An old frame with more up, left or right vectors than fit in the space they lie in, of dimension two, in one element of the stack."""
+        for k, i in [(1, 0), (2, 1), (3, 2)]:
             ranks = [np.repeat(np.array(r)[:, None], 2, axis=1) for r in OLD_PLAIN]
-            ranks[k][i, 1] = 1
+            ranks[k][i, 1] = 3
             old, old_masks = random_frame(self.rng, SHAPE, (2,), masks=frame_masks_of(self.rng, ranks, (4, 4, 4, 4), (2,)))
             with self.subTest(kind=('down', 'up', 'left', 'right')[k], edge=i), self.assertRaisesRegex(ValueError, 'old_frame_masks'):
                 ufv_augmented_frame(old.supercores, SHAPE, old_masks.data, (3, 4, 3), (1, 3, 3, 1))

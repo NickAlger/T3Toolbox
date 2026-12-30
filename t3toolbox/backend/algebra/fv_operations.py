@@ -36,6 +36,7 @@ __all__ = [
     'fv_segment',
     'fv_concatenate',
     'fv_frame_orthogonality_residual',
+    'fv_orthonormalized',
     'fv_point_cores',
     'fv_point_coordinates',
     'fv_centers_consistency_residual',
@@ -356,6 +357,125 @@ def fv_frame_orthogonality_residual(
         R = RR[ii]
         devs.append(_dev(xnp.einsum('...iaj,...kaj->...ik', R, R), s['rR'][ii]))
     return xnp.max(xnp.stack(devs), axis=0)   # max over the checks, keep the stack C
+
+
+# ---- an orthonormal frame of the same space ------------------------------------------------------------------
+def _orthonormal_columns(
+        M:      Annotated[NDArray, Spec(shape='C+(m, n)')],
+        order:  Optional[Annotated[NDArray, Spec(tags='HOST int', shape='(m,)')]] = None,  # the rows in another order, for the QR
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Q', shape='C+(m, q)')],
+    Annotated[NDArray, Spec(name='F', shape='C+(q, n)')],
+]:  # M = Q F, q = min(m, n)
+    """The QR factorization whose triangular factor ``F`` has no negative number on its diagonal: orthonormal columns come back as they are, up to rounding,
+    and the first columns of ``Q`` span the first columns of ``M``. Where a column depends on those before it, ``Q`` has another orthonormal vector. If the first
+    columns of ``M`` are zero outside the first rows of ``order``, and are no more than these, so are those of ``Q``."""
+    xnp, _, _ = get_backend(False, tree_contains_jax(M))
+    order = np.arange(M.shape[-2]) if order is None else order
+    Q = linalg.pinned_completion(M[..., :0], M[..., order, :], min(M.shape[-2:]))[..., np.argsort(order), :]
+    return Q, xnp.triu(contractions.contract('Cmq,Cmn->Cqn', Q, M))       # its zeros exact, so that those of the next core are
+
+
+def _orthonormal_core(
+        G: Annotated[NDArray, Spec(shape='C+(a, j, b)')],  # a left core
+        factors: Tuple[
+            Annotated[NDArray, Spec(name='left',   shape='C+(a1, a)')],
+            Annotated[NDArray, Spec(name='middle', shape='C+(j1, j)')],
+        ],  # on its first two legs
+        old: Optional[Tuple[int, int]] = None,  # of how many slots of these legs, after the factors, the old vectors are made; None: no old vectors
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Q', shape='C+(a1, j1, q)')],
+    Annotated[NDArray, Spec(name='F', shape='C+(q, b)')],
+]:  # Q F = G with the factors on its legs, q = min(a1 j1, b)
+    """A left core that takes the factors of the cores before it, and is made orthonormal; its own factor goes on to what follows."""
+    M = contractions.contract('Cxa,Cyj,Cajb->Cxyb', *factors, G)
+    new_rows = None if old is None else ~np.logical_and.outer(*(np.arange(m) < k for m, k in zip(M.shape[-3:-1], old))).reshape(-1)
+    order = None if old is None else np.argsort(new_rows, kind='stable')                                 # the rows of the old slots first
+    Q, F = _orthonormal_columns(M.reshape(M.shape[:-3] + (M.shape[-3] * M.shape[-2], M.shape[-1])), order)
+    return Q.reshape(M.shape[:-1] + Q.shape[-1:]), F
+
+
+def fv_orthonormalized(
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],  # any cores
+        coordinates: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ]] = None,  # of tangents at the frame, or the centers of a base point
+        old_ranks: Optional[Tuple[
+            Annotated[Sequence[int], Spec(name='old_down',  value='(old_nD[0],...,old_nD[d-1])')],
+            Annotated[Sequence[int], Spec(name='old_up',    value='(old_nU[0],...,old_nU[d-1])')],
+            Annotated[Sequence[int], Spec(name='old_left',  value='(old_rL[0],...,old_rL[d])')],
+            Annotated[Sequence[int], Spec(name='old_right', value='(old_rR[0],...,old_rR[d])')],
+        ]] = None,  # of an augmented frame: the first vectors of each store, a frame of their own; None: no such frame inside
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(mD[i], N[i])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(qL[i], mU[i], qR[i+1])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(qL[i], mD[i], qL[i+1])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(qR[i], mD[i], qR[i+1])')],
+        ],
+        Spec(properties='orthonormal frame')
+    ],
+    Optional[Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='V', len='d', elm_shape='K+C+(mU[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='H', len='d', elm_shape='K+C+(qL[i], mD[i], qR[i+1])')],
+    ]],  # the coordinates of the same tensors at the new frame; None for None
+]:  # (mD, mU, qL, qR) = compute_orthonormal_frame_ranks(N, nD, nU, rL, rR)
+    '''An orthonormal frame whose space of tangents (:doc:`/tangent_space_dimension`) contains that of the frame given, and coordinates carried along.
+
+    Each core is made orthonormal by a QR factorization, and its triangular factor goes to the cores that it is joined with::
+
+        D[i] = A[i]^T D'[i]                                       A[i] to the middle legs of L[i], R[i], H[i]
+        L[i] with B[i], A[i] on its first two legs  = L'[i] B[i+1]    from left to right, B[i+1] also to U[i+1], H[i+1]
+        R[i] with A[i], E[i+1] on its last two legs = E[i]^T R'[i]    from right to left, E[i] also to U[i-1], H[i-1]
+        U[i] with B[i], E[i+1] on its bonds         = F[i]^T U'[i]    F[i] to V[i]
+
+    The spaces are equal where the cores have full rank within their ranks, as generic cores do; otherwise the new one is larger. The first ``k`` vectors of a
+    store span what its first ``k`` spanned, also as tensors, if these are independent. An orthonormal frame comes back as it is, up to rounding.
+
+    An augmented frame has an old frame in the first slots of every store, whose vectors have no part in the new slots beside them. Given its ranks as ``old_ranks``, that is
+    so of the result as well, also where old vectors depend on each other: the vectors in their place are made of old slots.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.fv_operations as fvo
+    >>> from t3toolbox.backend.algebra.tv_operations import tv_to_dense
+    >>> np.random.seed(0)
+    >>> randn = lambda *shapes: tuple(np.random.randn(*shape) for shape in shapes)
+    >>> frame = randn((2, 4), (3, 5)), randn((1, 2, 2), (2, 2, 1)), randn((1, 2, 2), (2, 3, 1)), randn((1, 2, 2), (2, 3, 1))
+    >>> coordinates = randn((2, 4), (2, 5)), randn((1, 2, 2), (2, 3, 1))
+    >>> new_frame, new_coordinates = fvo.fv_orthonormalized(frame, coordinates)
+    >>> print(fvo.fv_frame_orthogonality_residual(new_frame) < 1e-12)
+    True
+    >>> print(np.allclose(tv_to_dense(new_frame, new_coordinates), tv_to_dense(frame, coordinates)))
+    True
+    '''
+    s = match_types(fv_orthonormalized, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax((frame, coordinates)))
+    d, C = s['d'], s['C']
+    eye = lambda n: xnp.broadcast_to(xnp.eye(n, dtype=frame[0][0].dtype), C + (n, n))
+    turned = lambda G: G.swapaxes(-3, -1)                                 # a right core read from its right end is a left core
+    D, A = zip(*(_orthonormal_columns(D_i.swapaxes(-2, -1)) for D_i in frame[0]))
+    old = lambda *legs: None if old_ranks is None else tuple(old_ranks[store][k] for store, k in legs)       # stores 0 and 2, 3: down, left and right
+    L, R, B, E = [None] * d, [None] * d, [eye(s['rL'][0])] + [None] * d, [None] * d + [eye(s['rR'][d])]
+    for i in range(d):
+        L[i], B[i + 1] = _orthonormal_core(frame[2][i], (B[i], A[i]), old((2, i), (0, i)))
+    for i in reversed(range(d)):
+        R[i], E[i] = _orthonormal_core(turned(frame[3][i]), (E[i + 1], A[i]), old((3, i + 1), (0, i)))
+    U, F = zip(*(_orthonormal_core(frame[1][i].swapaxes(-2, -1), (B[i], E[i + 1]), old((2, i), (3, i + 1))) for i in range(d)))
+    new_frame = tuple(D_i.swapaxes(-2, -1) for D_i in D), tuple(U_i.swapaxes(-2, -1) for U_i in U), tuple(L), tuple(turned(R_i) for R_i in R)
+    if coordinates is None:
+        return new_frame, None
+    V, H = coordinates
+    return new_frame, (tuple(contractions.contract('Cxc,KCco->KCxo', F[i], V[i]) for i in range(d)),
+                       tuple(contractions.contract('Cxa,Cyj,Czb,KCajb->KCxyz', B[i], A[i], E[i + 1], H[i]) for i in range(d)))
 
 
 # ---- the point, from the frame and its centers ---------------------------------------------------------------

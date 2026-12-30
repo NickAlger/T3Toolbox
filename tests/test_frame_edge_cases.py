@@ -9,6 +9,7 @@ import numpy as np
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
+import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
 from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
@@ -226,6 +227,73 @@ class TestAPointAtHigherRanks(unittest.TestCase):
             self.assertTrue(frame.is_orthogonal())
             self.assertEqual((frame.down_ranks, frame.left_ranks), ((4, 4, 4), (1, 4, 5, 1)))
             np.testing.assert_allclose(M.project_ambient(frame, x).to_dense(), x.to_dense(), atol=1e-10)
+
+    def test_an_old_frame_that_is_not_orthonormal(self):
+        """The result is orthonormal, and every tangent at the old frame is a tangent there: its projection is itself. The old point is there too."""
+        x, target = T3.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
+        hint = np.random.default_rng(1).standard_normal((6, 7, 8))
+        scaled = lambda p: bvf.T3BasePoint(bvf.T3Frame(*(tuple(c * np.random.uniform(0.5, 2.0, c.shape) for c in cores) for cores in p.frame.data)), p.centers)
+        p, wide = scaled(M.base_point(x)), scaled(bvf.T3BasePoint.augmented(x, *target))        # each number times another; the zeros of the augmented frame stay
+        f, _ = bvf.fv_aligned_augmented_frame(p.frame, *target, hint, M.project_ambient)
+        v = bvf.T3Tangent(wide.frame, tuple(tuple(np.random.randn(*c.shape) for c in cores) for cores in wide.centers))
+        g, _ = v.align_augmented(x.tucker_ranks, x.tt_ranks)
+        old_block = bvf.T3Frame(*(tuple(c[tuple(slice(k) for k in own.shape)] for c, own in zip(cores, own_cores))
+                                  for cores, own_cores in zip(wide.frame.data, p.frame.data)))
+        for new, old in ((f, p.frame), (g, old_block)):
+            self.assertTrue(new.is_orthogonal())
+            self.assertFalse(old.is_orthogonal())
+            u = bvf.T3Tangent(old, tuple(tuple(np.random.randn(*c.shape) for c in cores) for cores in p.centers)).to_dense()
+            np.testing.assert_allclose(M.project_ambient(new, u).to_dense(), u, atol=1e-9 * np.abs(u).max())
+        q = p.orthonormalized()
+        np.testing.assert_allclose(q.at_augmented_frame(f).to_t3().to_dense(), p.to_t3().to_dense(), atol=1e-9)
+
+    def test_old_vectors_that_depend_on_each_other(self):
+        """Old vectors of a core of mode 1 of the augmented frame are zero, or parallel. The result of a step is orthonormal, and has the space of the old block in it."""
+        x, target = T3.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
+        p, own = bvf.T3BasePoint.augmented(x, *target), M.base_point(x)
+        for store, axis in zip(range(4), (-2, -2, -1, -3)):                                     # the vectors of D, U, L, R
+            for change in ('the first zero', 'the second zero', 'both zero', 'parallel'):
+                cores = [[c.copy() for c in family] for family in p.frame.data]
+                vectors = np.moveaxis(cores[store][1], axis, 0)                                 # a view
+                if change == 'parallel':
+                    vectors[1] = 3.0 * vectors[0]
+                else:
+                    vectors[{'the first zero': slice(1), 'the second zero': slice(1, 2), 'both zero': slice(2)}[change]] = 0.0
+                frame = bvf.T3Frame(*map(tuple, cores))
+                old = bvf.T3Frame(*(tuple(c[tuple(slice(k) for k in o.shape)] for c, o in zip(*families)) for families in zip(cores, own.frame.data)))
+                v, u = (bvf.T3Tangent(f, tuple(tuple(np.random.randn(*c.shape) for c in family) for family in centers))
+                        for f, centers in ((frame, p.centers), (old, own.centers)))
+                new, _ = v.align_augmented(x.tucker_ranks, x.tt_ranks)
+                with self.subTest(store='DULR'[store], change=change):
+                    self.assertTrue(new.is_orthogonal())
+                    np.testing.assert_allclose(M.project_ambient(new, u.to_dense()).to_dense(), u.to_dense(), atol=1e-9)
+
+    def test_an_old_frame_of_no_t3(self):
+        """At an edge either of its two bases can be the larger. The loop and a step give an orthonormal frame of the target's ranks, with the old space in it."""
+        shape, D, U, L, R = (6, 7, 8), (2, 1, 3), (1, 2, 1), (1, 2, 1, 1), (1, 1, 2, 1)
+        randn = lambda *s: np.random.randn(*s)
+        old = bvf.T3Frame(tuple(randn(D[i], shape[i]) for i in range(3)), tuple(randn(L[i], U[i], R[i + 1]) for i in range(3)),
+                          tuple(randn(L[i], D[i], L[i + 1]) for i in range(3)), tuple(randn(R[i], D[i], R[i + 1]) for i in range(3)))
+        u = bvf.T3Tangent(old, tuple(tuple(randn(*s) for s in family) for family in old.coordinate_shapes)).to_dense()
+        new, _ = bvf.fv_aligned_augmented_frame(old, (3, 4, 4), (1, 3, 4, 1), randn(*shape), M.project_ambient)
+        step, _ = M.project_ambient(new, randn(*shape)).align_augmented(D, L, old_up_ranks=U, old_right_ranks=R)
+        for frame in (new, step):
+            self.assertTrue(frame.is_orthogonal())
+            self.assertEqual(frame.structure[1:5], ((3, 4, 4), (3, 4, 4), (1, 3, 4, 1), (1, 3, 4, 1)))
+            np.testing.assert_allclose(M.project_ambient(frame, u).to_dense(), u, atol=1e-10 * np.abs(u).max())
+
+    def test_sharing_asks_for_a_tied_frame(self):
+        """In safe mode a frame with other factors at the modes of one label is refused."""
+        x, target, sharing = T3.randn((6, 7, 6), (2, 2, 2), (1, 2, 2, 1)), ((3, 3, 3), (1, 3, 3, 1)), (0, 1, 0)
+        frame, hint = M.base_point(x).frame, np.zeros((6, 7, 6))
+        v = M.project_ambient(bvf.T3BasePoint.augmented(x, *target).frame, hint)
+        for name, call in (('fv_aligned_augmented_frame', lambda: bvf.fv_aligned_augmented_frame(frame, *target, hint, M.project_ambient, sharing=sharing)),
+                           ('align_augmented', lambda: v.align_augmented(*x.ranks, sharing=sharing))):
+            with self.subTest(name):
+                with self.assertRaisesRegex(ValueError, name + '.* tied'):
+                    call()
+                with safety.unsafe():
+                    call()
 
     def test_lower_ranks_are_refused(self):
         x = T3.randn((6, 7, 8), (2, 3, 2), (1, 2, 4, 1))                # more rank than its tensor needs: 4, where 2 do

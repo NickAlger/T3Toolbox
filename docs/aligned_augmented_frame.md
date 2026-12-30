@@ -22,8 +22,8 @@ The frame functions behind them are public: `T3BasePoint.augmented` / `UT3BasePo
 A frame has four **stores**: the families of frame cores (down, up, left, right), each named for the side of its
 edges that its cores occupy and each one rank axis per mode or bond (see
 [Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)). At a rank
-increase every store gains slots. An **augmented frame** keeps `x_old`'s own frame in the leading slots of every store,
-bitwise, and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`.
+increase every store gains slots. An **augmented frame** keeps `x_old`'s own orthonormal frame in the leading slots of every
+store and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`.
 The end cores `left[d-1]` and `right[0]` gain no slot on their outer legs, except from the zero tensor, whose frame
 has none there.
 
@@ -37,8 +37,19 @@ block's complement) and well conditioned. Because it is slot-indexed, successive
 `fv_aligned_augmented_frame(old_frame, tucker_ranks, tt_ranks, hint, project)` refines the start toward a **hint**: a
 tensor whose projection onto the frame's tangent space should be large, given through `project(frame, hint)`, a
 tangent at each frame the loop visits (`MANIFOLD.project_ambient` for a T3 or a dense hint). `old_frame` is the frame
-of the old point (`MANIFOLD.base_point(x_old).frame`), whose ranks need not be minimal; the target's must be at least those. Target ranks that no manifold has are lowered to
+of the old point (`MANIFOLD.base_point(x_old).frame`), whose ranks need not be minimal; the target's must be at least those.
+`old_frame` may also be the frame of no T3, with left and right ranks that differ, or up and down ranks. The target is then at
+least its ranks store by store: each rank of the frame of a T3 of the target ranks is at least the old one there. It is a
+limitation that its boundary legs have size 1. Target ranks that no manifold has are lowered to
 the nearest, with a warning, but not below the old point's. For `augmented_start` the hint is the misfit gradient.
+
+**The old frame need not be orthonormal.** The loop and the single pass first make it so
+(`T3Frame.orthonormalized`, `T3Tangent.orthonormalized`; in `t3toolbox.uniform`, `frame_orthonormalized` and
+`tangent_orthonormalized`). The frame they return is orthonormal, and **the space of the old frame is contained in its
+space**: every tangent at the old frame is a tangent at the new one ([the space of a frame](tangent_space_dimension.md)).
+If the old frame is orthonormal it stands in the leading slots as it is, up to rounding. Under `sharing`, its down cores
+must be equal within each group (checked in safe mode). `ufv_aligned_augmented_frame` and `UT3Tangent.align_augmented`,
+and the functions of the backend, do none of this: they need an orthonormal and tied old frame, and do not check it.
 
 The loop takes no stack. It stops on a tolerance, so each element of a stack would need its own number of passes:
 align the elements one at a time.
@@ -117,7 +128,8 @@ x, stats = optimizers.newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point
 ```
 
 `at_augmented_frame` needs a frame that holds the old point's frame in the leading slots of every store, as the
-alignment's result does from the frame of the old point. It checks what shapes say (a store
+alignment's result does from the frame of the old point, if that is orthonormal. For a point at another frame, take
+`old = old.orthonormalized()` first: the same point, at an orthonormal frame. `at_augmented_frame` checks what shapes say (a store
 narrower than the old frame's raises `ValueError`), not the slots' numbers. On the uniform layer the frame function is
 `ufv_aligned_augmented_frame`, which also takes the level's widths, and the legs of the old point, of the hint and of the frame must have
 the same real slots ([Boundary legs](boundary_legs.md#where-two-legs-meet)).

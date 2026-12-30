@@ -26,6 +26,7 @@ import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.algebra_types import UNIFORM_FRAME_STORES
@@ -49,6 +50,7 @@ __all__ = [
     'ufv_coordinates_save',
     'ufv_coordinates_load',
     'ufv_frame_orthogonality_residual',
+    'ufv_orthonormalized',
     'ufv_centers_consistency_residual',
     'ufv_point_cores',
     'ufv_point_coordinates',
@@ -596,6 +598,165 @@ def ufv_frame_orthogonality_residual(
         dev(xnp.einsum('...iaj,...kaj->...ik', mright, mright), rm[:-1], rR),   # right: incoming bonds 0..d-1
     ]
     return xnp.max(xnp.stack(devs), axis=0)   # max over the four senses, keep stack_shape
+
+
+def _orthonormal_columns(
+        M:     Annotated[NDArray, Spec(shape='S+(m, n)')],             # real at rows x cols, and zero elsewhere
+        rows:  Annotated[NDArray, Spec(tags='int', shape='S+(m,)')],   # 2 where a row is not real, else 0 or 1: the QR takes the rows in this order
+        cols:  Annotated[NDArray, Spec(tags='bool', shape='S+(n,)')],
+        kept:  Annotated[NDArray, Spec(tags='bool', shape='S+(n,)')],  # the first real slots of cols, as many as there are of rows, or all
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Q', shape='S+(m, n)')],
+    Annotated[NDArray, Spec(name='F', shape='S+(n, n)')],
+]:  # M = Q F; Q is real at rows x kept and F at kept x cols, and zero elsewhere
+    """:py:func:`fv_operations._orthonormal_columns` of the real block of a padded matrix, each column of ``Q`` at the slot of its column of ``M``.
+
+    With some rows and the real columns moved to the front, the first columns of the QR have nothing in the other rows, also where a column of ``M`` depends on those
+    before it: that holds of the real rows, and of the rows 0 and the columns that are zero in the others."""
+    xnp, _, _ = get_backend(True, tree_contains_jax((M, rows, cols, kept)))
+    if min(M.shape[-2:]) == 0:
+        return xnp.zeros(M.shape, dtype=M.dtype), xnp.zeros(M.shape[:-2] + M.shape[-1:] * 2, dtype=M.dtype)
+    mnp = mask_numpy(rows, cols)
+    rows_first, cols_first = mnp.argsort(rows * M.shape[-2] + np.arange(M.shape[-2]), axis=-1), real_slots_first_order(cols)
+    take = xnp.take_along_axis
+    Q, R = xnp.linalg.qr(take(take(M, rows_first[..., :, None], axis=-2), cols_first[..., None, :], axis=-1))
+    Q = Q * xnp.where(xnp.diagonal(R, axis1=-2, axis2=-1) >= 0, 1.0, -1.0).astype(M.dtype)[..., None, :]
+    back = mnp.argsort(rows_first, axis=-1)
+    column = mnp.clip(mnp.cumsum(cols, axis=-1) - 1, 0, Q.shape[-1] - 1)                          # the column of the QR for each slot
+    Q = take(take(Q, back[..., :, None], axis=-2), column[..., None, :], axis=-1) * kept[..., None, :]
+    return Q, xnp.triu(contractions.contract('Smq,Smn->Sqn', Q, M))       # its zeros exact, so that those of the next core are
+
+
+def _orthonormal_core(
+        G: Annotated[NDArray, Spec(shape='S+(a, j, b)')],  # a left core, or all of them; its padding is zero
+        factors: Tuple[
+            Annotated[NDArray, Spec(name='left',   shape='S+(a, a)')],
+            Annotated[NDArray, Spec(name='middle', shape='S+(j, j)')],
+        ],  # on its first two legs
+        legs: Tuple[
+            Annotated[NDArray, Spec(name='left_slots',   tags='int', shape='S+(a,)')],
+            Annotated[NDArray, Spec(name='middle_slots', tags='int', shape='S+(j,)')],
+        ],  # of these legs after the factors: 0 at an old slot, 1 at a new one, 2 at one that is not real
+        cols:  Annotated[NDArray, Spec(tags='bool', shape='S+(b,)')],
+        kept:  Annotated[NDArray, Spec(tags='bool', shape='S+(b,)')],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Q', shape='S+(a, j, b)')],
+    Annotated[NDArray, Spec(name='F', shape='S+(b, b)')],
+]:
+    """:py:func:`fv_operations._orthonormal_core` on supercores."""
+    M = contractions.contract('Sxa,Syj,Sajb->Sxyb', *factors, G)
+    matrix = M.shape[:-3] + (M.shape[-3] * M.shape[-2], M.shape[-1])
+    rows = mask_numpy(legs).maximum(legs[0][..., :, None], legs[1][..., None, :]).reshape(matrix[:-1])
+    Q, F = _orthonormal_columns(M.reshape(matrix), rows, cols, kept)
+    return Q.reshape(M.shape), F
+
+
+def _orthonormal_chain_step(
+        B: Annotated[NDArray, Spec(shape='C+(r, r)')],  # the factor from the core before
+        x: Tuple[
+            Annotated[NDArray, Spec(name='G',    shape='C+(r, n, r)')],
+            Annotated[NDArray, Spec(name='A',    shape='C+(n, n)')],
+            Annotated[NDArray, Spec(name='left', tags='int',  shape='C+(r,)')],
+            Annotated[NDArray, Spec(name='mid',  tags='int',  shape='C+(n,)')],
+            Annotated[NDArray, Spec(name='cols', tags='bool', shape='C+(r,)')],
+            Annotated[NDArray, Spec(name='kept', tags='bool', shape='C+(r,)')],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(shape='C+(r, r)')],
+    Tuple[Annotated[NDArray, Spec(shape='C+(r, n, r)')], Annotated[NDArray, Spec(shape='C+(r, r)')]],
+]:  # the factor for the next core; the core, and that factor again
+    """One core of the left sweep of :py:func:`ufv_orthonormalized` (scan body)."""
+    G, A, left, mid, cols, kept = x
+    Q, B = _orthonormal_core(G, (B, A), (left, mid), cols, kept)
+    return B, (Q, B)
+
+
+def ufv_orthonormalized(
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],  # any cores
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        coordinates: Optional[Tuple[
+            Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ]] = None,  # of tangents at the frame, or the centers of a base point
+        split: Optional[Tuple[int, int]] = None,  # of an augmented frame: how many first Tucker slots, and first TT slots, hold the old one; None: no such frame
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mmD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mqL[i], mmU[i], mqR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mqL[i], mmD[i], mqL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mqR[i], mmD[i], mqR[i+1])')],
+        ],
+        Spec(properties='orthonormal frame')
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mmD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mmU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mqL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mqR')],
+    ],
+    Optional[Tuple[
+        Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mmU[i], N[i])')],
+        Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mqL[i], mmD[i], mqR[i+1])')],
+    ]],  # the coordinates of the same tensors at the new frame; None for None
+]:  # the ranks (mD, mU, qL, qR) = compute_orthonormal_frame_ranks(N, nD, nU, rL, rR); each mask has the first real slots of the one given
+    """An orthonormal frame whose space of tangents (:doc:`/tangent_space_dimension`) contains that of the frame given, its masks, and coordinates carried
+    along: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_orthonormalized`, which explains it, on supercores.
+
+    A vector stays at its slot. Where a store has more vectors than fit, its last real slots become padding; otherwise the masks are those given.
+    ``split`` is for a frame in block layout, as ``old_ranks`` of the ragged function: the old vectors stay in the old slots.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
+    >>> import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+    >>> np.random.seed(0)
+    >>> frame = tuple(np.random.randn(*shape) for shape in ((2, 3, 5), (2, 3, 2, 3), (2, 3, 3, 3), (2, 3, 3, 3)))
+    >>> masks = ufv_masking.ufv_make_frame_masks((2, 3), (1, 2), (1, 3, 1), (1, 2, 1), 3, 2, 3, 3)
+    >>> new_frame, new_masks, _ = ufvo.ufv_orthonormalized(frame, (4, 5), masks)
+    >>> print(ufvo.ufv_frame_orthogonality_residual(new_frame, (4, 5), new_masks) < 1e-12)
+    True
+    >>> print(new_masks[2].sum(axis=-1))                    # 3 left vectors do not fit in 1 * 2 dimensions
+    [1 2 1]
+    """
+    match_types(ufv_orthonormalized, locals())
+    xnp, _, xscan = get_backend(True, tree_contains_jax((frame, frame_masks, coordinates)))
+    mnp = mask_numpy(frame_masks)
+    new_ranks = ranks.compute_orthonormal_frame_ranks(shape, *(m.sum(axis=-1) for m in frame_masks))
+    new_masks = tuple(m & (mnp.cumsum(m, axis=-1) <= k[..., None]) for m, k in zip(frame_masks, new_ranks))
+    (mD, mU, mL, mR), (kD, kU, kL, kR) = frame_masks, new_masks
+    D, U, L, R = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
+    d, C, N = D.shape[0], D.shape[1:-2], D.shape[-1]
+    turned = lambda G: G.swapaxes(-3, -1)                                 # a right core read from its right end is a left core
+    on_leg = lambda mask: xnp.eye(mask.shape[-1], dtype=D.dtype) * mask[..., None, :]
+
+    Na, Rb = (D.shape[-2], max(L.shape[-1], R.shape[-1])) if split is None else split
+    sD, sL, sR = (mnp.where(k, np.arange(k.shape[-1]) >= old, 2) for k, old in ((kD, Na), (kL, Rb), (kR, Rb)))     # 0 old, 1 new, 2 not real
+    in_mode = np.broadcast_to(prefix_mask(shape, N).reshape((d,) + (1,) * len(C) + (N,)), (d,) + C + (N,))
+    D, A = _orthonormal_columns(D.swapaxes(-2, -1), 2 * ~in_mode, mD, kD)
+    B, E = on_leg(mL[0]), on_leg(mR[-1])                                  # the factors of the bonds: from the left, from the right
+    _, (L, Bs) = xscan(_orthonormal_chain_step, B, (L, A, sL[:-1], sD, mL[1:], kL[1:]))
+    _, (R, Es) = xscan(_orthonormal_chain_step, E, tuple(a[::-1] for a in (turned(R), A, sR[1:], sD, mR[:-1], kR[:-1])))
+    B, E = xnp.concatenate([B[None], Bs[:-1]]), xnp.concatenate([Es[::-1][1:], E[None]])           # B[i] left of core i, E[i] right of it
+    U, F = _orthonormal_core(U.swapaxes(-2, -1), (B, E), (sL[:-1], sR[1:]), mU, kU)
+    new_frame = D.swapaxes(-2, -1), U.swapaxes(-2, -1), L, turned(R[::-1])
+    if coordinates is None:
+        return new_frame, new_masks, None
+    V, H = coordinates
+    return new_frame, new_masks, (contractions.contract('dCxc,dKCco->dKCxo', F, V),
+                                  contractions.contract('dCxa,dCyj,dCzb,dKCajb->dKCxyz', B, A, E, H))
 
 
 def _zero_the_padding(

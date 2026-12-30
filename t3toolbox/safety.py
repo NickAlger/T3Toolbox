@@ -464,18 +464,19 @@ def _require_canonical(x: typ.Any, p: Property, who: str, argument: str, *masks:
 
 
 def _require_tied(x: typ.Any, sharing: typ.Sequence, who: str, argument: str, *masks: typ.Any) -> None:
-    '''Safe mode: the Tucker cores of ``x`` (a T3, a base point's frame, a corewise vector) are equal within each group. ``masks``: of a T3 that
-    does not hold them.'''
+    '''Safe mode: the Tucker cores of ``x`` (a T3, a frame, a base point's frame, a corewise vector) are equal within each group. ``masks``: of a T3 or a
+    frame that does not hold them.'''
     import t3toolbox.backend.algebra.sharing as backend_sharing
     import t3toolbox.backend.algebra.ufv_masking as ufv_masking
-    if masks and hasattr(x, 'supercores'):
+    frame = x.frame if hasattr(x, 'centers') else x if hasattr(x, 'up_tt_cores') or hasattr(x, 'up_tt_supercore') else None
+    if masks and frame is not None:                  # a frame, or a base point: its Tucker factors are the down cores
+        data = (frame.supercores[0], frame.supercores[2], x.shape, (masks[0][0], masks[0][2]))
+    elif masks and hasattr(x, 'supercores'):
         data = (*x.supercores, x.shape, *masks)
-    elif masks and hasattr(x, 'centers'):            # a base point: its Tucker factors are the frame's down cores
-        data = (x.frame.supercores[0], x.frame.supercores[2], x.shape, (masks[0][0], masks[0][2]))
     elif masks and not hasattr(x, 'frame'):          # a vector of the core space, its stack K in front of that of the masks
         data = (*x.coordinates, x.shape, ufv_masking._masks_over_stack(masks[0], masks[0][0].shape[1:-1], x.stack_shape))
-    elif hasattr(x, 'centers'):                        # a base point: its Tucker factors are the frame's down cores
-        data = x.frame.data
+    elif frame is not None:
+        data = frame.data
         data = (data[0], data[2]) + (() if len(data) == 4 else (data[4], (data[5][0], data[5][2])))
     elif hasattr(x, 'frame'):                        # a tangent: see check_numerical_properties
         return

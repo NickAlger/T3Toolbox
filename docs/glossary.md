@@ -239,9 +239,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 
 ## Frames, tangents and representations
 
-- **aligned augmented frame** (`fv_aligned_augmented_frame`, `ufv_aligned_augmented_frame`; also: alignment, aligned start). The
-  augmented frame refined by a fixed-point iteration so its new directions capture a hint: each pass projects the hint
-  onto the frame's tangent space and gives every store the leading new directions of its content.
+- **aligned augmented frame** (`fv_aligned_augmented_frame`, `ufv_aligned_augmented_frame`; `uniform.aligned_augmented_frame`; also:
+  alignment, aligned start). The augmented frame refined by a fixed-point iteration so its new directions capture a hint: each pass
+  projects the hint onto the frame's tangent space and gives every store the leading new directions of its content. It is orthonormal,
+  and its space contains that of the old frame, orthonormal or not.
   [The alignment](aligned_augmented_frame.md#the-alignment)
 - **alignment pass** (`T3Tangent.align_augmented`, `tv_align_augmented_frame`; also: pass, alignment step). One update of the
   stores named in `update`, a tuple of the store letters `D`, `U`, `L`, `R` in any order; the others are transported.
@@ -250,8 +251,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **ambient projection** (`project_ambient`). Project an ambient tensor (a T3 or a dense array) onto the tangent
   space at a frame; applied to an ambient gradient it gives the Riemannian gradient.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
-- **augmented frame** (`fv_augmented_frame`). A frame of `x0` (= `x_old` zero-padded) that keeps `x_old`'s frame bitwise in
-  the old block of every store and fills the new block with an orthonormal completion.
+- **augmented frame** (`fv_augmented_frame`). A frame of `x0` (= `x_old` zero-padded) that has `x_old`'s orthonormal frame in
+  the old block of every store and an orthonormal completion in the new block.
   [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **base point** (`T3BasePoint`, `UT3BasePoint`; also: point). The T3 at which a tangent space is attached, held as its
   orthonormal frame and its **centers**; `to_t3` gives the point (uniform: `to_ut3`). In the derivative examples, "base points X" are sample locations instead.
@@ -370,7 +371,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   over stores of `‖g_old − P⁺P⁺ᵀ g_old‖_F`; 0 at a fixed point. One per pass run.
   [The schedule](aligned_augmented_frame.md#the-schedule)
 - **old block / new block** (also: A-block / P-block, old slots / new slots). In each store of an augmented frame, the
-  leading slots holding `x_old`'s frame bitwise, and the trailing slots the rank increase adds.
+  leading slots holding `x_old`'s orthonormal frame, and the trailing slots the rank increase adds.
   [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **orthogonal representation** (`t3_orthogonal_representations`, `ut3_…`; `t3svd_orthogonal_representations`). A point
   factored into an orthonormal frame plus its **centers**: a `T3BasePoint`. The `t3svd_` form
@@ -378,6 +379,11 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **orthonormal ranks** (`T3Frame.orthonormal_ranks`, `has_orthonormal_ranks`; uniform `frame_orthonormal_ranks`). The
   largest ranks, within a frame's, that an orthonormal frame can have: no core has more orthonormal vectors than the
   space they lie in. Weaker than **minimal ranks**. [The bound of each core](frame_variations.md)
+- **orthonormalized** (`T3Frame.orthonormalized`, and of a `T3BasePoint` and a `T3Tangent`; uniform `frame_orthonormalized`,
+  `base_point_orthonormalized`, `tangent_orthonormalized`). An orthonormal frame whose space contains that of the frame given, and
+  equals it where the cores have full rank within their **orthonormal ranks**: QR sweeps over the four stores. A base point and a
+  tangent are carried along and keep their tensors. Unlike an **orthogonal representation**, it starts from a frame, not from a T3.
+  [The space of a frame](tangent_space_dimension.md)
 - **pair** (`T3Cotangent.pair`, `T3CorewiseCotangent.pair`). A covector applied to a vector: at a frame, the vector
   gauged, then the coordinate dot (independent of the vector's coordinates); in the core space, the dot of all
   entries. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)

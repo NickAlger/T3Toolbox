@@ -3,7 +3,8 @@
 # https://github.com/NickAlger/T3Toolbox
 """The aligned augmented frame's frontend twins and the frontend augmented start.
 
-- **Each twin is its backend call** (no added arithmetic; bitwise): ``T3BasePoint.augmented`` / ``UT3BasePoint.augmented``, the
+- **Each twin is its backend call** (bitwise; on the ragged layer the alignment first makes the old frame orthonormal, and the
+  space is compared): ``T3BasePoint.augmented`` / ``UT3BasePoint.augmented``, the
   loop twins ``fv_aligned_augmented_frame`` / ``ufv_aligned_augmented_frame`` (a frame in, a frame out, ``project`` on
   frontend objects), ``T3Tangent.align_augmented`` / ``UT3Tangent.align_augmented``, the tensors' ``oversampled_ranks``, and
   ``fitting.augmented_start`` (the backend's with the old point reduced); stacks and sharing included where the
@@ -100,6 +101,12 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
             _fitting_minimal(ux).data)[0], *targets)
         self.assertTrue(equal_trees(UF.data, uwant))
 
+    def assert_one_space(self, F, G, hint):
+        """The projections of ``hint`` agree. The frontend makes the old frame orthonormal first, which moves it by rounding, and the sign of a new
+        vector is free, so the cores are not compared."""
+        a, b = (t3m.MANIFOLD.project_ambient(f, hint).to_dense() for f in (F, G))
+        np.testing.assert_allclose(a, b, atol=1e-8 * np.linalg.norm(b))
+
     def test_loop_twins(self):
         """A frame in, a frame out, the backend's movements; ``project`` receives a frontend frame."""
         x_old, hint, ux_old, uhint = points()
@@ -113,7 +120,8 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         F, m = bvf.fv_aligned_augmented_frame(bvf.T3Frame(*old), *TARGET, hint, project, **kw)
         Fb, mb = augmented_frames.fv_aligned_augmented_frame(old, *TARGET, hint.data, tvo.tv_project_t3_onto_tangent_space,
                                                        **kw)
-        self.assertTrue(equal_trees(F.data, Fb) and m == mb)
+        np.testing.assert_allclose(m, mb, atol=1e-8)
+        self.assert_one_space(F, bvf.T3Frame(*Fb), hint)
         self.assertEqual(set(seen), {'T3Frame'})
         uold = orthogonal_representations(ux_old.data)[0]
         widths = ufv_masking.ufv_frame_widths(ux_old.N, 4, 3)
@@ -146,7 +154,8 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         v = t3m.MANIFOLD.project_ambient(F, hint)
         F1, mv = v.align_augmented(*OLD)
         Fb, mvb = augmented_frames.tv_align_augmented_frame(F.data, v.coordinates, *OLD)
-        self.assertTrue(equal_trees(F1.data, Fb) and np.array_equal(mv, mvb))
+        np.testing.assert_allclose(mv, mvb, atol=1e-8)
+        self.assert_one_space(F1, bvf.T3Frame(*Fb), hint)
         UP, split = ubv.UT3BasePoint.augmented(ux_old, *TARGET)
         UF = UP.frame
         uv = t3m.MANIFOLD.project_ambient(UF, uhint)

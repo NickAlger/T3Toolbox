@@ -96,31 +96,21 @@ def _frame_core_shapes(
     return down, up, left, right
 
 
-def _require_augmented_layout(
-        who:     str,                                                   # the function, for the message
-        name:    str,                                                   # the frame's argument, for the message
-        shape:   Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
-        stack:   Annotated[Tuple[int, ...], Spec(value='C')],
+def _require_orthonormal_ranks(
+        who:    str,                                                   # the function, for the message
+        name:   str,                                                   # the frame's argument, for the message
+        shape:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         stores: Tuple[
             Annotated[Tuple[int, ...], Spec(name='nD', value='(nD[0],...,nD[d-1])')],
             Annotated[Tuple[int, ...], Spec(name='nU', value='(nU[0],...,nU[d-1])')],
             Annotated[Tuple[int, ...], Spec(name='rL', value='(rL[0],...,rL[d])')],
             Annotated[Tuple[int, ...], Spec(name='rR', value='(rR[0],...,rR[d])')],
-        ],  # the frame's stores nD, nU, rL, rR, from its caller's parse
+        ],  # the frame's stores, or those of its old blocks
 ) -> None:
-    """``ValueError`` unless a frame has the layout this file works with, the stores of an orthogonal representation at the
-    frame's own down and left widths."""
-    nD, nU, rL, rR = stores
-    expected = ranks.compute_orthogonal_representation_ranks(shape, nD, rL[:-1] + rR[-1:])   # the tensor's own TT ranks
-    if expected == tuple(stores):
-        return
-    for store, cores, core_shapes in zip(_STORE_NAMES, _frame_core_shapes(shape, *stores, stack),
-                                         _frame_core_shapes(shape, *expected, stack)):
-        for i, (core, core_shape) in enumerate(zip(cores, core_shapes)):
-            if core != core_shape:
-                raise ValueError('%s: %s %s[%d] has shape %r; an orthogonal representation with down widths %r and '
-                                 'left widths %r (stack %r) has %r there.'
-                                 % (who, name, store, i, core, nD, rL, stack, core_shape))
+    """``ValueError`` unless an orthonormal frame can have these ranks (:py:func:`~t3toolbox.backend.algebra.ranks.compute_orthonormal_frame_ranks`)."""
+    for store, have, fit in zip(_STORE_NAMES, stores, ranks.compute_orthonormal_frame_ranks(shape, *stores)):
+        if tuple(have) != fit:
+            raise ValueError('%s: the %s ranks of %s are %r, and at most %r of these vectors can be orthonormal.' % (who, store, name, tuple(have), fit))
 
 
 def _rank_stores(
@@ -367,13 +357,13 @@ def fv_augmented_frame(
     outer legs gain no slot. From the zero tensor, whose end cores are empty, they are the unit core with a one in
     the first entry, as after an alignment step.
 
-    The old frame has the layout of an orthogonal representation (``fv_empty_frame`` for the zero tensor), and each
-    target store is at least the old frame's. The old frame's boundary legs and the target's boundary TT ranks are 1:
+    The old frame has ranks that an orthonormal frame can have (``fv_empty_frame`` for the zero tensor), not only those of
+    the frame of a T3, and each target store is at least the old frame's. The old frame's boundary legs and the target's boundary TT ranks are 1:
     a limitation of this implementation."""
     s = match_types(fv_augmented_frame, locals())
     d, shape = s['d'], s['N']
     old_stores = (s['old_nD'], s['old_nU'], s['old_rL'], s['old_rR'])
-    _require_augmented_layout('fv_augmented_frame', 'old_frame', shape, s['C'], old_stores)
+    _require_orthonormal_ranks('fv_augmented_frame', 'old_frame', shape, old_stores)
     xnp, _, _ = get_backend(False, tree_contains_jax(old_frame))
     down0, up0, left0, right0 = (tuple(xnp.asarray(c) for c in cores) for cores in old_frame)
 
@@ -836,6 +826,11 @@ def tv_align_augmented_frame(
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
         update:   Collection[str] = ('D', 'U', 'L', 'R'),               # store letters, any order: 'D' down, 'U' up,
                                                                         #   'L' left, 'R' right; the rest transported
+
+        old_up_ranks:     Optional[Annotated[Sequence[int], Spec(value='(old_nU[0],...,old_nU[d-1])')]] = None,  # of old blocks that are not
+        old_right_ranks:  Optional[Annotated[Sequence[int], Spec(value='(old_rR[0],...,old_rR[d])')]] = None,    #   the frame of a T3; old_n
+                                                                                                                 #   and old_r are then the
+                                                                                                                 #   down and the left ranks
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -850,19 +845,25 @@ def tv_align_augmented_frame(
 ]:
     """One alignment step: each completion replaced by the tangent's leading new directions, old blocks pinned.
 
-    The frame has the layout of an orthogonal representation; each store of the old blocks fits the output's, and each
-    of the output's the frame's. The frame's boundary legs and the old and output boundary TT ranks are 1: a limitation
+    The frame and its old blocks have ranks that orthonormal frames can have; each store of the old blocks fits the output's,
+    and each of the output's the frame's. The frame's boundary legs and the old and output boundary TT ranks are 1: a limitation
     of this implementation."""
     s = match_types(tv_align_augmented_frame, locals())
     update = _update_stores(update)
     d, shape, C = s['d'], s['N'], s['C']
     nD, nU, rL, rR = s['nD'], s['nU'], s['rL'], s['rR']
-    _require_augmented_layout('tv_align_augmented_frame', 'frame', shape, C, (nD, nU, rL, rR))
+    _require_orthonormal_ranks('tv_align_augmented_frame', 'frame', shape, (nD, nU, rL, rR))
     xnp, xmap, xscan = get_backend(False, tree_contains_jax((frame, coordinates)))
     D, U, L, R = (tuple(xnp.asarray(c) for c in cores) for cores in frame)
     V, H = (tuple(xnp.asarray(c) for c in cores) for cores in coordinates)
 
-    nD0, nU0, rL0, rR0 = _rank_stores(shape, old_tucker_ranks, old_tt_ranks, 'old')     # old_nD, old_nU, old_rL, old_rR
+    if (old_up_ranks is None) != (old_right_ranks is None):
+        raise ValueError('tv_align_augmented_frame: give both old_up_ranks and old_right_ranks, or neither')
+    if old_up_ranks is None:
+        nD0, nU0, rL0, rR0 = _rank_stores(shape, old_tucker_ranks, old_tt_ranks, 'old')     # old_nD, old_nU, old_rL, old_rR
+    else:
+        nD0, nU0, rL0, rR0 = (tuple(int(k) for k in store) for store in (old_tucker_ranks, old_up_ranks, old_tt_ranks, old_right_ranks))
+        _require_orthonormal_ranks('tv_align_augmented_frame', 'the old blocks', shape, (nD0, nU0, rL0, rR0))
     if (tucker_ranks is None) != (tt_ranks is None):
         raise ValueError('give both output rank sequences (tucker_ranks, tt_ranks) or neither')
     out = (nD, nU, rL, rR) if tucker_ranks is None else _rank_stores(shape, tucker_ranks, tt_ranks, 'output')
@@ -968,7 +969,7 @@ def _jitted(
     return jax.jit(fn, static_argnums=static_argnums)
 
 
-_STEP_STATICS = (2, 3, 4, 5, 6, 7)   # tv_align_augmented_frame's old ranks, output ranks, sharing and update
+_STEP_STATICS = (2, 3, 4, 5, 6, 7, 8, 9)   # tv_align_augmented_frame's old ranks, output ranks, sharing, update, and more old ranks
 
 
 def _aligning_pass(
@@ -982,7 +983,7 @@ def _aligning_pass(
         hint:       Any,                                                          # handed to `project` unread
         project:    Callable,                                                     # project(frame, hint) -> the coordinates
                                                                                   #   of a tangent at frame
-        old_ranks:  Tuple[Tuple[int, ...], Tuple[int, ...]],                      # the old point's Tucker ranks and TT ranks
+        old_ranks:  Tuple[Tuple[int, ...], Tuple[int, ...], Tuple[int, ...], Tuple[int, ...]],  # the old frame's: down, up, left, right
         out_ranks:  Tuple[Optional[Tuple[int, ...]], Optional[Tuple[int, ...]]],  # the output's Tucker and TT ranks;
                                                                                   #   (None, None): the frame's own
         sharing:    Optional[Annotated[Tuple, Spec(len='d')]],                    # a group label per mode, a tuple (static
@@ -999,7 +1000,8 @@ def _aligning_pass(
     float,  # its movement
 ]:
     """One pass: project at the frame, then one step; the arguments positional, as the jitted step's statics are."""
-    frame, movement = step(frame, project(frame, hint), *old_ranks, *out_ranks, sharing, update)
+    old_nD, old_nU, old_rL, old_rR = old_ranks
+    frame, movement = step(frame, project(frame, hint), old_nD, old_rL, *out_ranks, sharing, update, old_nU, old_rR)
     return frame, float(movement)
 
 
@@ -1046,7 +1048,7 @@ def fv_aligned_augmented_frame(
 ]:
     """The aligned augmented frame: the hint-free start, then alignment passes against ``project(frame, hint)``.
 
-    The old frame is the frame of the old point, whatever its ranks (the layout of an orthogonal representation), and
+    The old frame has any ranks that an orthonormal frame can have, not only those of the frame of a T3, and
     each target store is at least the old frame's. It takes no stack: the loop stops on a tolerance, so each element
     would need its own number of passes; align the elements one at a time. The old frame's boundary legs and the
     target's boundary TT ranks are 1: a limitation of this implementation."""
@@ -1057,14 +1059,12 @@ def fv_aligned_augmented_frame(
             raise ValueError('%s must be a non-negative int, got %r' % (name, value))
     shape = s['N']
     old_stores = (s['old_nD'], s['old_nU'], s['old_rL'], s['old_rR'])
-    _require_augmented_layout('fv_aligned_augmented_frame', 'old_frame', shape, (), old_stores)
+    _require_orthonormal_ranks('fv_aligned_augmented_frame', 'old_frame', shape, old_stores)
     tucker_ranks, tt_ranks = tuple(int(n) for n in tucker_ranks), tuple(int(r) for r in tt_ranks)
     jitted = bool(use_jit) and jax_or_warn('use_jit=True')      # no jax: a warning, then eager on numpy
     if jitted:                                                  # asking for jit opts into jax: the old frame is
         old_frame = tree_to_jax(old_frame)                      #   converted (the optimizers' auto-convert); the
                                                                 #   hint is opaque and handed on as is
-    old_tucker_ranks = old_stores[0]                                    # the ranks of the old point: the left basis's
-    old_tt_ranks = old_stores[2][:-1] + old_stores[3][-1:]              #   bonds, then its right leg
     target_stores = _rank_stores(shape, tucker_ranks, tt_ranks, 'target')
     _require_contains(old_stores, target_stores)
     if max_passes == 0 or target_stores == old_stores:          # zero passes: the hint-free start at the target;
@@ -1074,7 +1074,7 @@ def fv_aligned_augmented_frame(
     n_over = 0 if _rank_stores(shape, *working, 'working') == target_stores else oversampled_passes
     n_over = min(n_over, max_passes - 1)                        # the cap counts the truncating pass (pass n_over)
     step = _jitted(tv_align_augmented_frame, _STEP_STATICS) if jitted else tv_align_augmented_frame
-    old = (old_tucker_ranks, old_tt_ranks)
+    old = tuple(old_stores)
     target = (tucker_ranks, tt_ranks)
     sharing = None if sharing is None else tuple(sharing)       # hashable: a static argument of the jitted step
     frame = fv_augmented_frame(old_frame, *working, sharing, seed)

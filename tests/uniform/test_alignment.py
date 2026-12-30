@@ -42,6 +42,11 @@ NEW = (3, 4, 4), (3, 4, 4), (1, 3, 5, 1), (1, 3, 4, 1)              # n = (3, 4,
 OLD_ZERO = (0, 0, 0), (0, 0, 0), (1, 0, 0, 0), (0, 0, 0, 1)         # the zero tensor
 NEW_ZERO = (2, 3, 2), (2, 3, 2), (1, 2, 2, 1), (1, 2, 2, 1)         # n = (2, 3, 2), r = (1, 2, 2, 1)
 
+NEW_MINIMAL = (3, 4, 4), (3, 4, 4), (1, 3, 4, 1), (1, 3, 4, 1)      # n = (3, 4, 4), r = (1, 3, 4, 1)
+
+FREE = (2, 1, 3), (1, 2, 1), (1, 2, 1, 1), (1, 1, 2, 1)             # of the frame of no T3: U < D and U > D, L > R and L < R
+FREE_NEW = (2, 3, 2), (1, 4, 2), (1, 2, 3, 1), (1, 3, 2, 1)         # of no T3 either, and at least OLD_ONES
+
 OLD_TIED = (1, 2, 1), (1, 1, 1), (1, 1, 1, 1), (1, 1, 1, 1)         # n = (1, 2, 1), r = (1, 1, 1, 1), not minimal: U and D differ. Modes 0 and 2 can share D
 NEW_TIED = (3, 4, 3), (3, 4, 3), (1, 3, 3, 1), (1, 3, 3, 1)         # n = (3, 4, 3), r = (1, 3, 3, 1)
 
@@ -276,7 +281,6 @@ class TestTangentAlignAugmented(unittest.TestCase):
             with self.subTest(name), safety.unsafe(), self.assertRaisesRegex(ValueError, 'align_augmented'):
                 ut3.tangent_align_augmented(w, ut3.UT3FrameMasks(*m), (5, 4))
 
-    @unittest.expectedFailure        # finding 1 of the report: accepted, and the result is not orthonormal
     def test_a_frame_that_is_not_orthonormal(self):
         """It is refused, or the result is an orthonormal frame that holds the old one all the same."""
         frame, masks = augmented_frame(self.rng, OLD, NEW)
@@ -288,7 +292,6 @@ class TestTangentAlignAugmented(unittest.TestCase):
             return
         assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), OLD)
 
-    @unittest.expectedFailure        # finding 1 of the report: accepted, and the D of mode 2 is replaced by that of mode 0, its old vectors too
     def test_shared_modes_that_are_not_tied(self):
         """They are refused, or the result is an orthonormal frame that holds the old one all the same."""
         frame, masks = augmented_frame(self.rng, OLD_TIED, NEW_TIED, shape=(5, 6, 5), sharing='aba')
@@ -298,6 +301,58 @@ class TestTangentAlignAugmented(unittest.TestCase):
         except ValueError:
             return
         assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), OLD_TIED)
+
+    def test_space_of_an_old_block_that_is_not_orthonormal(self):
+        """Every number of the frame is multiplied by another, in a stack. The result is orthonormal, and each basis contains the span of the old vectors."""
+        old = stacked(OLD, OLD_ZERO, OLD_TIED)
+        frame, masks = augmented_frame(self.rng, old, stacked(NEW, NEW_ZERO, NEW_TIED), stack=(2, 3))
+        frame = ut3.UT3FrameSupercores(*(S * self.rng.uniform(0.5, 2.0, S.shape) for S in frame.supercores), SHAPE)       # zeros stay: the old vectors are a frame
+        after, new_masks, _ = ut3.tangent_align_augmented(random_tangent(self.rng, frame, masks), masks, (5, 4))
+        for c in np.ndindex(2, 3):
+            assert_holds_the_span(frame_blocks(after, new_masks, c), frame_blocks(frame, masks, c), [o[(slice(None),) + c] for o in old])
+
+    def test_old_vectors_that_depend_on_each_other(self):
+        """One old vector of a core of mode 1 is zero, or a multiple of another, or all are zero. The result is orthonormal, and holds the span of the old vectors."""
+        for store, axis in zip(range(4), (-2, -2, -1, -3)):                                                     # the vectors of D, U, L, R
+            for scales in ((1, 0), (0, 1), (0, 0), None):                                                       # None: two parallel vectors
+                frame, masks = augmented_frame(self.rng, OLD, NEW)
+                slots = np.flatnonzero(masks.data[store][2 if store == 2 else 1][:(5, 5, 4, 4)[store]])
+                vectors = np.moveaxis(frame.supercores[store][1], axis, 0)                                      # a view
+                if scales is None:
+                    vectors[slots[1]] = 3.0 * vectors[slots[0]]
+                else:
+                    for slot, scale in zip(slots, scales + scales):
+                        vectors[slot] *= scale
+                after, new_masks, _ = ut3.tangent_align_augmented(random_tangent(self.rng, frame, masks), masks, (5, 4))
+                with self.subTest(store=STORES[store], scales=str(scales)):
+                    assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), OLD)
+
+    def test_ranks_of_the_frame_of_no_t3(self):
+        """The old blocks have other ranks than the frame of a T3 has: at an edge either of its two bases can be the larger."""
+        for name, old, new, options in [('all stores', FREE, NEW_MINIMAL, dict()), ('two stores', FREE, NEW_MINIMAL, dict(update=('U', 'R'))),
+                                        ('a stack', stacked(FREE, OLD, OLD_ZERO), stacked(NEW_MINIMAL, NEW, NEW_ZERO), dict(stack=(2, 3)))]:
+            with self.subTest(name):
+                self.check(old, new, **options)
+        # The frame itself. A vector has fewer directions than there are new slots at an edge where the other basis is the smaller, so more than one result is right.
+        frame, masks = augmented_frame(self.rng, OLD_ONES, FREE_NEW)
+        after, new_masks, _ = ut3.tangent_align_augmented(random_tangent(self.rng, frame, masks), masks, (5, 4))
+        for mask, ranks in zip(new_masks.data, FREE_NEW):
+            np.testing.assert_array_equal(mask.sum(axis=-1), ranks)
+        assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), OLD_ONES)
+
+    def test_sharing_is_checked(self):
+        """In safe mode, a frame whose down cores are not tied is refused, in each element of a stack."""
+        old, new = ([np.stack([ranks, ranks], axis=1) for ranks in stores] for stores in (OLD_TIED, NEW_TIED))
+        for c in range(2):
+            frame, masks = augmented_frame(self.rng, old, new, shape=(5, 6, 5), stack=(2,), sharing='aba')
+            v = random_tangent(self.rng, frame, masks)
+            ut3.tangent_align_augmented(v, masks, (5, 4), sharing='aba')
+            frame.down_tucker_supercore[2, c] *= 1.1
+            with self.subTest(element=c):
+                with self.assertRaisesRegex(ValueError, 'tangent_align_augmented'):
+                    ut3.tangent_align_augmented(v, masks, (5, 4), sharing='aba')
+                with safety.unsafe():
+                    ut3.tangent_align_augmented(v, masks, (5, 4), sharing='aba')
 
 
 class TestAlignedAugmentedFrame(unittest.TestCase):
@@ -452,7 +507,6 @@ class TestAlignedAugmentedFrame(unittest.TestCase):
             with self.subTest(name), safety.unsafe(), self.assertRaisesRegex(ValueError, 'aligned_augmented_frame'):
                 self.run_loop(frame, ut3.UT3FrameMasks(*m), None, max_passes=0)
 
-    @unittest.expectedFailure        # finding 1 of the report: accepted, and the result is not orthonormal
     def test_a_frame_that_is_not_orthonormal(self):
         """It is refused, or the result is an orthonormal frame that holds the old one all the same."""
         frame, masks = old_frame(self.rng, self.OLD)
@@ -464,7 +518,6 @@ class TestAlignedAugmentedFrame(unittest.TestCase):
             return
         assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), self.OLD)
 
-    @unittest.expectedFailure        # finding 1 of the report: accepted, and the D of mode 2 is replaced by that of mode 0, its old vector too
     def test_shared_modes_that_are_not_tied(self):
         """They are refused, or the result is an orthonormal frame that holds the old one all the same."""
         frame, masks = augmented_frame(self.rng, OLD_ZERO, self.OLD, shape=(5, 6, 5), sharing='aba')
@@ -474,6 +527,43 @@ class TestAlignedAugmentedFrame(unittest.TestCase):
         except ValueError:
             return
         assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), self.OLD)
+
+    def test_space_of_an_old_frame_of_any_cores(self):
+        """The old frame has normal cores. The result is orthonormal, and each basis contains the span of the old one's: so does its space. Also where no pass is made, and
+        where nothing is to complete."""
+        old = ut3.UT3FrameMasks(*(random_masks(self.rng, len(r), (), width, np.array(r)) for r, width in zip(self.OLD, (4, 5, 5, 6))))
+        frame, masks = random_frame(self.rng, masks=old)
+        for name, ranks, options in [('passes', self.TARGET_T3, {}), ('no passes', self.TARGET_T3, dict(max_passes=0)), ('nothing to complete', ((1, 2, 1), (1, 1, 1, 1)), {})]:
+            with self.subTest(name):
+                after, new_masks, _, _ = self.run_loop(frame, masks, self.rng.standard_normal(SHAPE), ranks=ranks, **options)
+                assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), self.OLD)
+
+    def test_old_ranks_of_the_frame_of_no_t3(self):
+        """The old frame has other ranks than the frame of a T3 has: at an edge either of its two bases can be the larger. The result has those of the target's frame, and each
+        old vector in its place; without passes too."""
+        for old in (FREE, FREE_NEW):
+            frame, masks = old_frame(self.rng, old)
+            for passes in (0, 1, 10):
+                with self.subTest(old=str(old), passes=passes):
+                    after, new_masks, _, _ = self.run_loop(frame, masks, self.rng.standard_normal(SHAPE), ranks=((3, 4, 4), (1, 3, 4, 1)), widths=(5, 5, 7, 6), max_passes=passes)
+                    self.assert_holds(after, new_masks, frame, masks, NEW_MINIMAL, (5, 5, 7, 6))
+
+    def test_refuses_a_target_below_an_old_rank(self):
+        """One store of the old frame has more than the frame of the target: the right chain at bond 1, where three vectors do not fit beside a mode of Tucker rank 2."""
+        frame, masks = old_frame(self.rng, ((1, 2, 2), (1, 1, 1), (1, 1, 1, 1), (1, 3, 2, 1)))
+        with self.assertRaisesRegex(ValueError, 'right'):
+            self.run_loop(frame, masks, None, ranks=((2, 4, 3), (1, 3, 3, 1)), widths=(5, 5, 7, 6), max_passes=0)
+        self.run_loop(frame, masks, None, ranks=((3, 4, 3), (1, 3, 3, 1)), widths=(5, 5, 7, 6), max_passes=0)
+
+    def test_sharing_is_checked(self):
+        """In safe mode, a frame whose down cores are not tied is refused."""
+        frame, masks = augmented_frame(self.rng, OLD_ZERO, self.OLD, shape=(5, 6, 5), sharing='aba')
+        frame.down_tucker_supercore[2] *= 1.1
+        options = dict(widths=(4, 3, 9, 9), sharing='aba', max_passes=0)
+        with self.assertRaisesRegex(ValueError, 'aligned_augmented_frame'):
+            self.run_loop(frame, masks, None, **options)
+        with safety.unsafe():
+            self.run_loop(frame, masks, None, **options)
 
 
 if __name__ == '__main__':

@@ -617,6 +617,43 @@ class T3Frame(common.ExplicitEquality):
         is, with no new orthogonalization."""
         return T3Frame(*fv_operations.fv_frame_reverse(self.data))
 
+    def orthonormalized(
+            self,
+    ) -> Annotated[
+        'T3Frame',
+        Spec(properties='orthonormal frame, squashed if self'),
+        Spec(name='down_tucker_cores', len='d', elm_shape='C+(mD[i], N[i])'),
+        Spec(name='up_tt_cores',       len='d', elm_shape='C+(qL[i], mU[i], qR[i+1])'),
+        Spec(name='left_tt_cores',     len='d', elm_shape='C+(qL[i], mD[i], qL[i+1])'),
+        Spec(name='right_tt_cores',    len='d', elm_shape='C+(qR[i], mD[i], qR[i+1])')
+    ]:  # (mD, mU, qL, qR) = self.orthonormal_ranks()
+        """An orthonormal frame whose space contains that of this one, which may have any cores and any ranks: every tangent at
+        this frame is a tangent at the new one too. The space of a frame is that of the tensors of its tangents, boundary legs open
+        (:doc:`/tangent_space_dimension`).
+
+        The spaces are equal where the cores of this frame have full rank within its :py:meth:`orthonormal_ranks`, as generic
+        cores do. Otherwise vectors are added in the place of those that depend on others, and the new space is larger. The
+        first vectors of each store span what they spanned before, if they are independent, and an orthonormal frame comes
+        back as it is, up to rounding.
+
+        What stands at the frame is taken along by :py:meth:`T3Tangent.orthonormalized` and
+        :py:meth:`T3BasePoint.orthonormalized`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (3, 2, 2, 1))
+        >>> frame = t3m.MANIFOLD.base_point(x).frame.squash_tails()       # a leg of 3 closed: no longer orthonormal
+        >>> new = frame.orthonormalized()
+        >>> print(bool(frame.is_orthogonal()), bool(new.is_orthogonal()), bool(new.orthonormalized().allclose(new)))
+        False True True
+        """
+        match_types(T3Frame.orthonormalized, locals())
+        return T3Frame(*fv_operations.fv_orthonormalized(self.data)[0])
+
     def squash_tails(
             self,
             left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
@@ -1197,6 +1234,40 @@ class T3BasePoint(common.ExplicitEquality):
         Vc, Hc = self.centers
         return T3BasePoint(self.frame.reverse(), (tuple(V.copy() for V in Vc[::-1]), tt_operations.tt_reverse(Hc)))
 
+    def orthonormalized(
+            self: Annotated['T3BasePoint', Spec(point='X')],
+    ) -> Annotated[
+        'T3BasePoint',
+        Spec(point='X', properties='orthonormal frame, squashed if self'),
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(mD[i], N[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(qL[i], mU[i], qR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(qL[i], mD[i], qL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(qR[i], mD[i], qR[i+1])'),
+        Spec(name='centers.Vc',              len='d', elm_shape='C+(mU[i], N[i])'),
+        Spec(name='centers.Hc',              len='d', elm_shape='C+(qL[i], mD[i], qR[i+1])')
+    ]:  # (mD, mU, qL, qR) = self.frame.orthonormal_ranks()
+        """The same point at the orthonormalized frame (:py:meth:`T3Frame.orthonormalized`): the centers are taken along,
+        and each still stands for the tensor it stood for.
+
+        Its frame contains the space of this point's frame. ``MANIFOLD.base_point(p.to_t3())`` gives the point at the frame
+        of its own cores instead.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (3, 2, 2, 1))
+        >>> p = t3m.MANIFOLD.base_point(x).squash_tails()                 # a leg of 3 closed: no longer orthonormal
+        >>> q = p.orthonormalized()
+        >>> print(bool(q.frame.is_orthogonal()), bool(q.is_consistent()), np.allclose(q.to_t3().to_dense(), x.to_dense()))
+        True True True
+        """
+        match_types(T3BasePoint.orthonormalized, locals())
+        frame, centers = fv_operations.fv_orthonormalized(self.frame.data, self.centers)
+        return T3BasePoint(T3Frame(*frame), centers)
+
     def squash_tails(
             self,
             left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
@@ -1348,7 +1419,8 @@ class T3BasePoint(common.ExplicitEquality):
         """This point at an augmented frame of its own: ``frame``, with the centers zero-padded.
 
         The precondition: ``frame`` holds this point's frame in the leading slots of every store, as
-        :py:meth:`padded` and :py:func:`fv_aligned_augmented_frame` give it from this point's frame (at minimal ranks).
+        :py:meth:`augmented` and :py:func:`fv_aligned_augmented_frame` give it from this point's frame, if that is
+        orthonormal (:py:meth:`orthonormalized` makes it so).
         The centers then go to the leading slots and zeros elsewhere
         (:py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_augmented_centers`), and the result is the same point. What
         shapes say is checked: the stack and the mode sizes are this point's, and a store narrower than this frame's
@@ -1995,6 +2067,37 @@ class T3Tangent(_CoordinatesAtFrame):
         xnp, _, _ = common.get_backend(False, common.tree_contains_jax((a.coordinates, b.coordinates)))
         return (a - b).coordinate_norm() <= atol + rtol * xnp.maximum(a.coordinate_norm(), b.coordinate_norm())
 
+    def orthonormalized(
+            self,
+    ) -> Annotated[
+        'T3Tangent',
+        Spec(properties='orthonormal frame, squashed if self'),
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(mD[i], N[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(qL[i], mU[i], qR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(qL[i], mD[i], qL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(qR[i], mD[i], qR[i+1])'),
+        Spec(name='coordinates.V',           space='X', len='d', elm_shape='K+C+(mU[i], N[i])'),
+        Spec(name='coordinates.H',           space='X', len='d', elm_shape='K+C+(qL[i], mD[i], qR[i+1])')
+    ]:  # (mD, mU, qL, qR) = self.frame.orthonormal_ranks()
+        """The same vector at the orthonormalized frame (:py:meth:`T3Frame.orthonormalized`): its coordinates are taken along,
+        and its tensor does not change. They are not gauged in general (:py:meth:`gauged`).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (3, 2, 2, 1))
+        >>> v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame).squash_tails()    # the frame is no longer orthonormal
+        >>> w = v.orthonormalized()
+        >>> print(np.allclose(w.to_dense(), v.to_dense()), np.isclose(t3m.MANIFOLD.norm(w), np.linalg.norm(v.to_dense())))
+        True True
+        """
+        match_types(T3Tangent.orthonormalized, locals())
+        frame, coordinates = fv_operations.fv_orthonormalized(self.frame.data, self.coordinates)
+        return T3Tangent(T3Frame(*frame), coordinates)
+
     def squash_tails(
             self,
             left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
@@ -2172,7 +2275,8 @@ class T3Tangent(_CoordinatesAtFrame):
 
     # ---- augmented frames --------------------------------------------------------------------------------------------
     def align_augmented(
-            self: Annotated['T3Tangent', Spec(limitations='squashed')],
+            self: Annotated['T3Tangent', Spec(properties='tied if sharing', limitations='squashed')],  # tied: of its frame only, one down
+                                                                                                       #   core for a group
             old_tucker_ranks:  Annotated[Sequence[int], Spec(value='(old_n[0],...,old_n[d-1])')],  # the zero tensor: (0,)*d
             old_tt_ranks:      Annotated[Sequence[int], Spec(value='(old_r[0],...,old_r[d])')],    # the zero tensor: (1, 0, ..., 0, 1)
 
@@ -2185,10 +2289,13 @@ class T3Tangent(_CoordinatesAtFrame):
             update:   Collection[str] = ('D', 'U', 'L', 'R'),               # store letters, any order: 'D' down,
                                                                             #   'U' up, 'L' left, 'R' right; the rest
                                                                             #   transported
+
+            old_up_ranks:     Optional[Annotated[Sequence[int], Spec(value='(old_nU[0],...,old_nU[d-1])')]] = None,  # of old blocks that are
+            old_right_ranks:  Optional[Annotated[Sequence[int], Spec(value='(old_rR[0],...,old_rR[d])')]] = None,    #   not the frame of a T3
     ) -> Tuple[
         Annotated[
             'T3Frame',
-            Spec(properties='orthonormal frame'),
+            Spec(properties='orthonormal frame, tied if sharing'),
             Spec(name='down_tucker_cores', len='d', elm_shape='C+(new_nD[i], N[i])'),
             Spec(name='up_tt_cores',       len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])'),
             Spec(name='left_tt_cores',     len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])'),
@@ -2199,7 +2306,17 @@ class T3Tangent(_CoordinatesAtFrame):
         """One alignment step of this tangent's augmented frame: every new slot replaced by this tangent's leading new
         directions, the old blocks (``old_*_ranks``) held fixed.
 
-        The frame must be an augmented frame of a point at the old ranks (e.g. the frame of :py:meth:`T3BasePoint.augmented`);
+        The frame must be an augmented frame of a point at the old ranks (e.g. the frame of :py:meth:`T3BasePoint.augmented`):
+        the old vectors of each core have no part in the new slots beside them (not checked). It need not be orthonormal, nor
+        its vectors independent: the step first takes the tangent to an orthonormal frame, as :py:meth:`orthonormalized`
+        does, and the new frame is orthonormal. The space of the old blocks, which are a frame of their
+        own, is contained in the space of the new frame, and an orthonormal old block stays as it is, up to rounding. With
+        ``sharing``, the frame's down cores must be equal within each group (checked in safe mode).
+
+        The old blocks are taken to have the ranks of the frame of a T3 of the old ranks. For those of another frame ``f``, give all
+        four: ``f.down_ranks`` and ``f.left_ranks`` as the old Tucker and TT ranks, ``old_up_ranks=f.up_ranks`` and
+        ``old_right_ranks=f.right_ranks``. Limitation: the boundary legs have size 1.
+
         :py:func:`fv_aligned_augmented_frame` loops this step. The coordinates may be gauged or not:
         every representative of a tangent gives the same subspaces. The movement measures how far the new slots turned (0 at a
         fixed point). ``update`` restricts the step to some stores, transporting the others (``('D', 'L')`` /
@@ -2222,13 +2339,19 @@ class T3Tangent(_CoordinatesAtFrame):
         ((3, 4, 3), True, True)
         """
         match_types(T3Tangent.align_augmented, locals())
+        if sharing is not None:                                 # of a tangent the property is about more: its coordinates too
+            safety._require_tied(self.frame, sharing, 'T3Tangent.align_augmented', 'the frame')
+        if (old_up_ranks is None) != (old_right_ranks is None):
+            raise ValueError('T3Tangent.align_augmented: give both old_up_ranks and old_right_ranks, or neither')
+        old_stores = (ranks.compute_orthogonal_representation_ranks(self.shape, old_tucker_ranks, old_tt_ranks) if old_up_ranks is None else
+                      tuple(tuple(k) for k in (old_tucker_ranks, old_up_ranks, old_tt_ranks, old_right_ranks)))
         if tucker_ranks is not None and tt_ranks is not None:
-            old_stores = ranks.compute_orthogonal_representation_ranks(self.shape, old_tucker_ranks, old_tt_ranks)
             tucker_ranks, tt_ranks = ranks.manifold_ranks(self.shape, tucker_ranks, tt_ranks, sharing, 'T3Tangent.align_augmented',
                                                           *_t3_ranks(old_stores))
+        frame, coordinates = fv_operations.fv_orthonormalized(self.frame.data, self.coordinates, old_stores)
         frame, movement = augmented_frames.tv_align_augmented_frame(
-            self.frame.data, self.coordinates, old_tucker_ranks, old_tt_ranks, tucker_ranks, tt_ranks,
-            sharing=sharing, update=update)
+            frame, coordinates, old_tucker_ranks, old_tt_ranks, tucker_ranks, tt_ranks,
+            sharing=sharing, update=update, old_up_ranks=old_up_ranks, old_right_ranks=old_right_ranks)
         return T3Frame(*frame), movement
 
 
@@ -2468,9 +2591,9 @@ def _t3_ranks(
             Annotated[Tuple[int, ...], Spec(name='right', value='(rR[0],...,rR[d])')],
         ],
 ) -> Tuple[Annotated[Tuple[int, ...], Spec(name='tucker', len='d')], Annotated[Tuple[int, ...], Spec(name='tt', len='d+1')]]:
-    """The ranks of the T3 whose frame has these ranks: the down ranks, and the left ranks with the right leg."""
-    down, _, left, right = stores
-    return down, left[:-1] + right[-1:]
+    """The least ranks of a T3 whose frame can hold a frame of these ranks: at each edge the larger of its two. At the frame of a T3 they are those of the T3."""
+    down, up, left, right = stores
+    return tuple(map(max, down, up)), left[:1] + tuple(map(max, left[1:-1], right[1:-1])) + right[-1:]
 
 
 # A uniform old point: the way out, beside its refusal.
@@ -2512,11 +2635,12 @@ def _old_base_point_data(
 def fv_aligned_augmented_frame(
         old_frame: Annotated[
             T3Frame,
+            Spec(properties='tied if sharing'),
             Spec(name='down_tucker_cores', len='d', elm_shape='(old_nD[i], N[i])'),
             Spec(name='up_tt_cores',       len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])'),
             Spec(name='left_tt_cores',     len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])'),
             Spec(name='right_tt_cores',    len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')
-        ],  # of the old point, whatever its ranks
+        ],  # of the old point, orthonormal or not. Of any ranks. Limitations: no stack, and legs of size 1
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
         hint:          Any,                                                        # opaque: handed to `project` unread
@@ -2535,7 +2659,7 @@ def fv_aligned_augmented_frame(
 ) -> Tuple[
     Annotated[
         T3Frame,
-        Spec(properties='orthonormal frame'),
+        Spec(properties='orthonormal frame, tied if sharing'),
         Spec(name='down_tucker_cores', len='d', elm_shape='(nD[i], N[i])'),
         Spec(name='up_tt_cores',       len='d', elm_shape='(rL[i], nU[i], rR[i+1])'),
         Spec(name='left_tt_cores',     len='d', elm_shape='(rL[i], nD[i], rL[i+1])'),
@@ -2543,8 +2667,8 @@ def fv_aligned_augmented_frame(
     ],  # the aligned augmented frame at the target ranks, (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r)
     Tuple[float, ...],  # the movement of each pass
 ]:
-    """An augmented frame of the old point at larger ranks, whose new directions are aligned with a hint: the frontend
-    twin of :py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame`.
+    """An orthonormal frame at larger ranks whose space contains that of the old frame, and whose new directions are aligned
+    with a hint: the frontend twin of :py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame`.
 
     **Purpose.** At a zero-padded rank increase the old point gains zero slots, and its orthonormal frame needs new
     directions in every rank store (the four families of frame cores; see :doc:`/frame_variations`, "Four rank
@@ -2588,13 +2712,18 @@ def fv_aligned_augmented_frame(
       different hint-free starts. The aligned output does not have this dependence, up to ``tol``.
     - **Uninformative hints.** Where the hint has no content at an edge (its projection there has rank below the new
       slots), the remaining directions are an arbitrary valid completion.
-    - The old slots are bitwise the old frame's. The old point at the new frame has its centers zero-padded
-      (``fv_augmented_centers``; :py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_augmented_centers`).
+    - **The old frame's space is kept**: every tangent at the old frame is a tangent at the new one. In the old slots is
+      :py:meth:`T3Frame.orthonormalized` of the old frame, which is the old frame itself, up to rounding, if that is
+      orthonormal. The old point at the new frame then has its centers zero-padded (:py:meth:`T3BasePoint.at_augmented_frame`);
+      from a frame that is not orthonormal, take the point's :py:meth:`T3BasePoint.orthonormalized` there.
 
     **Parameters.**
 
-    - ``old_frame``: the frame of the old point, whatever its ranks (``MANIFOLD.base_point(x_old).frame``;
-      the empty frame ``fv_empty_frame`` for the zero tensor). No stack: the loop stops on a
+    - ``old_frame``: the frame of the old point (``MANIFOLD.base_point(x_old).frame``; the empty frame ``fv_empty_frame``
+      for the zero tensor). It need not be orthonormal, and may have any ranks, with the left and the right ones
+      different, or the up and the down ones. Ranks above its :py:meth:`T3Frame.orthonormal_ranks` are lowered to those
+      first; each must then be at most that of the frame of a T3 of the target ranks at the same place, ``ValueError``
+      otherwise. Limitation: its boundary legs have size 1. With ``sharing``, its down cores must be equal within each group (checked in safe mode). No stack: the loop stops on a
       tolerance, so each element needs its own number of passes; align the elements one at a time.
     - ``hint`` and ``project``: each pass calls ``project(frame, hint)`` at its frame, a :py:class:`T3Frame`, for a
       :py:class:`T3Tangent` there: ONE fixed tensor projected at each frame. For a ``TuckerTensorTrain`` or a dense
@@ -2608,7 +2737,7 @@ def fv_aligned_augmented_frame(
     - ``seed``: the hint-free start's seed streams.
     - ``use_jit``: see the gotchas.
     - Returns ``(frame, movements)``: the aligned frame and one movement per pass run. When the target adds nothing to
-      the old structure, the frame is the old one and there are no passes.
+      the old structure, the frame is the old one, made orthonormal, and there are no passes.
 
     **Gotchas.**
 
@@ -2669,6 +2798,9 @@ def fv_aligned_augmented_frame(
     True
     """
     match_types(fv_aligned_augmented_frame, locals())
+    safety.check_numerical_properties(fv_aligned_augmented_frame, locals())
+    old_frame = (old_frame.to_numpy() if use_jit else old_frame).orthonormalized()    # under use_jit on the host: its small steps
+                                                                                      #   would each be compiled
     tucker_ranks, tt_ranks = ranks.manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, sharing, 'fv_aligned_augmented_frame',
                                                   *_t3_ranks(old_frame.structure[1:5]))
     frame, movements = augmented_frames.fv_aligned_augmented_frame(

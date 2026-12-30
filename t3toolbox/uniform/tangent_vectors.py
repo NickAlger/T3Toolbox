@@ -45,8 +45,9 @@ __all__ = [
     'random_orthogonal_frame', 'random_orthogonal_frame_like', 'base_point_to_ut3', 'base_point_consistency_residual', 'base_point_is_consistent',
     'frame_apply_masks', 'frame_orthogonality_residual', 'frame_is_orthogonal', 'frame_allclose', 'base_point_allclose',
     'frame_orthonormal_ranks', 'frame_has_orthonormal_ranks', 'frame_minimal_ranks', 'frame_has_minimal_ranks',
-    'tangent_space_dimension', 'frame_has_tangent_space_ranks', 'frame_squash_tails',
-    'base_point_squash_tails', 'tangent_apply_masks', 'tangent_unit', 'tangent_squash_tails', 'tangent_to_ut3',
+    'tangent_space_dimension', 'frame_has_tangent_space_ranks', 'frame_orthonormalized', 'frame_squash_tails',
+    'base_point_squash_tails', 'base_point_orthonormalized', 'tangent_apply_masks', 'tangent_unit', 'tangent_squash_tails',
+    'tangent_orthonormalized', 'tangent_to_ut3',
     'tangent_to_ut3_boundaries', 'tangent_to_dense', 'tangent_add', 'stack_tangents', 'gauged', 'gauge_residual',
     'is_gauged', 'tangent_coordinate_dot', 'tangent_coordinate_norm', 'normalized', 'tangent_allclose', 'tangent_pair',
     'cotangent_add', 'cotangent_coordinate_dot', 'cotangent_allclose',
@@ -1458,6 +1459,55 @@ def frame_has_tangent_space_ranks(
     return ranks.frame_has_tangent_space_ranks(frame.shape, *_frame_ranks(_given(frame, masks)))
 
 
+def frame_orthonormalized(
+        frame:  UT3FrameSupercores,          # any cores, of any ranks
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
+) -> Tuple[
+    Annotated[
+        UT3FrameSupercores,
+        Spec(properties='orthonormal frame'),
+        Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mmD[i], N[i])'),
+        Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mqL[i], mmU[i], mqR[i+1])'),
+        Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mqL[i], mmD[i], mqL[i+1])'),
+        Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mqR[i], mmD[i], mqR[i+1])'),
+        Spec(name='shape',                 value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3FrameMasks,
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mqL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mqR')
+    ],
+]:  # the ranks are frame_orthonormal_ranks; each mask has the first real slots of the one given
+    """An orthonormal frame whose space contains that of ``frame``, and its masks: every tangent at ``frame`` is a tangent at the new one too. The space of a
+    frame is that of the tensors of its tangents, boundary legs open (:doc:`/tangent_space_dimension`).
+
+    The spaces are equal where the cores of ``frame`` have full rank within their ranks, as generic cores do. Otherwise vectors are added in the place of those that
+    depend on others, and the new space is larger. The first vectors of each store span what they spanned before, if they are independent, and an orthonormal frame comes back
+    as it is, up to rounding.
+
+    The widths stay, and so do the masks, unless a store has more vectors than can be orthonormal: then the last ones go (:py:func:`frame_orthonormal_ranks`).
+    What stands at the frame is taken along by :py:func:`tangent_orthonormalized` and :py:func:`base_point_orthonormalized`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> frame, masks = ut3.random_orthogonal_frame((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> D, U, L, R = frame.supercores
+    >>> scaled = ut3.UT3FrameSupercores(D, 3.0 * U, 1.5 * L, R, frame.shape)                 # the same space
+    >>> new, new_masks = ut3.frame_orthonormalized(scaled, masks)
+    >>> print(ut3.frame_is_orthogonal(scaled, masks), ut3.frame_is_orthogonal(new, new_masks), ut3.frame_allclose(new, frame, masks))
+    False True True
+    """
+    match_types(frame_orthonormalized, locals())
+    supercores, new_masks, _ = ufv_operations.ufv_orthonormalized(frame.supercores, frame.shape, _given(frame, masks).data)
+    return UT3FrameSupercores(*supercores, frame.shape), UT3FrameMasks(*new_masks)
+
+
 def frame_squash_tails(
         frame:  UT3FrameSupercores,
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
@@ -1550,6 +1600,58 @@ def base_point_squash_tails(
     """
     match_types(base_point_squash_tails, locals())
     return _squashed(p, masks, left_boundary, right_boundary)
+
+
+def base_point_orthonormalized(
+        p:      Annotated[UT3BasePointSupercores, Spec(point='X')],
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
+) -> Tuple[
+    Annotated[
+        UT3BasePointSupercores,
+        Spec(point='X', properties='orthonormal frame'),
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mmD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mqL[i], mmU[i], mqR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mqL[i], mmD[i], mqL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mqR[i], mmD[i], mqR[i+1])'),
+        Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
+        Spec(name='centers.Vc',                  shape='(d,)+C+(nU, N)',      real='(mmU[i], N[i])'),
+        Spec(name='centers.Hc',                  shape='(d,)+C+(rL, nD, rR)', real='(mqL[i], mmD[i], mqR[i+1])')
+    ],
+    Annotated[
+        UT3FrameMasks,
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mqL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mqR')
+    ],
+]:  # the ranks are frame_orthonormal_ranks; each mask has the first real slots of the one given
+    """The same point at :py:func:`frame_orthonormalized` of its frame, and the masks: the centers are taken along, and each still stands for the tensor it stood for.
+
+    Its frame contains the space of the frame of ``p``. :py:func:`orthogonal_representations` of its :py:func:`base_point_to_ut3` gives the point at the frame of its own
+    cores instead.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (3, 2, 2, 1))                       # a left leg of size 3
+    >>> p, masks = ut3.base_point_squash_tails(*ut3.MANIFOLD.base_point(x, x_masks))     # closed: no longer orthonormal
+    >>> q, q_masks = ut3.base_point_orthonormalized(p, masks)
+    >>> print(ut3.frame_is_orthogonal(p.frame, masks), ut3.frame_is_orthogonal(q.frame, q_masks))
+    False True
+    >>> print(np.allclose(ut3.to_dense(*ut3.base_point_to_ut3(q, q_masks)), ut3.to_dense(x, x_masks)))
+    True
+    """
+    match_types(base_point_orthonormalized, locals())
+    return _orthonormalized(p, masks)
+
+
+def _orthonormalized(x, masks, split=None):
+    """What stands at a frame, at the orthonormalized frame, and the new masks. ``split``, of a frame in block layout: the old vectors stay in the old slots."""
+    supercores, new_masks, pair = ufv_operations.ufv_orthonormalized(x.frame.supercores, x.shape, _given(x.frame, masks).data, x._pair, split)
+    return type(x)(UT3FrameSupercores(*supercores, x.shape), pair), UT3FrameMasks(*new_masks)
 
 
 def _squashed(x, masks, left_boundary, right_boundary):
@@ -1660,6 +1762,50 @@ def tangent_squash_tails(
     """
     match_types(tangent_squash_tails, locals())
     return _squashed(v, masks, left_boundary, right_boundary)
+
+
+def tangent_orthonormalized(
+        v:      UT3TangentSupercores,
+        masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
+) -> Tuple[
+    Annotated[
+        UT3TangentSupercores,
+        Spec(properties='orthonormal frame'),
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mmD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mqL[i], mmU[i], mqR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mqL[i], mmD[i], mqL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mqR[i], mmD[i], mqR[i+1])'),
+        Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
+        Spec(name='coordinates.V',               space='X', shape='(d,)+K+C+(nU, N)',      real='(mmU[i], N[i])'),
+        Spec(name='coordinates.H',               space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mqL[i], mmD[i], mqR[i+1])')
+    ],
+    Annotated[
+        UT3FrameMasks,
+        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mqL'),
+        Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mqR')
+    ],
+]:  # the ranks are frame_orthonormal_ranks; each mask has the first real slots of the one given
+    """The same vector at :py:func:`frame_orthonormalized` of its frame, and the masks: its coordinates are taken along, and its tensor does not change. They are
+    not gauged in general (:py:func:`gauged`).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (3, 2, 2, 1)))   # a left leg of size 3
+    >>> v, masks = ut3.tangent_squash_tails(ut3.MANIFOLD.randn(p.frame, masks), masks)       # closed: the frame is no longer orthonormal
+    >>> w, w_masks = ut3.tangent_orthonormalized(v, masks)
+    >>> print(np.allclose(ut3.tangent_to_dense(w, w_masks), ut3.tangent_to_dense(v, masks)))
+    True
+    >>> print(np.isclose(ut3.MANIFOLD.norm(w, w_masks), np.linalg.norm(ut3.tangent_to_dense(v, masks))))
+    True
+    """
+    match_types(tangent_orthonormalized, locals())
+    return _orthonormalized(v, masks)
 
 
 def tangent_to_ut3(

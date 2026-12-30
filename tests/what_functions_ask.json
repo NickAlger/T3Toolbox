@@ -391,6 +391,11 @@
     "orthonormal frame"
    ]
   },
+  "tangent_vectors:T3Tangent.align_augmented": {
+   "self": [
+    "tied if sharing"
+   ]
+  },
   "tangent_vectors:T3Tangent.allclose": {
    "self": [
     "orthonormal frame"
@@ -404,6 +409,11 @@
   "tangent_vectors:T3Tangent.normalized": {
    "self": [
     "orthonormal frame"
+   ]
+  },
+  "tangent_vectors:fv_aligned_augmented_frame": {
+   "old_frame": [
+    "tied if sharing"
    ]
   },
   "tangent_vectors:t3_orthogonal_representations": {
@@ -432,8 +442,18 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
+  "uniform.augmented_frames:aligned_augmented_frame": {
+   "old_frame": [
+    "tied if sharing"
+   ]
+  },
   "uniform.augmented_frames:augmented_base_point": {
    "x": [
+    "tied if sharing"
+   ]
+  },
+  "uniform.augmented_frames:tangent_align_augmented": {
+   "v": [
     "tied if sharing"
    ]
   },

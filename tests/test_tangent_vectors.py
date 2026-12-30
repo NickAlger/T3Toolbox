@@ -828,6 +828,99 @@ class TestFrameRanks(unittest.TestCase):
         self.assertEqual(frame.tangent_space_dimension(sharing=(0, 0, 1)), 32)
 
 
+class TestOrthonormalized(unittest.TestCase):
+    """An orthonormal frame of the same space, and what stands at a frame, taken along. The space of a frame is that of the tensors of its tangents, legs open."""
+    AT_REST = (3, 4, 2), (2, 3, 2), (2, 1, 2), (2, 2, 3, 1), (1, 2, 2, 3)               # ranks that an orthonormal frame can have, the legs 2 and 3
+    TOO_MANY = (3, 4, 2), (4, 2, 3), (2, 5, 3), (1, 4, 3, 2), (3, 2, 5, 1)              # ranks that none has
+
+    def setUp(self):
+        np.random.seed(12)
+
+    @staticmethod
+    def dense(frame, coordinates):
+        """The tensor of a tangent, legs open: ``2d`` chains, each with one core that is a coordinate."""
+        (D, U, L, R), (V, H) = (list(map(list, cores)) for cores in (frame.data, coordinates))
+        return sum(chain(D[:j] + [V[j]] + D[j + 1:], L[:j] + [U[j]] + R[j + 1:]) + chain(D, L[:j] + [H[j]] + R[j + 1:]) for j in range(frame.d))
+
+    def space(self, frame):
+        """An orthonormal basis of the space, as columns, from more random tangents than it has dimensions."""
+        slots = frame.coordinate_shapes
+        tensors = [self.dense(frame, [[randn(*s) for s in family] for family in slots]).ravel() for _ in range(145)]
+        Q, s, _ = np.linalg.svd(np.array(tensors).T, full_matrices=False)
+        return Q[:, s > 1e-10 * s[0]]
+
+    @staticmethod
+    def dependent(frame):
+        """``D_0`` and ``L_1`` are zero, and the slots of ``U_0`` have one matrix."""
+        D, U, L, R = (list(cores) for cores in frame.data)
+        D[0], L[1], U[0] = 0.0 * D[0], 0.0 * L[1], np.repeat(U[0][..., :1, :], U[0].shape[-2], axis=-2)
+        return bvf.T3Frame(tuple(D), tuple(U), tuple(L), tuple(R))
+
+    def assert_orthonormal(self, frame):
+        for D, U, L, R in zip(*frame.data):
+            for core, vectors in ((D, -2), (U, -2), (L, -1), (R, -3)):
+                M = np.moveaxis(core, vectors, -1)
+                M = M.reshape(frame.stack_shape + (-1, M.shape[-1]))
+                gram = np.einsum('...xa,...xb->...ab', M, M)
+                np.testing.assert_allclose(gram, np.broadcast_to(np.eye(M.shape[-1]), gram.shape), atol=1e-12)
+
+    def test_orthonormal(self):
+        """Every core of the result, for normal cores and for cores that depend on each other, with a stack; its ranks are the orthonormal ones."""
+        by_hand = {self.AT_REST: self.AT_REST[1:], self.TOO_MANY: ((3, 2, 2), (2, 5, 3), (1, 3, 3, 2), (3, 2, 2, 1))}       # D <= N, L <= L D, R <= D R, U <= L R
+        for ranks, expected in by_hand.items():
+            for stack in ((), (2, 3)):
+                frame, _ = _random_frame_coordinates(ranks + (stack,))
+                for cores in (frame, self.dependent(frame)):
+                    new = cores.orthonormalized()
+                    self.assert_orthonormal(new)
+                    self.assertEqual(new.structure, (frame.shape,) + expected + (stack,))
+
+    def test_space(self):
+        """It is that of the frame given, and where vectors depend on others it contains it."""
+        for ranks in (self.AT_REST, self.TOO_MANY):
+            frame, _ = _random_frame_coordinates(ranks + ((),))
+            for cores, larger in ((frame, False), (self.dependent(frame), True)):
+                S, T = self.space(cores), self.space(cores.orthonormalized())
+                with self.subTest(ranks=ranks, larger=larger):
+                    self.assertEqual(T.shape[1] > S.shape[1], larger)
+                    np.testing.assert_allclose(T @ (T.T @ S), S, atol=1e-9)
+
+    def test_tensors(self):
+        """A tangent and each center of a base point keep their tensors: of a stack ``K`` of tangents at a stack ``C`` of frames."""
+        C, K = (2,), (3,)
+        frame, centers = _random_frame_coordinates(self.TOO_MANY + (C,))
+        coordinates = tuple(tuple(randn(*(K + A.shape)) for A in family) for family in centers)
+        w = bvf.T3Tangent(frame, coordinates).orthonormalized()
+        q = bvf.T3BasePoint(frame, centers).orthonormalized()
+        self.assert_orthonormal(w.frame)
+        for c in np.ndindex(*C):
+            old, new = _slice_frame(frame, c), _slice_frame(w.frame, c)
+            for k in np.ndindex(*K):
+                np.testing.assert_allclose(self.dense(new, _slice_coordinates(w.coordinates, k + c)), self.dense(old, _slice_coordinates(coordinates, k + c)), rtol=1e-9)
+            for at in np.ndindex(2, 3):
+                alone = [tuple(tuple(A * ((j, i) == at) for i, A in enumerate(family)) for j, family in enumerate(_slice_coordinates(cores, c)))
+                         for cores in (q.centers, centers)]
+                np.testing.assert_allclose(self.dense(_slice_frame(q.frame, c), alone[0]), self.dense(old, alone[1]), rtol=1e-9)
+
+    def test_an_orthonormal_frame_stays(self):
+        for case in NOT_OF_A_T3:
+            frame = TestFrameRanks.orthonormal(*case)
+            for cores, given in zip(frame.orthonormalized().data, frame.data):
+                for core, core_given in zip(cores, given):
+                    np.testing.assert_allclose(core, core_given, atol=1e-12)
+
+    def test_order(self):
+        """The first ``k`` vectors of each store span what its first ``k`` spanned: here of the rows of ``D_1``, and of the left and the right chain beside it."""
+        frame, _ = _random_frame_coordinates(self.AT_REST + ((),))
+        vectors = []
+        for f in (frame, frame.orthonormalized()):
+            D, _, L, R = f.data
+            vectors.append((D[1].T, chain(D[:2], L[:2]).reshape(-1, L[1].shape[2]), chain(D[1:], R[1:]).reshape(R[1].shape[0], -1).T))
+        for F, G in zip(*vectors):
+            for k in range(1, F.shape[1] + 1):
+                np.testing.assert_allclose(G[:, :k] @ (G[:, :k].T @ F[:, :k]), F[:, :k], atol=1e-10)
+
+
 class TestReviewC13Frames(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)

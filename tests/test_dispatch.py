@@ -3592,6 +3592,30 @@ class TestDispatch(unittest.TestCase):
                 self.assertEqual([c.shape for c in jax.tree_util.tree_leaves(out)],
                                  [c.shape for c in jax.tree_util.tree_leaves(out_np)])
 
+    def test_orthonormalized_dispatch(self):
+        """A frame made orthonormal with coordinates at it, on both layers: numpy in, numpy out; jax in, jax out; under jit, on the uniform layer with the masks as
+        data and as constants, the numbers of numpy. The ranks do not fit, and there are stacks C and K."""
+        rng = np.random.default_rng(0)
+        randn = lambda *shapes: tuple(rng.standard_normal(shape) for shape in shapes)
+        to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
+        frame = (randn((2, 2, 4), (2, 3, 5)), randn((2, 1, 2, 2), (2, 3, 2, 1)), randn((2, 1, 2, 3), (2, 3, 3, 1)), randn((2, 1, 2, 2), (2, 2, 3, 1)))
+        coordinates = randn((3, 2, 2, 4), (3, 2, 2, 5)), randn((3, 2, 1, 2, 2), (3, 2, 3, 3, 1))
+        supercores = randn((2, 2, 3, 5), (2, 2, 3, 2, 3), (2, 2, 3, 3, 3), (2, 2, 3, 3, 3))
+        masks = tuple(np.stack([m, m], axis=1) for m in ufv_masking.ufv_make_frame_masks((2, 3), (1, 2), (1, 3, 1), (1, 2, 1), 3, 2, 3, 3))
+        uniform = lambda supercores, masks, coordinates: ufvo_.ufv_orthonormalized(supercores, (4, 5), masks, coordinates)
+        at_constants = lambda supercores, coordinates: uniform(supercores, masks, coordinates)[::2]
+        for name, f, args in [('ragged', fv_operations.fv_orthonormalized, (frame, coordinates)),
+                              ('uniform, the masks data', uniform, (supercores, masks, randn((2, 3, 2, 2, 5), (2, 3, 2, 3, 3, 3)))),
+                              ('uniform, the masks constants', at_constants, (supercores, randn((2, 3, 2, 2, 5), (2, 3, 2, 3, 3, 3))))]:
+            with self.subTest(name):
+                out_np = jax.tree_util.tree_leaves(f(*args))
+                self.assertTrue(all(common.is_numpy_ndarray(a) for a in out_np))
+                self.assert_eager_jax(f, *to_jax(args))
+                out = jax.jit(f)(*to_jax(args))
+                self._leaves_all_jax(out)
+                for a, b in zip(jax.tree_util.tree_leaves(out), out_np):
+                    np.testing.assert_allclose(np.asarray(a), b, atol=1e-10)
+
     def test_augmented_frame_dispatch(self):
         """The seeded augmented frame: numpy in -> numpy out, jax in -> jax out, and it jits (ranks, sharing and seed
         static) to pure jax equal to the eager numpy result (x64 on in this module): the zero tensor's empty frame

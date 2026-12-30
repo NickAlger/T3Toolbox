@@ -265,16 +265,15 @@ class TestUtvAlignAugmentedFrame(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(ValueError, error):
                 call(**options)
 
-    def test_refuses_ranks_that_no_frame_of_a_t3_has(self):
-        """One real slot too many at one edge, of each store, in the old block or in the new one."""
+    def test_refuses_ranks_that_no_orthonormal_frame_has(self):
+        """More vectors at one edge than fit in the space they lie in, of each store, in the old block or in the new one."""
         frame, masks = augmented_frame(self.rng, OLD, NEW)
         v = random_tangent(self.rng, frame, masks)
-        for k, store in enumerate(STORES):
+        for (k, store), edge in zip(enumerate(STORES), (0, 0, 1, 2)):
             width = (5, 4)[k // 2]
             for block, free in [('old', slice(None, width)), ('new', slice(width, None))]:
                 wrong = [m.copy() for m in masks.data]
-                row = wrong[k][1][free]                                                   # mode 1, or bond 1
-                row[np.flatnonzero(~row)[0]] = True
+                wrong[k][edge][free] = True
                 with self.subTest(store=store, block=block), self.assertRaisesRegex(ValueError, 'masks'):
                     utv_align_augmented_frame(frame.supercores, v.coordinates, SHAPE, wrong, (5, 4))
 

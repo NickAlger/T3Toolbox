@@ -730,6 +730,13 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **`orthonormalized`: an orthonormal frame of the same space.** The space of tangents of the result contains that of the frame given, and equals it where the cores have full rank within
+  their ranks. A method of `T3Frame`, and of `T3BasePoint` and `T3Tangent`, which keep their tensors; in `t3toolbox.uniform`, `frame_orthonormalized`, `base_point_orthonormalized` and
+  `tangent_orthonormalized`; in the backend, `fv_orthonormalized` and `ufv_orthonormalized`.
+- **The alignment functions take an old frame that is not orthonormal**: `fv_aligned_augmented_frame` and `T3Tangent.align_augmented`, and `aligned_augmented_frame` and
+  `tangent_align_augmented` of `t3toolbox.uniform`. From such a frame they returned one that was not orthonormal either. The frame returned is now orthonormal, and its space contains that of
+  the old one; an orthonormal old frame stands in it up to rounding, where it stood bit for bit. With `sharing=`, a frame whose down cores are not equal within each group is refused in
+  safe mode; the core of one mode silently replaced the others'.
 - **Fits of a uniform T3 whose masks stand apart: `(x, masks), stats = newton_cg(ut3.MANIFOLD, batch, (x, masks))`.** `newton_cg`, `gradient_descent`, `mc_sgd`, `adam`, `local_model`,
   `plan_within`, `measured_plan` and `augmented_start` take the geometries of `t3toolbox.uniform` and the pair of the arrays and the masks, and return pairs. With `use_jit=True` the masks are data of the
   compiled programs: a fit at other ranks in arrays of the same widths compiles nothing. In the backend, `UT3ManifoldGeometryOps(shape)` and `UT3CorewiseGeometryOps(shape)`, whose

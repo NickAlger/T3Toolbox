@@ -299,12 +299,12 @@ class TestStartStructuralErrors(unittest.TestCase):
     def test_the_good_input_passes(self):
         frames_as_data.ufv_augmented_frame(self.uold, *self.target)
 
-    def test_old_masks_not_an_orthogonal_representation(self):
+    def test_old_masks_of_no_orthonormal_frame(self):
         masks = list(self.uold[5])
         mU = masks[1].copy()
-        mU[1, np.flatnonzero(~mU[1])[0]] = True                         # one extra real up slot at mode 1
+        mU[0] = True                                                    # more real up slots at mode 0 than its bonds allow
         masks[1] = mU
-        with self.assertRaisesRegex(ValueError, 'the up masks count'):
+        with self.assertRaisesRegex(ValueError, 'up ranks .* can be orthonormal'):
             frames_as_data.ufv_augmented_frame(self.uold[:5] + (tuple(masks),), *self.target)
 
     def test_target_below_the_old_frame(self):
@@ -551,12 +551,12 @@ class TestStepStructuralErrors(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'split'):
             self.call(split=(self.split[0], 0))
 
-    def test_masks_not_an_orthogonal_representation(self):
+    def test_masks_of_no_orthonormal_frame(self):
         masks = list(self.frame[5])
         mU = masks[1].copy()
-        mU[1, np.flatnonzero(~mU[1])[0]] = True                         # one extra real up slot at mode 1
+        mU[0] = True                                                    # more real up slots at mode 0 than its bonds allow
         masks[1] = mU
-        with self.assertRaisesRegex(ValueError, 'do not count an orthogonal representation'):
+        with self.assertRaisesRegex(ValueError, 'up ranks .* can be orthonormal'):
             self.call(frame=self.frame[:5] + (tuple(masks),))
 
     def test_output_ranks(self):

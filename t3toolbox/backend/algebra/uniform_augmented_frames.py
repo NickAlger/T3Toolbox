@@ -77,6 +77,22 @@ def _rank_array(
                                                                         (length,) + stack_shape))
 
 
+def _require_orthonormal_counts(
+        what:   str,  # whose counts, for the message
+        shape:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        counts: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST int', shape='(d,)+C')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST int', shape='(d,)+C')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST int', shape='(d+1,)+C')],
+            Annotated[NDArray, Spec(name='right', tags='HOST int', shape='(d+1,)+C')],
+        ],
+) -> None:
+    """``ValueError`` unless an orthonormal frame can have these ranks (:py:func:`~t3toolbox.backend.algebra.ranks.compute_orthonormal_frame_ranks`)."""
+    for name, have, fit in zip(('down', 'up', 'left', 'right'), counts, ranks.compute_orthonormal_frame_ranks(shape, *counts)):
+        if not np.array_equal(have, fit):
+            raise ValueError('%s: the %s ranks are %s, and at most %s of these vectors can be orthonormal' % (what, name, have.tolist(), fit.tolist()))
+
+
 def _pad_mask(
         mask:   Annotated[NDArray, Spec(tags='bool', shape='S+(w,)')],
         width:  int,                                                         # >= w
@@ -304,11 +320,7 @@ def ufv_augmented_frame(
     dtype = D0.dtype
 
     old = (mD0.sum(axis=-1), mU0.sum(axis=-1), mL0.sum(axis=-1), mR0.sum(axis=-1))   # per element, HOST int
-    layout = ranks.compute_orthogonal_representation_ranks(shape, old[0], np.concatenate([old[2][:-1], old[3][-1:]]))
-    for name, have, want in zip(('down', 'up', 'left', 'right'), old, layout):
-        if not np.array_equal(have, want):
-            raise ValueError('old_frame_masks: the %s masks count %s; an orthogonal representation with these down and '
-                             'left counts has %s' % (name, have.tolist(), want.tolist()))
+    _require_orthonormal_counts('old_frame_masks: the old frame', shape, old)
     tucker = _rank_array(tucker_ranks, d, C, 'tucker_ranks')
     tt = _rank_array(tt_ranks, d + 1, C, 'tt_ranks')
     if np.any(tt[0] != 1) or np.any(tt[-1] != 1):
@@ -926,12 +938,9 @@ def _step_structure(
     old = (mD[..., :Na].sum(-1), mU[..., :Na].sum(-1), mL[..., :Rb].sum(-1), mR[..., :Rb].sum(-1))   # HOST int
     own = (mD.sum(-1), mU.sum(-1), mL.sum(-1), mR.sum(-1))
     for which, counts in (('old-block', old), ('frame', own)):
-        layout = ranks.compute_orthogonal_representation_ranks(shape, counts[0], np.concatenate([counts[2][:-1], counts[3][-1:]]))
-        bounds = (counts[2][0], counts[3][-1])                                    # the tensor's boundary legs
-        if any(not np.array_equal(c, w) for c, w in zip(counts, layout)) or any(np.any(b != 1) for b in bounds):
-            raise ValueError('the %s masks do not count an orthogonal representation (stores %r, which its down and left '
-                             'counts give as %r, boundary bonds 1)' % (which, [c.tolist() for c in counts],
-                                                                      [w.tolist() for w in layout]))
+        _require_orthonormal_counts('the %s masks' % which, shape, counts)
+        if np.any(counts[2][0] != 1) or np.any(counts[3][-1] != 1):               # the tensor's boundary legs
+            raise ValueError('the boundary legs of the %s masks do not have size 1, a limitation of this implementation' % which)
     if (tucker_ranks is None) != (tt_ranks is None):
         raise ValueError('give both output rank sequences (tucker_ranks, tt_ranks) or neither')
     out = own
