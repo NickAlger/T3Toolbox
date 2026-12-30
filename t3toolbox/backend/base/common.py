@@ -687,9 +687,11 @@ class ExplicitEquality:
 
 
 def ranks_in_words(
-        ranks: Annotated[NDArray, Spec(tags='int', shape='(k,)+C')],  # k edges
-) -> str:  # '[2 1-3 2]': a rank for each edge, or the range of its ranks over the stack
-    ends = [(int(row.min()), int(row.max())) if row.size else (0, 0) for row in np.asarray(ranks)]
+        mask: Annotated[NDArray, Spec(tags='bool', shape='(k,)+C+(w,)')],  # of k edges
+) -> str:  # '[2 1-3 2]': a rank for each edge, or the range of its ranks over the stack; '[3 traced]' where the mask of 3 edges is traced
+    if is_traced(mask):
+        return '[%d traced]' % mask.shape[0]
+    ends = [(int(row.min()), int(row.max())) if row.size else (0, 0) for row in np.asarray(mask).sum(axis=-1)]
     return '[%s]' % ' '.join('%d' % low if low == high else '%d-%d' % (low, high) for low, high in ends)
 
 

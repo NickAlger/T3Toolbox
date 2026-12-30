@@ -187,6 +187,16 @@ class TestUT3Masks(unittest.TestCase):
                 np.testing.assert_array_equal(masks.tt_ranks, tt_ranks)
                 self.assertEqual((masks.n, masks.r, masks.stack_shape), (5, 4, stack))
 
+    @unittest.skipUnless(HAS_JAX, 'needs jax')
+    def test_repr_of_traced_masks(self):
+        """In a compiled function that takes the masks: the class, the number of edges, the widths and the stack. The ranks have no values there."""
+        import jax
+        masks, texts = ut3.UT3Masks(ref.random_masks(self.rng, 3, (2, 6), 5), ref.random_masks(self.rng, 4, (2, 6), 4)), []
+        jax.jit(lambda traced: texts.append(repr(traced)))(masks)
+        for part in ('UT3Masks', 'tucker_ranks=[3 traced]', 'tt_ranks=[4 traced]', 'n=5', 'r=4', '(2, 6)'):
+            with self.subTest(part):
+                self.assertIn(part, texts[0])
+
     def test_refuses_parts_that_do_not_fit(self):
         """One d, one stack, a TT mask for each of d + 1 bonds, and booleans, each wrong in one of the masks; also in unsafe mode."""
         mn, mr = ref.random_masks(self.rng, 3, (2, 6), 5), ref.random_masks(self.rng, 4, (2, 6), 4)

@@ -135,7 +135,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
 
     def __repr__(self) -> str:
         return 'UT3Masks(tucker_ranks=%s, tt_ranks=%s, n=%d, r=%d, stack_shape=%s)' % (
-            common.ranks_in_words(self.tucker_ranks), common.ranks_in_words(self.tt_ranks), self.tucker_edge_mask.shape[-1],
+            common.ranks_in_words(self.tucker_edge_mask), common.ranks_in_words(self.tt_edge_mask), self.tucker_edge_mask.shape[-1],
             self.tt_edge_mask.shape[-1], self.stack_shape)
 
     @property
@@ -375,7 +375,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     def __repr__(self) -> str:
         return 'UT3FrameMasks(%s, %s, stack_shape=%s)' % (
-            ', '.join('%s_ranks=%s' % (edge, common.ranks_in_words(m.sum(axis=-1))) for edge, m in zip(('down', 'up', 'left', 'right'), self.data)),
+            ', '.join('%s_ranks=%s' % (edge, common.ranks_in_words(m)) for edge, m in zip(('down', 'up', 'left', 'right'), self.data)),
             ', '.join('%s=%d' % (width, m.shape[-1]) for width, m in zip(('nD', 'nU', 'rL', 'rR'), self.data)), self.stack_shape)
 
     @property

@@ -396,6 +396,16 @@ class TestUT3FrameMasks(unittest.TestCase):
                 with self.subTest(part):
                     self.assertIn(part, repr(masks))
 
+    @unittest.skipUnless(HAS_JAX, 'needs jax')
+    def test_repr_of_traced_masks(self):
+        """In a compiled function that takes the masks: the class, the number of edges, the widths and the stack. The ranks have no values there."""
+        import jax
+        texts = []
+        jax.jit(lambda masks: texts.append(repr(masks)))(ut3.UT3FrameMasks(*self.random_arrays((2, 8))))
+        for part in ('UT3FrameMasks', 'down_ranks=[3 traced]', 'left_ranks=[4 traced]', 'nD=4', 'nU=5', 'rL=6', 'rR=7', '(2, 8)'):
+            with self.subTest(part):
+                self.assertIn(part, texts[0])
+
     def test_refuses_parts_that_do_not_fit(self):
         """One d, one stack, d + 1 rows of left and right masks, and booleans, each wrong in one of the four; also in unsafe mode."""
         arrays = self.random_arrays((2, 8))
