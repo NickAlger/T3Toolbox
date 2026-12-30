@@ -61,6 +61,8 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 
 ## The state of the work (2026-12-28)
 
+**Since then (2026-12-30).** The tests are written, their findings were gone through with the maintainer one by one, and the repairs are built: `tests/report_2026-12-30.html` says what was decided and what changed, and `tests/findings.md` has every row with its present state. `tests/status.html` is the state before the repairs. The tests of the uniform layer also cover each stack and the jet block empty and nonempty, checked by a survey by reading and held by a census in CI (`docs/contributor/test_guidelines.md`, "Stacks", "Jets"). Of the table below, what is left is the ledger of what the older tests hold, and then the removal of the old code, with the maintainer's yes.
+
 The new package does what the old uniform classes do, but for the names that the maintainer agreed to drop. Fitting is built on it (`report_2026-12-27.html`), and the names are decided (`names_to_decide_2026-12-28.html`; what was
 kept is built, `tests/test_ut3_kept_names.py`, `tests/test_saving.py`). `t3toolbox/uniform/` imports nothing from the old uniform modules any more. What is left, in the order agreed with the maintainer:
 

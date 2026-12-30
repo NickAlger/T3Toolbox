@@ -30,6 +30,11 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   `tests/uniform/` (2026-12-29, after round 11): 1547 tests, 53 expected failures, 92 seconds. The report of the run: `dev/units/uniform_masks/tests/report_2026-12-29.html`. Open `dev/units/uniform_masks/tests/status.html` first: the families done and to go, and every issue found, with whether a failing test holds it. The record of the trial that settled the process: `dev/units/uniform_masks/tests_trial_2026-12-28.html`; notes and findings: `dev/units/uniform_masks/tests/`. Next, in the order the maintainer
   chooses (none of it started): his answers to the open questions; the repairs that the expected failures hold; the ledger of what the older tests
   hold that no new file does; then the older tests and the old modules go, with his yes.
+  **The repairs are done** (2026-12-30): the findings were gone through with the maintainer one by one and built; `dev/units/uniform_masks/tests/report_2026-12-30.html` says what was decided and what
+  changed, with seven decisions and four pieces of wording that wait for him, and `tests/findings.md` there has every row with its state (129 rows, 22 open). Three expected failures are left, the norm through
+  orthogonalization at extreme sizes, set aside by him. New with the repairs: the type language states that a stack is empty (`Spec(limitations='C=()')`, `docs/type_patterns.md` section 7); a census in
+  CI counts which functions the suite calls with each block of axes empty and nonempty (`tools/signature_comments.py groups`); the tests of the uniform layer cover the stacks and the jets both ways.
+  Next: the ledger, then the removal of the older tests and the old modules, with his yes.
   - The stacks `K` and `C` need another look from first principles (the maintainer, 2026-12-29, after findings 72 and 21): a unit of its own now, U30, `dev/units/stacking/`.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
@@ -50,7 +55,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; its tests are written anew, all 46 families (2026-12-29); 17 wrong results are held by failing tests; then the repairs, the ledger, and the old modules go | his answers to the questions of `units/uniform_masks/tests/report_2026-12-29.html`, and the order of what comes next | in conversation with him | `units/uniform_masks/` |
+| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; its tests are written anew, all 46 families (2026-12-29), and the repairs their findings called for are built (2026-12-30); then the ledger, and the old modules go | the decisions and the wording in `units/uniform_masks/tests/report_2026-12-30.html`, and his word to start the ledger | in conversation with him | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
