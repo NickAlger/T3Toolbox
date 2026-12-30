@@ -106,10 +106,10 @@ class TestZeros(unittest.TestCase):
     def test_refusals(self):
         """Ranks that are no ranks, or that do not fit the shape or the stack; and sizes that are no sizes."""
         for name, (tucker_ranks, tt_ranks, stack) in REFUSED_RANKS.items():
-            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'rank'):
+            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), r'\bzeros: .*rank'):
                 ut3.zeros(SHAPE, tucker_ranks, tt_ranks, stack)
         for name, (shape, stack) in REFUSED_SIZES.items():
-            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
+            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), r'\bzeros: .*shape'):
                 ut3.zeros(shape, (2, 2, 2), (2, 2, 2, 2), stack)
 
 
@@ -125,7 +125,7 @@ class TestOnes(unittest.TestCase):
     def test_refusals(self):
         """Sizes that are no sizes."""
         for name, (shape, stack) in REFUSED_SIZES.items():
-            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
+            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), r'\bones: .*shape'):
                 ut3.ones(shape, stack)
 
 
@@ -183,10 +183,10 @@ class TestRandn(unittest.TestCase):
     def test_refusals(self):
         """Ranks that are no ranks, or that do not fit the shape or the stack; and sizes that are no sizes."""
         for name, (tucker_ranks, tt_ranks, stack) in REFUSED_RANKS.items():
-            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'rank'):
+            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), r'\brandn: .*rank'):
                 ut3.randn(SHAPE, tucker_ranks, tt_ranks, stack)
         for name, (shape, stack) in REFUSED_SIZES.items():
-            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
+            with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), r'\brandn: .*shape'):
                 ut3.randn(shape, (2, 2, 2), (2, 2, 2, 2), stack)
 
 
@@ -213,3 +213,11 @@ class TestUseJax(unittest.TestCase):
                         self.assertIsInstance(A, array_type)
                     for m in masks.data:
                         self.assertIsInstance(m, np.ndarray)
+
+
+class TestNoModes(unittest.TestCase):
+    def test_refused(self):
+        """A limitation of the uniform layer: an object has at least one mode."""
+        for name, call in [('ut3.zeros', lambda: ut3.zeros(())), ('ut3.ones', lambda: ut3.ones(())), ('ut3.randn', lambda: ut3.randn((), (), (1,)))]:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, name + ': shape'):
+                call()

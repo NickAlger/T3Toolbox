@@ -6,6 +6,7 @@
 A uniform object is, for each element of its stack, its *real blocks*: the entries of its supercores at the real slots, in order. A conversion keeps them:
 the real blocks are the ragged cores, core by core and number by number.
 """
+import re
 import unittest
 
 import numpy as np
@@ -160,14 +161,16 @@ class TestUt3CorewiseFromT3(unittest.TestCase):
                 ut3_corewise_from_t3(x.supercores, v, SHAPE, masks.data)
 
     def test_refuses_points_of_different_ranks(self):
-        """Arrays in a stack have one set of ranks, so the points of the stack must have these, each of them: here the second has a lower rank at one edge."""
+        """Arrays in a stack have one set of ranks, so the points of the stack must have these, each of them: here the second has a lower rank at one edge. The error shows
+        the ranks of that one."""
         v = self.directions(stack=(2,))
         for name, ranks in [('Tucker edge', dict(tucker_ranks=np.array([[2, 2], [3, 2], [1, 1]]))),
                             ('left leg', dict(tt_ranks=np.array([[4, 3], [2, 2], [3, 3], [1, 1]]))),
                             ('bond', dict(tt_ranks=np.array([[4, 4], [2, 2], [3, 2], [1, 1]]))),
                             ('right leg', dict(tt_ranks=np.array([[4, 4], [2, 2], [3, 3], [1, 0]])))]:
             x, masks = self.point(C=(2,), **ranks)
-            with self.subTest(name), self.assertRaisesRegex(ValueError, 'ut3_corewise_from_t3'):
+            of_the_second = re.escape('%s, %s' % (masks.tucker_ranks[:, 1].tolist(), masks.tt_ranks[:, 1].tolist()))
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'ut3_corewise_from_t3: .*' + of_the_second):
                 ut3_corewise_from_t3(x.supercores, v, SHAPE, masks.data)
 
 

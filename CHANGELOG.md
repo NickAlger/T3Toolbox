@@ -73,6 +73,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   not bool; a closing vector of another width in `ut3_squash_tails_masks` and `ufv_squash_tails_masks`; left masks of another width in `utv_corewise_lift_transpose`; and, on both layers, a
   negative `curvature_damping` in an array, or one of a shape that is neither `()` nor `C`. `ut3.stack_tangents(())` raises `ValueError`, where it raised `TypeError`. More of the errors name the function that
   was called. Accepted now: a `range` as the `axis` of `sum_tangents`, and a plain number in `utv_scale` where there is no stack.
+- **Errors of the uniform layer name the function that was called, and the argument at fault**, where they named a private helper, another function or none: `ut3.zeros`, `ones` and `randn`; `segment` of
+  every object; an index out of range and jets with no slots in the samplings of `t3toolbox.uniform`; `ut3.augmented_base_point`; `x + v` for a point and a vector of the space of cores; and in the
+  backend the mode sizes given to `ut3_norm`, `ut3_inner`, the derivatives of the inner product and `utv_to_dense`, and the masks made from ranks. Two raise another type: a stack of no element, `ut3_stack(())` and its
+  relatives, `ValueError` where it was `IndexError`; and a shape with no modes, `ut3.zeros(())`, `ValueError` where it was `TypeError`.
 - **Every `load` reads the file that `save` writes under the same name, and needs the file to record its kind of object.** A name without `.npz` gets it added, always: a file or a folder
   of the bare name was read first. A file whose name has no ending is loaded by opening it. A file that records no kind of object, from an early version of the library, raises
   `ValueError`; `load_core_families(file)`, given no `kind`, still returns its arrays, from which the object can be made and saved again. A `.npz` file that the library did not write raises `ValueError` too.

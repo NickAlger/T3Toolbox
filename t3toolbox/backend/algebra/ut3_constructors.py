@@ -26,6 +26,7 @@ from typing import Annotated, BinaryIO, Literal, Optional, Sequence, Tuple, Unio
 
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import require_nonnegative
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
@@ -44,6 +45,8 @@ def _broadcast_ranks(
         ranks_spec:   Annotated[Union[Sequence[int], NDArray], Spec(len='length')],  # as ut3_zeros takes ranks
         length:       int,                                                           # d, or d+1 for TT ranks
         stack_shape:  Annotated[Tuple[int, ...], Spec(value='C')],
+        name:         str,                                                           # the argument, for the message
+        who:          str,                                                           # and the function
 ) -> Annotated[NDArray, Spec(tags='HOST int', shape='(length,)+C')]:
     """Normalize a rank spec to a HOST int rank array of shape ``(length,)+stack_shape``.
 
@@ -53,16 +56,14 @@ def _broadcast_ranks(
     target = (length,) + stack_shape
     arr = np.asarray(ranks_spec)
     if arr.dtype.kind not in 'iu':                       # 2.7 is not a rank, and is not rounded to one
-        raise TypeError('ranks are integers; got %r' % (ranks_spec,))
-    if np.any(arr < 0):
-        raise ValueError('ranks are at least 0; got %r' % (ranks_spec,))
+        raise TypeError('%s: %s are integers; got %r' % (who, name, ranks_spec))
+    require_nonnegative(who, [(name, arr)])
     arr = arr.astype(int)
     if arr.shape == (length,):                          # per-mode, uniform across the stack
         return np.broadcast_to(arr.reshape((length,) + (1,) * len(stack_shape)), target).copy()
     if arr.shape == target:                             # already the full (variety) array
         return arr.copy()
-    raise ValueError(
-        'rank spec has shape %s, expected (%d,) or %s' % (arr.shape, length, target))
+    raise ValueError('%s: %s has shape %s, expected (%d,) or %s' % (who, name, arr.shape, length, target))
 
 
 def _ut3_constant(
@@ -72,6 +73,9 @@ def _ut3_constant(
         tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # as ut3_zeros
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:       bool = False,                                               # the supercores' type
+
+        *,
+        who: str,  # the caller named in an error
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
@@ -96,8 +100,10 @@ def _ut3_constant(
     d = len(shape)
     stack_shape = tuple(stack_shape)
 
-    tucker_ranks = _broadcast_ranks(tucker_ranks, d, stack_shape)       # HOST int (d,)+stack
-    tt_ranks     = _broadcast_ranks(tt_ranks, d + 1, stack_shape)       # HOST int (d+1,)+stack
+    if d < 1:
+        raise ValueError('%s: shape has no modes. A limitation of the uniform layer: an object has at least one mode' % who)
+    tucker_ranks = _broadcast_ranks(tucker_ranks, d, stack_shape, 'tucker_ranks', who)     # HOST int (d,)+stack
+    tt_ranks     = _broadcast_ranks(tt_ranks, d + 1, stack_shape, 'tt_ranks', who)         # HOST int (d+1,)+stack
 
     N = int(max(shape))
     n = max(1, int(np.max(tucker_ranks)))
@@ -127,7 +133,8 @@ def ut3_zeros(
         tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # None: all 1
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
 
-        use_jax: bool = False,  # constructor: chooses the supercores' type; the masks are numpy
+        use_jax:  bool = False,          # constructor: chooses the supercores' type; the masks are numpy
+        who:      Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
@@ -143,17 +150,18 @@ def ut3_zeros(
 ]:
     """Uniform Tucker tensor train of zeros. ``tucker_ranks``/``tt_ranks`` are one number per edge, or an array
     ``(d,)+C`` / ``(d+1,)+C``, in which they may vary per stack element."""
-    match_types(ut3_zeros, locals())
+    match_types(ut3_zeros, locals(), who=who)
     d = len(shape)
     tucker_ranks = (1,) * d if tucker_ranks is None else tucker_ranks
     tt_ranks     = (1,) * (d + 1) if tt_ranks is None else tt_ranks
-    return _ut3_constant('zeros', shape, tucker_ranks, tt_ranks, stack_shape, use_jax=use_jax)
+    return _ut3_constant('zeros', shape, tucker_ranks, tt_ranks, stack_shape, use_jax=use_jax, who=who or 'ut3_zeros')
 
 
 def ut3_ones(
         shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
-        use_jax:      bool = False,  # constructor: chooses the supercores' type; the masks are numpy
+        use_jax:      bool = False,          # constructor: chooses the supercores' type; the masks are numpy
+        who:          Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
@@ -168,9 +176,9 @@ def ut3_ones(
     ],
 ]:  # n[i] = r[i] = 1
     """Rank-1 uniform Tucker tensor train representing a tensor full of ones (every real entry == 1)."""
-    match_types(ut3_ones, locals())
+    match_types(ut3_ones, locals(), who=who)
     d = len(shape)
-    return _ut3_constant('ones', shape, (1,) * d, (1,) * (d + 1), stack_shape, use_jax=use_jax)
+    return _ut3_constant('ones', shape, (1,) * d, (1,) * (d + 1), stack_shape, use_jax=use_jax, who=who or 'ut3_ones')
 
 
 def ut3_corewise_randn(
@@ -179,7 +187,8 @@ def ut3_corewise_randn(
         tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # as ut3_zeros
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
 
-        use_jax: bool = False,  # constructor: chooses the supercores' type; the masks are numpy
+        use_jax:  bool = False,          # constructor: chooses the supercores' type; the masks are numpy
+        who:      Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
@@ -198,8 +207,8 @@ def ut3_corewise_randn(
     ``tucker_ranks``/``tt_ranks`` may vary per stack element (the variety) -- a full ``(d,)+stack`` /
     ``(d+1,)+stack`` array sets per-element ranks while keeping one padded supercore shape.
     """
-    match_types(ut3_corewise_randn, locals())
-    return _ut3_constant('randn', shape, tucker_ranks, tt_ranks, stack_shape, use_jax=use_jax)
+    match_types(ut3_corewise_randn, locals(), who=who)
+    return _ut3_constant('randn', shape, tucker_ranks, tt_ranks, stack_shape, use_jax=use_jax, who=who or 'ut3_corewise_randn')
 
 
 def ut3_save(

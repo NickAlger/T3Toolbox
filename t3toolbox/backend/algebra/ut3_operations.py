@@ -449,6 +449,7 @@ def ut3_segment(
         ],
         start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+        who:    Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(e,)+C+(n, N)')],
@@ -462,8 +463,8 @@ def ut3_segment(
     The supercores are sliced over the sites; the cut bonds become the piece's boundary legs. Its mode sizes are ``shape[start:stop]``.
     Inverse of :py:func:`ut3_concatenate`. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks`.
     """
-    s = match_types(ut3_segment, locals())
-    sites = ut3_masking._segment_sites(s['d'], start, stop)
+    s = match_types(ut3_segment, locals(), who=who)
+    sites = ut3_masking._segment_sites(s['d'], start, stop, who or 'ut3_segment')
     return tuple(a[sites.start:sites.stop] for a in cores)
 
 
@@ -550,6 +551,7 @@ def ut3_stack(
 
     A stack has one ``shape``, so the elements are to have the same mode sizes, which the caller checks. Inverse of :py:func:`ut3_unstack`. The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks`.
     """
+    stacking.require_no_empty_branch(xx, 'ut3_stack')
     cores = stacking.stack(xx, tuple(range(1, 1 + tree_depth_of_tree_over_leaf(xx))))
     match_types('ut3_stack', cores=(cores, UNIFORM_T3_CORES))
     return cores

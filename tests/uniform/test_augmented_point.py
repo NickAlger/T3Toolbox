@@ -127,7 +127,7 @@ class TestAugmentedBasePoint(unittest.TestCase):
         ranks = (3, 4, 3), (1, 3, 3, 1)
         ut3.augmented_base_point(x, masks, *ranks, tucker_block=2, tt_block=2)
         for option in ('tucker_block', 'tt_block'):
-            with self.subTest(option), self.assertRaisesRegex(ValueError, option):
+            with self.subTest(option), self.assertRaisesRegex(ValueError, 'augmented_base_point: .*' + option):
                 ut3.augmented_base_point(x, masks, *ranks, **{option: 1})
 
     def test_seed(self):
@@ -206,7 +206,7 @@ class TestAugmentedBasePoint(unittest.TestCase):
                 ut3.augmented_base_point(x, masks, *ranks)
         x, masks = random_t3(self.rng, SHAPE, tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1]))
         for tt_ranks in [(2, 3, 3, 1), (1, 3, 3, 2)]:
-            with self.subTest(asked_for=tt_ranks), self.assertRaisesRegex(ValueError, 'boundary'):
+            with self.subTest(asked_for=tt_ranks), self.assertRaisesRegex(ValueError, 'augmented_base_point: .*boundary'):
                 ut3.augmented_base_point(x, masks, (3, 3, 3), tt_ranks)
         for name, tucker_ranks, tt_ranks in [('Tucker rank zero', [[2, 2], [2, 0], [2, 2]], [[1, 1], [2, 2], [2, 2], [1, 1]]),
                                              ('TT rank zero', [[2, 2], [2, 2], [2, 2]], [[1, 1], [2, 0], [2, 2], [1, 1]])]:

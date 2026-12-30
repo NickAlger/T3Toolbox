@@ -69,11 +69,21 @@ def ut3_make_masks(
     """
     match_types(ut3_make_masks, locals())
     require_nonnegative('ut3_make_masks', [('tucker_ranks', tucker_ranks), ('tt_ranks', tt_ranks)])
-    require_pads_cover([('n', n, tucker_ranks), ('r', r, tt_ranks)])
+    require_pads_cover([('n', n, tucker_ranks), ('r', r, tt_ranks)], who='ut3_make_masks')
     tucker_edge_mask = prefix_mask(tucker_ranks, n)   # (d,)   + stack_shape + (n,)
     tt_edge_mask     = prefix_mask(tt_ranks, r)       # (d+1,) + stack_shape + (r,)
 
     return tucker_edge_mask, tt_edge_mask
+
+
+def _require_shape_fits(
+        who:    str,                                                         # the function named in an error
+        shape:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        N:      int,                                                         # the mode width of the Tucker supercore
+) -> None:
+    """``ValueError`` where a mode size is above the stored width."""
+    if max(shape) > N:
+        raise ValueError('%s: shape=%s does not fit in the padded mode width N=%d' % (who, tuple(shape), N))
 
 
 def _read_through_shape(
@@ -216,11 +226,12 @@ def _segment_sites(
         d:      int,            # the number of sites of the chain
         start:  Optional[int],  # Python slice rules
         stop:   Optional[int],
+        who:    str,            # the caller named in an error
 ) -> range:  # the sites of the piece; ValueError if there is none
     sites = range(d)[slice(start, stop)]
     if len(sites) < 1:
-        raise ValueError('a segment has at least one site, since an object of the uniform layer has at least one mode (a limitation); '
-                         'got start=%r, stop=%r for d=%d' % (start, stop, d))
+        raise ValueError('%s: a segment has at least one site, since an object of the uniform layer has at least one mode (a limitation); '
+                         'got start=%r, stop=%r for d=%d' % (who, start, stop, d))
     return sites
 
 
@@ -255,6 +266,7 @@ def ut3_segment_masks(
         ],
         start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+        who:    Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(e,)+C+(n,)',   value='mm')],
@@ -264,9 +276,9 @@ def ut3_segment_masks(
 ]:  # e = stop - start; mm[i] = mn[start+i], mq[i] = mr[start+i]
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_segment`: the Tucker mask at the sites
     ``start, ..., stop - 1``, the TT mask at the bonds ``start, ..., stop``."""
-    s = match_types(ut3_segment_masks, locals())
+    s = match_types(ut3_segment_masks, locals(), who=who)
     tkm, ttm = masks
-    sites = _segment_sites(s['d'], start, stop)
+    sites = _segment_sites(s['d'], start, stop, who or 'ut3_segment_masks')
     return tkm[sites.start:sites.stop], ttm[sites.start:sites.stop + 1]
 
 
@@ -473,6 +485,7 @@ def ut3_stack_masks(
 ]:
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_stack`; inverse of :py:func:`ut3_unstack_masks`. The
     elements may have different masks, so different ranks."""
+    stacking.require_no_empty_branch(masks_tree, 'ut3_stack_masks')
     masks = stacking.stack(masks_tree, tuple(range(1, stacking.tree_depth(masks_tree))))
     match_types('ut3_stack_masks', masks=(masks, UNIFORM_T3_MASKS))
     return masks

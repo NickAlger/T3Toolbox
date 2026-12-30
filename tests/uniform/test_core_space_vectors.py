@@ -353,12 +353,12 @@ class TestArithmetic(unittest.TestCase):
                         call()
 
     def test_refuses_a_point(self):
-        """The point ``x + v`` is ``ut3.COREWISE.retract``, which the error of ``v + x`` names."""
+        """The point ``x + v`` is ``ut3.COREWISE.retract``, which the error names."""
         x, masks = ref.random_t3(self.rng)
         for cls in CLASSES:
             v = random_vector(self.rng, cls, x, masks)
             for op, call, named in [('v + x', lambda: v + x, 'COREWISE.retract'), ('v - x', lambda: v - x, 'COREWISE.retract'),
-                                    ('x + v', lambda: x + v, ''), ('x - v', lambda: x - v, '')]:
+                                    ('x + v', lambda: x + v, 'COREWISE.retract'), ('x - v', lambda: x - v, 'COREWISE.retract')]:
                 with self.subTest(op=op, cls=cls.__name__), self.assertRaisesRegex(TypeError, named):
                     call()
 

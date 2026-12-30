@@ -132,6 +132,7 @@ def utv_stack_tangent_stack(
     """Stack a ``K``-shaped tree of ``(V, H)`` pairs over the tangent stack ``K`` (outermost; ``C`` stays
     inner). Inverse of :py:func:`utv_unstack_tangent_stack`. The leaves share one frame, so ranks are uniform
     across ``K``."""
+    stacking.require_no_empty_branch(coordinates_tree, 'utv_stack_tangent_stack')
     n_tangent = stacking.tree_depth(coordinates_tree) - 1   # minus the (V, H) leaf level
     coordinates = stacking.stack(coordinates_tree, tuple(range(1, 1 + n_tangent)))
     match_types('utv_stack_tangent_stack', coordinates=(coordinates, UNIFORM_COORDINATES))
@@ -178,6 +179,7 @@ def utv_stack_frame_stack(
 
     The leaves have one set of widths and one ``K``; their masks, and so their ranks, may differ
     (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks`). Inverse of :py:func:`utv_unstack_frame_stack`."""
+    stacking.require_no_empty_branch(paired_tree, 'utv_stack_frame_stack')
     n_frame = _depth_to_pair(paired_tree)
     frame_tree, coordinates_tree = _unpair_leaves(paired_tree, n_frame)
     frame = ufv_operations.ufv_stack(frame_tree)
@@ -290,6 +292,7 @@ def utv_to_dense(
     s = match_types(utv_to_dense, locals())
     left_open, right_open, rL = s['left_open'], s['right_open'], frame[2].shape[-1]
     ut3_masking._require_leg_widths('utv_to_dense', s['C'], left=(left_boundary, rL), right=(right_boundary, frame[3].shape[-1]))
+    ut3_masking._require_shape_fits('utv_to_dense', shape, frame[0].shape[-1])
     a, b = utv_to_ut3_boundaries(frame, coordinates, 'ones' if left_open else left_boundary, 'ones' if right_open else right_boundary)
     T = ut3_conversions.ut3_to_dense(utv_to_ut3(frame, coordinates), shape, 'open' if left_open else a, 'open' if right_open else b)
     if left_open:                                # the vector's left leg is the first block of the chain's, its right leg the second
@@ -411,6 +414,7 @@ def utv_to_ut3_masks(
         ],
         K:       Annotated[Tuple[int, ...], Spec(value='K')] = (),  # the stack of the coordinates over the frame's
         groups:  Optional[Tuple[Tuple[int, ...], ...]] = None,      # the modes tied together: the companion's groups; None if none are
+        who:     Optional[str] = None,                              # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+C+(n,)',   value='mn')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+C+(r,)', value='mrL⊕mrR')],
@@ -425,13 +429,13 @@ def utv_to_ut3_masks(
     >>> print(utv_to_ut3_masks(frame_masks)[1][[0, -1]].astype(int).tolist())             # the end masks
     [[1, 1, 0, 1, 1, 0], [1, 0, 0, 1, 0, 0]]
     """
-    s = match_types(utv_to_ut3_masks, locals())
+    s = match_types(utv_to_ut3_masks, locals(), who=who)
     C, K = s['C'], tuple(K)
     down, up, left, right = ufv_masking._masks_over_stack(frame_masks, C, K + C)
     xnp = mask_numpy(frame_masks)
     tied = sharing_module.nontrivial_groups(groups) if groups is not None else ()
     if tied:
-        sharing_module._validate_group_tucker_rank_masks(frame_masks[0], groups)     # slot by slot
+        sharing_module._validate_group_tucker_rank_masks(frame_masks[0], groups, who or 'utv_to_ut3_masks')     # slot by slot
         width = max(down.shape[-1], up.shape[-1])
         slots = lambda m: xnp.concatenate([m, np.zeros(m.shape[:-1] + (width - m.shape[-1],), dtype=bool)], axis=-1)
         in_a_group = {i for group in tied for i in group}
@@ -560,7 +564,7 @@ def utv_retract(
     shifted = ufv_masking.ufv_apply_coordinates_masks(
         _add_point_coordinates(centers, coordinates), shape,
         ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, s['C'], s['K'] + s['C']))
-    doubled_masks = utv_to_ut3_masks(frame_masks, s['K'], None if shared_data is None else shared_data.groups)     # refuses tied modes at different slots
+    doubled_masks = utv_to_ut3_masks(frame_masks, s['K'], None if shared_data is None else shared_data.groups, 'utv_retract')     # refuses tied modes at different slots
     doubled = utv_to_ut3(masked_frame, shifted, shared_data)
     D, _U, L, R = frame
     rL, rR = L.shape[-1], R.shape[-1]
@@ -1038,9 +1042,9 @@ def utv_project_ut3_onto_tangent_space(
             ut3_masking.ut3_require_same_slots(
                 leg, frame_leg, 'the %s leg of the T3' % side, '%s of the frame' % of_frame, who,
                 hint='' if is_traced(leg) or not leg[..., frame_leg.shape[-1]:].any() else
-                'The T3 has real slots past the frame\'s width. That is so for the T3 of a tangent, to_ut3(), and for pushforward(), '
+                'The T3 has real slots past the frame\'s width. That is so for the T3 of a tangent, ut3.tangent_to_ut3, and for ut3.pushforward, '
                 'whose legs have two blocks. Say how it is attached, with the boundary arguments: '
-                'v.to_ut3_boundaries(\'open\', \'open\') or x.pushforward_boundaries(v, \'open\', \'open\').')
+                'ut3.tangent_to_ut3_boundaries(v, \'open\', \'open\') or ut3.pushforward_boundaries(x, v, \'open\', \'open\').')
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, other_tk, other_tt)))
 
     # Re-express x's TT cores in the frame's down-Tucker basis (vectorized over d).
@@ -1389,6 +1393,7 @@ def utv_segment(
         ],
         start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+        who:    Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -1407,8 +1412,8 @@ def utv_segment(
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_segment`: the frame's piece
     (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_segment`) and the coordinates (or centers) sliced over
     the same sites. The masks: :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_segment_masks`."""
-    s = match_types(utv_segment, locals())
-    piece = ufv_operations.ufv_segment(frame, start, stop)          # checks the sites
+    s = match_types(utv_segment, locals(), who=who)
+    piece = ufv_operations.ufv_segment(frame, start, stop, who or 'utv_segment')          # checks the sites
     return piece, tuple(c[slice(start, stop)] for c in coordinates)
 
 

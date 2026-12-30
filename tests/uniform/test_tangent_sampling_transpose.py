@@ -370,7 +370,7 @@ class TestTangentEntriesTranspose(unittest.TestCase):
             for coordinate in (N_i, -N_i - 1):
                 index = np.zeros((3, 4), dtype=int)
                 index[mode, 2] = coordinate
-                with self.subTest(mode=mode, coordinate=coordinate), self.assertRaises(IndexError):
+                with self.subTest(mode=mode, coordinate=coordinate), self.assertRaisesRegex(IndexError, '^tangent_entries_transpose: index'):
                     ut3.tangent_entries_transpose(frame, index, np.ones(4), masks)
 
 
@@ -481,7 +481,8 @@ class TestTangentApplyTranspose(unittest.TestCase):
             ('c without jets',              jets, c,                    dict(order=(1,)),           ValueError, r'\bc\b'),
             ('c of another order',          jets, np.ones((3, 3, 2)),   dict(order=(1,)),           ValueError, r'\bc\b'),
             ('c without the open leg',      ww,   c,                    dict(incoming_left='open'), ValueError, r'\bc\b'),
-            ('order not a tuple',           jets, np.ones((2, 3, 2)),   dict(order=1),              TypeError,  'order'),
+            ('order not a tuple',           jets, np.ones((2, 3, 2)),   dict(order=1),              TypeError,  '^tangent_apply_transpose: order'),
+            ('jets with no slots',          ut3.PackedVectors(np.ones((frame.d, 0, 3, frame.N)), frame.shape), np.ones((2, 3, 2)), dict(order=(1,)), ValueError, '^tangent_apply_transpose: ww'),
             ('vectors of other mode sizes', ut3.PackedVectors(ww.array, other_sizes), c, {},        ValueError, 'ww'),
             ('vectors of another width',    ref.random_vectors(self.rng, frame.shape, frame.N + 1, (3,)), c, {}, ValueError, 'ww'),
             ('vectors not packed',          list(ww.unpack()), c,       {},                         TypeError,  'ww'),
@@ -610,7 +611,8 @@ class TestTangentProbeTranspose(unittest.TestCase):
             ('c of other mode sizes',       ww,   ut3.PackedVectors(c.array, other_sizes), {},            ValueError, r'\bc\b'),
             ('c of another width',          ww,   ref.random_vectors(self.rng, frame.shape, frame.N + 1, (3, 2)), {}, ValueError, r'\bc\b'),
             ('c not packed',                ww,   list(c.unpack()),           {},                         TypeError,  r'\bc\b'),
-            ('order not a tuple',           jets, c_jets,                     dict(order=1),              TypeError,  'order'),
+            ('order not a tuple',           jets, c_jets,                     dict(order=1),              TypeError,  '^tangent_probe_transpose: order'),
+            ('jets with no slots',          ut3.PackedVectors(np.ones((frame.d, 0, 3, frame.N)), frame.shape), c_jets, dict(order=(1,)), ValueError, '^tangent_probe_transpose: ww'),
             ('vectors of other mode sizes', ut3.PackedVectors(ww.array, other_sizes), c, {},              ValueError, 'ww'),
             ('vectors of another width',    ref.random_vectors(self.rng, frame.shape, frame.N + 1, (3,)), c, {},  ValueError, 'ww'),
             ('vectors not packed',          list(ww.unpack()), c,             {},                         TypeError,  'ww'),

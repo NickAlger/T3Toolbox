@@ -98,7 +98,7 @@ class TestUtvToDense(unittest.TestCase):
                     utv_to_dense(frame, (V, H), v.shape, **{side + '_boundary': vector})
         for name, coordinates, shape in [('width of V', (V[..., :2, :], H), v.shape), ('widths of H', (V, H[..., :5]), v.shape),
                                          ('the stacks turned', (V.swapaxes(1, 2), H.swapaxes(1, 2)), v.shape), ('mode size', (V, H), (4, 5, 7))]:
-            with self.subTest(name), self.assertRaisesRegex(ValueError, 'shape' if name == 'mode size' else 'utv_to_dense'):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'utv_to_dense: shape' if name == 'mode size' else 'utv_to_dense'):
                 utv_to_dense(frame, coordinates, shape)
 
 
@@ -280,7 +280,7 @@ class TestUtvToUt3Masks(unittest.TestCase):
             down = np.array([[1, 1, 0]] * 3, dtype=bool)
             down[i] = [0, 1, 1]
             masks = (down,) + tuple(np.ones((edges, 4), dtype=bool) for edges in (3, 4, 4))
-            with self.subTest('tied modes', other=i), self.assertRaisesRegex(ValueError, 'group'):
+            with self.subTest('tied modes', other=i), self.assertRaisesRegex(ValueError, 'utv_to_ut3_masks: .*group'):
                 utv_to_ut3_masks(masks, groups=((0, 1, 2),))
 
 

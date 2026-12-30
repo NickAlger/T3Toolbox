@@ -133,7 +133,7 @@ class TestEntries(unittest.TestCase):
             for coordinate in (N_i, -N_i - 1):
                 index = np.zeros((3, 4), dtype=int)
                 index[mode, 2] = coordinate
-                with self.subTest(mode=mode, coordinate=coordinate), self.assertRaises(IndexError):
+                with self.subTest(mode=mode, coordinate=coordinate), self.assertRaisesRegex(IndexError, '^entries: index'):
                     ut3.entries(x, index, masks)
 
     def test_refuses_what_is_not_an_index(self):

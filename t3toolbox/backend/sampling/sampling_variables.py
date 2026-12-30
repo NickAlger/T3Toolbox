@@ -2297,6 +2297,7 @@ def _run_on_devices(
 def uniform_index(
         index:  Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # the entries kind's grid points
         shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],              # the real mode sizes
+        who:    Optional[str] = None,                                                   # the caller named in an error; None: this function
 ) -> Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')]:  # the index, a negative one wrapped by its real N[i]
     """A packed entries index with its negative coordinates counted from the real mode sizes ``N[i]``, not from the padded width ``N``.
 
@@ -2308,15 +2309,15 @@ def uniform_index(
     >>> uniform_index(np.array([[0, -1], [4, -5]]), (4, 5)).tolist()
     [[0, 3], [4, 0]]
     """
-    match_types(uniform_index, locals())
+    match_types(uniform_index, locals(), who=who)
     sizes = np.asarray(shape).reshape((len(shape),) + (1,) * (np.ndim(index) - 1))
     if not is_jax_ndarray(index):
         array = np.asarray(index)
         bad = (array >= sizes) | (array < -sizes)
         if bad.any():
             mode = int(np.argwhere(bad)[0][0])
-            raise IndexError('sampling_variables: index %d is out of range for mode %d of size %d'
-                             % (int(array[bad][0]), mode, int(shape[mode])))
+            raise IndexError('%s: index %d is out of range for mode %d of size %d'
+                             % (who or 'uniform_index', int(array[bad][0]), mode, int(shape[mode])))
         negative = array < 0
         return np.where(negative, array + sizes, array) if negative.any() else array        # nothing to count from the end: no copy
     import jax.numpy as jnp
@@ -3172,7 +3173,7 @@ def sampling_variables(
                                  'layout a boundary vector has the padded width of its leg, entry k for slot k'
                                  % (side, tuple(np.shape(boundary)), size))
         if kind == 'entries':                           # its range, by the width N
-            sample = uniform_index(sample, frame_shape(frame))
+            sample = uniform_index(sample, frame_shape(frame), 'sampling_variables')
     elif kind == 'entries':                             # kept as a tuple
         sample = tuple(sample)
     for given, what in ((y, 'the data y'), (full_weight, 'the full weight')):
@@ -3211,7 +3212,7 @@ def sampling_variables(
                     _check_message_part(boundary[k], k, side, _part_K(k, name, rules, setting),
                                         _part_size(k, side, setting, call), setting)
         if kind == 'entries' and not uniform and use_jax and 'w' in want and not tree_contains_jax(sample):
-            uniform_index(np.stack(sample), frame_shape(frame))         # its range, which a scan cannot check
+            uniform_index(np.stack(sample), frame_shape(frame), 'sampling_variables')         # its range, which a scan cannot check
         axis_z, incoming = _sample_axis('z', setting), {}
         for end, boundary in zip(('incoming_left', 'incoming_right'), boundaries):
             if isinstance(boundary, tuple):             # a message: laid out as an outgoing one

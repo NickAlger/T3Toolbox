@@ -134,7 +134,7 @@ class TestUt3ToDense(unittest.TestCase):
     def test_refuses_a_mode_size_above_the_padded_width(self):
         """Mode i is the first shape[i] of the N entries stored, so shape[i] <= N."""
         x = random_t3(self.rng)
-        with self.assertRaisesRegex(ValueError, 'shape'):
+        with self.assertRaisesRegex(ValueError, 'ut3_to_dense: shape'):
             ut3_to_dense(x.supercores, (4, 5, x.N + 1))
 
 
@@ -336,6 +336,18 @@ class TestUt3Inner(unittest.TestCase):
                     ut3_inner(x.supercores, y.supercores, x.shape, boundary)
                 with self.assertRaisesRegex(ValueError, 'ut3_inner: right'):
                     ut3_inner(x.supercores, y.supercores, x.shape, 'ones', boundary)
+
+
+class TestAModeSizeAboveTheStoredWidth(unittest.TestCase):
+    def test_refused(self):
+        """Mode i is the first shape[i] of the N entries stored, so shape[i] <= N. The error names the function."""
+        x = random_t3(np.random.default_rng(0))
+        cores, shape = x.supercores, (4, 5, x.N + 1)
+        for name, call in [('ut3_even_out', lambda: ut3_even_out(cores, shape)), ('ut3_inner_product', lambda: ut3_inner_product(cores, cores, shape)),
+                           ('ut3_norm', lambda: ut3_norm(cores, shape)), ('ut3_norm', lambda: ut3_norm(cores, shape, use_orthogonalization=False)),
+                           ('ut3_inner', lambda: ut3_inner(cores, cores, shape)), ('ut3_inner', lambda: ut3_inner(cores, cores, shape, use_orthogonalization=False))]:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, name + ': shape'):
+                call()
 
 
 if __name__ == '__main__':

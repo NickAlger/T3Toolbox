@@ -217,6 +217,8 @@ class TestProjectAmbient(unittest.TestCase):
                     call()
                 with safety.unsafe(), self.assertRaisesRegex(ValueError, 'project_ambient'):
                     call()
+        with self.subTest('the way out'), self.assertRaisesRegex(ValueError, 'ut3.tangent_to_ut3_boundaries.*ut3.pushforward_boundaries'):
+            project(frame, z, masks, beyond)
 
 
 class TestTransport(unittest.TestCase):

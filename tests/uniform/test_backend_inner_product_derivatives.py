@@ -254,10 +254,16 @@ class TestRefusals(unittest.TestCase):
                            (ut3_inner_product_corewise_hessian, (v,))]:
             for name, boundary in [('open', 'open'), ('widths', np.ones((theta.r, z.r))), ('part of the stack', np.ones((3, z.r, theta.r)))]:
                 with self.subTest(f.__name__, boundary=name):
-                    with self.assertRaisesRegex(ValueError, 'left'):
+                    with self.assertRaisesRegex(ValueError, f.__name__ + ': .*left'):
                         f(z.supercores, theta.supercores, *vectors, theta.shape, boundary)
-                    with self.assertRaisesRegex(ValueError, 'right'):
+                    with self.assertRaisesRegex(ValueError, f.__name__ + ': .*right'):
                         f(z.supercores, theta.supercores, *vectors, theta.shape, 'ones', boundary)
+
+    def test_open_legs_of_two_widths_names_z_and_theta(self):
+        z, theta = random_pair(self.rng)
+        for f in (ut3_inner_product_corewise_transpose, ut3_precompute_inner_product_sweep):
+            with self.subTest(f.__name__), self.assertRaisesRegex(ValueError, 'z and theta'):
+                f(z.supercores, theta.supercores, theta.shape, 'open')
 
     def test_a_mode_size_above_the_padded_width(self):
         """Mode i is the first shape[i] of the N entries stored, so shape[i] <= N."""
@@ -266,7 +272,7 @@ class TestRefusals(unittest.TestCase):
         sweep = ut3_precompute_inner_product_sweep(zs, thetas, theta.shape)
         for f, arguments in [(ut3_inner_product_corewise_transpose, ()), (ut3_precompute_inner_product_sweep, ()),
                              (ut3_inner_product_corewise_hessian, (v,)), (ut3_inner_product_corewise_hessian_from_sweep, (v, sweep))]:
-            with self.subTest(f.__name__), self.assertRaisesRegex(ValueError, r'N\[2\]'):
+            with self.subTest(f.__name__), self.assertRaisesRegex(ValueError, f.__name__ + ': shape'):
                 f(zs, thetas, *arguments, shape)
 
     def test_a_direction_of_other_widths(self):

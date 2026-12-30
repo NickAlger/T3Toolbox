@@ -126,7 +126,7 @@ class TestUt3Segment(unittest.TestCase):
     def test_refuses_a_piece_without_a_site(self):
         x, _ = random_t3(self.rng, SHAPE)
         for start, stop in NO_SITES:
-            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'start.*stop'):
+            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'ut3_segment: .*start.*stop'):
                 ut3_segment(x.supercores, start, stop)
 
 
@@ -186,7 +186,7 @@ class TestUt3SegmentMasks(unittest.TestCase):
     def test_refuses_a_piece_without_a_site(self):
         _, masks = random_t3(self.rng, SHAPE)
         for start, stop in NO_SITES:
-            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'start.*stop'):
+            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'ut3_segment_masks: .*start.*stop'):
                 ut3_segment_masks(masks.data, start, stop)
 
 

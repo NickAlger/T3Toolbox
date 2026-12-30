@@ -139,7 +139,7 @@ class TestUfvMakeFrameMasks(unittest.TestCase):
                 self.assertEqual(np.flatnonzero(mask[edge]).tolist(), list(range(rank[edge])))
 
     def test_refuses_a_width_below_a_rank(self):
-        """One edge of one element is enough, whichever edge it is, a boundary leg too. The error names the width."""
+        """One edge of one element is enough, whichever edge it is, a boundary leg too. The error names the function and the width."""
         widths = dict(nD=3, nU=4, rL=5, rR=6)
         for k, (name, width) in enumerate(widths.items()):
             for edge in range(3 if name in ('nD', 'nU') else 4):
@@ -147,7 +147,7 @@ class TestUfvMakeFrameMasks(unittest.TestCase):
                 ranks[k][edge, 1] = width
                 ufv_make_frame_masks(*ranks, **widths)                          # wide enough
                 ranks[k][edge, 1] = width + 1
-                with self.subTest(name, edge=edge), self.assertRaisesRegex(ValueError, r'\b%s=' % name):
+                with self.subTest(name, edge=edge), self.assertRaisesRegex(ValueError, r'ufv_make_frame_masks: .*\b%s=' % name):
                     ufv_make_frame_masks(*ranks, **widths)
 
     def test_refuses_ranks_that_do_not_fit(self):

@@ -272,6 +272,7 @@ def ufv_augmented_frame(
         tucker_block:  Optional[int] = None,  # Ka, the width of the new block of the down and up stores, at least every
                                               #   completion count there; None: the old block's, Na
         tt_block:      Optional[int] = None,  # Kb, that of the left and right stores;                None: Rb
+        who:           Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -311,7 +312,8 @@ def ufv_augmented_frame(
     (0, 1) (3, 4, 7) (3, 4, 4, 4) [1 1 1]
     (0, 1) (3, 4, 7) (3, 4, 4, 4) [3 4 3]
     """
-    s = match_types(ufv_augmented_frame, locals())
+    s = match_types(ufv_augmented_frame, locals(), who=who)
+    who = who or 'ufv_augmented_frame'
     d, C = s['d'], s['C']
     D0, U0, L0, R0 = old_frame
     xnp, _, _ = get_backend(True, tree_contains_jax((D0, U0, L0, R0)))
@@ -320,27 +322,27 @@ def ufv_augmented_frame(
     dtype = D0.dtype
 
     old = (mD0.sum(axis=-1), mU0.sum(axis=-1), mL0.sum(axis=-1), mR0.sum(axis=-1))   # per element, HOST int
-    _require_orthonormal_counts('old_frame_masks: the old frame', shape, old)
-    tucker = _rank_array(tucker_ranks, d, C, 'tucker_ranks')
-    tt = _rank_array(tt_ranks, d + 1, C, 'tt_ranks')
+    _require_orthonormal_counts('%s: old_frame_masks: the old frame' % who, shape, old)
+    tucker = _rank_array(tucker_ranks, d, C, '%s: tucker_ranks' % who)
+    tt = _rank_array(tt_ranks, d + 1, C, '%s: tt_ranks' % who)
     if np.any(tt[0] != 1) or np.any(tt[-1] != 1):
-        raise ValueError('the target boundary TT ranks are not 1. The augmented frames are built for boundary TT ranks of 1 only, a '
-                         'limitation of this implementation.')
+        raise ValueError('%s: the target boundary TT ranks, the first and the last of tt_ranks, are not 1. The augmented frames are built for boundary TT '
+                         'ranks of 1 only, a limitation of this implementation.' % who)
     target = ranks.compute_orthogonal_representation_ranks(shape, tucker, tt)
     kD, kU, kL, kR = (np.asarray(t) - o for t, o in zip(target, old))   # the completion counts, HOST int
     for name, k in zip(('down', 'up', 'left', 'right'), (kD, kU, kL, kR)):
         if np.any(k < 0):
-            raise ValueError('the target %s stores are below the old frame\'s: the target ranks must contain the old '
-                             'structure' % name)
+            raise ValueError('%s: the target %s stores are below the old frame\'s: the target ranks must contain the old '
+                             'structure' % (who, name))
 
     Na, Rb = max(D0.shape[-2], U0.shape[-2]), max(L0.shape[-1], R0.shape[-1])
     Ka, Kb = Na if tucker_block is None else int(tucker_block), Rb if tt_block is None else int(tt_block)
     for name, k, option, width in (('down', kD, 'tucker_block', Ka), ('up', kU, 'tucker_block', Ka),
                                    ('left', kL, 'tt_block', Kb), ('right', kR, 'tt_block', Kb)):
         if np.any(k > width):
-            raise ValueError('the %s store gains %d slots at an edge, and its new block is %s = %d wide (None: the width of '
+            raise ValueError('%s: the %s store gains %d slots at an edge, and its new block is %s = %d wide (None: the width of '
                              'the old block). Give a larger %s, or widen the old point first: x_old.widened(n=, r=).'
-                             % (name, k.max(), option, width, option))
+                             % (who, name, k.max(), option, width, option))
     nT, rT = Na + Ka, Rb + Kb
     D0, U0, L0, R0 = ufv_masking.ufv_apply_frame_masks(old_frame, shape, old_frame_masks)             # masked once
     D0, U0 = _pad_trailing(D0, (Na, N)), _pad_trailing(U0, (Rb, Na, Rb))
@@ -352,11 +354,11 @@ def ufv_augmented_frame(
     mR = np.concatenate([mR0, prefix_mask(kR, Kb)], axis=-1)
 
     # -- Tucker: one completion per sharing group, batched over the groups (a group's key is its first mode)
-    groups = tuple((i,) for i in range(d)) if sharing is None else sharing_module.validate_sharing(sharing, shape)
+    groups = tuple((i,) for i in range(d)) if sharing is None else sharing_module.validate_sharing(sharing, shape, who)
     for group in groups:
         if any(not np.array_equal(mD0[i], mD0[group[0]]) or not np.array_equal(kD[i], kD[group[0]]) for i in group):
-            raise ValueError('sharing group %r: unequal old down masks or Tucker counts; a shared factor needs one '
-                             'layout per group' % (group,))
+            raise ValueError('%s: sharing group %r: unequal old down masks or Tucker counts; a shared factor needs one '
+                             'layout per group' % (who, group))
     first = np.array([group[0] for group in groups])
     group_of = np.array([next(g for g, group in enumerate(groups) if i in group) for i in range(d)])
     seeds = np.zeros((len(groups),) + C + (N, Ka))
@@ -1409,7 +1411,8 @@ def ufv_aligned_augmented_frame(
     blocks = min(max(WD, WU) + int(oversampling), int(D0.shape[-1])), max(WL, WR) + int(oversampling)
     no_pass = np.zeros((0,), dtype=D0.dtype)
     def start(ranks_):                                          # on the host under use_jit: its many small steps would each be compiled
-        frame, frame_masks, split = ufv_augmented_frame(tree_to_numpy(tuple(old_frame)) if jitted else old_frame, shape, masks, *ranks_, sharing, seed, *blocks)
+        frame, frame_masks, split = ufv_augmented_frame(tree_to_numpy(tuple(old_frame)) if jitted else old_frame, shape, masks, *ranks_, sharing, seed, *blocks,
+                                                        who='ufv_aligned_augmented_frame')
         return tree_to_jax(frame) if jitted else frame, frame_masks, split
 
     def compacted(frame, frame_masks):

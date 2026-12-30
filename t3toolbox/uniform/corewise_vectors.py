@@ -815,7 +815,7 @@ def entries_corewise_tangent(
     """
     match_types(entries_corewise_tangent, locals(), notes=_notes(x, (), index=index))
     z = ut3_sampling.ut3_entries_corewise_tangent(
-        _masked(x, masks), uniform_index(index, x.shape), _masked_at(x, v, masks),
+        _masked(x, masks), uniform_index(index, x.shape, 'entries_corewise_tangent'), _masked_at(x, v, masks),
         incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
     return z
 
@@ -868,7 +868,8 @@ def apply_corewise_tangent(
     >>> print(Jv.shape, np.allclose(Jv, (moved(1e-4) - moved(-1e-4)) / 2e-4))
     (20,) True
     """
-    match_types(apply_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_tangent')}, notes=_notes(x, order, ww=ww))
+    s = match_types(apply_corewise_tangent, locals(), given={'F': packing._box(order, 'apply_corewise_tangent')}, notes=_notes(x, order, ww=ww))
+    packing._require_jet_slots(s['F_in'], 'ww', 'apply_corewise_tangent')
     z = ut3_sampling.ut3_apply_corewise_tangent(
         _masked(x, masks), ww.array, _masked_at(x, v, masks),
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -924,7 +925,8 @@ def probe_corewise_tangent(
     >>> print(np.allclose(Jv[1], np.einsum('ijk,i,k->j', dT, ww[0], ww[2])))
     True
     """
-    match_types(probe_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_tangent')}, notes={**_notes(x, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    s = match_types(probe_corewise_tangent, locals(), given={'F': packing._box(order, 'probe_corewise_tangent')}, notes={**_notes(x, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    packing._require_jet_slots(s['F_in'], 'ww', 'probe_corewise_tangent')
     z = ut3_sampling.ut3_probe_corewise_tangent(
         _masked(x, masks), ww.array, _masked_at(x, v, masks),
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -973,7 +975,7 @@ def entries_corewise_transpose(
     """
     match_types(entries_corewise_transpose, locals(), notes=_notes(x, (), index=index, c_array=c))
     z = ut3_sampling.ut3_entries_corewise_transpose(
-        _masked(x, masks), uniform_index(index, x.shape), c,
+        _masked(x, masks), uniform_index(index, x.shape, 'entries_corewise_transpose'), c,
         sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
     return UT3CorewiseCotangentSupercores(z, x.shape)
 
@@ -1037,7 +1039,8 @@ def apply_corewise_transpose(
     >>> print(each.stack_shape, np.allclose(ut3.pair(each, v_each, masks), c * ut3.apply_corewise_tangent(x, ww, v, masks)))
     (20,) True
     """
-    match_types(apply_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_transpose')}, notes=_notes(x, order, ww=ww, c_array=c))
+    s = match_types(apply_corewise_transpose, locals(), given={'F': packing._box(order, 'apply_corewise_transpose')}, notes=_notes(x, order, ww=ww, c_array=c))
+    packing._require_jet_slots(s['F_in'], 'ww', 'apply_corewise_transpose')
     z = ut3_sampling.ut3_apply_corewise_transpose(
         _masked(x, masks), ww.array, c,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -1097,7 +1100,8 @@ def probe_corewise_transpose(
     >>> print(np.isclose(ut3.pair(g, v, masks), sum(np.sum(c_i * z_i) for c_i, z_i in zip(c, Jv))))
     True
     """
-    match_types(probe_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_transpose')}, notes={**_notes(x, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    s = match_types(probe_corewise_transpose, locals(), given={'F': packing._box(order, 'probe_corewise_transpose')}, notes={**_notes(x, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    packing._require_jet_slots(s['F_in'], 'ww', 'probe_corewise_transpose')
     z = ut3_sampling.ut3_probe_corewise_transpose(
         _masked(x, masks), ww.array, c.array,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -1153,7 +1157,7 @@ def entries_corewise_hessian(
     """
     match_types(entries_corewise_hessian, locals(), notes=_notes(x, (), index=index, c_array=c))
     z = ut3_sampling.ut3_entries_corewise_hessian(
-        _masked(x, masks), uniform_index(index, x.shape), c, _masked_at(x, v, masks),
+        _masked(x, masks), uniform_index(index, x.shape, 'entries_corewise_hessian'), c, _masked_at(x, v, masks),
         sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
     return UT3CorewiseCotangentSupercores(z, x.shape)
 
@@ -1217,7 +1221,8 @@ def apply_corewise_hessian(
     >>> print(np.isclose(ut3.pair(Hu, v, masks), ut3.pair(Hv, u, masks)))
     True
     """
-    match_types(apply_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_hessian')}, notes=_notes(x, order, ww=ww, c_array=c))
+    s = match_types(apply_corewise_hessian, locals(), given={'F': packing._box(order, 'apply_corewise_hessian')}, notes=_notes(x, order, ww=ww, c_array=c))
+    packing._require_jet_slots(s['F_in'], 'ww', 'apply_corewise_hessian')
     z = ut3_sampling.ut3_apply_corewise_hessian(
         _masked(x, masks), ww.array, c, _masked_at(x, v, masks),
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -1280,7 +1285,8 @@ def probe_corewise_hessian(
     >>> print(np.isclose(ut3.pair(Hv, u, masks), ut3.pair((g(1e-4) - g(-1e-4)) / 2e-4, u, masks)))
     True
     """
-    match_types(probe_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_hessian')}, notes={**_notes(x, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    s = match_types(probe_corewise_hessian, locals(), given={'F': packing._box(order, 'probe_corewise_hessian')}, notes={**_notes(x, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    packing._require_jet_slots(s['F_in'], 'ww', 'probe_corewise_hessian')
     z = ut3_sampling.ut3_probe_corewise_hessian(
         _masked(x, masks), ww.array, c.array, _masked_at(x, v, masks),
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)

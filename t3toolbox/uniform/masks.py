@@ -242,7 +242,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         Spec(name='tt_edge_mask',     tags='bool', shape='(e+1,)+C+(r,)', value='mq')
     ]:  # e = stop - start; mm[i] = mn[start+i], mq[i] = mr[start+i]
         """The masks of ``x.segment(start, stop)``: those of the Tucker edges at its sites, and of the bonds ``start, ..., stop``, one more."""
-        return UT3Masks(*ut3_masking.ut3_segment_masks(self.data, start, stop))
+        return UT3Masks(*ut3_masking.ut3_segment_masks(self.data, start, stop, 'UT3Masks.segment'))
 
     @staticmethod
     def concatenate(
@@ -452,7 +452,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
     ]:  # e = stop - start; mmD[i] = mnD[start+i], and so mmU, msL, msR
         """The masks of ``frame.segment(start, stop)``, and of that piece of what stands at the frame: ``down`` and ``up`` at its modes, ``left`` and
         ``right`` at its bonds, one more than the modes."""
-        return UT3FrameMasks(*ufv_masking.ufv_segment_masks(self.data, start, stop))
+        return UT3FrameMasks(*ufv_masking.ufv_segment_masks(self.data, start, stop, 'UT3FrameMasks.segment'))
 
     @staticmethod
     def concatenate(

@@ -132,7 +132,8 @@ def augmented_base_point(
     nD, _, rL, _ = ufv_masking.ufv_frame_widths(x.N, x.n, x.r)                       # those of x's frame; the zero tensor's is empty
     frame, frame_masks, split = uniform_augmented_frames.ufv_augmented_frame(
         frame, x.shape, frame_masks, tucker_ranks, tt_ranks, sharing=sharing, seed=seed,
-        tucker_block=nD if tucker_block is None else tucker_block, tt_block=rL if tt_block is None else tt_block)
+        tucker_block=nD if tucker_block is None else tucker_block, tt_block=rL if tt_block is None else tt_block,
+        who='augmented_base_point')
     centers = uniform_augmented_frames.ufv_augmented_centers(centers, frame, x.shape, center_masks, frame_masks)
     return UT3BasePointSupercores(UT3FrameSupercores(*frame, x.shape), centers), UT3FrameMasks(*frame_masks), split
 

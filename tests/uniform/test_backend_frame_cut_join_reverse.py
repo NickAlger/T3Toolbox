@@ -158,7 +158,7 @@ class TestUfvSegment(unittest.TestCase):
     def test_refuses_a_piece_without_a_mode(self):
         frame, _ = random_frame(self.rng, SHAPE)
         for start, stop in NO_MODES:
-            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'start.*stop'):
+            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'ufv_segment: .*start.*stop'):
                 ufv_segment(frame.supercores, start, stop)
 
 
@@ -215,7 +215,7 @@ class TestUtvSegment(unittest.TestCase):
         frame, masks = random_frame(self.rng, SHAPE)
         v = random_tangent(self.rng, frame, masks)
         for start, stop in NO_MODES:
-            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'start.*stop'):
+            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'utv_segment: .*start.*stop'):
                 utv_segment(frame.supercores, v.coordinates, start, stop)
 
 
@@ -296,7 +296,7 @@ class TestUfvSegmentMasks(unittest.TestCase):
     def test_refuses_a_piece_without_a_mode(self):
         _, masks = random_frame(self.rng, SHAPE)
         for start, stop in NO_MODES:
-            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'start.*stop'):
+            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'ufv_segment_masks: .*start.*stop'):
                 ufv_segment_masks(masks.data, start, stop)
 
 

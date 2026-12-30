@@ -229,15 +229,17 @@ def misfits(kind):
             ('c without an open leg',   dict(incoming_left='open'),                                     ValueError, 'c'),
         ]
     if kind != 'entries':
+        c_jets = ref.random_vectors(rng, x.shape, x.N, (2, 3, 2)) if kind == 'probe' else np.ones((2, 3, 2))
         changes += [
             ('ww of other mode sizes',  dict(ww=ut3.PackedVectors(ww.array, other_sizes)),              ValueError, 'ww'),
             ('ww not packed',           dict(ww=list(ww.unpack())),                                     TypeError, 'ww'),
-            ('order not a tuple',       dict(order=1),                                                  TypeError, 'order'),
+            ('order not a tuple',       dict(order=1),                                                  TypeError, '^%s_corewise_hessian: order' % kind),
+            ('jets with no slots',      dict(ww=ut3.PackedVectors(np.ones((x.d, 0, 3, x.N)), x.shape), order=(1,), c=c_jets), ValueError, '^%s_corewise_hessian: ww' % kind),
         ]
     else:
         changes += [
-            ('a coordinate N_i',        dict(index=np.array([[0, 0, 0], [0, 0, 0], [0, x.shape[2], 0]])),      IndexError, 'index'),
-            ('a coordinate -N_i - 1',   dict(index=np.array([[0, 0, 0], [0, -x.shape[1] - 1, 0], [0, 0, 0]])), IndexError, 'index'),
+            ('a coordinate N_i',        dict(index=np.array([[0, 0, 0], [0, 0, 0], [0, x.shape[2], 0]])),      IndexError, '^entries_corewise_hessian: index'),
+            ('a coordinate -N_i - 1',   dict(index=np.array([[0, 0, 0], [0, -x.shape[1] - 1, 0], [0, 0, 0]])), IndexError, '^entries_corewise_hessian: index'),
             ('an index without a mode', dict(index=np.zeros((2, 3), dtype=int)),                        ValueError, 'index'),
         ]
     sample = dict(index=np.zeros((3, 3), dtype=int)) if kind == 'entries' else dict(ww=ww)

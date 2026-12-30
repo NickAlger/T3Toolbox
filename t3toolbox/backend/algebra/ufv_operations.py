@@ -119,6 +119,7 @@ def ufv_stack(
 
     A stack has one ``shape``, so the elements are to have the same mode sizes, which the caller checks. The masks:
     :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks`."""
+    stacking.require_no_empty_branch(frames, 'ufv_stack')
     frame = stacking.stack(frames, tuple(range(1, stacking.tree_depth(frames))))
     match_types('ufv_stack', frame=(frame, UNIFORM_FRAME_STORES))
     return frame
@@ -338,6 +339,7 @@ def ufv_segment(
         ],
         start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+        who:    Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(e,)+C+(nD, N)')],
@@ -350,8 +352,8 @@ def ufv_segment(
     """The piece of a uniform frame at the sites ``start, ..., stop - 1``: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_segment`. The supercores are sliced over the sites, the widths stay. Its mode
     sizes are ``shape[start:stop]``. The masks: :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_segment_masks`."""
-    s = match_types(ufv_segment, locals())
-    sites = ut3_masking._segment_sites(s['d'], start, stop)
+    s = match_types(ufv_segment, locals(), who=who)
+    sites = ut3_masking._segment_sites(s['d'], start, stop, who or 'ufv_segment')
     return tuple(A[sites.start:sites.stop] for A in frame)
 
 

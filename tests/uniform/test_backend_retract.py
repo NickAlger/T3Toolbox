@@ -253,7 +253,7 @@ class TestUtvRetract(unittest.TestCase):
         companion = ufv_shared_frame_data(p.frame.supercores, p.centers, TIED_SHAPE, masks.data, GROUPS)
         down = masks.down_mask.copy()
         down[2] = np.roll(down[2], 1)                                           # as many real slots
-        with self.assertRaisesRegex(ValueError, 'group'):
+        with self.assertRaisesRegex(ValueError, 'utv_retract: .*group'):
             utv_retract(p.frame.supercores, p.centers, p.centers, TIED_SHAPE, (down, *masks.data[1:]), companion)
 
 

@@ -179,7 +179,8 @@ def misfits_of_vectors(x, ww):
         'ww of another width':       (dict(ww=ut3.PackedVectors(np.ones((x.d, 4, x.N + 1)), x.shape)), ValueError, 'ww'),
         'ww not packed':             (dict(ww=list(ww.array)), TypeError, 'ww'),
         'fewer axes than the order': (dict(order=(1, 1)), ValueError, '(ww|order)'),
-        'order not a tuple':         (dict(order=1), TypeError, 'order'),
+        'order not a tuple':         (dict(order=1), TypeError, '^(apply|probe)_corewise_tangent: order'),
+        'jets with no slots':        (dict(ww=ut3.PackedVectors(np.ones((x.d, 0, 4, x.N)), x.shape), order=(1,)), ValueError, '^(apply|probe)_corewise_tangent: ww'),
     }
 
 
@@ -268,8 +269,8 @@ class TestEntriesCorewiseTangent(unittest.TestCase):
         of_index = {'a row too few':    (dict(index=good['index'][:2]), ValueError, 'index'),
                     'real numbers':     (dict(index=np.zeros((3, 4))), ValueError, 'index'),
                     'a tuple':          (dict(index=tuple(good['index'])), TypeError, 'index'),
-                    'too large':        (dict(index=too_large), IndexError, 'index'),
-                    'too small':        (dict(index=too_small), IndexError, 'index')}
+                    'too large':        (dict(index=too_large), IndexError, '^entries_corewise_tangent: index'),
+                    'too small':        (dict(index=too_small), IndexError, '^entries_corewise_tangent: index')}
         for name, (wrong, error, named) in {**misfits(x, good['v'], masks), **of_index}.items():
             with self.subTest(name), self.assertRaisesRegex(error, r'\b%s\b' % named):
                 ut3.entries_corewise_tangent(x, **{**good, **wrong})

@@ -207,7 +207,7 @@ def misfits_of_an_index(shape):
         for coordinate in (N_i, -N_i - 1):
             index = good.copy()
             index[i, 3] = coordinate
-            out['coordinate %d in mode %d' % (coordinate, i)] = (dict(index=index), IndexError, 'index')
+            out['coordinate %d in mode %d' % (coordinate, i)] = (dict(index=index), IndexError, '^tangent_entries: index')
     return out
 
 
@@ -223,7 +223,8 @@ def misfits_of_vectors(v, ww):
         'ww of another width':       (dict(ww=ut3.PackedVectors(np.ones(A.shape[:-1] + (A.shape[-1] + 1,)), shape)), ValueError, 'ww'),
         'ww not packed':             (dict(ww=list(A)), TypeError, 'ww'),
         'fewer axes than the order': (dict(order=(1, 1)), ValueError, '(ww|order)'),
-        'order not a tuple':         (dict(order=1), TypeError, 'order'),
+        'order not a tuple':         (dict(order=1), TypeError, '^tangent_(apply|probe): order'),
+        'jets with no slots':        (dict(ww=ut3.PackedVectors(np.ones((A.shape[0], 0) + A.shape[1:]), shape), order=(1,)), ValueError, '^tangent_(apply|probe): ww'),
     }
 
 

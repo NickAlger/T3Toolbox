@@ -1018,7 +1018,8 @@ def require_pads_cover(
         sizes: Annotated[
             Sequence[Tuple[str, int, Union[int, Sequence[int], NDArray]]], Spec(len='k')
         ],               # each (name, padded size, the sizes it pads); traced sizes have no values, and pass
-        hint: str = '',  # appended to the message
+        hint: str = '',              # appended to the message
+        who:  Optional[str] = None,  # the caller, for the message
 ) -> None:
     """Raise ``ValueError`` if a padded size is below the largest size it pads.
 
@@ -1034,8 +1035,8 @@ def require_pads_cover(
             continue
         largest = int(np.max(np.asarray(padded_sizes), initial=0))
         if padded < largest:
-            raise ValueError('padded size %s=%d is too small: this object needs %s >= %d.%s'
-                             % (name, padded, name, largest, hint))
+            raise ValueError('%spadded size %s=%d is too small: this object needs %s >= %d.%s'
+                             % (who + ': ' if who else '', name, padded, name, largest, hint))
 
 
 def require_nonnegative(

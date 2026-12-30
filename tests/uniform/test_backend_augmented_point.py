@@ -185,7 +185,7 @@ class TestUfvAugmentedFrame(unittest.TestCase):
         other = down.copy()
         other[2] = np.roll(other[2], 1)
         for name, mask, tucker_ranks, sharing in [('slots', other, (3, 3, 3), 'aba'), ('ranks', down, (3, 3, 2), 'aba'), ('sizes', down[[0, 0, 0]], (3, 3, 3), 'aab')]:
-            with self.subTest(name), self.assertRaisesRegex(ValueError, 'sharing group'):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'ufv_augmented_frame: .*sharing group'):
                 ufv_augmented_frame(old.supercores, (4, 5, 4), (mask,) + old_masks.data[1:], tucker_ranks, (1, 3, 3, 1), sharing=sharing)
 
     def test_refuses_a_block_too_small(self):

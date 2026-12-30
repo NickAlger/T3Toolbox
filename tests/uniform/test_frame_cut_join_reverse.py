@@ -146,7 +146,7 @@ class TestFrameSegment(unittest.TestCase):
     def test_refuses_a_piece_without_a_mode(self):
         frame, _ = random_frame(self.rng, SHAPE)
         for start, stop in NO_MODES:
-            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'start.*stop'):
+            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'UT3FrameSupercores.segment: .*start.*stop'):
                 frame.segment(start, stop)
 
 
@@ -220,7 +220,7 @@ class TestMasksSegment(unittest.TestCase):
     def test_refuses_a_piece_without_a_mode(self):
         _, masks = random_frame(self.rng, SHAPE)
         for start, stop in NO_MODES:
-            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'start.*stop'):
+            with self.subTest(start=start, stop=stop), self.assertRaisesRegex(ValueError, 'UT3FrameMasks.segment: .*start.*stop'):
                 masks.segment(start, stop)
 
 
@@ -347,7 +347,7 @@ class TestAtAFrameSegment(unittest.TestCase):
         for cls in AT_A_FRAME:
             p = random_tangent(self.rng, frame, masks, cls=cls)
             for start, stop in NO_MODES:
-                with self.subTest(cls.__name__, start=start, stop=stop), self.assertRaisesRegex(ValueError, 'start.*stop'):
+                with self.subTest(cls.__name__, start=start, stop=stop), self.assertRaisesRegex(ValueError, cls.__name__ + '.segment: .*start.*stop'):
                     p.segment(start, stop)
 
 

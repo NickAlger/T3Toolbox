@@ -244,7 +244,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
         >>> print(joined_masks == masks, ut3.frame_allclose(joined, p.frame, masks))
         True True
         """
-        return UT3FrameSupercores(*ufv_operations.ufv_segment(self.supercores, start, stop), self.shape[start:stop])
+        return UT3FrameSupercores(*ufv_operations.ufv_segment(self.supercores, start, stop, 'UT3FrameSupercores.segment'), self.shape[start:stop])
 
     @staticmethod
     def concatenate(
@@ -527,7 +527,7 @@ class _Coordinates(_AtFrame):
     ]:  # of this class; e = stop - start; M[i] = N[start+i]; the widths stay
         """The piece at the modes ``start, ..., stop - 1``, at :py:meth:`that piece of the frame <UT3FrameSupercores.segment>`. The masks are
         ``masks.segment(start, stop)``."""
-        frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop)
+        frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop, type(self).__name__ + '.segment')
         return type(self)(UT3FrameSupercores(*frame, self.shape[start:stop]), pair)
 
 
@@ -629,7 +629,7 @@ class UT3BasePointSupercores(_AtFrame):
     ]:  # e = stop - start; M[i] = N[start+i]; the widths stay
         """The piece at the modes ``start, ..., stop - 1``, at :py:meth:`that piece of the frame <UT3FrameSupercores.segment>`. The masks are
         ``masks.segment(start, stop)``. The boundary legs are the bonds that were cut, so the tensor of the piece is read with them open."""
-        frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop)
+        frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop, type(self).__name__ + '.segment')
         return type(self)(UT3FrameSupercores(*frame, self.shape[start:stop]), pair)
 
     def as_tangent(

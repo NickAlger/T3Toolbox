@@ -39,12 +39,12 @@ class TestUt3MakeMasks(unittest.TestCase):
                 self.assertEqual(np.flatnonzero(mask[edge]).tolist(), list(range(ranks[edge])))
 
     def test_refuses_a_width_below_a_rank(self):
-        """One edge of one element is enough. The error names the width."""
+        """One edge of one element is enough. The error names the function and the width."""
         tucker_ranks, tt_ranks = np.ones((3, 2), dtype=int), np.ones((4, 2), dtype=int)
         tucker_ranks[1, 1], tt_ranks[2, 0] = 3, 4
         ut3_make_masks(tucker_ranks, tt_ranks, n=3, r=4)                        # these are wide enough
         for name, n, r in [('n', 2, 4), ('r', 3, 3)]:
-            with self.subTest(name), self.assertRaisesRegex(ValueError, r'\b%s=' % name):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, r'ut3_make_masks: .*\b%s=' % name):
                 ut3_make_masks(tucker_ranks, tt_ranks, n=n, r=r)
 
     def test_refuses_ranks_that_do_not_fit(self):

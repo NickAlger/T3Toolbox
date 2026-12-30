@@ -158,7 +158,7 @@ def ufv_make_frame_masks(
     A negative rank, or one above its width, raises ``ValueError``; traced ranks are not checked."""
     match_types(ufv_make_frame_masks, locals())
     require_nonnegative('ufv_make_frame_masks', [('down_ranks', down_ranks), ('up_ranks', up_ranks), ('left_ranks', left_ranks), ('right_ranks', right_ranks)])
-    require_pads_cover([('nD', nD, down_ranks), ('nU', nU, up_ranks), ('rL', rL, left_ranks), ('rR', rR, right_ranks)])
+    require_pads_cover([('nD', nD, down_ranks), ('nU', nU, up_ranks), ('rL', rL, left_ranks), ('rR', rR, right_ranks)], who='ufv_make_frame_masks')
     down_mask  = prefix_mask(down_ranks, nD)
     up_mask    = prefix_mask(up_ranks, nU)
     left_mask  = prefix_mask(left_ranks, rL)
@@ -381,6 +381,7 @@ def ufv_segment_masks(
         ],
         start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+        who:    Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(e,)+C+(nD,)',   value='mmD')],
@@ -392,9 +393,9 @@ def ufv_segment_masks(
 ]:  # e = stop - start; mmD[i] = mnD[start+i], and so mmU, msL, msR
     """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_segment`: the down and up masks at the sites ``start, ..., stop - 1``, the
     left and right masks at the bonds ``start, ..., stop``."""
-    s = match_types(ufv_segment_masks, locals())
+    s = match_types(ufv_segment_masks, locals(), who=who)
     down, up, left, right = frame_masks
-    sites = ut3_masking._segment_sites(s['d'], start, stop)
+    sites = ut3_masking._segment_sites(s['d'], start, stop, who or 'ufv_segment_masks')
     i, j = sites.start, sites.stop
     return down[i:j], up[i:j], left[i:j + 1], right[i:j + 1]
 
@@ -450,6 +451,7 @@ def ufv_stack_masks(
 ]:
     """The masks of :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_stack`; inverse of :py:func:`ufv_unstack_masks`. The elements may have
     different masks, so different ranks."""
+    stacking.require_no_empty_branch(masks_tree, 'ufv_stack_masks')
     frame_masks = stacking.stack(masks_tree, tuple(range(1, stacking.tree_depth(masks_tree))))
     match_types('ufv_stack_masks', frame_masks=(frame_masks, UNIFORM_FRAME_MASKS))
     return frame_masks

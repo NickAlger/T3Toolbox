@@ -124,9 +124,7 @@ def ut3_to_dense(
     """
     s = match_types(ut3_to_dense, locals())
     tk, tt = cores
-    N = tk.shape[-1]
-    if max(shape) > N:
-        raise ValueError('ut3_to_dense: shape=%s does not fit in the padded mode width N=%d' % (tuple(shape), N))
+    ut3_masking._require_shape_fits('ut3_to_dense', shape, tk.shape[-1])
     ut3_masking._require_leg_widths('ut3_to_dense', s['C'], left=(left_boundary, tt.shape[-1]), right=(right_boundary, tt.shape[-1]))
     return t3_conversions.t3_to_dense_chain([B[..., :Ni] for B, Ni in zip(tk, shape)], list(tt), left_boundary, right_boundary)
 
@@ -179,11 +177,13 @@ def ut3_corewise_from_t3(
     counts_r = ttm.sum(axis=-1)                                     # (d+1,)+C
     want_n = np.array(s['n']).reshape((d,) + (1,) * len(C))
     want_r = np.array(s['r']).reshape((d + 1,) + (1,) * len(C))
-    if not (np.all(counts_n == want_n) and np.all(counts_r == want_r)):
+    differ = np.any(counts_n != want_n, axis=0) | np.any(counts_r != want_r, axis=0)         # C
+    if np.any(differ):
+        at = tuple(np.argwhere(differ)[0].tolist())
         raise ValueError('ut3_corewise_from_t3: the directions have core shapes %s; the point has real ranks %s, %s '
-                         'and shape %s on every stack element' % (
-                             [np.shape(g)[len(S):] for g in dG], counts_n.reshape(d, -1)[:, 0].tolist(),
-                             counts_r.reshape(d + 1, -1)[:, 0].tolist(), tuple(shape)))
+                         'and shape %s at the stack element %s' % (
+                             [np.shape(g)[len(S):] for g in dG], counts_n[(slice(None),) + at].tolist(),
+                             counts_r[(slice(None),) + at].tolist(), tuple(shape), at))
     (pB, pG), _, _ = t3_to_ut3((tuple(dB), tuple(dG)), N=N, n=n, r=r)   # real entries in the prefix slots, stack S
     xnp, _, _ = get_backend(True, tree_contains_jax((pB, pG)))
     n_K = len(S) - len(C)

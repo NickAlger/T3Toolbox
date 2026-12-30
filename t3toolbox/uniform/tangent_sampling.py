@@ -95,7 +95,7 @@ def tangent_entries(
     match_types(tangent_entries, locals(), notes=_notes(v, (), index=index))
     frame, coordinates = _masked(v, masks)
     z = utv_sampling.utv_entries(
-        frame, coordinates, uniform_index(index, v.shape),
+        frame, coordinates, uniform_index(index, v.shape, 'tangent_entries'),
         incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
     return z
 
@@ -143,7 +143,8 @@ def tangent_apply(
     >>> print(z.shape, np.allclose(z, np.einsum('kabc,wa,wb,wc->wk', ut3.tangent_to_dense(v, masks), *ww)))
     (20, 3) True
     """
-    match_types(tangent_apply, locals(), given={'F': packing._box(order, 'ut3.tangent_apply')}, notes=_notes(v, order, ww=ww))
+    s = match_types(tangent_apply, locals(), given={'F': packing._box(order, 'tangent_apply')}, notes=_notes(v, order, ww=ww))
+    packing._require_jet_slots(s['F_in'], 'ww', 'tangent_apply')
     frame, coordinates = _masked(v, masks)
     z = utv_sampling.utv_apply(
         frame, coordinates, ww.array,
@@ -193,7 +194,8 @@ def tangent_probe(
     >>> print(np.allclose(z[1], np.einsum('ijk,i,k->j', ut3.tangent_to_dense(v, masks), ww[0], ww[2])))
     True
     """
-    match_types(tangent_probe, locals(), given={'F': packing._box(order, 'ut3.tangent_probe')}, notes={**_notes(v, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    s = match_types(tangent_probe, locals(), given={'F': packing._box(order, 'tangent_probe')}, notes={**_notes(v, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    packing._require_jet_slots(s['F_in'], 'ww', 'tangent_probe')
     frame, coordinates = _masked(v, masks)
     z = utv_sampling.utv_probe(
         frame, coordinates, ww.array,
@@ -248,7 +250,7 @@ def tangent_entries_transpose(
     """
     match_types(tangent_entries_transpose, locals(), notes=_notes(frame, (), index=index, c_array=c))
     coordinates = utv_sampling.utv_entries_transpose(
-        ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), uniform_index(index, frame.shape), c,
+        ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), uniform_index(index, frame.shape, 'tangent_entries_transpose'), c,
         sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
     return UT3CotangentSupercores(frame, coordinates)
 
@@ -314,7 +316,8 @@ def tangent_apply_transpose(
     >>> print(ut3.tangent_apply_transpose(p.frame, ww, c, masks, sum_over_samples=False).stack_shape)          # one for each sample
     (20,)
     """
-    match_types(tangent_apply_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_apply_transpose')}, notes=_notes(frame, order, ww=ww, c_array=c))
+    s = match_types(tangent_apply_transpose, locals(), given={'F': packing._box(order, 'tangent_apply_transpose')}, notes=_notes(frame, order, ww=ww, c_array=c))
+    packing._require_jet_slots(s['F_in'], 'ww', 'tangent_apply_transpose')
     coordinates = utv_sampling.utv_apply_transpose(
         ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), ww.array, c,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -379,7 +382,8 @@ def tangent_probe_transpose(
     >>> print(np.isclose(ut3.tangent_pair(g, v, masks), sum(np.sum(c_i * z_i) for c_i, z_i in zip(c, Jv))))
     True
     """
-    match_types(tangent_probe_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_probe_transpose')}, notes={**_notes(frame, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    s = match_types(tangent_probe_transpose, locals(), given={'F': packing._box(order, 'tangent_probe_transpose')}, notes={**_notes(frame, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    packing._require_jet_slots(s['F_in'], 'ww', 'tangent_probe_transpose')
     coordinates = utv_sampling.utv_probe_transpose(
         ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), ww.array, c.array,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)

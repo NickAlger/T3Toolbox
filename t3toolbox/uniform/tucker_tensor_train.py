@@ -218,7 +218,8 @@ class UT3Supercores(common.ExplicitEquality):
     def _refuse_sum(self, other) -> NoReturn:
         """Refused, ``TypeError``: add uniform T3s with :py:meth:`direct_sum`; the difference is ``x.direct_sum(-y)``."""
         raise TypeError('The sum of two uniform T3s is x.direct_sum(y), with x_masks.direct_sum(y_masks) for its masks, and the difference x.direct_sum(-y): its '
-                        'boundary legs are those of both, and ut3.squash_tails closes them (docs/boundary_legs.md).')
+                        'boundary legs are those of both, and ut3.squash_tails closes them (docs/boundary_legs.md). For a vector v of the space of cores, the point x + v is '
+                        'ut3.COREWISE.retract(x, v, masks), and the tensor of v ut3.pushforward(x, v, masks).')
 
     __add__ = __radd__ = __sub__ = __rsub__ = _refuse_sum
 
@@ -355,7 +356,7 @@ class UT3Supercores(common.ExplicitEquality):
         >>> print(np.allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x, masks)))
         True
         """
-        return UT3Supercores(*ut3_operations.ut3_segment(self.supercores, start, stop), self.shape[start:stop])
+        return UT3Supercores(*ut3_operations.ut3_segment(self.supercores, start, stop, 'UT3Supercores.segment'), self.shape[start:stop])
 
     @staticmethod
     def concatenate(
@@ -548,7 +549,7 @@ def zeros(
     ``use_jax`` makes the supercores jax arrays.
     """
     match_types(zeros, locals())
-    cores, masks = ut3_constructors.ut3_zeros(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
+    cores, masks = ut3_constructors.ut3_zeros(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax, who='ut3.zeros')
     return UT3Supercores(*cores, shape), UT3Masks(*masks)
 
 
@@ -559,7 +560,7 @@ def ones(
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='squashed, minimal ranks(N[i]), prefix masks')]]:
     """The tensor of ones, at ranks 1 and padded rank widths 1. ``use_jax`` makes the supercores jax arrays."""
     match_types(ones, locals())
-    cores, masks = ut3_constructors.ut3_ones(shape, tuple(stack_shape), use_jax=use_jax)
+    cores, masks = ut3_constructors.ut3_ones(shape, tuple(stack_shape), use_jax=use_jax, who='ut3.ones')
     return UT3Supercores(*cores, shape), UT3Masks(*masks)
 
 
@@ -595,7 +596,7 @@ def randn(
     [2 3 2] [4 5 3]
     """
     match_types(randn, locals())
-    cores, masks = ut3_constructors.ut3_corewise_randn(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
+    cores, masks = ut3_constructors.ut3_corewise_randn(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax, who='ut3.randn')
     return UT3Supercores(*cores, shape), UT3Masks(*masks)
 
 
@@ -1440,7 +1441,7 @@ def entries(
     """
     match_types(entries, locals(), notes=_notes(x, (), index=index))
     z = ut3_sampling.ut3_entries(
-        _masked(x, masks), uniform_index(index, x.shape),
+        _masked(x, masks), uniform_index(index, x.shape, 'entries'),
         incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
     return z
 
@@ -1494,7 +1495,8 @@ def apply(
     >>> print(np.allclose(value, z), np.allclose(slope, by_hand))
     True True
     """
-    match_types(apply, locals(), given={'F': packing._box(order, 'ut3.apply')}, notes=_notes(x, order, ww=ww))
+    s = match_types(apply, locals(), given={'F': packing._box(order, 'apply')}, notes=_notes(x, order, ww=ww))
+    packing._require_jet_slots(s['F_in'], 'ww', 'apply')
     z = ut3_sampling.ut3_apply(
         _masked(x, masks), ww.array,
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -1544,7 +1546,8 @@ def probe(
     >>> print(np.allclose(z[0], np.einsum('ijk,wj,wk->wi', ut3.to_dense(x, masks), ww[1], ww[2])))
     True
     """
-    match_types(probe, locals(), given={'F': packing._box(order, 'ut3.probe')}, notes={**_notes(x, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    s = match_types(probe, locals(), given={'F': packing._box(order, 'probe')}, notes={**_notes(x, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    packing._require_jet_slots(s['F_in'], 'ww', 'probe')
     z = ut3_sampling.ut3_probe(
         _masked(x, masks), ww.array,
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)

@@ -70,6 +70,7 @@ def ut3_even_out(
     core is taken over all its Tucker and TT slots, so mask a uniform T3 first
     (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`)."""
     s = match_types(ut3_even_out, locals())
+    ut3_masking._require_shape_fits('ut3_even_out', shape, cores[0].shape[-1])
     xnp, _, _ = get_backend(True, tree_contains_jax(cores))
     tk, tt = _supercores_read(cores, shape)
     largest_tk, largest_tt = linalg._largest_magnitude(tk, 2), linalg._largest_magnitude(tt, 3)
@@ -194,6 +195,7 @@ def ut3_zipper_boundary(
         side:      Literal['left', 'right'],                            # which end
         like:      NDArray,                                             # its dtype; numpy or jax
         who:       str = 'ut3_zipper_boundary',                         # the caller named in an error
+        names:     Tuple[str, str] = ('x', 'y'),                        # what an error calls the two
 ) -> Annotated[NDArray, Spec(shape='C+(rx, ry)')]:  # a word gives a host array; may be a read-only broadcast view
     """The matrix a uniform zipper of ``x`` against ``y`` starts from (left) or ends on (right), at one boundary leg.
 
@@ -219,8 +221,8 @@ def ut3_zipper_boundary(
     shape = tuple(C) + (rx, ry)
     if tt_operations.tt_boundary_is_open(boundary):
         if rx != ry:
-            raise ValueError("%s: %s_boundary is 'open' and joins the %s legs of x and y slot by slot, so they need one width; they are %d and %d "
-                             'slots wide. ut3_widened brings them to one' % (who, side, side, rx, ry))
+            raise ValueError("%s: %s_boundary is 'open' and joins the %s legs of %s and %s slot by slot, so they need one width; they are %d and %d "
+                             'slots wide. ut3_widened brings them to one' % (who, side, side, *names, rx, ry))
         return np.broadcast_to(np.eye(rx, dtype=like.dtype), shape)
     if isinstance(boundary, str):
         return np.ones(shape, dtype=like.dtype)
@@ -266,6 +268,7 @@ def ut3_inner_product(
     or legs that do not fit are summed over the slots real in both, with no error.
     """
     s = match_types(ut3_inner_product, locals())
+    ut3_masking._require_shape_fits('ut3_inner_product', shape, x[0].shape[-1])
     xnp, _, xscan = get_backend(True, tree_contains_jax((x, y, left_boundary, right_boundary)))
     big_x, big_y = (t3_operations.t3_absorb_tucker_into_tt(*_supercores_read(z, shape)) for z in (x, y))             # (d,)+C+(rx, N, rx)
 
@@ -421,6 +424,7 @@ def ut3_norm(
     True
     """
     s = match_types(ut3_norm, locals())
+    ut3_masking._require_shape_fits('ut3_norm', shape, cores[0].shape[-1])
     r = cores[1].shape[-1]
     ut3_masking._require_leg_widths('ut3_norm', s['C'], left=(left_boundary, r), right=(right_boundary, r))
     shape = tuple(shape)                                                             # hashable: static in the rule above
@@ -554,14 +558,15 @@ def _leg_matrices(
         tt_y:            Annotated[NDArray, Spec(shape='(d,)+C+(ry, ny, ry)')],
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx, ry) | C+(rx, ry)')]],
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx, ry) | C+(rx, ry)')]],
-        who:             str,  # the caller named in an error
+        who:             str,                             # the caller named in an error
+        names:           Tuple[str, str] = ('x', 'y'),    # what an error calls the two
 ) -> Tuple[
     Annotated[NDArray, Spec(shape='C+(rx, ry)')],
     Annotated[NDArray, Spec(shape='C+(rx, ry)')],
 ]:
     """The matrices between the two legs of ``x`` and ``y`` at each end (:py:func:`ut3_zipper_boundary`)."""
     C, rx, ry = tt_x.shape[1:-3], tt_x.shape[-1], tt_y.shape[-1]
-    return tuple(ut3_zipper_boundary(b, C, rx, ry, side, tt_x, who) for b, side in ((left_boundary, 'left'), (right_boundary, 'right')))
+    return tuple(ut3_zipper_boundary(b, C, rx, ry, side, tt_x, who, names) for b, side in ((left_boundary, 'left'), (right_boundary, 'right')))
 
 
 def ut3_inner(
@@ -614,6 +619,7 @@ def ut3_inner(
     ValueError: my_function: the left leg of x and the left leg of y do not fit: their real slots differ at slots [1] ([1, 1, 0] and [1, 0, 0]). Slot k of one leg is joined to slot k of the other, so the same slots must be real in both.
     """
     match_types(ut3_inner, locals())
+    ut3_masking._require_shape_fits('ut3_inner', shape, x[0].shape[-1])
     # a matrix goes into x; close the closed legs: each is then slot 0 alone, so closing it again with ones changes nothing
     shape = tuple(shape)
     x, y, *legs = _absorb_boundary_matrices(x, y, left_boundary, right_boundary)
@@ -656,7 +662,8 @@ def ut3_inner_product_corewise_transpose(
     (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`), and mask the gradient with ``theta``'s masks: it is not zero
     at slots that are not real."""
     match_types(ut3_inner_product_corewise_transpose, locals())
-    legs = _leg_matrices(z[1], theta[1], left_boundary, right_boundary, 'ut3_inner_product_corewise_transpose')
+    ut3_masking._require_shape_fits('ut3_inner_product_corewise_transpose', shape, z[0].shape[-1])
+    legs = _leg_matrices(z[1], theta[1], left_boundary, right_boundary, 'ut3_inner_product_corewise_transpose', ('z', 'theta'))
     xnp, _, _ = get_backend(True, tree_contains_jax((z, theta, legs)))
     cores = lambda x: tuple(tuple(supercore) for supercore in _supercores_read(x, shape))       # the kernel runs core by core, on tuples
     gradient = t3_linalg.t3_inner_product_corewise_transpose(cores(z), cores(theta), *legs)
@@ -680,6 +687,7 @@ def ut3_precompute_inner_product_sweep(
         right_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ, r) | C+(rZ, r)')]
         ] = 'ones',  # 'open' needs rZ = r
+        who: Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[NDArray, Spec(name='zB',  shape='(d,)+C+(nZ, n)')],
     Annotated[NDArray, Spec(name='G2',  shape='(d,)+C+(rZ, n, rZ)')],
@@ -693,8 +701,10 @@ def ut3_precompute_inner_product_sweep(
     with masks, mask ``z`` and ``theta`` first. ``ZL`` and ``ZR`` can then still hold numbers at slots of the two legs that are not
     real; in :py:func:`ut3_inner_product_corewise_hessian_from_sweep` they meet the zeros of ``z``, ``theta`` and the directions, or end
     in slots of the output that its caller masks."""
-    match_types(ut3_precompute_inner_product_sweep, locals())
-    legs = _leg_matrices(z[1], theta[1], left_boundary, right_boundary, 'ut3_precompute_inner_product_sweep')
+    match_types(ut3_precompute_inner_product_sweep, locals(), who=who)
+    who = who or 'ut3_precompute_inner_product_sweep'
+    ut3_masking._require_shape_fits(who, shape, z[0].shape[-1])
+    legs = _leg_matrices(z[1], theta[1], left_boundary, right_boundary, who, ('z', 'theta'))
     return t3_linalg.t3_precompute_inner_product_sweep(_supercores_read(z, shape), _supercores_read(theta, shape), *legs)
 
 
@@ -771,6 +781,7 @@ def ut3_inner_product_corewise_hessian_from_sweep(
     [True, False]
     """
     match_types(ut3_inner_product_corewise_hessian_from_sweep, locals())
+    ut3_masking._require_shape_fits('ut3_inner_product_corewise_hessian_from_sweep', shape, z[0].shape[-1])
     read = (_supercores_read(cores, shape) for cores in (z, theta, core_directions))
     return t3_linalg.t3_inner_product_corewise_hessian_from_sweep(*read, sweep)
 
@@ -804,5 +815,5 @@ def ut3_inner_product_corewise_hessian(
     form: the sweep computed here); see :py:func:`ut3_inner_product_corewise_hessian_from_sweep`, for what to mask too. The boundary
     arguments close the legs as in :py:func:`ut3_inner` (:doc:`/boundary_legs`)."""
     match_types(ut3_inner_product_corewise_hessian, locals())
-    sweep = ut3_precompute_inner_product_sweep(z, theta, shape, left_boundary, right_boundary)
+    sweep = ut3_precompute_inner_product_sweep(z, theta, shape, left_boundary, right_boundary, 'ut3_inner_product_corewise_hessian')
     return ut3_inner_product_corewise_hessian_from_sweep(z, theta, core_directions, sweep, shape)
