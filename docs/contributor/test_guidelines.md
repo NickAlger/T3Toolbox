@@ -174,6 +174,8 @@ CI runs the suite once more in a mode that matches each library function's argum
 
 A finding means that a return's stated type is false of a value the suite produced, or that a function accepted an input its signature does not state. So a new test can pass locally and fail there. If the test passed something the function is not meant to take, fix the test, and consider whether the function should have refused it. Otherwise correct the signature or the code, or raise it. A finding that is left for later work is added to the list by its printed key.
 
+The same run takes a census: for each block of axes that a signature states (the stacks, the jet axes), whether the suite called the function with the block empty and with it nonempty. A gap that is not on the committed list, `tests/group_census_gaps.json`, fails the run. The census sees that a call was made, not that its result was checked.
+
 To run it on your files before a push: `T3TOOLBOX_TYPE_TEST_MODE=<empty folder> <env-python> -m pytest <files>`, then `<env-python> tools/signature_comments.py check-findings <folder>`.
 
 ## Mechanics

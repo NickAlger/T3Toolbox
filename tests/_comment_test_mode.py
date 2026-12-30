@@ -40,9 +40,9 @@ readings of one call take one kind. Outcomes, keyed by function and the first li
 Results are remembered by function and by what the matcher reads of the values (containers, shapes, dtype kinds,
 integers), so a call on shapes seen before costs a lookup.
 
-**The stack census.** Of each call whose inputs fit and which returned, it also records whether each stack ``W``, ``K``,
-``C`` that the match solved was empty, and whether a file under ``tests/`` made the call or the library did.
-``tools/signature_comments.py`` compares that with what the signature admits (``_signature_comments.admitted_stacks``).
+**The group census.** Of each call whose inputs fit and which returned, it also records whether each group of axes in the
+signature (the stacks ``W``, ``K``, ``C``, the jet axes ``F``, ...) was empty, as the match solved it, and whether a file under
+``tests/`` made the call or the library did. ``tools/signature_comments.py`` compares that with what the signature admits (``_signature_comments.admitted_groups``).
 
 :py:func:`write_records` writes both at the end of a session, one file per process.
 """
@@ -77,8 +77,8 @@ _UNDETERMINED = ('do not determine', 'which of', 'depends on the number of axes'
 _RECORDS: typ.Dict[typ.Tuple[str, str, str], list] = {}            # (function, outcome, first line) -> [count, example]
 _CALLS: typ.Counter = collections.Counter()                         # function -> calls
 _INPUTS: typ.Dict = {}                                              # (function, key) -> (status, message, ...)
-_JOINT: typ.Dict = {}                                               # (function, key) -> (status, message, unsplit, stacks)
-_STACKS: typ.Set[typ.Tuple[str, str, str, bool]] = set()            # (function, letter, case, called from tests/)
+_JOINT: typ.Dict = {}                                               # (function, key) -> (status, message, unsplit, groups)
+_GROUPS: typ.Set[typ.Tuple[str, str, str, bool]] = set()            # (function, group, case, called from tests/)
 WRAPPED: typ.Dict[str, '_Spec'] = {}                                # function -> its spec
 NOT_REACHED: typ.Dict[str, str] = {}                                # function -> why it was not wrapped
 
@@ -92,6 +92,7 @@ class _Spec(typ.NamedTuple):
     returns:     typ.Tuple[_signature_comments.Comment, ...]        # the read comments of the return, by target
     guards:      typ.Tuple[str, ...]                                # boolean parameters that a guard names
     case:        typ.Optional[int] = None                           # of a typing.overload stub: its place
+    groups:      typ.Tuple[str, ...] = ()                           # the names of the signature's groups of axes
 
 
 ###############################################################################
@@ -186,14 +187,14 @@ def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) ->
     matched as well (:py:func:`_case`)."""
     name = '%s:%s' % (comments[0].module, comments[0].function)
     comments = [c for c in comments if c.cls == 'read']
-    signature = inspect.signature(func)
+    signature, groups = inspect.signature(func), tuple(_signature_comments.admitted_groups(comments))
 
     def spec_of(case):
         found = [c for c in comments if c.case == case]
         guards = {g for c in found for _, r in c.readings for g in re.findall(r'\bif (?:not )?(\w+)', r)}
         return _Spec(name, comments[0].function, signature, {c.target: c for c in found if c.target[:2] != '->'},
                      tuple(c for c in found if c.target[:2] == '->'), tuple(p for p in signature.parameters
-                                                                            if p in guards), case)
+                                                                            if p in guards), case, groups)
 
     cases = [spec_of(k) for k in sorted({c.case for c in comments if c.case is not None})]
     checks = [(spec, functools.partial(_before, spec)) for spec in [spec_of(None)] if spec.inputs or spec.returns]
@@ -222,7 +223,7 @@ def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) ->
             raise
         from_tests = sys._getframe(1).f_code.co_filename.startswith(_TESTS)
         for spec, state in states:
-            _STACKS.update((name, letter, case, from_tests) for letter, case in _after(spec, state, result=result))
+            _GROUPS.update((name, group, case, from_tests) for group, case in _after(spec, state, result=result))
         if stated:
             _ask_properties(func, checks[0][0] if checks else spec_of(None), stated, args, kwargs, result)
         return result
@@ -457,22 +458,22 @@ def _before(spec: _Spec, args, kwargs):
         if any(r[0] == 'fit' for r in results) and not spec.returns:
             s = next(r[2] for r in results if r[0] == 'fit')
             unsplit = tuple(sorted(name for name in s.sizes if '+' in name))
-            _INPUTS[key] = ('fit', '', fitting, unsplit, _stacks_of(s))
+            _INPUTS[key] = ('fit', '', fitting, unsplit, _groups_of(spec, s))
         elif fitting:
-            _INPUTS[key] = ('fit', '', fitting, None, _stacks_of(results[fitting[0]][2]))
+            _INPUTS[key] = ('fit', '', fitting, None, _groups_of(spec, results[fitting[0]][2]))
         else:                                        # refused only if every reading is refused
             worst = next((r for r in results if r[0] != 'refused'), results[0])
             _INPUTS[key] = (worst[0], worst[1], [], None, ())
     return spec, ('bound', key, combos, given, {n: passed[n] for n in used}, kind)
 
 
-def _stacks_of(s) -> typ.Tuple[typ.Tuple[str, str], ...]:
-    """(letter, 'empty' | 'nonempty') of each stack that a match solved (None: no match). A stack inside a block that
-    the arguments do not split is (letter, 'unsplit')."""
+def _groups_of(spec: _Spec, s) -> typ.Tuple[typ.Tuple[str, str], ...]:
+    """(name, 'empty' | 'nonempty') of each group that a match solved (None: no match). A group inside a block that
+    the arguments do not split is (name, 'unsplit'); one per mode, ``F_in[i]``, is empty if it is ``()`` in every mode."""
     sizes = {} if s is None else s.sizes
     blocks = {name for block in sizes if '+' in block for name in block.split('+')}
-    return tuple((letter, 'unsplit' if letter in blocks else 'nonempty' if sizes[letter] else 'empty')
-                 for letter in _signature_comments.STACKS if letter in sizes or letter in blocks)
+    return tuple((name, 'unsplit' if name in blocks else 'nonempty' if any(axes not in ((), None) for axes in sizes[name]) else 'empty')
+                 for name in spec.groups if name in sizes or name in blocks)
 
 
 def _fields(value, comment: typ.Optional[_signature_comments.Comment] = None):
@@ -513,7 +514,7 @@ def _element(value, target: str):
 
 
 def _after(spec: _Spec, state, raised: bool = False, result=None) -> typ.Tuple[typ.Tuple[str, str], ...]:
-    """Record the outcome of a call; the stacks (:py:func:`_stacks_of`) of one whose inputs fit and which returned."""
+    """Record the outcome of a call; the groups (:py:func:`_groups_of`) of one whose inputs fit and which returned."""
     try:
         if state is None:
             return ()
@@ -527,7 +528,7 @@ def _after(spec: _Spec, state, raised: bool = False, result=None) -> typ.Tuple[t
         if not values and not spec.returns:
             _record(spec, 'nothing to check', '', None)    # only defaults met the commented parameters
             return ()
-        status, message, fitting, unsplit, stacks = _INPUTS[key]
+        status, message, fitting, unsplit, groups = _INPUTS[key]
         example = lambda: {'inputs': {n: _describe(v) for n, v in values.items()}}   # noqa: E731
         if status == 'not checkable':
             _record(spec, status, message, example)
@@ -541,9 +542,9 @@ def _after(spec: _Spec, state, raised: bool = False, result=None) -> typ.Tuple[t
             _record(spec, 'fit', '', None)
             if unsplit:
                 _record(spec, 'unsplit', ', '.join(unsplit), example)
-            return stacks
+            return groups
         else:                                        # the return may settle what the inputs leave open
-            return _check_returns(spec, key, combos, given, values, fitting, result, kind) or stacks
+            return _check_returns(spec, key, combos, given, values, fitting, result, kind) or groups
     except Exception as e:                           # noqa: BLE001 (the tool never raises)
         _record(spec, 'not checkable', 'the tool failed: %s: %s' % (type(e).__name__, e), None)
     return ()
@@ -577,14 +578,14 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> t
                 arguments.update({n: (returns['->' + n[8:]][0], text) for n, text in extra.items()})
                 status, message, s = _match(spec, given, arguments)
                 if status == 'fit':
-                    out = ('fit', '', tuple(sorted(name for name in s.sizes if '+' in name)), _stacks_of(s))
+                    out = ('fit', '', tuple(sorted(name for name in s.sizes if '+' in name)), _groups_of(spec, s))
                     break
                 if status != 'refused' or out[0] != 'not checkable' or out[1].startswith('the inputs leave'):
                     out = ('returns refused' if status == 'refused' else 'not checkable', message, (), ())
             if out[0] == 'fit':
                 break
         _JOINT[joint_key] = out
-    status, message, unsplit, stacks = _JOINT[joint_key]
+    status, message, unsplit, groups = _JOINT[joint_key]
     if status == 'not checkable' and claims:
         status = 'returns not checkable'             # a claim that is never checked: a finding
     example = lambda: {'inputs': {n: _describe(v) for n, v in values.items()},          # noqa: E731
@@ -592,7 +593,7 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> t
     _record(spec, status, message, example if status != 'fit' else None)
     if unsplit:
         _record(spec, 'unsplit', ', '.join(unsplit), example)
-    return stacks
+    return groups
 
 
 def _has_sum(comment: _signature_comments.Comment) -> bool:
@@ -639,7 +640,7 @@ def write_records(folder: str) -> str:
                    'calls': dict(_CALLS),
                    'wrapped': sorted(WRAPPED),
                    'not_reached': NOT_REACHED,
-                   'stacks': sorted(_STACKS),
+                   'groups': sorted(_GROUPS),
                    'records': [{'function': fn, 'outcome': outcome, 'first_line': first, 'count': count,
                                 'example': example}
                                for (fn, outcome, first), (count, example) in sorted(_RECORDS.items())]}, f, indent=0)

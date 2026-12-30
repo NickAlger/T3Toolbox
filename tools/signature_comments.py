@@ -13,11 +13,11 @@ ratchet's baseline, and report test mode.
                                                      #   on tests/comment_test_mode_findings.json
     python tools/signature_comments.py write-findings FOLDER
                                                      # tests/comment_test_mode_findings.json := the findings in FOLDER
-    python tools/signature_comments.py stacks FOLDER # the stack census of the run in FOLDER: tool_reports/stacks.md
-    python tools/signature_comments.py check-stacks FOLDER
-                                                     # fails on a gap of the census not on tests/stack_census_gaps.json
-    python tools/signature_comments.py write-stacks FOLDER
-                                                     # tests/stack_census_gaps.json := the gaps in FOLDER
+    python tools/signature_comments.py groups FOLDER # the group census of the run in FOLDER: tool_reports/groups.md
+    python tools/signature_comments.py check-groups FOLDER
+                                                     # fails on a gap of the census not on tests/group_census_gaps.json
+    python tools/signature_comments.py write-groups FOLDER
+                                                     # tests/group_census_gaps.json := the gaps in FOLDER
     python tools/signature_comments.py write-check-findings
                                                      # tests/comment_check_findings.json := today's findings of
                                                      #   the three static checks, keeping each status written
@@ -88,7 +88,7 @@ def write_baseline(_args) -> None:
 
 def merge(folder: str) -> dict:
     """The records of every process in ``folder``, merged: counts added, the first example kept."""
-    calls, records, wrapped, not_reached, stacks = collections.Counter(), {}, set(), {}, set()
+    calls, records, wrapped, not_reached, groups = collections.Counter(), {}, set(), {}, set()
     paths = sorted(glob.glob(os.path.join(folder, 'records_*.json')))
     if not paths:
         sys.exit('no records_*.json in %s: was the suite run with T3TOOLBOX_TYPE_TEST_MODE=%s?' % (folder, folder))
@@ -98,7 +98,7 @@ def merge(folder: str) -> dict:
         calls.update({n: k for n, k in data['calls'].items() if n.startswith('t3toolbox')})
         wrapped.update(n for n in data['wrapped'] if n.startswith('t3toolbox'))
         not_reached.update(data['not_reached'])
-        stacks.update(tuple(s) for s in data.get('stacks', ()) if s[0].startswith('t3toolbox'))
+        groups.update(tuple(s) for s in data.get('groups', ()) if s[0].startswith('t3toolbox'))
         for r in data['records']:
             if not r['function'].startswith('t3toolbox'):
                 continue                             # the toy functions of the tools' own tests
@@ -108,7 +108,7 @@ def merge(folder: str) -> dict:
             else:
                 records[key] = dict(r)
     return {'calls': dict(calls), 'wrapped': sorted(wrapped), 'not_reached': not_reached,
-            'stacks': sorted(stacks), 'records': [records[k] for k in sorted(records)]}
+            'groups': sorted(groups), 'records': [records[k] for k in sorted(records)]}
 
 
 def held_elsewhere() -> dict:
@@ -382,85 +382,87 @@ def write_findings(args) -> None:
 
 
 ###############################################################################
-# The stack census: is every function called with each of its stacks empty, and with each nonempty?
+# The group census: is every function called with each group of axes in its signature empty, and with each nonempty?
 ###############################################################################
 
-STACK_GAPS = os.path.join(REPO, 'tests', 'stack_census_gaps.json')
-NEVER = 'never called with the stack %s'
+GROUP_GAPS = os.path.join(REPO, 'tests', 'group_census_gaps.json')
+NEVER = 'never called with the group %s'
 
 
-def expected_stacks(functions) -> list:
-    """(function, letter, case) for each case of a stack that the signature of one of ``functions`` admits."""
+def expected_groups(functions) -> list:
+    """(function, group, case) for each case of a group that the signature of one of ``functions`` admits."""
     by_function = collections.defaultdict(list)
     for c in reader.read_library():
         by_function['%s:%s' % (c.module, c.function)].append(c)
-    return [(f, letter, case) for f in functions for letter, cases in reader.admitted_stacks(by_function[f]).items()
+    return [(f, group, case) for f in functions for group, cases in reader.admitted_groups(by_function[f]).items()
             for case in cases]
 
 
-def stack_gaps(merged: dict) -> dict:
-    """{'never called with the stack empty' | '... nonempty': {'module:function | letter': the function's calls}}."""
-    seen = {(f, letter, case) for f, letter, case, _ in merged['stacks']}
-    gaps = {NEVER % case: {} for case in reader.STACK_CASES}
-    for f, letter, case in expected_stacks(merged['wrapped']):
-        if (f, letter, case) not in seen:
-            gaps[NEVER % case]['%s | %s' % (f, letter)] = merged['calls'].get(f, 0)
+def group_gaps(merged: dict) -> dict:
+    """{'never called with the group empty' | '... nonempty': {'module:function | group': the function's calls}}."""
+    seen = {(f, group, case) for f, group, case, _ in merged['groups']}
+    gaps = {NEVER % case: {} for case in reader.GROUP_CASES}
+    for f, group, case in expected_groups(merged['wrapped']):
+        if (f, group, case) not in seen:
+            gaps[NEVER % case]['%s | %s' % (f, group)] = merged['calls'].get(f, 0)
     return gaps
 
 
-def stacks(args) -> None:
+def groups(args) -> None:
     merged = merge(args[0])
-    gaps, expected = stack_gaps(merged), expected_stacks(merged['wrapped'])
-    in_tests = {(f, letter, case) for f, letter, case, from_tests in merged['stacks'] if from_tests}
-    solved = {(f, letter): case == 'unsplit' for f, letter, case, _ in sorted(merged['stacks'], key=lambda s: s[2])}
-    missing = {(*key.split(' | '), case) for case in reader.STACK_CASES for key in gaps[NEVER % case]}
+    gaps, expected = group_gaps(merged), expected_groups(merged['wrapped'])
+    in_tests = {(f, group, case) for f, group, case, from_tests in merged['groups'] if from_tests}
+    solved = {(f, group): case == 'unsplit' for f, group, case, _ in sorted(merged['groups'], key=lambda s: s[2])}
+    missing = {(*key.split(' | '), case) for case in reader.GROUP_CASES for key in gaps[NEVER % case]}
     inside = [e for e in expected if e not in missing and e not in in_tests]
-    lines = ['# The stack census', '',
-             '_Generated by `python tools/signature_comments.py stacks FOLDER` from a run of the suite in test mode. A '
+    lines = ['# The group census', '',
+             '_Generated by `python tools/signature_comments.py groups FOLDER` from a run of the suite in test mode. A '
              'call counts if its inputs fit the signature and it returned._', '',
-             '| stack | case | functions that admit it | never called so | called so only from inside the library |',
+             '| group | case | functions that admit it | never called so | called so only from inside the library |',
              '|---|---|---|---|---|']
-    lines += ['| %s | %s | %d | %d | %d |' % ((letter, case) + tuple(
-        sum(e[1:] == (letter, case) for e in found) for found in (expected, missing, inside)))
-        for letter in reader.STACKS for case in reader.STACK_CASES]
-    lines += ['', '## Never called so', '', '"Unsplit": some call left this stack in a block with its neighbour, so '
+    admit = collections.Counter(group for _, group, _ in expected)
+    names = sorted(admit, key=lambda name: ('WKCF'.find(name) if name in 'WKCF' else 4, -admit[name], name))
+    lines += ['| %s | %s | %d | %d | %d |' % ((group, case) + tuple(
+        sum(e[1:] == (group, case) for e in found) for found in (expected, missing, inside)))
+        for group in names for case in reader.GROUP_CASES]
+    lines += ['', '## Never called so', '', '"Unsplit": some call left this group in a block with its neighbour, so '
               'which of them was nonempty is not known. "Not solved": the function was called, and no call determined '
-              'the stack.', '', '| function | stack | never | calls | |', '|---|---|---|---|---|']
-    for f, letter, case in expected:
-        if (f, letter, case) in missing:
+              'the group.', '', '| function | group | never | calls | |', '|---|---|---|---|---|']
+    for f, group, case in expected:
+        if (f, group, case) in missing:
             calls = merged['calls'].get(f, 0)
-            why = {True: 'unsplit', False: '', None: 'not solved' if calls else ''}[solved.get((f, letter))]
-            lines.append('| %s | %s | %s | %d | %s |' % (_short(f), letter, case, calls, why))
-    lines += ['', '## Called so only from inside the library', '', '| function | stack | case |', '|---|---|---|']
-    lines += ['| %s | %s | %s |' % (_short(f), letter, case) for f, letter, case in inside]
+            why = {True: 'unsplit', False: '', None: 'not solved' if calls else ''}[solved.get((f, group))]
+            lines.append('| %s | %s | %s | %d | %s |' % (_short(f), group, case, calls, why))
+    lines += ['', '## Called so only from inside the library', '', '| function | group | case |', '|---|---|---|']
+    lines += ['| %s | %s | %s |' % (_short(f), group, case) for f, group, case in inside]
     os.makedirs(FINDINGS, exist_ok=True)
-    with open(os.path.join(FINDINGS, 'stacks.md'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(FINDINGS, 'groups.md'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
-    print('\n'.join(lines[4:4 + 2 + len(reader.STACKS) * len(reader.STACK_CASES)]))
-    print('wrote %s' % os.path.join(FINDINGS, 'stacks.md'))
+    print('\n'.join(lines[4:4 + 2 + len(names) * len(reader.GROUP_CASES)]))
+    print('wrote %s' % os.path.join(FINDINGS, 'groups.md'))
 
 
-def check_stacks(args) -> None:
-    gaps = stack_gaps(merge(args[0]))
-    with open(STACK_GAPS, encoding='utf-8') as f:
+def check_groups(args) -> None:
+    gaps = group_gaps(merge(args[0]))
+    with open(GROUP_GAPS, encoding='utf-8') as f:
         new, gone = compare(gaps, json.load(f))
     for never, key in gone:
         print('note: listed under "%s" and no longer a gap: %s' % (never, key))
     for never, key, calls in new:
         print('NEW, %s: %s (%d calls in all)' % (never, json.dumps(key), calls))
     if new:
-        sys.exit('\n%d gaps of the stack census are not on %s. Test the function with the stack so; or add its key to the '
+        sys.exit('\n%d gaps of the group census are not on %s. Test the function with the group so; or add its key to the '
                  'list (or rewrite the list from a run of the whole suite: PYTHONPATH=$PWD python '
-                 'tools/signature_comments.py write-stacks FOLDER).' % (len(new), os.path.relpath(STACK_GAPS, REPO)))
-    print('stack census: %d gaps, all on the list' % sum(len(keys) for keys in gaps.values()))
+                 'tools/signature_comments.py write-groups FOLDER).' % (len(new), os.path.relpath(GROUP_GAPS, REPO)))
+    print('group census: %d gaps, all on the list' % sum(len(keys) for keys in gaps.values()))
 
 
-def write_stacks(args) -> None:
-    gaps = stack_gaps(merge(args[0]))
-    with open(STACK_GAPS, 'w', encoding='utf-8') as f:
+def write_groups(args) -> None:
+    gaps = group_gaps(merge(args[0]))
+    with open(GROUP_GAPS, 'w', encoding='utf-8') as f:
         json.dump({never: sorted(keys) for never, keys in gaps.items()}, f, indent=1, ensure_ascii=False)
         f.write('\n')
-    print('wrote %s: %s' % (STACK_GAPS, ', '.join('%d "%s"' % (len(keys), never) for never, keys in gaps.items())))
+    print('wrote %s: %s' % (GROUP_GAPS, ', '.join('%d "%s"' % (len(keys), never) for never, keys in gaps.items())))
 
 
 ###############################################################################
@@ -533,7 +535,7 @@ def check_report(_args) -> None:
 if __name__ == '__main__':
     commands = {'corpus': corpus, 'counts': counts, 'write-baseline': write_baseline, 'report': report,
                 'check-findings': check_findings, 'write-findings': write_findings,
-                'stacks': stacks, 'check-stacks': check_stacks, 'write-stacks': write_stacks,
+                'groups': groups, 'check-groups': check_groups, 'write-groups': write_groups,
                 'write-check-findings': write_check_findings, 'check-report': check_report}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         print(__doc__)

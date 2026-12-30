@@ -313,7 +313,7 @@ class TestTestMode(unittest.TestCase):
         f(None)                                      # no case
         self.assertEqual(_records('cases', 'cases'), {'fit': 1, 'returns refused': 1, 'refused, returned': 1})
 
-    def test_the_stack_census_records_each_stack_empty_or_not_and_who_called(self):
+    def test_the_group_census_records_each_group_empty_or_not_and_who_called(self):
         source = ("def summed(a: Annotated[NDArray, Spec(shape='K+C+(n,)')],\n"
                   "           c: Annotated[NDArray, Spec(shape='C')]) -> Annotated[NDArray, Spec(shape='K+C')]:\n"
                   "    pass\n")
@@ -325,7 +325,7 @@ class TestTestMode(unittest.TestCase):
         f = mode.wrap(summed, reader.read_source('toys/census.py', source))
 
         def seen():
-            return {s[1:] for s in mode._STACKS if s[0] == 'toys.census:summed'}
+            return {s[1:] for s in mode._GROUPS if s[0] == 'toys.census:summed'}
         with self.assertRaises(ValueError):
             f(np.zeros((0, 3)), np.zeros((0,)))      # it raised: not counted
         f(np.zeros((4, 3)), np.zeros((5,)))          # its inputs do not fit: not counted
@@ -337,14 +337,32 @@ class TestTestMode(unittest.TestCase):
         self.assertEqual(seen(), {('K', 'nonempty', True), ('C', 'empty', True),
                                   ('K', 'empty', False), ('C', 'nonempty', False)})
 
-    def test_the_stack_census_does_not_guess_which_of_two_unsplit_stacks_is_nonempty(self):
+    def test_the_group_census_does_not_guess_which_of_two_unsplit_groups_is_nonempty(self):
         source = ("def one(a: Annotated[NDArray, Spec(shape='K+C+(n,)')]) -> None:\n"
                   "    pass\n")
         f = mode.wrap(lambda a: None, reader.read_source('toys/unsplit.py', source))
         f(np.zeros((2, 3)))
         f(np.zeros((3,)))                            # no axes to split: both are empty
-        self.assertEqual({s[1:3] for s in mode._STACKS if s[0] == 'toys.unsplit:one'},
+        self.assertEqual({s[1:3] for s in mode._GROUPS if s[0] == 'toys.unsplit:one'},
                          {('K', 'unsplit'), ('C', 'unsplit'), ('K', 'empty'), ('C', 'empty')})
+
+    def test_the_group_census_records_the_jet_axes_from_the_order(self):
+        """``order`` gives ``F``. A group per mode, ``F_in[i]``, is empty if it is ``()`` in every mode."""
+        source = ("def jets(ww: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F_in[i]+W+(N[i],)')], order=()\n"
+                  "         ) -> Annotated[NDArray, Spec(shape='F+W')]:\n"
+                  "    pass\n")
+
+        def jets(ww, order=()):
+            return np.zeros(tuple(n + 1 for n in order) + (7,))
+        f = mode.wrap(jets, reader.read_source('toys/jets.py', source))
+
+        def seen():
+            return {s[1:3] for s in mode._GROUPS if s[0] == 'toys.jets:jets' and s[1] != 'W'}
+        f([np.zeros((7, 4)), np.zeros((7, 5))])
+        self.assertEqual(seen(), {('F', 'empty'), ('F_in', 'empty')})
+        first = set(mode._GROUPS)
+        f([np.zeros((2, 7, 4)), np.zeros((1, 7, 5))], order=(3,))
+        self.assertEqual(seen() - {s[1:3] for s in first if s[0] == 'toys.jets:jets'}, {('F', 'nonempty'), ('F_in', 'nonempty')})
 
     def test_under_jit_it_reads_shapes_and_does_not_retrace(self):
         try:
@@ -412,15 +430,17 @@ class TestFindingsAgainstTheList(unittest.TestCase):
             self.assertIn('2 findings, all on the list', out.getvalue())
 
 
-class TestWhatASignatureAdmitsForAStack(unittest.TestCase):
+class TestWhatASignatureAdmitsForAGroupOfAxes(unittest.TestCase):
 
     def admitted(self, arguments):
-        return reader.admitted_stacks(reader.read_source('toys/m.py', 'def f(%s):\n    pass\n' % arguments))
+        return reader.admitted_groups(reader.read_source('toys/m.py', 'def f(%s):\n    pass\n' % arguments))
 
-    def test_a_letter_it_writes_admits_both_cases_and_one_it_does_not_write_none(self):
-        self.assertEqual(self.admitted("a: Annotated[NDArray, Spec(shape='W+C+(n,)')]"),
-                         {'W': ('empty', 'nonempty'), 'C': ('empty', 'nonempty')})
-        self.assertEqual(self.admitted("a: Annotated[NDArray, Spec(shape='S+(n,)')]"), {})
+    def test_every_group_it_writes_admits_both_cases_but_those_that_are_never_empty(self):
+        both = ('empty', 'nonempty')
+        self.assertEqual(self.admitted("a: Annotated[NDArray, Spec(shape='F+a_new_name+(n,)')], "
+                                       "ww: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F_in[i]+W+(N[i],)')], "
+                                       "b: Annotated[NDArray, Spec(shape='E_left')]"),
+                         {'F': both, 'a_new_name': both, 'F_in': both, 'W': both})
 
     def test_cores_written_without_a_stack_admit_C_empty_only(self):
         batch = "y: Annotated[NDArray, Spec(shape='W+C')], "
@@ -440,36 +460,45 @@ class TestWhatASignatureAdmitsForAStack(unittest.TestCase):
                 ('t3toolbox.manifold:ManifoldGeometry.inner', 'K', both),
                 ('t3toolbox.optimizers:newton_cg', 'C', empty),                             # its x0 has no stack
                 ('t3toolbox.optimizers:newton_cg', 'W', both),
+                ('t3toolbox.optimizers:newton_cg', 'F', both),                              # the jets of its batch
+                ('t3toolbox.backend.algebra.utv_operations:utv_corewise_inner', 'S', both),
                 ('t3toolbox.backend.optimization.optimizers:newton_cg', 'C', empty),
                 ('t3toolbox.backend.algebra.t3_svd:dense_ttsvd', 'C', None)):
             with self.subTest(function, letter=letter):
-                self.assertEqual(reader.admitted_stacks(comments[function]).get(letter), cases)
+                self.assertEqual(reader.admitted_groups(comments[function]).get(letter), cases)
+
+    def test_the_groups_that_are_never_empty_are_all_in_use(self):
+        '''One whose name the library no longer writes would hide a later group of that name.'''
+        used = {name for c in reader.read_library() if c.cls == 'read'
+                for p in c.patterns or [reader.type_pattern(text) for _, text in c.readings]
+                for name, kind in p.names if kind in ('group', 'mode group')}
+        self.assertEqual(set(reader.NEVER_EMPTY) - used, set())
 
 
-class TestTheStackCensusAgainstTheList(unittest.TestCase):
+class TestTheGroupCensusAgainstTheList(unittest.TestCase):
 
     def test_listed_new_and_gone(self):
         tool, f, g = _tool(), 't3toolbox.m:f', 't3toolbox.m:g'
-        tool.expected_stacks = lambda functions: [(h, 'C', case) for h in functions for case in ('empty', 'nonempty')]
-        empty, nonempty = 'never called with the stack empty', 'never called with the stack nonempty'
+        tool.expected_groups = lambda functions: [(h, 'C', case) for h in functions for case in ('empty', 'nonempty')]
+        empty, nonempty = 'never called with the group empty', 'never called with the group nonempty'
         with tempfile.TemporaryDirectory() as folder:
-            tool.STACK_GAPS = os.path.join(folder, 'list.json')
-            for i, stacks in enumerate(([[f, 'C', 'empty', True]], [[f, 'C', 'nonempty', False], [g, 'C', 'empty', True]])):
+            tool.GROUP_GAPS = os.path.join(folder, 'list.json')
+            for i, groups in enumerate(([[f, 'C', 'empty', True]], [[f, 'C', 'nonempty', False], [g, 'C', 'empty', True]])):
                 with open(os.path.join(folder, 'records_gw%d.json' % i), 'w') as file:         # merged over processes
-                    json.dump({'calls': {g: 3}, 'wrapped': [f, g], 'not_reached': {}, 'records': [], 'stacks': stacks}, file)
-            with open(tool.STACK_GAPS, 'w') as file:
+                    json.dump({'calls': {g: 3}, 'wrapped': [f, g], 'not_reached': {}, 'records': [], 'groups': groups}, file)
+            with open(tool.GROUP_GAPS, 'w') as file:
                 json.dump({empty: [f + ' | C'], nonempty: []}, file)
             out = io.StringIO()
             with redirect_stdout(out), self.assertRaises(SystemExit) as failed:
-                tool.check_stacks([folder])
-            self.assertIn('1 gaps of the stack census are not on', str(failed.exception))
+                tool.check_groups([folder])
+            self.assertIn('1 gaps of the group census are not on', str(failed.exception))
             self.assertIn('note: listed under "%s" and no longer a gap: %s | C' % (empty, f), out.getvalue())
             self.assertIn('NEW, %s: "%s | C"' % (nonempty, g), out.getvalue())
 
             with redirect_stdout(io.StringIO()):
-                tool.write_stacks([folder])
-                tool.check_stacks([folder])                  # passes
-            with open(tool.STACK_GAPS) as file:
+                tool.write_groups([folder])
+                tool.check_groups([folder])                  # passes
+            with open(tool.GROUP_GAPS) as file:
                 self.assertEqual(json.load(file), {empty: [], nonempty: [g + ' | C']})
 
 
