@@ -198,9 +198,9 @@ class TestGaugeResidual(unittest.TestCase):
         v = ref.random_tangent(self.rng, frame, every_slot(frame), (3,))
         assert_close(ut3.gauge_residual(v, None), residuals(v, every_slot(frame)))
 
-    def test_edges_of_width_zero(self):
-        """Up edges stored at width 0: there is no V, and the products with H are those that are left."""
-        edges_width_rank = (3, 4, 2), (3, 0, 0), (4, 4, 2), (4, 4, 2)                 # of D, U, L, R
+    def test_edges_of_rank_zero(self):
+        """Up edges of rank 0, stored at width 1: V has no real entry, and the products with H are those that are left."""
+        edges_width_rank = (3, 4, 2), (3, 1, 0), (4, 4, 2), (4, 4, 2)                 # of D, U, L, R
         masks = ut3.UT3FrameMasks(*(ref.random_masks(self.rng, edges, (), width, rank) for edges, width, rank in edges_width_rank))
         frame, _ = ref.random_frame(self.rng, masks=masks)
         v = ref.random_tangent(self.rng, frame, masks)

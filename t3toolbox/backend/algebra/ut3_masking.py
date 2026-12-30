@@ -218,7 +218,8 @@ def _segment_sites(
 ) -> range:  # the sites of the piece; ValueError if there is none
     sites = range(d)[slice(start, stop)]
     if len(sites) < 1:
-        raise ValueError('a segment has at least one site; got start=%r, stop=%r for d=%d' % (start, stop, d))
+        raise ValueError('a segment has at least one site, since an object of the uniform layer has at least one mode (a limitation); '
+                         'got start=%r, stop=%r for d=%d' % (start, stop, d))
     return sites
 
 

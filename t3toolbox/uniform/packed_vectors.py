@@ -34,7 +34,7 @@ class PackedVectors(common.ExplicitEquality):
     entries' data, the entries index and a block weight have no edge, and stay one bare array.)
 
     - ``array``: ``(d,) + lead + (N,)``, at least two axes, the mode axis and the edge; ``lead`` is whatever the object
-      has between them (the jet axes, the sample stack ``W``, ...). A jax pytree leaf.
+      has between them (the jet axes, the sample stack ``W``, ...). A jax pytree leaf. Limitation: at least one mode.
     - ``mode_sizes``: ``(N_0, ..., N_(d-1))``, each ``0 <= N_i <= N``, Python ints: the real width of each mode.
       Static (jax ``aux_data``): two objects of the same sizes are one compilation key.
 
@@ -97,7 +97,8 @@ class PackedVectors(common.ExplicitEquality):
                     notes={'self': 'To pack a tuple or a list of d arrays use PackedVectors.pack(vectors).'}
                     if isinstance(self.array, (tuple, list)) else None)
         if int(self.array.shape[0]) == 0:
-            raise ValueError('PackedVectors: array has shape %s: no mode (d >= 1)' % (tuple(self.array.shape),))
+            raise ValueError('PackedVectors: array has shape %s: no mode. A limitation of the uniform layer: an object has at least one mode'
+                             % (tuple(self.array.shape),))
 
     @property
     def d(self) -> int:                            # the number of modes

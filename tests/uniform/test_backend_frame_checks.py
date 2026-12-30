@@ -87,9 +87,9 @@ class TestUfvFrameOrthogonalityResidual(unittest.TestCase):
                 frame = frame_of_columns(*(Q if j == k else np.eye(2) for j in range(4)))
                 assert_close(ufv_frame_orthogonality_residual(frame, (2,), masks), np.array(expected))
 
-    def test_edges_of_width_zero(self):
+    def test_edges_of_rank_zero(self):
         """Without a column nothing deviates."""
-        frame, masks = ref.random_frame(self.rng, masks=ut3.UT3FrameMasks(*(np.zeros((edges, 0), dtype=bool) for edges in (3, 3, 4, 4))))
+        frame, masks = ref.random_frame(self.rng, masks=ut3.UT3FrameMasks(*(np.zeros((edges, 1), dtype=bool) for edges in (3, 3, 4, 4))))
         assert_close(ufv_frame_orthogonality_residual(frame.supercores, frame.shape, masks.data), np.array(0.0), scale=1.0)
 
     def test_orthonormal(self):

@@ -108,12 +108,11 @@ class TestAllclose(unittest.TestCase):
         self.assertTrue(ut3.allclose(zero, zero, x_masks, x_masks))
         self.assertFalse(ut3.allclose(zero, small, x_masks, x_masks))
 
-    @unittest.expectedFailure   # False: |X - Y| is computed as about 1e-15 times the size of the cores, where |X| and |Y| come out as exactly 0
     def test_two_forms_of_the_zero_tensor(self):
-        """0 is close to 0 whatever the cores: here a bond of rank 0 in x, and a Tucker edge of rank 0 in y."""
+        """0 is close to 0 whatever the cores, given an ``atol``: here a bond of rank 0 in x, and a Tucker edge of rank 0 in y. A relative bound is 0 there."""
         x, x_masks = ref.random_t3(self.rng, stack=(2, 3), tt_ranks=(2, 0, 3, 3))
         y, y_masks = ref.random_t3(self.rng, stack=(2, 3), tucker_ranks=(2, 3, 0))
-        self.assertTrue(np.all(ut3.allclose(x, y, x_masks, y_masks)))
+        self.assertTrue(np.all(ut3.allclose(x, y, x_masks, y_masks, atol=1e-10)))
 
     def test_boundary_legs(self):
         """The tensors are those with the legs closed or open as given, one boundary for both; an open leg is one more axis, slot k with slot k."""

@@ -34,7 +34,7 @@ import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform.masks import UT3Masks, _all_of
+from t3toolbox.uniform.masks import UT3Masks, _all_of, _require_smallest_sizes
 from t3toolbox.uniform.packed_vectors import PackedVectors, _NO_OPEN_RIGHT_LEG, _sample_notes
 
 if common.jax_available:
@@ -70,6 +70,8 @@ class UT3Supercores(common.ExplicitEquality):
     least the largest size it has to hold. In mode ``i`` the first ``shape[i]`` of the ``N`` slots are real. The "1" at each end is a vector of ones by
     default (:doc:`/boundary_legs`).
 
+    Limitations: there is at least one mode, and ``n`` and ``r`` are at least 1. An edge of rank 0 is stored as slots that are not real.
+
     A stack ``C`` of tensors of one shape stands after the mode axis. Its elements may differ in rank, which those of a ragged stack cannot
     (:doc:`/uniform_ranks_and_varieties`).
 
@@ -104,6 +106,7 @@ class UT3Supercores(common.ExplicitEquality):
     def validate(self) -> None:
         """Check that the parts fit together: one ``d``, one stack, one ``n``, and ``shape`` within the padded ``N``. Run when the object is made."""
         match_types(UT3Supercores.validate, locals(), who='UT3Supercores')
+        _require_smallest_sizes('UT3Supercores', self.d, n=self.n, r=self.r)
 
     def __post_init__(self):
         self.validate()
@@ -797,6 +800,8 @@ def allclose(
     By default ``atol`` is zero and ``rtol`` is that of :py:func:`~t3toolbox.safety.comparison_rtol`: 1e-9, or 1e-5 in single precision. The boundary
     arguments are those of :py:func:`to_dense`, one for both tensors; with ``'open'`` the same slots of the leg must be real in both. For equality of
     the cores themselves, :py:func:`corewise_equal`.
+
+    At the zero tensor a relative comparison has nothing to be relative to: two forms of zero, in different cores, compare equal only with an ``atol``.
 
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3

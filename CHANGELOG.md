@@ -77,6 +77,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   frame, `tangent_space_dimension` is the dimension of the span of the tangents, where it was that of a manifold the frame does not belong to (9 where it was 10, for
   down `(2, 2)`, up `(1, 2)`, left `(1, 2, 1)`, right `(1, 1, 1)` on shape `(3, 4)`), and `minimal_ranks` gives the ranks of the largest T3 that can be a base point there. With `sharing=` both
   raise `ValueError` at such a frame, a limitation. `T3Frame` and `t3toolbox.uniform`; the proof is in `docs/tangent_space_dimension.md`.
+- **A uniform object of `t3toolbox.uniform` has at least one mode, and its padded rank widths are at least 1.** Two limitations: the classes, `UT3Masks` and `UT3FrameMasks` among
+  them, refuse anything else with `ValueError`. An edge of rank 0 is stored at a width of 1 or more, with no real slot. The backend's `ut3_narrowed` refuses a width of 0 too.
 - **`continuation_ranks` does not compare an edge with the boundary legs.** A leg never grows, but its condition number counted in the largest one, so a leg with a small component let stiff
   edges grow. With legs of size 1 nothing changes.
 - **`T3Frame.random_orthogonal_like(frame)` keeps all the ranks of `frame`**, those of the up and the right cores too, where it gave the frame of a random T3 with some of them. Ranks that no

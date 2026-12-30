@@ -272,9 +272,9 @@ class TestUt3OrthogonalityResidual(unittest.TestCase):
         self.rng = np.random.default_rng(6)
 
     def test_definition(self):
-        """Also where an edge is stored at width 0, and has no entries."""
+        """Also where an edge has rank 0 and its cores no real entry, at the smallest width, 1."""
         cases = list(inputs(self.rng))
-        for name, options in [('Tucker edges of width 0', dict(n=0, tucker_ranks=0)), ('bonds of width 0', dict(r=0, tt_ranks=0))]:
+        for name, options in [('Tucker edges of rank 0', dict(n=1, tucker_ranks=0)), ('bonds of rank 0', dict(r=1, tt_ranks=0))]:
             x, masks = random_t3(self.rng, SHAPE, (2,), **options)
             cases.append((name, x.supercores, SHAPE, masks.data))
         for name, cores, shape, masks in cases:

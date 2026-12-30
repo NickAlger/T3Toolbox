@@ -33,7 +33,7 @@ import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
-from t3toolbox.uniform.masks import UT3FrameMasks
+from t3toolbox.uniform.masks import UT3FrameMasks, _require_smallest_sizes
 from t3toolbox.uniform.tucker_tensor_train import (UT3Masks, UT3Supercores, _all_of, _given as _given_of_t3, _is_open, _map_leaves,
                                                    _open_legs_at_real_slots, randn, t3svd)
 
@@ -88,6 +88,8 @@ class UT3FrameSupercores(common.ExplicitEquality):
     (:doc:`/boundary_legs`). The last left core and the first right core stand in none of these networks. What passes through them is a change of what
     stands beyond the legs (:py:func:`tangent_to_ut3`).
 
+    Limitations: there is at least one mode, and each of the four widths is at least 1. An edge of rank 0 is stored as slots that are not real.
+
     A frame is orthonormal when each of its cores, as a matrix from the edge towards the slot to its other edges, is an isometry
     (:py:func:`frame_orthogonality_residual`). The gauge and the metric need that. :py:func:`orthogonal_representations` makes an orthonormal frame at
     a point. More on frames: :doc:`/frame_variations`.
@@ -118,6 +120,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
         """Check that the arrays fit together: one ``d``, one stack, one width for each kind of edge, and a ``shape`` within ``N``. Runs when one is
         made."""
         match_types(UT3FrameSupercores.validate, locals(), who='UT3FrameSupercores')
+        _require_smallest_sizes('UT3FrameSupercores', self.d, nD=self.nD, nU=self.nU, rL=self.rL, rR=self.rR)
 
     def __post_init__(self):
         self.validate()

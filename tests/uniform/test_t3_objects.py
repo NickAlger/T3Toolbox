@@ -80,6 +80,22 @@ class TestUT3Supercores(unittest.TestCase):
                 with safety.unsafe(), self.assertRaisesRegex(error, 'UT3Supercores'):
                     ut3.UT3Supercores(*parts)
 
+    def test_smallest_sizes(self):
+        """At least one mode, and widths of at least 1: a limitation. A mode size may be 0."""
+        for d, n, r, shape in [(0, 2, 3, ()), (2, 0, 3, (4, 5)), (2, 2, 0, (4, 5))]:
+            with self.subTest(d=d, n=n, r=r), self.assertRaisesRegex(ValueError, 'UT3Supercores'):
+                ut3.UT3Supercores(np.zeros((d, n, 5)), np.zeros((d, r, n, r)), shape)
+        ut3.UT3Supercores(np.zeros((2, 1, 5)), np.zeros((2, 1, 1, 1)), (4, 0))
+
+    def test_the_zero_tensor(self):
+        """An edge of rank 0 is stored at width 1, without a real slot. The tensor is zero, whatever stands in the padding."""
+        for name, options in [('Tucker edges', dict(tucker_ranks=0, legs=(1, 1), tt_ranks=1)), ('bonds', dict(tucker_ranks=1, tt_ranks=0, legs=(0, 0))),
+                              ('all', dict(tucker_ranks=0, tt_ranks=0, legs=(0, 0)))]:
+            x, masks = ref.random_t3(self.rng, n=1, r=1, **options)
+            with self.subTest(name):
+                np.testing.assert_array_equal(ut3.to_dense(x, masks), np.zeros(x.shape))
+                self.assertEqual(ut3.norm(x, masks), 0.0)
+
     def test_parts_are_not_replaced(self):
         """The object is frozen, so parts that fitted when it was made still do."""
         x, _ = ref.random_t3(self.rng)
@@ -183,6 +199,12 @@ class TestUT3Masks(unittest.TestCase):
                     ut3.UT3Masks(*parts)
                 with safety.unsafe(), self.assertRaisesRegex(error, 'UT3Masks'):
                     ut3.UT3Masks(*parts)
+
+    def test_smallest_sizes(self):
+        """At least one mode, and widths of at least 1: a limitation."""
+        for d, n, r in [(0, 2, 3), (2, 0, 3), (2, 2, 0)]:
+            with self.subTest(d=d, n=n, r=r), self.assertRaisesRegex(ValueError, 'UT3Masks'):
+                ut3.UT3Masks(np.zeros((d, n), dtype=bool), np.zeros((d + 1, r), dtype=bool))
 
     def test_never_changes(self):
         """Masks are the key of a compiled program: writing to the arrays they were made from does not reach them, and they cannot be written to."""

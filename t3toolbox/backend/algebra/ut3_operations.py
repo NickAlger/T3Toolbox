@@ -431,8 +431,8 @@ def ut3_narrowed(
     (tk, tt), (tkm, ttm) = cores, masks
     n0, r0 = tk.shape[-2], tt.shape[-1]
     n, r = n0 if n is None else n, r0 if r is None else r
-    if not (0 <= n <= n0 and 0 <= r <= r0):
-        raise ValueError('ut3_narrowed: the widths (n=%d, r=%d) must be between 0 and the present ones (n=%d, r=%d)'
+    if not (1 <= n <= n0 and 1 <= r <= r0):
+        raise ValueError('ut3_narrowed: the widths (n=%d, r=%d) must be at least 1 (a limitation) and at most the present ones (n=%d, r=%d)'
                          % (n, r, n0, r0))
     for name, mask, width in (('Tucker', tkm, n), ('TT', ttm, r)):
         lost = mask[..., width:].sum(axis=tuple(range(1, mask.ndim)))    # per edge, over the stack

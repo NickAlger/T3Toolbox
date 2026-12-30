@@ -169,8 +169,8 @@ class TestFrameIsOrthogonal(unittest.TestCase):
                     np.testing.assert_array_equal(ut3.frame_is_orthogonal(frame, given, atol=atol), residual <= atol)
 
     def test_a_frame_of_rank_zero(self):
-        """It has no column that could deviate, and is orthonormal at an atol of zero, with edges stored at some width or at none."""
-        for width in (0, 2):
+        """It has no column that could deviate, and is orthonormal at an atol of zero, at the smallest width and at a larger one."""
+        for width in (1, 2):
             none = ut3.UT3FrameMasks(*(np.zeros((edges, width), dtype=bool) for edges in (3, 3, 4, 4)))
             frame, _ = ref.random_frame(self.rng, masks=none)
             with self.subTest(width=width):
