@@ -215,7 +215,7 @@ def _with_gaps(x) -> bool:
 
 def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional[int] = None) -> bool:
     """Whether the object ``x`` has the property. ``sharing``: the group label of each mode, for ``tied`` and for the minimal ranks
-    of a shared point."""
+    of a shared point. In ``orthogonal(tt[e-1])`` the letter, ``d`` or ``e``, is the length of ``x`` itself."""
     x = as_object(x)
     if word == 'prefix masks':
         return not _with_gaps(x) if type(x).__name__[0] == 'U' else True
@@ -232,7 +232,7 @@ def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional
             out.append(_orthonormal_frame(e) <= tolerance)
         elif word.startswith('orthogonal('):
             family, index = re.fullmatch(r'orthogonal\((tt|tucker)\[(.*)\]\)', word).groups()
-            out.append(_orthogonal_towards(e, family, eval(index, {'d': len(e.shape), 'i': i_d, 'ii': i_d})) <= tolerance)
+            out.append(_orthogonal_towards(e, family, eval(index, {'d': len(e.shape), 'e': len(e.shape), 'i': i_d, 'ii': i_d})) <= tolerance)
         elif word == 'tied':
             factors = e.coordinates[0] if hasattr(e, 'coordinates') else point.data[0]
             out.append(_untied(factors, sharing) <= tolerance)

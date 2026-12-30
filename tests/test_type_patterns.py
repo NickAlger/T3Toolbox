@@ -27,7 +27,8 @@ import numpy as np
 
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.type_patterns as tp
-from t3toolbox.backend.base.type_patterns import Spec, match_types, signature_patterns, type_pattern, tuple_pattern
+from t3toolbox.backend.base.type_patterns import (Property, Spec, match_types, signature_patterns, signature_statements, type_pattern,
+                                                  tuple_pattern)
 
 
 def zeros(*shape, dtype=float):
@@ -2026,6 +2027,38 @@ class TestAGroupThatIsEmpty(unittest.TestCase):
                             (no_such_flag, zeros(3), 'x')):
             with self.subTest(f.__name__), self.assertRaisesRegex(SyntaxError, r'%s, the annotation of %s: ' % (f.__name__, where)):
                 f(x)
+
+
+class TestAPropertyOfTheReturnGivenAnotherOfAnArgument(unittest.TestCase):
+    """``P if x is Q`` in ``Spec(properties=)`` of a return: how it is read, and where it is refused."""
+
+    def test_what_is_read(self):
+        def f(x: Row, frame: Row, N: Annotated[typ.Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]) -> Annotated[
+                Row, Spec(properties='tied if x, orthogonal(tt[e-1]) if x is orthogonal(tt[d-1]), squashed if frame is minimal ranks(N[i])')]: ...
+        ((_, statement),) = signature_statements(f)['return']
+        self.assertEqual(statement.properties, (
+            Property('tied', 'x'),
+            Property('orthogonal(tt[e-1])', 'x', asked=Property('orthogonal(tt[d-1])')),
+            Property('squashed', 'frame', asked=Property('minimal ranks', sizes='N'))))
+
+    def test_what_cannot_be_read(self):
+        for said in ('tied if x is', 'tied if x is flat', 'tied if x is not gauged', 'tied if not x is gauged', 'tied if x is gauged if y',
+                     'tied if x is gauged and y is tied', 'tied if x is squashed(N[i])', 'C=() if x is tied'):
+            with self.subTest(said), self.assertRaises(SyntaxError):
+                Spec(properties=said)
+
+    def test_it_is_of_a_return_and_names_an_argument(self):
+        def of_an_argument(x: Annotated[Row, Spec(properties='tied if y is gauged')], y: Row): ...
+
+        def a_limitation(x: Annotated[Row, Spec(limitations='tied if y is gauged')], y: Row): ...
+
+        def no_such_argument(x: Row) -> Annotated[Row, Spec(properties='tied if y is gauged')]: ...
+
+        def no_such_sizes(x: Row) -> Annotated[Row, Spec(properties='tied if x is minimal ranks(N[i])')]: ...
+
+        for f, where in ((of_an_argument, 'x'), (a_limitation, 'x'), (no_such_argument, 'return'), (no_such_sizes, 'return')):
+            with self.subTest(f.__name__), self.assertRaisesRegex(SyntaxError, r'%s, the annotation of %s: ' % (f.__name__, where)):
+                signature_statements(f)
 
 
 if __name__ == '__main__':

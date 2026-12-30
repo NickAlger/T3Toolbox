@@ -56,7 +56,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
         for x in points:
             y = call(x)
             for p in words:
-                if p.condition is None or _properties.holds(p.word, x):
+                if p.condition is None or _properties.holds((p.asked or p).word, x):
                     asked[p] += 1
                     self.assertTrue(_properties.holds(p.word, y), '%s: %s' % (function.__name__, p.word))
         self.assertTrue(words and all(asked.values()), asked)

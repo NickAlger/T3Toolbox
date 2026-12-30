@@ -959,7 +959,8 @@ class Spec:
     - ``frame``: a letter; objects with one letter are at one frame (a frame is itself);
     - ``point``: a letter; objects with one letter belong to one point. Stated only, not checked;
     - ``properties``: words from a closed list (:py:data:`PROPERTIES`), with commas between them; each may end in a
-      condition, ``if entrywise``, ``if not entrywise``, or, on a return, ``if x``: it has the property if ``x`` has.
+      condition, ``if entrywise``, ``if not entrywise``, or, on a return, ``if x``: it has the property if ``x`` has,
+      and ``orthogonal(tt[0]) if x is orthogonal(tt[d-1])``: it has the first property if ``x`` has the second.
       On an argument it is what must hold, on a return what does;
     - ``limitations``: the same words, of an argument: what the implementation asks for and the mathematics does not.
 
@@ -1029,7 +1030,7 @@ PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])',
 
 _STATEMENT = ('frame', 'point', 'properties', 'limitations')
 _PROPERTY = re.compile(r'(?P<word>orthogonal\((?:tt|tucker)\[[\w+\- ]+\]\)|[a-z]+(?: (?!if )[a-z]+)*)(?:\((?P<sizes>\w+)\[i\]\))?'
-                       r'(?: if (?P<negated>not )?(?P<condition>(?!not$)\w+))?')
+                       r'(?: if (?P<negated>not )?(?P<condition>(?!not$)\w+)(?: is (?P<asked>.+))?)?')
 _EQUATION = re.compile(r'(?P<word>(?P<group>\w+)=\(\))(?: if (?P<negated>not )?(?P<condition>(?!not$)\w+))?')
 
 
@@ -1040,6 +1041,7 @@ class Property(typ.NamedTuple):
     negated:    bool = False                         # ``if not``
     sizes:      typ.Optional[str] = None             # ``minimal ranks(N[i])``: the name of the mode sizes, 'N'
     group:      typ.Optional[str] = None             # ``C=()``: the group of axes that is empty, 'C'
+    asked:      typ.Optional['Property'] = None      # ``P if x is Q``, of a return: Q, asked of ``x``. None: P itself, ``P if x``
 
 
 class Statement(typ.NamedTuple):
@@ -1070,6 +1072,13 @@ def _read_statement(spec: Spec) -> Statement:
         letter = getattr(spec, field)
         if letter is not None and not letter.isidentifier():
             refuse("%s is a letter, %s='F'" % (field, field))
+    def read_word(text):
+        m = _PROPERTY.fullmatch(text)
+        if (m and re.sub(r'\[.*\]', '[i]', m['word'])) not in PROPERTIES or m['sizes'] and m['word'] != 'minimal ranks':
+            refuse('%r is not a property. The properties are %s, and a group of axes that is empty, "C=()"; one may end in a condition, "gauged if not entrywise"'
+                   % (text, ', '.join(PROPERTIES)))
+        return m
+
     def read(field):
         found = []
         for text in _split_top(field, ',') if field is not None else ():
@@ -1077,11 +1086,14 @@ def _read_statement(spec: Spec) -> Statement:
             if m:
                 found.append(Property(m['word'], m['condition'], bool(m['negated']), None, m['group']))
                 continue
-            m = _PROPERTY.fullmatch(text.strip())
-            if (m and re.sub(r'\[.*\]', '[i]', m['word'])) not in PROPERTIES or m['sizes'] and m['word'] != 'minimal ranks':
-                refuse('%r is not a property. The properties are %s, and a group of axes that is empty, "C=()"; one may end in a condition, "gauged if not entrywise"'
-                       % (text.strip(), ', '.join(PROPERTIES)))
-            found.append(Property(m['word'], m['condition'], bool(m['negated']), m['sizes']))
+            m = read_word(text.strip())
+            asked = None
+            if m['asked'] is not None:
+                q = read_word(m['asked'])
+                if m['negated'] or q['condition'] is not None:
+                    refuse('%r: after "if x is" stands one property, without a "not" or a condition of its own' % text.strip())
+                asked = Property(q['word'], sizes=q['sizes'])
+            found.append(Property(m['word'], m['condition'], bool(m['negated']), m['sizes'], None, asked))
         return tuple(found)
 
     return Statement(spec.frame, spec.point, read(spec.properties), read(spec.limitations))
@@ -1393,13 +1405,21 @@ def signature_statements(
                 raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
             if stated:
                 found[name] = stated
-        for name, stated in found.items():           # minimal ranks(N[i]): N is the name of a shape
-            for p in (p for _, statement in stated for p in statement.properties + statement.limitations if p.sizes is not None):
+        for name, stated in found.items():
+            said = [p for _, statement in stated for p in statement.properties + statement.limitations]
+            for p in (p for p in said if p.asked is not None):
+                if not name.startswith('return'):
+                    raise SyntaxError('%s, the annotation of %s: "%s if %s is %s" is of a return; on an argument a property is what must hold'
+                                      % (inner.__qualname__, name, p.word, p.condition, p.asked.word))
+                if p.condition not in inspect.signature(inner).parameters:
+                    raise SyntaxError('%s, the annotation of %s: "%s if %s is %s" names no argument'
+                                      % (inner.__qualname__, name, p.word, p.condition, p.asked.word))
+            for p in (q for p in said for q in (p, p.asked) if q is not None and q.sizes is not None):       # minimal ranks(N[i]): N is the name of a shape
                 if not any((spec.value or '').startswith('(%s[0],' % p.sizes) for a in inner.__annotations__.values()
                            for spec in _specs(_evaluated(a, inner.__globals__))):
                     raise SyntaxError('%s, the annotation of %s: "minimal ranks(%s[i])", and no value of the signature is (%s[0],...,%s[d-1])'
                                       % (inner.__qualname__, name, p.sizes, p.sizes, p.sizes))
-            groups = {p.group for _, statement in stated for p in statement.properties + statement.limitations} - {None}
+            groups = {p.group for p in said} - {None}
             if groups and name.startswith('return'):
                 raise SyntaxError('%s, the annotation of %s: "%s=()" is of an argument; a return without the axes is written without the letter'
                                   % (inner.__qualname__, name, min(groups)))

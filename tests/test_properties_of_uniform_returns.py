@@ -64,7 +64,7 @@ class TestTheReturns(unittest.TestCase):
                 for p in statement.properties if isinstance(y, classes) else ():
                     given = arguments.get(p.condition)
                     if p.condition is not None and (bool(flags.get(p.condition)) == p.negated if given is None else
-                                                    not _properties.holds(p.word, given, flags.get('sharing'))):
+                                                    not _properties.holds((p.asked or p).word, given, flags.get('sharing'))):
                         continue
                     self.asked.add((function.__qualname__, p.word))
                     with self.subTest(function=function.__qualname__, word=p.word, x=repr(arguments), **flags):

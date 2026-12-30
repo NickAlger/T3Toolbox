@@ -319,10 +319,11 @@ class UT3Supercores(common.ExplicitEquality):
 
     def reverse(self) -> Annotated[
         'UT3Supercores',
+        Spec(properties='orthogonal(tt[d-1]) if self is orthogonal(tt[0]), orthogonal(tt[0]) if self is orthogonal(tt[d-1])'),
         Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], M[i])'),
         Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',            value='(M[0],...,M[d-1])')
-    ]:  # M[i] = N[d-1-i]; left-orthogonal if self is right-orthogonal, and conversely
+    ]:  # M[i] = N[d-1-i]
         """The modes in the opposite order. Left-orthogonal cores become right-orthogonal ones, and conversely. The masks:
         :py:meth:`UT3Masks.reverse <t3toolbox.uniform.masks.UT3Masks.reverse>`.
         """
@@ -334,11 +335,11 @@ class UT3Supercores(common.ExplicitEquality):
             stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
     ) -> Annotated[
         'UT3Supercores',
-        Spec(properties='orthogonal(tt[0]) if self'),
+        Spec(properties='orthogonal(tt[0]) if self, orthogonal(tt[e-1]) if self is orthogonal(tt[d-1])'),
         Spec(name='tucker_supercore', shape='(e,)+C+(n, N)',    real='(mm[i], M[i])'),
         Spec(name='tt_supercore',     shape='(e,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',            len='e')
-    ]:  # e = stop - start; M[i] = N[start+i]; left-orthogonal too if self is
+    ]:  # e = stop - start; M[i] = N[start+i]
         """The piece of the chain at the modes ``start, ..., stop - 1``, by the rules of a Python slice. A piece without a mode raises ``ValueError``.
 
         Its boundary legs are the bonds that were cut, so on its own it is usually read with both legs ``'open'`` (:doc:`/boundary_legs`). The widths stay. The

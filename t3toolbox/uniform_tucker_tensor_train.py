@@ -287,13 +287,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self'),
+        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, '
+                        'orthogonal(tt[d-1]) if self is orthogonal(tt[0]), orthogonal(tt[0]) if self is orthogonal(tt[d-1])'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(m, M)',    real='(mm[i], M[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(M[0],...,M[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)', value='mq')
-    ]:  # m[i] = n[d-1-i], M[i] = N[d-1-i], q[i] = r[d-i]; left-orthogonal if self is right-orthogonal, and conversely
+    ]:  # m[i] = n[d-1-i], M[i] = N[d-1-i], q[i] = r[d-i]
         """Reverse the mode order."""
         return _from_cores_and_masks(ut3_operations.ut3_reverse(self.supercores), self.shape[::-1], ut3_masking.ut3_reverse_masks(self.masks.data))
 
@@ -303,14 +304,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             stop:   int,  # one past the last site
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='orthogonal(tt[0]) if self, minimal ranks if self, prefix masks if self'),
+        Spec(properties='orthogonal(tt[0]) if self, orthogonal(tt[e-1]) if self is orthogonal(tt[d-1]), '
+                        'minimal ranks if self, prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(e,)+C+(m, M)',    real='(mm[i], M[i])'),
         Spec(name='tt_supercore',           shape='(e,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  len='e'),
         Spec(name='masks.tucker_edge_mask', tags='bool', shape='(e,)+C+(m,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='bool', shape='(e+1,)+C+(q,)', value='mq')
-    ]:  # the sites start..stop-1 and the bonds start..stop, at the same padded widths: M[i] = N[start+i], and so on; left-orthogonal
-        #   if self is
+    ]:  # the sites start..stop-1 and the bonds start..stop, at the same padded widths: M[i] = N[start+i], and so on
         """The piece of this train at the sites ``start, ..., stop - 1``, as on the ragged
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment`. Its boundary legs are the cut
         bonds, so its natural reading is with both legs open (:doc:`/boundary_legs`). A piece with no site

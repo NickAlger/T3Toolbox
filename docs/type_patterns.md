@@ -532,6 +532,18 @@ A property may end in a condition: `gauged if not entrywise` reads the argument 
 `minimal ranks if x` says that the result has the property if the argument `x` has it. An argument that is not a flag counts
 as given when it is not `None`: `tied if sharing`. For "a or b" the word is repeated: `squashed if rtol, squashed if atol`.
 
+Where the property asked of the argument is another one, the return names it, `P if x is Q`: the result has `P` if the argument `x` has `Q`.
+A letter in `orthogonal(tt[...])` is one of the signature's: `d` is the length of the argument, and a piece whose type has `len='e'` is
+left-orthogonal as `orthogonal(tt[e-1])`. So a T3 states of `reverse`, and of `segment`:
+
+```python
+Spec(properties='orthogonal(tt[d-1]) if self is orthogonal(tt[0]), orthogonal(tt[0]) if self is orthogonal(tt[d-1])')
+Spec(properties='orthogonal(tt[0]) if self, orthogonal(tt[e-1]) if self is orthogonal(tt[d-1])')
+```
+
+`P` and `Q` are words of the list, and `Q` one that `x` can have. The form is for returns; on an argument it is refused, since a property there is
+what must hold.
+
 `limitations=` takes the same words, on an argument: what the implementation asks for and the mathematics does not,
 `Spec(limitations='squashed')`. It is checked in the same way, and a search for it lists what could be lifted. A property or a
 limitation may also stand beside the raw data of an object, `Annotated[Tuple[...], Spec(limitations='squashed')]`.

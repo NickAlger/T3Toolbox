@@ -81,7 +81,7 @@ class TestWhatTheReturnsState(unittest.TestCase):
                     condition = values.get(p.condition)
                     if p.condition is None or p.condition == 'sharing' and condition is not None:
                         pass
-                    elif not isinstance(condition, tuple) or not _properties.holds(p.word, sized(p, on_its_slots(condition, p.condition)), SHARING):
+                    elif not isinstance(condition, tuple) or not _properties.holds((p.asked or p).word, sized(p.asked or p, on_its_slots(condition, p.condition)), SHARING):
                         continue
                     asked += 1
                     with self.subTest(function=function.__name__, word=p.word, kwargs=str(kwargs)[:80]):

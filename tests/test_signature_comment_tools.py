@@ -10,6 +10,7 @@ import io
 import json
 import os
 import tempfile
+import typing
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
@@ -17,6 +18,7 @@ import numpy as np
 
 import _comment_test_mode as mode
 import _signature_comments as reader
+from t3toolbox.backend.base.type_patterns import Spec
 
 
 def read(comment, stack_word='stack'):
@@ -182,6 +184,24 @@ def boundary(
 '''
 
 
+PIECE = '''
+def piece(
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        result,
+) -> Annotated[
+    Tuple[
+        Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='e', elm_shape='C+(m[i], M[i])')],
+        Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='e', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],
+    Spec(properties='%s')
+]:
+    return result
+'''
+
+
 def _wrapped(test, function, body):
     """``body`` wrapped with the comments of ``function`` in TOY, recorded under a module of the test's own."""
     comments = [c for c in reader.read_source('toys/%s.py' % test, TOY) if c.function == function]
@@ -286,6 +306,27 @@ class TestTestMode(unittest.TestCase):
         mode._RECORDS.clear()                                        # not a finding of the suite's own run
         mode._RECORDS.update(before)
         self.assertEqual(mine, {'returns refused'})
+
+    def test_a_property_of_the_return_given_another_of_the_argument(self):
+        '''``P if x is Q``, stated of a function that returns the T3 it is handed: asked for P where ``x`` has Q, and only there.
+        ``y`` has no property.'''
+        import t3toolbox.tucker_tensor_train as t3
+        np.random.seed(0)
+        y = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (2, 2, 3, 2))
+        left = y.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()
+        P, Q = 'orthogonal(tt[e-1])', 'orthogonal(tt[d-1])'                       # left-orthogonal form, of the piece and of x
+        for name, said, x, result, outcome in (
+                ('holds',         P + ' if x is ' + Q,                      left, left.segment(0, 2), {'fit': 1}),
+                ('is_false',      P + ' if x is ' + Q,                      left, y.segment(0, 2),    {'fit': 1, 'returns refused': 1}),
+                ('is_not_asked',  P + ' if x is ' + Q,                      y,    y.segment(0, 2),    {'fit': 1}),
+                ('two_words',     'orthogonal(tt[0]) if x is ' + Q,         left, left.reverse(),     {'fit': 1}),
+                ('two_words_bad', 'orthogonal(tt[0]) if x is ' + Q,         left, left,               {'fit': 1, 'returns refused': 1}),
+                ('wrong_length',  'orthogonal(tt[d-1]) if x is ' + Q,       left, left.segment(0, 2), {'fit': 1, 'returns not checkable': 1})):
+            with self.subTest(name):
+                names = dict(Annotated=typing.Annotated, NDArray=np.ndarray, Sequence=typing.Sequence, Spec=Spec, Tuple=typing.Tuple)
+                exec(PIECE % said, names)
+                mode.wrap(names['piece'], reader.read_source('toys/%s.py' % name, PIECE % said))(x.data, result.data)
+                self.assertEqual(_records(name, 'piece'), outcome)
 
     def test_a_return_that_cannot_be_checked_is_a_finding_where_it_writes_a_sum(self):
         source = ("def unchecked(\n"

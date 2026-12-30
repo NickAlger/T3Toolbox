@@ -1044,10 +1044,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             stop:   int,  # requires stop > start
     ) -> Annotated[
         'TuckerTensorTrain',
-        Spec(properties='minimal ranks if self, orthogonal(tt[0]) if self'),
+        Spec(properties='minimal ranks if self, orthogonal(tt[0]) if self, orthogonal(tt[e-1]) if self is orthogonal(tt[d-1])'),
         Spec(name='tucker_cores', len='e', elm_shape='C+(m[i], M[i])'),
         Spec(name='tt_cores',     len='e', elm_shape='C+(q[i], m[i], q[i+1])')
-    ]:  # e = stop - start; M[i] = N[start+i], m[i] = n[start+i], q[i] = r[start+i]; left-orthogonal if self is
+    ]:  # e = stop - start; M[i] = N[start+i], m[i] = n[start+i], q[i] = r[start+i]
         """Extract contiguous segment of this TuckerTensorTrain. Segments must have length at least one.
 
         Parameters
@@ -1178,7 +1178,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'TuckerTensorTrain',
-        Spec(properties='minimal ranks if self, squashed if self'),
+        Spec(properties='minimal ranks if self, squashed if self, '
+                        'orthogonal(tt[d-1]) if self is orthogonal(tt[0]), orthogonal(tt[0]) if self is orthogonal(tt[d-1])'),
         Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], M[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
     ]:  # M[i] = N[d-1-i], m[i] = n[d-1-i], q[i] = r[d-i]

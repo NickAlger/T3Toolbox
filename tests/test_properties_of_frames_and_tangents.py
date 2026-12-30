@@ -39,7 +39,7 @@ class TestTheReturns(unittest.TestCase):
                 if p.condition == 'sharing':
                     asked_for = sharing is not None
                 else:
-                    asked_for = p.condition is None or _properties.holds(p.word, arguments[p.condition])
+                    asked_for = p.condition is None or _properties.holds((p.asked or p).word, arguments[p.condition])
                 if asked_for:
                     asked += 1
                     with self.subTest(function=function.__qualname__, word=p.word):

@@ -402,10 +402,13 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
             ],
-    ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(nD[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(rG[i], nD[i], rG[i+1])')],
-    ]:  # orthogonal(tt[d-1]) at an orthonormal frame; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    ) -> Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(rG[i], nD[i], rG[i+1])')],
+        ],
+        Spec(properties='orthogonal(tt[d-1]) if frame is orthonormal frame')
+    ]:  # rG[i] = rL[i] for i < d, rG[d] = rR[d]
         """The point's cores ``(D, (L[0], ..., L[d-2], Hc[d-1]))``
         (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`). What a base point *is* belongs to the
         geometry, so consumers (the regularizer, diagnostics) ask for the point rather than indexing the tuples. A

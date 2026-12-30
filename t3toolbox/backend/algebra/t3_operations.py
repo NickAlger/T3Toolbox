@@ -265,8 +265,8 @@ def t3_segment(
         Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='e', elm_shape='C+(m[i], M[i])')],
         Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='e', elm_shape='C+(q[i], m[i], q[i+1])')],
     ],
-    Spec(properties='minimal ranks if data, orthogonal(tt[0]) if data')
-]:  # e = stop - start; M[i] = N[start+i], m[i] = n[start+i], q[i] = r[start+i]; left-orthogonal if data is
+    Spec(properties='minimal ranks if data, orthogonal(tt[0]) if data, orthogonal(tt[e-1]) if data is orthogonal(tt[d-1])')
+]:  # e = stop - start; M[i] = N[start+i], m[i] = n[start+i], q[i] = r[start+i]
     """Contiguous mode-segment of a T3: slice both core families over modes ``start:stop``.
 
     ``start``/``stop`` follow Python slice semantics (``None`` -> the ends; negatives wrap), with a

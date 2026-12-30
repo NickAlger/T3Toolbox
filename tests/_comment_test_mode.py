@@ -296,6 +296,10 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
 
         def has(p, x, comment):
             word = p.word
+            index = set(re.findall(r'[a-z]\w*', word[word.index('['):])) - set(values) if word.startswith('orthogonal(') else ()
+            sizes = {name for pattern in (comment.patterns if comment else ()) for name, kind in pattern.names if kind == 'size'}
+            if sizes and not sizes.issuperset(index):                      # orthogonal(tt[d-1]) of a piece whose length is e
+                raise LookupError('%s: the type of this object has no length %s' % (word, ', '.join(sorted(index - sizes))))
             x = _properties.taken_apart(x, comment.patterns if comment else (), call)
             if p.sizes is not None:                  # masks, with the mode sizes named beside the word
                 x = _properties.masks_at_shape(x, _properties.shape_named(p.sizes, call))
@@ -340,15 +344,17 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                         _record(spec, 'returns refused', '%s: %s is not at the frame %s' % (spec.who, target, statement.frame), None)
                 for p in statement.properties:
                     given = flags.get(p.condition)
-                    if not p.negated and (hasattr(given, 'data') or hasattr(given, 'supercores') or hasattr(given, 'coordinates') or hasattr(given, 'frame')
+                    if p.asked is not None and given is None:
+                        continue
+                    if p.asked is not None or not p.negated and (hasattr(given, 'data') or hasattr(given, 'supercores') or hasattr(given, 'coordinates') or hasattr(given, 'frame')
                                           or isinstance(given, tuple) and p.condition != 'sharing'):   # it has it if the argument has
-                        if not has(p, given, spec.inputs.get(p.condition)):
+                        if not has(p.asked or p, given, spec.inputs.get(p.condition)):
                             continue
                     elif not is_asked_for(p, flags, spec.who, target):
                         continue
                     if not has(p, y, next((c for c in spec.returns if c.target == '->' + target[6:]), None)):
                         _record(spec, 'returns refused', '%s: %s does not have what its type states: %s'
-                                % (spec.who, target, p.word), None)
+                                % (spec.who, target, p.word if p.asked is None else '%s if %s is %s' % (p.word, p.condition, p.asked.word)), None)
     except Exception as e:                           # noqa: BLE001 (the tool never raises)
         _record(spec, 'returns not checkable', 'the tool cannot ask a stated property: %s: %s' % (type(e).__name__, e), None)
     finally:

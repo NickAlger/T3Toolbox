@@ -455,8 +455,8 @@ def ut3_segment(
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(e,)+C+(n, N)')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(e,)+C+(r, n, r)')],
     ],
-    Spec(properties='orthogonal(tt[0]) if cores')
-]:  # e = stop - start; left-orthogonal if cores is
+    Spec(properties='orthogonal(tt[0]) if cores, orthogonal(tt[e-1]) if cores is orthogonal(tt[d-1])')
+]:  # e = stop - start
     """The piece of a uniform T3 at the sites ``start, ..., stop - 1``: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_segment`. A piece with no site raises ``ValueError``.
 
@@ -516,10 +516,13 @@ def ut3_reverse(
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
         ],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-]:  # left-orthogonal if cores is right-orthogonal, and conversely
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
+    ],
+    Spec(properties='orthogonal(tt[d-1]) if cores is orthogonal(tt[0]), orthogonal(tt[0]) if cores is orthogonal(tt[d-1])')
+]:
     """Reverse the mode order: the sites in the other order, each TT core with its two bonds exchanged. The mode sizes are then ``shape[::-1]``.
     The masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks`."""
     match_types(ut3_reverse, locals())

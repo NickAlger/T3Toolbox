@@ -45,7 +45,7 @@ class TestWhatTheReturnsState(unittest.TestCase):
                 if p.condition == 'sharing':
                     if sharing is None:
                         continue
-                elif p.condition is not None and not _properties.holds(p.word, condition, sharing):
+                elif p.condition is not None and not _properties.holds((p.asked or p).word, condition, sharing):
                     continue
                 asked += 1
                 with self.subTest(method=method.__name__, word=p.word, kwargs=str(kwargs)[:80]):
