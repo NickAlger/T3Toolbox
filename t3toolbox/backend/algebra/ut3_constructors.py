@@ -148,7 +148,7 @@ def ut3_zeros(
         Spec(properties='prefix masks')
     ],
 ]:
-    """Uniform Tucker tensor train of zeros. ``tucker_ranks``/``tt_ranks`` are one number per edge, or an array
+    """The zero tensor as a uniform Tucker tensor train, with every core zero. ``tucker_ranks``/``tt_ranks`` are one number per edge, or an array
     ``(d,)+C`` / ``(d+1,)+C``, in which they may vary per stack element."""
     match_types(ut3_zeros, locals(), who=who)
     d = len(shape)

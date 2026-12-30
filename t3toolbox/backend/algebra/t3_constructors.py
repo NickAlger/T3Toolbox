@@ -27,7 +27,7 @@ def t3_zeros(
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
 ]:
-    """Construct a Tucker tensor train of zeros.
+    """The zero tensor as a Tucker tensor train, with every core zero.
     """
     s = match_types(t3_zeros, locals())
     d, C, N, n, r = s['d'], s['C'], s['N'], s['n'], s['r']

@@ -88,12 +88,13 @@ def real_entries(x, masks):
 
 class TestZeros(unittest.TestCase):
     def test_definition(self):
-        """The zero tensor, at the ranks given, in each form of them."""
+        """The zero tensor, at the ranks given, in each form of them, with every core zero."""
         for name, (shape, tucker_ranks, tt_ranks, stack) in RANKS.items():
             with self.subTest(name):
                 x, masks = ut3.zeros(shape, tucker_ranks, tt_ranks, stack)
                 assert_sizes(x, masks, shape, tucker_ranks, tt_ranks, stack)
                 assert_zero(x, masks)
+                self.assertFalse(any(A.any() for A in real_entries(x, masks)))
 
     def test_ranks_not_given_are_one(self):
         """Both, or either one beside the other."""

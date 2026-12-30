@@ -545,8 +545,11 @@ def zeros(
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:       bool = False,                                                                # the supercores' type
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='prefix masks')]]:
-    """The zero tensor at the given ranks. The forms of the ranks, and the padded widths, are those of :py:func:`randn`; ``None`` is rank 1 on every edge.
-    ``use_jax`` makes the supercores jax arrays.
+    """The zero tensor at the given ranks, with every core zero. The forms of the ranks, and the padded widths, are those of :py:func:`randn`; ``None`` is rank 1
+    on every edge. ``use_jax`` makes the supercores jax arrays.
+
+    In the core space this point is stationary for every objective, since the derivative with respect to one core contains the others: a fit with
+    ``COREWISE`` does not leave it. The manifold geometries work from the frame at the zero tensor, and do.
     """
     match_types(zeros, locals())
     cores, masks = ut3_constructors.ut3_zeros(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax, who='ut3.zeros')

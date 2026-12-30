@@ -1508,7 +1508,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:       bool = False,
     ) -> 'TuckerTensorTrain':
-        """Construct a Tucker tensor train of zeros.
+        """The zero tensor at the given ranks, with every core zero.
+
+        In the core space this point is stationary for every objective, since the derivative with respect to one core contains the
+        others: a fit with ``COREWISE`` does not leave it. The manifold geometries work from the frame at the zero tensor, and do.
 
         Parameters
         ----------
