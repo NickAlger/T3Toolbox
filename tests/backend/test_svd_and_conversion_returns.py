@@ -149,9 +149,9 @@ class TestTheTruncationMasks(unittest.TestCase):
         x = uniform_t3(next(ragged(False)))
         cores = ut3_masking.ut3_apply_masks(x[:2], x[2], x[3])
         with self.assertRaisesRegex(ValueError, 'padded width n'):
-            ut3_svd.ut3svd_supercores(cores, (np.ones((3, 1), bool), np.ones((4, 4), bool)))
+            ut3_svd._ut3svd_supercores(cores, (np.ones((3, 1), bool), np.ones((4, 4), bool)))
         with self.assertRaisesRegex(ValueError, 'padded width r'):
-            ut3_svd.ut3svd_supercores(cores, (np.ones((3, 4), bool), np.ones((4, 1), bool)))
+            ut3_svd._ut3svd_supercores(cores, (np.ones((3, 4), bool), np.ones((4, 1), bool)))
 
 
 if __name__ == '__main__':

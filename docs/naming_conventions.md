@@ -203,7 +203,7 @@ the idiomatic term in manifold optimization for exactly this kind of possibly-re
   from prefix-position rules.
 - **Chain helpers keep descriptive names**: `tt_zipper_left_to_right`,
   `tucker_change_core_shapes`, and the uniform supercore-pair workers
-  (`up_orthogonalize_tt_supercores`, `ut3svd_supercores`) — the name states the operand
+  (`down_orthogonalize_tucker_supercores`, `up_orthogonalize_tt_supercores`) — the name states the operand
   better than a bare family prefix would.
 - **Fitting/optimization is role-named**: `uniform_minimal` and `pack_batch` are fitting infrastructure, not family data ops; the
   packers and the form reader are `backend.sampling.packing`'s.

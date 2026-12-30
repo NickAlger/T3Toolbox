@@ -253,7 +253,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   float64 are now checked at `1e-9`.
 - **The zero tensor rounded with `rtol > 0` has rank 1.** It kept all its ranks.
 - **`corewise_add`, `corewise_sub`, `corewise_dot` and `corewise_stack_dot` refuse leaves of different shapes**, which numpy repeated.
-- **`ut3_svd.ut3svd_supercores` has no `squash_tails_first`**: it keeps the boundary legs open. Squash them first to close them.
+- **`ut3_svd.ut3svd_supercores` is private**: use `ut3svd`, which takes the masks and the rank caps and gives everything the sweep computes. It keeps the boundary legs open;
+  `squash_tails_first` is gone, so squash them first to close them.
 - **The engine refuses a uniform frame whose stores and masks have different padded widths.** A width of 1 was repeated and gave wrong numbers.
 - **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, and masks for a rank above the padded width
   are refused, where they were cut.

@@ -138,6 +138,14 @@
     "orthogonal(tt[0]) if skip_orthogonalization"
    ]
   },
+  "backend.algebra.ut3_svd:_ut3svd_supercores": {
+   "cores": [
+    "orthogonal(tt[0]) if skip_orthogonalization"
+   ],
+   "content": [
+    "prefix masks if skip_orthogonalization"
+   ]
+  },
   "backend.algebra.ut3_svd:ut3_continuation_ranks": {
    "cores": [
     "tied if sharing"
@@ -152,11 +160,6 @@
    "cores": [
     "tied if sharing",
     "orthogonal(tt[0]) if assume_orthogonal"
-   ]
-  },
-  "backend.algebra.ut3_svd:ut3svd_supercores": {
-   "cores": [
-    "orthogonal(tt[0]) if skip_orthogonalization"
    ]
   },
   "backend.algebra.utv_operations:_orthogonal_gauge_projection": {

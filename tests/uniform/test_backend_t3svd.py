@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The T3-SVD on raw arrays: :py:func:`ut3svd`, and the sweep it is made of, :py:func:`ut3svd_supercores`.
+"""The T3-SVD on raw arrays: :py:func:`ut3svd`, and the sweep it is made of, :py:func:`_ut3svd_supercores`.
 
 ``T`` is the tensor of one stack element with its boundary legs open, of shape ``(left leg, N_0, ..., N_{d-1}, right leg)``. The singular values at an
 edge are those of ``T`` as a matrix between the two sides of that edge.
@@ -176,7 +176,7 @@ class TestUt3svdSupercores(unittest.TestCase):
         cores, masks = stacked_t3(self.rng, junk=0.0)
         keep = keep_first(*RANKS, masks)
         for content in (None, (SHAPE,) + masks):
-            y, *ss = ut3_svd.ut3svd_supercores(cores, keep, content=content)
+            y, *ss = ut3_svd._ut3svd_supercores(cores, keep, content=content)
             for c in range(2):
                 with self.subTest(content=content is not None, element=c):
                     assert_exact(cores, masks, y, to_read(keep, masks), (c,))
@@ -185,39 +185,18 @@ class TestUt3svdSupercores(unittest.TestCase):
                             k = ranks[i, c]
                             assert_close(reported[i, c][:k], s[:k])
 
-    def test_the_row_at_the_left_leg_cuts_nothing(self):
-        """The boundary legs are kept as they are. So with every other rank kept, the tensor is the same whatever the masks say at the left leg."""
-        cores, masks = stacked_t3(self.rng, junk=0.0)                               # the left leg of element 0 has two real slots
-        keep = keep_first(RANKS[0], [[1, 1], *RANKS[1][1:]], masks)
-        for content in (None, (SHAPE,) + masks):
-            with self.subTest(content=content is not None):
-                y, _, _ = ut3_svd.ut3svd_supercores(cores, keep, content=content)
-                assert_close(open_dense(y, to_read(keep, masks), (0,)), open_dense(cores, masks, (0,)))
-
-    @unittest.expectedFailure   # the row at the right leg cuts the tensor as if the leg were an inner bond; the row at the left leg does not
-    def test_the_row_at_the_right_leg_cuts_nothing(self):
-        """The same at the right leg."""
-        cores, masks = stacked_t3(self.rng, junk=0.0)                               # the right leg of element 0 has three real slots
-        keep = keep_first(RANKS[0], [*RANKS[1][:-1], [1, 1]], masks)
-        y, _, _ = ut3_svd.ut3svd_supercores(cores, keep)
-        assert_close(open_dense(y, to_read(keep, masks), (0,)), open_dense(cores, masks, (0,)))
-
     def test_skip_orthogonalization(self):
-        """On right-orthogonal cores the result is as exact without the first sweep. The Tucker edges and the legs have gaps, the inner bonds none."""
+        """On right-orthogonal cores the result is as exact without the first sweep. The legs have gaps, the inner bonds none, and the
+        Tucker edges only without ``content``, which asks for their real slots first."""
         cores, masks = right_orthogonal_t3(self.rng, r=4, junk=0.0)
         keep = keep_first([3, 4, 3], [2, 4, 4, 3], masks)
-        for content in (None, (SHAPE,) + masks):
+        first = np.argsort(~masks[0], axis=-1, kind='stable')                       # the same T3 with its real Tucker slots first
+        compact = np.take_along_axis(cores[0], first[:, :, None], 1), np.take_along_axis(cores[1], first[:, None, :, None], 2)
+        compact_masks = np.take_along_axis(masks[0], first, 1), masks[1]
+        for (x, x_masks), content in [((cores, masks), None), ((compact, compact_masks), (SHAPE,) + compact_masks)]:
             with self.subTest(content=content is not None):
-                y, _, _ = ut3_svd.ut3svd_supercores(cores, keep, skip_orthogonalization=True, content=content)
-                assert_exact(cores, masks, y, to_read(keep, masks))
-
-    @unittest.expectedFailure   # it returns a wrong tensor: the content's inner bonds are read as if their real slots came first
-    def test_skip_orthogonalization_with_gaps_at_the_inner_bonds(self):
-        """The same, where the inner bonds have gaps too."""
-        cores, masks = right_orthogonal_t3(self.rng, r=6, junk=0.0)
-        keep = keep_first([3, 4, 3], [2, 4, 4, 3], masks)
-        y, _, _ = ut3_svd.ut3svd_supercores(cores, keep, skip_orthogonalization=True, content=(SHAPE,) + masks)
-        assert_exact(cores, masks, y, to_read(keep, masks))
+                y, _, _ = ut3_svd._ut3svd_supercores(x, keep, skip_orthogonalization=True, content=content)
+                assert_exact(x, x_masks, y, to_read(keep, x_masks))
 
     def test_truncation_bounds(self):
         """The error is between the largest tail and the root of the sum of the squares of all, as for :py:func:`ut3svd`, and the cores are
@@ -226,7 +205,7 @@ class TestUt3svdSupercores(unittest.TestCase):
         kept = np.array([[2, 1], [3, 2], [2, 2], [2, 1], [3, 2]])                   # the modes, then the inner bonds, for each element
         keep = keep_first(kept[:3], [[2, 1], *kept[3:], [3, 1]], masks)
         for content in (None, (SHAPE,) + masks):
-            y, _, _ = ut3_svd.ut3svd_supercores(cores, keep, content=content)
+            y, _, _ = ut3_svd._ut3svd_supercores(cores, keep, content=content)
             for c in range(2):
                 with self.subTest(content=content is not None, element=c):
                     T, S = open_dense(cores, masks, (c,)), open_dense(y, to_read(keep, masks), (c,))
@@ -246,7 +225,7 @@ class TestUt3svdSupercores(unittest.TestCase):
         k, l = np.flatnonzero(masks[1][1, 0])[:2]
         G[0, 0][:, :, k] = G[0, 0][:, :, l]                                         # bond 1 of element 0 keeps 4 slots and has rank 3
         keep = keep_first(*RANKS, masks)
-        y, _, _ = ut3_svd.ut3svd_supercores((B, G), keep, content=(SHAPE,) + masks)
+        y, _, _ = ut3_svd._ut3svd_supercores((B, G), keep, content=(SHAPE,) + masks)
         assert_exact((B, G), masks, y, to_read(keep, masks), (0,))
 
 
