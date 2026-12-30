@@ -134,6 +134,17 @@ class TestEachPair(SaveLoadCase):
                     with self.subTest(saved=saved, load=pair), self.assertRaises(ValueError):
                         load(self.file)
 
+    def test_load_refuses_a_file_that_names_no_kind(self):
+        """Each pair's own file, without the record of its kind; and a file that the library did not write."""
+        for pair, (save, load, draw) in PAIRS.items():
+            save(self.file, *draw(self.rng, (4, 5, 6), (), ()))
+            with np.load(self.file) as saved:
+                without_kind = {name: saved[name] for name in saved.files if name != 'kind'}
+            for name, arrays in [('no kind', without_kind), ('not of the library', dict(weights=np.ones((2, 3))))]:
+                np.savez(self.file, **arrays)
+                with self.subTest(name, pair=pair), self.assertRaisesRegex(ValueError, 'load'):
+                    load(self.file)
+
     def test_save_refuses_parts_that_do_not_fit(self):
         """Each array and each mask in turn has a mode too few, or a stack element too few, and each mask a slot too few; and there is a mode size too few."""
         for pair, (save, _, draw) in PAIRS.items():
@@ -165,15 +176,16 @@ class TestUfvSaveAndLoad(SaveLoadCase):
                 assert_same(self, ufv_load(self.file), arguments)
 
     def test_kind(self):
-        """A file is refused where it records one kind and another is asked for. Otherwise it is read."""
+        """Where a kind is asked for, a file that records another or none is refused. Where none is asked for, it is read."""
         arguments = frame(self.rng, (4, 5, 6), (), ())
-        for recorded, asked in [('A', 'A'), ('A', None), (None, 'A')]:
+        for recorded, asked in [('A', 'A'), ('A', None), (None, None)]:
             with self.subTest(recorded=recorded, asked=asked):
                 ufv_save(self.file, *arguments, kind=recorded)
                 assert_same(self, ufv_load(self.file, kind=asked), arguments)
-        ufv_save(self.file, *arguments, kind='A')
-        with self.assertRaises(ValueError):
-            ufv_load(self.file, kind='B')
+        for recorded in ('A', None):
+            ufv_save(self.file, *arguments, kind=recorded)
+            with self.subTest(recorded=recorded, asked='B'), self.assertRaises(ValueError):
+                ufv_load(self.file, kind='B')
 
 
 if __name__ == '__main__':

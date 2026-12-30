@@ -14,6 +14,7 @@ rebuilt-but-identical mask holder on the same jit cache key.
 ``readonly_mask_copies``, ``require_pads_cover`` and ``require_nonnegative`` are internal to the library.
 """
 import os
+import re
 import numpy as np
 import warnings
 from types import ModuleType
@@ -567,9 +568,19 @@ def save_core_families(
     np.savez(file, **arrays)
 
 
+def _name_as_saved(
+        file: Union[str, os.PathLike, BinaryIO],
+) -> Union[str, BinaryIO]:
+    """The file that ``np.savez(file)`` writes: a name gets ``.npz`` added unless it ends in it. An open file is itself."""
+    if not isinstance(file, (str, os.PathLike)):
+        return file
+    name = os.fspath(file)
+    return name if name.endswith('.npz') else name + '.npz'
+
+
 def load_core_families(
         file:  Union[str, os.PathLike, BinaryIO],  # path or open file object to read the .npz from
-        kind:  Optional[str] = None,               # the name the file must record, if it records one
+        kind:  Optional[str] = None,               # the name the file must record; None: whatever it records, or nothing
 ) -> Tuple[
     Tuple[np.ndarray, ...],  # one core-family per element
     ...,
@@ -577,19 +588,21 @@ def load_core_families(
     """Inverse of :py:func:`save_core_families`: load a ``.npz`` file into a tuple of core-families.
 
     The number of families is inferred from the highest ``'f{fi}_...'`` key; each family is returned
-    as a tuple of arrays ordered by core index. With ``kind``, a file that records another kind raises
-    ``ValueError`` (a file that records none is read as it is). A file name is read with ``.npz`` added when there is
-    no file of the bare name, so the name given to ``save`` loads.
+    as a tuple of arrays ordered by core index. With ``kind``, a file that records another kind, or none, raises
+    ``ValueError``. So does a ``.npz`` file that the library did not write. A file name gets ``.npz`` added unless it
+    ends in it, as in ``save``, so the name given to ``save`` loads.
     """
-    if isinstance(file, (str, os.PathLike)) and not os.path.exists(file):
-        file = os.fspath(file) if os.fspath(file).endswith('.npz') else os.fspath(file) + '.npz'
-    npz = np.load(file)
-    if kind is not None and 'kind' in npz.files and str(npz['kind']) != kind:
+    npz = np.load(_name_as_saved(file))
+    keys = [k for k in npz.files if k != 'kind']
+    if not keys or not all(re.fullmatch(r'f\d+_\d+', k) for k in keys):
+        raise ValueError('load_core_families: the file is not one that the library wrote; its arrays are named %s' % keys)
+    if kind is not None and 'kind' not in npz.files:
+        raise ValueError('load_core_families: the file does not say what it holds, and a saved %s is asked for: its kind of object is not recorded' % kind)
+    if kind is not None and str(npz['kind']) != kind:
         found = str(npz['kind'])
         then = ', then convert it with from_t3' if (found, kind) == ('TuckerTensorTrain', 'UniformTuckerTensorTrain') else ''
         wanted = 'uniform T3' if kind == 'UniformTuckerTensorTrain' else kind
         raise ValueError('the file holds a saved %s, not a %s; load it with %s.load%s' % (found, wanted, found, then))
-    keys = [k for k in npz.files if k != 'kind']
     num_families = 1 + max(int(k.split('_', 1)[0][1:]) for k in keys)
     def fam(fi):
         ks = sorted((k for k in keys if k.startswith('f%d_' % fi)),
@@ -603,9 +616,7 @@ def saved_kind(
 ) -> Optional[str]:  # the name recorded in the file; None if there is none
     """What a file of :py:func:`save_core_families` says it holds."""
     if isinstance(file, (str, os.PathLike)):
-        if not os.path.exists(file) and not os.fspath(file).endswith('.npz'):
-            file = os.fspath(file) + '.npz'
-        with np.load(file) as npz:
+        with np.load(_name_as_saved(file)) as npz:
             return str(npz['kind']) if 'kind' in npz.files else None
     at = file.tell()
     npz = np.load(file)

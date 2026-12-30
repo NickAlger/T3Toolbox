@@ -1003,9 +1003,10 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     self.assertTrue(np.array_equal(cls.load(given).to_dense(), obj.to_dense()))
                 with self.assertRaisesRegex(ValueError, 'the file holds a saved ' + cls.__name__):
                     other.load(name)
-            with open(os.path.join(folder, 'no_extension'), 'wb') as f:  # an open file keeps its bare name
+            with open(os.path.join(folder, 'no_extension'), 'wb') as f:  # an open file keeps its bare name, and is read as an open file
                 x.save(f)
-            loaded = t3.TuckerTensorTrain.load(os.path.join(folder, 'no_extension'))
+            with open(os.path.join(folder, 'no_extension'), 'rb') as f:
+                loaded = t3.TuckerTensorTrain.load(f)
             self.assertTrue(np.array_equal(loaded.to_dense(), x.to_dense()))
             with self.assertRaises(FileNotFoundError):
                 t3.TuckerTensorTrain.load(os.path.join(folder, 'absent'))

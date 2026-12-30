@@ -241,7 +241,8 @@ def ut3_load(
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
     ],
 ]:  # cores, shape, masks
-    """Load a uniform Tucker tensor train from a ``.npz`` file written by :py:func:`ut3_save`.
+    """Load a uniform Tucker tensor train from a ``.npz`` file written by :py:func:`ut3_save`. A file that records another
+    kind of object, or none, raises ``ValueError``.
 
     The supercores follow ``use_jax``; the masks stay **numpy (host) bool** regardless -- a jax mask is a
     tracer under jit and breaks the layer (``docs/contributor/uniform_pytree_composition.md``). ``np.load`` returns

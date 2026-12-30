@@ -398,11 +398,11 @@ def ufv_save(
 def ufv_load(
         file:     Union[str, 'os.PathLike', BinaryIO],  # path or open file object to read the .npz from
         use_jax:  bool = False,                         # the supercores' type; masks always come back numpy bool
-        kind:     Optional[str] = None,                 # the class name the file must record, if it records one
+        kind:     Optional[str] = None,                 # the class name the file must record; None: whatever it records, or nothing
 ) -> Tuple[Tuple[NDArray, ...], Tuple[int, ...], Tuple[NDArray, ...]]:  # supercores, shape, frame_masks
     """The supercores, the mode sizes and the masks that :py:func:`ufv_save` saved. The supercores follow ``use_jax``; the
     masks always come back **numpy (host) bool** (a jax mask is a tracer under jit). With ``kind``, a file that records
-    another kind raises ``ValueError``."""
+    another kind, or none, raises ``ValueError``."""
     supercores, masks, (shape,) = load_core_families(file, kind=kind)
     supercores = tuple(to_jax(A) for A in supercores) if use_jax else tuple(supercores)
     return supercores, tuple(int(N) for N in shape), tuple(np.asarray(m, dtype=bool) for m in masks)

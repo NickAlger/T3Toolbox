@@ -653,7 +653,8 @@ True
 
 [`save_core_families`](#t3toolbox.backend.base.common.save_core_families) saves any tuple of tuples of
 arrays, and [`load_core_families`](#t3toolbox.backend.base.common.load_core_families) returns it as
-tuples, which for a T3 is exactly its raw data. The file is the one the frontend `save` writes.
+tuples, which for a T3 is exactly its raw data. With `kind='TuckerTensorTrain'` the file is the one the frontend
+`save` writes; without it no class loads the file, only `load_core_families` does.
 [`corewise_equal`](#t3toolbox.backend.base.corewise.corewise_equal) compares raw data exactly, ragged or uniform:
 
 ```python

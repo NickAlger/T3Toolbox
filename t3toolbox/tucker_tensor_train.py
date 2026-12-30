@@ -1930,9 +1930,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ----------
         file:  str or file
             Either the filename (string) or an open file (file-like object)
-            where the data will be saved. If file is a string or a Path, the
-            ``.npz`` extension will be appended to the filename if it is not
-            already there.
+            to read. If file is a string or a Path, the ``.npz`` extension will
+            be appended to the filename if it is not already there, as in
+            :py:meth:`save`.
         use_jax: bool, optional
             If True, TuckerTensorTrain cores are jax arrays. If False, they are numpy arrays.
             Default (``use_jax=False``): use numpy arrays.
@@ -1947,7 +1947,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         RuntimeError
             Error raised if the Tucker tensor train fails to load.
         ValueError
-            Error raised if the Tucker tensor train fails is inconsistent.
+            Error raised if the Tucker tensor train is inconsistent, or if the file
+            records another kind of object, or none.
 
         See Also
         --------

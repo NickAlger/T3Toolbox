@@ -102,6 +102,34 @@ class TestSaving(unittest.TestCase):
         t3t.save(self.file[:-4], x)
         self.assert_same(x, t3t.load(self.file[:-4]))
 
+    def test_a_name_that_something_else_has(self):
+        """A name without .npz loads what was saved under it, beside a folder and beside an older saved file of that very name."""
+        older = t3t.TuckerTensorTrain(*(cores[:1] for cores in ragged_objects()[0].data))
+        for x in ragged_objects():
+            for beside in ('a folder', 'an older file'):
+                with self.subTest(type(x).__name__, beside=beside), tempfile.TemporaryDirectory() as folder:
+                    name = os.path.join(folder, 'run')
+                    if beside == 'a folder':
+                        os.mkdir(name)
+                    else:
+                        with open(name, 'wb') as f:
+                            older.save(f)
+                    x.save(name)
+                    self.assert_same(x, type(x).load(name))
+                    self.assert_same(x, t3t.load(name))
+
+    def test_files_that_name_no_kind(self):
+        """The arrays of an object without the record of what they are, and a file that the library did not write: neither is loaded."""
+        for x in ragged_objects():
+            x.save(self.file)
+            with np.load(self.file) as saved:
+                without_kind = {name: saved[name] for name in saved.files if name != 'kind'}
+            for name, content in (('no kind', without_kind), ('not of the library', dict(weights=np.ones((2, 3))))):
+                np.savez(self.file, **content)
+                for load in (type(x).load, t3t.load):
+                    with self.subTest(name, x=type(x).__name__, by=load.__module__), self.assertRaisesRegex(ValueError, 'load'):
+                        load(self.file)
+
     @unittest.skipUnless(common.jax_available, 'jax not available')
     def test_to_jax(self):
         t3t.save(self.file, ragged_objects()[2])

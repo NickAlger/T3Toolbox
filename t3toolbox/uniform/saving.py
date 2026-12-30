@@ -53,7 +53,8 @@ def save(
         ],
         masks: Union[UT3Masks, UT3FrameMasks, None],  # those that x is read through; required; None: every slot is real
 ) -> None:
-    """Save a uniform object of any kind and its masks to one ``.npz`` file, which :py:func:`load` reads. What stands at a frame is saved with the frame.
+    """Save a uniform object of any kind and its masks to one ``.npz`` file, which :py:func:`load` reads. A name gets ``.npz`` added unless it ends in it.
+    What stands at a frame is saved with the frame.
 
     A vector or covector of the core space needs its masks, not ``None``: they are those of its point.
 
@@ -143,10 +144,11 @@ def load(
     masks are numpy arrays either way.
 
     It also reads the files of the uniform classes that hold their masks, such as ``UniformTuckerTensorTrain.save``. A file of a ragged object raises ``ValueError``:
-    :py:func:`t3toolbox.load <t3toolbox.saving.load>` reads both."""
+    :py:func:`t3toolbox.load <t3toolbox.saving.load>` reads both. A file that does not say what it holds, from an early version of the library or not written by it,
+    raises ``ValueError`` too. A name gets ``.npz`` added unless it ends in it, as in :py:func:`save`."""
     kind = common.saved_kind(file)
     if kind is None:
-        kind = 'UniformTuckerTensorTrain'                                       # old files say nothing; its loader refuses what does not fit
+        raise ValueError('ut3.load: the file does not say what it holds: no kind of object is recorded, so it is not one that save writes')
     if kind not in _LOADERS:
         then = ', then convert it with from_t3' if kind == 'TuckerTensorTrain' else ''
         raise ValueError('ut3.load: the file holds a saved %s, which is not a uniform object; load it with t3toolbox.load, or %s.load%s' % (kind, kind, then))

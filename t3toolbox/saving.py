@@ -22,8 +22,8 @@ def save(
         x:       Any,                                # a T3, a frame, a base point, a vector or a covector, ragged or uniform
         *masks:  Any,                                # of a uniform object, its masks: save(file, x, masks); None: every slot is real
 ) -> None:
-    """Save an object of the library to a ``.npz`` file, which :py:func:`load` reads. A uniform object of :py:mod:`t3toolbox.uniform` is given with its masks,
-    ``save(file, x, masks)``. What stands at a frame is saved with the frame.
+    """Save an object of the library to a ``.npz`` file, which :py:func:`load` reads. A name gets ``.npz`` added unless it ends in it.
+    A uniform object of :py:mod:`t3toolbox.uniform` is given with its masks, ``save(file, x, masks)``. What stands at a frame is saved with the frame.
 
     The ragged classes have a method ``save`` that writes the same file.
 
@@ -69,11 +69,13 @@ def load(
     """The object that :py:func:`save`, or the ``save`` of a class, wrote to a file; the file says what kind it is. A uniform object comes back as the pair of itself and its masks,
     as the classes of :py:mod:`t3toolbox.uniform`, also from a file of a class that holds its masks.
 
-    A file that does not say what it holds, from an early version of the library, raises ``ValueError``: load it with the class it was saved by."""
+    A name gets ``.npz`` added unless it ends in it, as in :py:func:`save`. A file that does not say what it holds raises ``ValueError``: one from an early version of the
+    library, or one that the library did not write."""
     kind = common.saved_kind(file)
     if kind in _RAGGED:
         return _RAGGED[kind].load(file, use_jax=use_jax)
     if kind in uniform_saving._LOADERS:
         return uniform_saving.load(file, use_jax=use_jax)
-    raise ValueError('load: the file %s. Load it with the load of the class that saved it, such as TuckerTensorTrain.load' % (
-        'does not say what it holds' if kind is None else 'holds a saved %s, which this version does not know' % kind))
+    raise ValueError('load: the file %s' % (
+        'does not say what it holds: no kind of object is recorded, so it is not one that save writes' if kind is None else
+        'holds a saved %s, which this version does not know' % kind))

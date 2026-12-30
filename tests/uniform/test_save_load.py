@@ -110,12 +110,19 @@ class TestSaveAndLoad(SaveLoadCase):
             file.seek(6)
             assert_same(self, ut3.load(file), (x, masks))
 
-    @unittest.expectedFailure  # save writes 'run.npz', and load reads the file 'run'. A folder 'run' stops load too, with an error
     def test_name_that_another_file_has(self):
         """A name without .npz loads what was saved under it, and not an older object in a file of that very name."""
         name = os.path.join(self.folder, 'run')
         with open(name, 'wb') as file:
             ut3.save(file, *random_object(self.rng, ut3.UT3Supercores, shape=(4, 5)))
+        x, masks = random_object(self.rng, ut3.UT3Supercores)
+        ut3.save(name, x, masks)
+        assert_same(self, ut3.load(name), (x, masks))
+
+    def test_name_that_a_folder_has(self):
+        """A name without .npz loads what was saved under it, also beside a folder of that very name."""
+        name = os.path.join(self.folder, 'run')
+        os.mkdir(name)
         x, masks = random_object(self.rng, ut3.UT3Supercores)
         ut3.save(name, x, masks)
         assert_same(self, ut3.load(name), (x, masks))
@@ -126,13 +133,6 @@ class TestSaveAndLoad(SaveLoadCase):
             with self.subTest(name):
                 ut3.save(self.file, x, masks)
                 assert_same(self, ut3.load(self.file), (x, masks))
-
-    def test_file_that_names_no_kind(self):
-        """Files from before the kind was recorded hold a T3. This is their layout: the supercores, the masks and the mode sizes."""
-        x, masks = random_object(self.rng, ut3.UT3Supercores)
-        (B, G), (mn, mr) = x.supercores, masks.data
-        np.savez(self.file, f0_0=B, f0_1=G, f1_0=mn, f1_1=mr, f2_0=np.array(x.shape))
-        assert_same(self, ut3.load(self.file), (x, masks))
 
     @unittest.skipUnless(HAS_JAX, 'needs jax')
     def test_use_jax(self):
@@ -190,6 +190,20 @@ class TestLoadRefuses(SaveLoadCase):
         """The error names what the file holds."""
         t3t.TuckerTensorTrain(*ref.real_blocks(*random_object(self.rng, ut3.UT3Supercores))).save(self.file)
         with self.assertRaisesRegex(ValueError, 'TuckerTensorTrain'):
+            ut3.load(self.file)
+
+    def test_file_that_names_no_kind(self):
+        """The arrays of a T3 as ``save`` lays them out (the supercores, the masks and the mode sizes), and no word of what they are."""
+        x, masks = random_object(self.rng, ut3.UT3Supercores)
+        (B, G), (mn, mr) = x.supercores, masks.data
+        np.savez(self.file, f0_0=B, f0_1=G, f1_0=mn, f1_1=mr, f2_0=np.array(x.shape))
+        with self.assertRaisesRegex(ValueError, 'load'):
+            ut3.load(self.file)
+
+    def test_file_that_the_library_did_not_write(self):
+        """Any other ``.npz`` file."""
+        np.savez(self.file, weights=np.ones((2, 3)))
+        with self.assertRaisesRegex(ValueError, 'load'):
             ut3.load(self.file)
 
 

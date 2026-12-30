@@ -49,6 +49,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an
     increase that does not fit raises; it was as wide as the largest increase. An alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths, and a
     uniform `augmented_start` those of `x_old`.
+- **Every `load` reads the file that `save` writes under the same name, and needs the file to record its kind of object.** A name without `.npz` gets it added, always: a file or a folder
+  of the bare name was read first. A file whose name has no ending is loaded by opening it. A file that records no kind of object, from an early version of the library, raises
+  `ValueError`; `load_core_families(file)`, given no `kind`, still returns its arrays, from which the object can be made and saved again. A `.npz` file that the library did not write raises `ValueError` too.
 - **`consistency_residual` of a base point is the plain error `max ||T - x||`**, where it was divided by `max(1, ||x||)`, and `is_consistent(rtol=None, atol=0.0)` asks `error <= atol + rtol * ||x||`.
   So wrong centers are seen however small the point is, also those of a start given to a fit. The backend's `fv_centers_consistency_residual` and `ufv_centers_consistency_residual` return the
   pair `(error, norm)`.
