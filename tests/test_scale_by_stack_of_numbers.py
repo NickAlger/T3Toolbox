@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
-"""Scaling and shifting a stacked T3 by one number, or by one number per stack element.
+"""Scaling and shifting a stacked T3 by one number, or by one number per stack element; and scaling ragged vectors and covectors so.
 
 ``s`` of shape ``()`` acts on every tensor of the stack; ``s`` of shape ``C`` lines up with the stack axes, so tensor
 ``c`` is scaled (or shifted) by ``s[c]``. The expected values are built one stack element at a time from the dense
@@ -14,7 +14,10 @@ import unittest
 import numpy as np
 
 from _masking_caller import dense_of
+import t3toolbox.manifold as t3m
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
@@ -95,6 +98,41 @@ class TestOnePerStackElement(unittest.TestCase):
             np.testing.assert_allclose((x * s).to_dense(), 2.5 * X, rtol=1e-12)
             np.testing.assert_allclose((x + s).to_dense(), X + 2.5, rtol=1e-12)
             np.testing.assert_allclose((ux * s).to_dense(), 2.5 * X, rtol=1e-12)
+
+
+class TestRaggedVectors(unittest.TestCase):
+    """``v * s``, ``s * v`` and ``v / s`` for the four ragged classes of vectors: one number, or one for each vector of the stack ``K + C``."""
+
+    def _vectors(self, K, C):
+        x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, (2, 2, 3, 3), stack_shape=C)
+        v, w = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame, K), t3m.COREWISE.randn(x, K)
+        return v, bvf.T3Cotangent(v.frame, v.coordinates), w, cv.T3CorewiseCotangent(w.coordinates)
+
+    def test_each_vector_by_its_own_number(self):
+        """Every array of vector ``c`` times ``s[c]``; so the tensor of a tangent vector too."""
+        np.random.seed(6)
+        for K, C in [((), ()), ((4,), ()), ((), (2, 3)), ((4,), (2, 3)), ((3,), (3,))]:
+            stack = K + C
+            for v in self._vectors(K, C):
+                for name, s in [('one for each', np.array(np.random.uniform(0.5, 2.0, stack))), ('one', -2.5)]:
+                    each = np.broadcast_to(s, stack)
+                    for op, w, f in [('v * s', v * s, np.multiply), ('s * v', s * v, np.multiply), ('v / s', v / s, np.divide)]:
+                        with self.subTest(name, op=op, K=K, C=C, cls=type(v).__name__):
+                            self.assertIs(type(w), type(v))
+                            for A, B in zip(w.coordinates[0] + w.coordinates[1], v.coordinates[0] + v.coordinates[1]):
+                                np.testing.assert_allclose(A, _per_element(f, B, each), rtol=1e-12)
+                            if isinstance(v, bvf.T3Tangent):
+                                T = _per_element(f, v.to_dense(), each)
+                                np.testing.assert_allclose(w.to_dense(), T, rtol=1e-12, atol=1e-13 * np.max(np.abs(T)))
+
+    def test_refused(self):
+        """Numbers for ``C`` or ``K`` alone, or of a shape that numpy would broadcast."""
+        np.random.seed(7)
+        for v in self._vectors((4,), (3,)):
+            for shape in [(3,), (4,), (4, 1), (1, 3), (1,)]:
+                for call in (lambda s: v * s, lambda s: s * v, lambda s: v / s):
+                    with self.subTest(shape=shape, cls=type(v).__name__), self.assertRaisesRegex(TypeError, 'one for each vector of the stack'):
+                        call(np.ones(shape))
 
 
 class TestRefused(unittest.TestCase):

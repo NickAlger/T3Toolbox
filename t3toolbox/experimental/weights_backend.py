@@ -1550,9 +1550,8 @@ def _weights_deviation(
         for ii in group[1:]:
             diff = vectors[ii] - w_ref
             num = xnp.sqrt(xnp.sum(diff * diff, axis=-1))
-            pos = denom > 0.0
-            devs.append(xnp.where(pos, num / xnp.where(pos, denom, 1.0),
-                                  xnp.where(num > 0.0, xnp.inf, 0.0)))
+            zero = denom == 0.0                                   # branch-free zero guard; a nan is not zero
+            devs.append(xnp.where(zero & (num > 0.0), xnp.inf, num / xnp.where(zero, 1.0, denom)))
     if not devs:
         return xnp.zeros(stack_of)
     return xnp.max(xnp.stack(devs), axis=0)

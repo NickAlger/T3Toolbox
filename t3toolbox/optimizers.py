@@ -380,7 +380,8 @@ def adam(
 ]:
     """Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is
     supported on. On a manifold geometry it runs with a ``RuntimeWarning``: ill-advised and unsupported (its moments
-    are taken over the core entries, which depend on the gauge). Ragged or uniform ``x0`` (see
+    are taken over the core entries, which depend on the gauge), and raises ``ValueError`` where the gradient's arrays do
+    not have the shapes of the cores, as where a rank of the frame is lower. Ragged or uniform ``x0`` (see
     :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
     :py:func:`t3toolbox.backend.optimization.optimizers.adam`."""
     match_types(adam, {**locals(), 'x0': _fitting._arrays_of(x0)}, given=bfit._jets_given(batch), first=('x0',),

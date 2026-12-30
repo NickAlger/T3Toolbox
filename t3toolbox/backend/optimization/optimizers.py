@@ -258,6 +258,11 @@ def _adam_step(
     arguments so the schedule forces no recompile."""
     lm = bfit.local_model(geom, batch_B, cores, regularizer, misfit_scale=gamma, plan=plan)
     g = lm.riesz(lm.gradient)
+    if cw.corewise_map(np.shape, g) != cw.corewise_map(np.shape, m):
+        raise ValueError("adam: the gradient's arrays do not have the shapes of adam's running averages, which are those of the cores of x0. "
+                         "On a manifold geometry the gradient is a tangent vector: its arrays have the ranks of the frame, which can be "
+                         "lower, and their entries depend on the gauge, so averaging them from step to step has no meaning there. "
+                         "Use COREWISE for adam, and mc_sgd or newton_cg on a manifold geometry.")
     m = cw.corewise_map(lambda mi, gi: b1 * mi + (1.0 - b1) * gi, m, g)
     v = cw.corewise_map(lambda vi, gi: b2 * vi + (1.0 - b2) * gi * gi, v, g)
     bc1, bc2 = 1.0 - b1 ** t, 1.0 - b2 ** t            # bias corrections
@@ -579,8 +584,9 @@ def adam(
     Dict[str, Any],  # stats
 ]:
     """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry, the one it is
-    supported on (on a manifold geometry it runs, ill-advised and unsupported: its moments are taken over the core
-    entries, which depend on the gauge; the frontend warns, this function does not). The
+    supported on. (On a manifold geometry it is ill-advised and unsupported: its moments are taken over the core
+    entries, which depend on the gauge. It runs there while the gradient's arrays have the shapes of the cores of ``x0``, and raises
+    ``ValueError`` at a step where they do not, as where a rank of the frame is lower; the frontend warns, this function does not.) The
     moments ``m`` / ``v`` are trees matching the cores (a ``corewise_map`` per step); elementwise, so this
     is exactly per-core Adam. (``lr`` is a real hyperparameter -- Adam is not tuning-free, unlike the Cauchy
     step.) On corewise the step is additive (``lm.retract`` = ``cores += step``). Each step builds a model afresh at a

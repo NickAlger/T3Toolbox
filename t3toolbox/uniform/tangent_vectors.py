@@ -430,23 +430,24 @@ class _Coordinates(_AtFrame):
     # ---- the frame and the masks stay the same
     def __mul__(
             self:  Annotated['_Coordinates', Spec(frame='F')],
-            s:     Annotated[Union[float, NDArray], Spec(shape='()')],
+            s:     Annotated[Union[float, NDArray], Spec(shape='() | K+C')],
     ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
-        """Times a number, the same one for a whole stack."""
-        if not (np.isscalar(s) or common.is_ndarray(s)) or np.ndim(s) != 0:
-            raise TypeError('%s times a number; got %s of shape %s' % (type(self).__name__, type(s).__name__, getattr(s, 'shape', None)))
-        return type(self)(self.frame, corewise.corewise_scale(self.coordinates, s))
+        """Times a number, or each vector of the stack times its own: an array ``s`` has the shape ``K + C`` of the whole stack."""
+        if not (np.isscalar(s) or common.is_ndarray(s)) or np.shape(s) not in ((), self.stack_shape):
+            raise TypeError('%s times a number, or one number for each vector of the stack (shape %s); got %s of shape %s'
+                            % (type(self).__name__, self.stack_shape, type(s).__name__, getattr(s, 'shape', None)))
+        return type(self)(self.frame, utv_operations.utv_scale(self.coordinates, s))
 
     __rmul__ = __mul__
     __array_ufunc__ = None  # an array on the left, s * v, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(
             self:  Annotated['_Coordinates', Spec(frame='F')],
-            s:     Annotated[Union[float, NDArray], Spec(shape='()')],
+            s:     Annotated[Union[float, NDArray], Spec(shape='() | K+C')],
     ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
-        """Divided by a number, the same one for a whole stack."""
+        """Divided by a number, or each vector of the stack by its own, with ``s`` as in ``v * s``."""
         match_types(_Coordinates.__truediv__, locals(), who='%s / s' % type(self).__name__)
-        return type(self)(self.frame, corewise._divided(self.coordinates, s))
+        return type(self)(self.frame, corewise._divided(self.coordinates, s if np.ndim(s) == 0 else s[None]))
 
     def __neg__(
             self: Annotated['_Coordinates', Spec(frame='F')],
@@ -1527,7 +1528,8 @@ def frame_orthonormalized(
     as it is, up to rounding.
 
     The widths stay, and so do the masks, unless a store has more vectors than can be orthonormal: then the last ones go (:py:func:`frame_orthonormal_ranks`).
-    What stands at the frame is taken along by :py:func:`tangent_orthonormalized` and :py:func:`base_point_orthonormalized`.
+    What stands at the frame is taken along by :py:func:`tangent_orthonormalized` and :py:func:`base_point_orthonormalized`. A covector is not: orthonormalize the frame
+    first, and make the vectors and covectors at the new one.
 
     Examples
     --------
@@ -1669,7 +1671,7 @@ def base_point_orthonormalized(
     """The same point at :py:func:`frame_orthonormalized` of its frame, and the masks: the centers are taken along, and each still stands for the tensor it stood for.
 
     Its frame contains the space of the frame of ``p``. :py:func:`orthogonal_representations` of its :py:func:`base_point_to_ut3` gives the point at the frame of its own
-    cores instead.
+    cores instead. A covector is not taken along: orthonormalize first, and make the vectors and covectors at the new frame.
 
     Examples
     --------
@@ -1830,7 +1832,7 @@ def tangent_orthonormalized(
     ],
 ]:  # the ranks are frame_orthonormal_ranks; each mask has the first real slots of the one given
     """The same vector at :py:func:`frame_orthonormalized` of its frame, and the masks: its coordinates are taken along, and its tensor does not change. They are
-    not gauged in general (:py:func:`gauged`).
+    not gauged in general (:py:func:`gauged`). A covector is not taken along: orthonormalize the frame first, and make the vectors and covectors at the new one.
 
     Examples
     --------

@@ -768,9 +768,14 @@ All notable changes to T3Toolbox are documented here. The format follows
   ranks 3 to 4, 20,000 applies; one CPU) jax compiled 14 programs where it compiled 138 (ragged; the level took 8.0 s instead of 13.6 s), and 14 where it compiled 280
   (uniform; 15.4 s instead of 27.9 s). A second fit at the same ranks compiles nothing, as before. `Plan(compiled=False)` leaves only CG as one program. A regularizer of
   your own is traced by jax in its `value` and `gradient` too, as it was in its `hessian`.
+- **Docstrings say two things they did not**: a file holds one object, so a second one saved into the same open file hides the first from `load` (`save`); and `orthonormalized` does not take
+  a covector along, so orthonormalize the frame first and make the vectors and covectors at the new one.
 
 ### Added
 
+- **`v * s`, `s * v` and `v / s` take one number for each vector of a stack**, for tangent vectors, cotangents, and the vectors and covectors of the core space, ragged and in
+  `t3toolbox.uniform`: `s` has shape `()` or that of the whole stack, `K + C`, and vector `c` is scaled by `s[c]`. They took one number only. In the backend, `utv_scale` takes a number for a whole
+  stack too, and `corewise_stack_scale` keeps the precision of its arrays when it is given a Python number.
 - **`orthonormalized`: an orthonormal frame of the same space.** The space of tangents of the result contains that of the frame given, and equals it where the cores have full rank within
   their ranks. A method of `T3Frame`, and of `T3BasePoint` and `T3Tangent`, which keep their tensors; in `t3toolbox.uniform`, `frame_orthonormalized`, `base_point_orthonormalized` and
   `tangent_orthonormalized`; in the backend, `fv_orthonormalized` and `ufv_orthonormalized`.
@@ -889,6 +894,14 @@ All notable changes to T3Toolbox are documented here. The format follows
   `switch_k`, `pack_vectors`, `pinned_completion`.
 - **`IdentityRegularizer` keeps its strength as a Python float**, so that an array of shape `()` works with `use_jit=True`; a list, or an array with axes, raises `TypeError`.
 - `x - [2.0]` is refused as `x + [2.0]` is, and the `stack` methods of the ragged classes refuse an empty tree by name.
+- **`adam` on a manifold geometry raises a `ValueError` that says why, where it cannot run**: where the gradient's arrays do not have the shapes of the cores, as with shared factors whose
+  up rank is below the Tucker rank. It failed with numpy's `operands could not be broadcast together`. Use `COREWISE` for `adam`, and `mc_sgd` or `newton_cg` on
+  a manifold geometry.
+- **`probe_rescale_direction` and `apply_rescale_direction` take a sample with no jets**, `order = ()`: the factor is an empty product, and the sample and the data keep their values. They
+  raised `ValueError`.
+- **`fit_with_rank_continuation` refuses a start with a stack by name** (`ValueError`), and says what to do instead. It failed with `only 0-dimensional arrays can be converted to Python scalars`.
+- **Weights with a `nan` do not count as shared** (`has_shared_tucker_weights` of the experimental weights, on both layers; backend `t3_tucker_weights_sharing_residual`,
+  `ut3_tucker_weights_sharing_residual`). A `nan` in the first weight vector of a group gave the residual 0. The residual is `nan` now.
 - **Factors or vectors with a `nan` do not count as shared or tied**, on both layers (`has_shared_tucker_factors`, the tied-vector check of a shared geometry; backend `tucker_sharing_residual`,
   `ut3_sharing_residual`, `fv_tied_coordinates_residual`, `ufv_tied_coordinates_residual`). A `nan` in the first factor of a group, or in the coordinates, gave the residual 0. The residual is `nan` now.
 - **`UT3Masks` and `UT3FrameMasks` can be printed inside a compiled function that takes them.** The ranks have no values there and the `repr` raised; they are printed as `[3 traced]`, for 3 edges.

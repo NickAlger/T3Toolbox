@@ -5395,8 +5395,27 @@ class TestTheCorewiseMask(unittest.TestCase):
                 self.assertIsInstance(out, jnp.ndarray)
                 np.testing.assert_allclose(np.asarray(out) / size, expected, rtol=1e-12)
         J, s = tuple(jnp.asarray(x) for x in X), jnp.asarray([2.0, -4.0])
-        for q, x in zip(jax.jit(_cw._divided)(J, s), X):
-            np.testing.assert_allclose(np.asarray(q), x / np.array([2.0, -4.0]).reshape((2,) + (1,) * (x.ndim - 1)), rtol=1e-14)
+        for f, op in ((_cw._divided, np.divide), (_cw.corewise_stack_scale, np.multiply)):
+            for q, x in zip(jax.jit(f)(J, s), X):
+                np.testing.assert_allclose(np.asarray(q), op(x, np.array([2.0, -4.0]).reshape((2,) + (1,) * (x.ndim - 1))), rtol=1e-14)
+
+    def test_jit_vectors_by_a_stack_of_numbers(self):
+        """Under jit, ``v * s`` and ``v / s`` of a ragged and of a uniform tangent with a stack K + C, by one number for each vector."""
+        import t3toolbox.uniform as ut3_new
+        np.random.seed(0)
+        frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))).frame
+        v = t3m.MANIFOLD.randn(frame, (3,))
+        s = np.random.uniform(0.5, 2.0, (3, 2))
+        for f, op in ((lambda w, s: w * s, np.multiply), (lambda w, s: w / s, np.divide)):
+            V, H = jax.jit(lambda c, s: f(bvf.T3Tangent(frame, c), s).coordinates)(v.to_jax().coordinates, jnp.asarray(s))
+            for q, x in zip(V + H, v.coordinates[0] + v.coordinates[1]):
+                self.assertIsInstance(q, jnp.ndarray)
+                np.testing.assert_allclose(np.asarray(q), op(x, s.reshape(s.shape + (1,) * (x.ndim - 2))), rtol=1e-14)
+            J = tuple(jnp.asarray(np.random.randn(3, 3, 2, *slot)) for slot in ((2, 6), (2, 2, 2)))          # (d,) + K + C + slot
+            w = ut3_new.UT3CorewiseTangentSupercores(J, (4, 5, 6))
+            for q, x in zip(jax.jit(lambda c, s: f(ut3_new.UT3CorewiseTangentSupercores(c, (4, 5, 6)), s).coordinates)(w.coordinates, jnp.asarray(s)), J):
+                self.assertIsInstance(q, jnp.ndarray)
+                np.testing.assert_allclose(np.asarray(q), op(np.asarray(x), s.reshape(s.shape + (1,) * (x.ndim - 3))), rtol=1e-14)
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")

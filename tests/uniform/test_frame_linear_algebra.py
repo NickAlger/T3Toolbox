@@ -143,6 +143,23 @@ class TestMultiples(unittest.TestCase):
                         for A, B in zip(real_part(w, masks), real_part(v, masks)):
                             assert_close(A, factor * B)
 
+    def test_one_number_for_each_vector(self):
+        """``s[c] T_c`` and ``T_c / s[c]`` for the tensor ``T_c`` of each element ``c`` of the stack K + C, and the same of the entries of a covector."""
+        for name, (options, K) in INPUTS.items():
+            frame, masks = ref.random_frame(self.rng, **options)
+            for cls in CLASSES:
+                v = ref.random_tangent(self.rng, frame, masks, K, cls=cls)
+                s = np.array(self.rng.choice([-1.0, 1.0], v.stack_shape) * self.rng.uniform(0.5, 2.0, v.stack_shape))
+                for op, w, factor in [('v * s', v * s, s), ('s * v', s * v, s), ('v / s', v / s, 1 / s)]:
+                    with self.subTest(name, op=op, cls=cls.__name__):
+                        self.assertIs(type(w), cls)
+                        assert_at(w, frame, masks)
+                        for A, B in zip(real_part(w, masks), real_part(v, masks)):
+                            assert_close(A, factor[(..., *(None,) * (B.ndim - 1 - s.ndim))] * B)
+                        if cls is VECTOR:
+                            T = ref.dense_tangent(v, masks)
+                            assert_close(ref.dense_tangent(w, masks), factor[(..., *(None,) * (T.ndim - s.ndim))] * T)
+
     def test_kinds_of_numbers(self):
         """A number is an integer, a number of numpy or an array without axes, also on the left, where numpy would otherwise take over."""
         frame, masks = ref.random_frame(self.rng, stack=(2,))
@@ -170,12 +187,11 @@ class TestMultiples(unittest.TestCase):
                 assert_close(A, 1e5 * B)
 
     def test_refuses_what_is_not_a_number(self):
-        """One number for the whole stack: not one for each element, and not a vector. Here the stack is as long as the last axis of each array, along which
-        numpy would broadcast one number for each element."""
+        """One number, or one for each vector of the stack: not one for each frame or for each of K alone, which numpy would broadcast, and not a vector."""
         frame, masks = ref.random_frame(self.rng, stack=(6,), N=6, rR=6)
         for cls in CLASSES:
-            v = ref.random_tangent(self.rng, frame, masks, cls=cls)
-            for name, s in [('one for each element', np.ones(6)), ('an array of one', np.ones(1)), ('a list', [2.0]), ('None', None), ('a vector', v)]:
+            v = ref.random_tangent(self.rng, frame, masks, (2,), cls=cls)
+            for name, s in [('one for each frame', np.ones(6)), ('one for each of K', np.ones((2, 1))), ('an array of one', np.ones(1)), ('a list', [2.0]), ('None', None), ('a vector', v)]:
                 for op, call in [('v * s', lambda: v * s), ('s * v', lambda: s * v), ('v / s', lambda: v / s)]:
                     with self.subTest(name, op=op, cls=cls.__name__), self.assertRaisesRegex((TypeError, ValueError), cls.__name__):
                         call()

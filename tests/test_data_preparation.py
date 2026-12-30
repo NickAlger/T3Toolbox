@@ -300,13 +300,28 @@ class TestRescaleDirection(unittest.TestCase):
             prep.apply_rescale_direction((1, 2), random_sample(rng, 'apply', (1, 2)),
                                          random_data(rng, 'apply', (1, 2)), (2.0, 3.0, 4.0))
 
-    def test_no_jets_and_an_integer_order_raise(self):
-        """With no jet variable a sample has no direction; the jet shape is a tuple. On both faces."""
+    def test_no_jets(self):
+        """With no jet variable the factor is an empty product, 1. As a sequence, the length has no entries."""
+        rng = np.random.default_rng(6)
+        for kind in ('probe', 'apply'):
+            for W in ((7,), ()):
+                sample, y = random_sample(rng, kind, (), W), random_data(rng, kind, (), W)
+                y = y if kind == 'probe' else np.asarray(y)               # with W = () the generator gives a number
+                for length in (2.0, np.asarray(2.0), (), []):
+                    with self.subTest(kind=kind, W=W, length=repr(length)):
+                        sample_scaled, y_scaled = RESCALE_DIRECTION[kind]((), sample, y, length)
+                        self.assertEqual((type(sample_scaled), type(y_scaled)), (tuple, tuple if kind == 'probe' else np.ndarray))
+                        for a, b in zip(per_mode('probe', sample_scaled) + per_mode(kind, y_scaled), list(sample) + per_mode(kind, y)):
+                            self.assertEqual(a.shape, b.shape)
+                            self.assertLessEqual(relerr(a, b), TOL)
+                with self.subTest(kind=kind, W=W), self.assertRaisesRegex(ValueError, 'length is one number, or one per jet variable'):
+                    RESCALE_DIRECTION[kind]((), sample, y, (2.0,))
+
+    def test_an_integer_order_raises(self):
+        """The jet shape is a tuple. On both faces."""
         rng = np.random.default_rng(6)
         for kind in ('probe', 'apply'):
             with self.subTest(kind=kind):
-                with self.assertRaisesRegex(ValueError, 'at least one jet variable'):
-                    RESCALE_DIRECTION[kind]((), random_sample(rng, kind, ()), random_data(rng, kind, ()), 2.0)
                 with self.assertRaisesRegex(TypeError, 'order is the jet shape'):
                     RESCALE_DIRECTION[kind](1, random_sample(rng, kind, (1,)), random_data(rng, kind, (1,)), 2.0)
 
@@ -752,10 +767,6 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
         # J8: the direction's jet variables and its length
         for name, f, data in (('probe_rescale_direction', prep.probe_rescale_direction, y),
                               ('apply_rescale_direction', prep.apply_rescale_direction, ya)):
-            no_jets = [a[0] for a in data] if name.startswith('probe') else data[0]
-            rows.append(('J8 %s no jet variable' % name, lambda f=f, v=no_jets: f((), ww, v, 2.0), ValueError,
-                         '%s needs a jet shape with at least one jet variable: with no jets a sample has no direction'
-                         % name, None, None))
             for label, bad, shape in (('two lengths for one variable', (2.0, 3.0), '(2,)'),
                                       ('a matrix', np.ones((1, 1)), '(1, 1)')):
                 rows.append(('J8 %s %s' % (name, label), lambda f=f, v=data, b=bad: f(order, ww, v, b), ValueError,

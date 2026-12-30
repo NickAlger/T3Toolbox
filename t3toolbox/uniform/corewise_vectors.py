@@ -212,23 +212,24 @@ class _CorewiseCoordinates(common.ExplicitEquality):
 
     def __mul__(
             self,
-            s: Annotated[Union[float, NDArray], Spec(shape='()')],
+            s: Annotated[Union[float, NDArray], Spec(shape='() | S')],
     ) -> '_CorewiseCoordinates':  # of this class
-        """The multiple by a number."""
-        if not (np.isscalar(s) or common.is_ndarray(s)) or np.ndim(s) != 0:
-            raise TypeError('%s times a number; got %s of shape %s' % (type(self).__name__, type(s).__name__, getattr(s, 'shape', None)))
-        return self._like(corewise.corewise_scale(self.coordinates, s))
+        """Times a number, or each vector of the stack times its own: an array ``s`` has the shape ``K + C`` of the whole stack."""
+        if not (np.isscalar(s) or common.is_ndarray(s)) or np.shape(s) not in ((), self.stack_shape):
+            raise TypeError('%s times a number, or one number for each vector of the stack (shape %s); got %s of shape %s'
+                            % (type(self).__name__, self.stack_shape, type(s).__name__, getattr(s, 'shape', None)))
+        return self._like(utv_operations.utv_scale(self.coordinates, s))
 
     __rmul__ = __mul__
     __array_ufunc__ = None  # an array on the left, s * v, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(
             self,
-            s: Annotated[Union[float, NDArray], Spec(shape='()')],
+            s: Annotated[Union[float, NDArray], Spec(shape='() | S')],
     ) -> '_CorewiseCoordinates':  # of this class
-        """Divided by a number."""
+        """Divided by a number, or each vector of the stack by its own, with ``s`` as in ``v * s``."""
         match_types(_CorewiseCoordinates.__truediv__, locals(), who='%s / s' % type(self).__name__)
-        return self._like(corewise._divided(self.coordinates, s))
+        return self._like(corewise._divided(self.coordinates, s if np.ndim(s) == 0 else s[None]))
 
     def __neg__(self) -> '_CorewiseCoordinates':  # of this class
         """The negative."""

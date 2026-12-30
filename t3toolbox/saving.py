@@ -27,6 +27,8 @@ def save(
 
     The ragged classes have a method ``save`` that writes the same file.
 
+    A file holds one object: a second one saved into the same open file hides the first from ``load``.
+
     Examples
     --------
     >>> import os, tempfile

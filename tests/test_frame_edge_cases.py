@@ -99,8 +99,8 @@ class TestStacksAndIndices(unittest.TestCase):
             v = M.randn(p.frame)
             with self.subTest(p=type(p).__name__):
                 np.testing.assert_allclose((np.float64(2.0) * v).to_dense(), 2.0 * np.asarray(v.to_dense()))
-                for s in (np.arange(3.0).reshape(3, 1, 1), np.ones(3), np.ones(1)):
-                    with self.assertRaisesRegex(TypeError, 'takes a scalar'):
+                for s in (np.arange(3.0).reshape(3, 1, 1), np.ones(1)):
+                    with self.assertRaisesRegex(TypeError, r'v \* s takes a'):
                         v * s
 
     def test_a_unit_has_one_entry(self):

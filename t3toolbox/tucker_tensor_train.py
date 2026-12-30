@@ -1884,7 +1884,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
             self,
             file: Union[str, os.PathLike, BinaryIO],  # a path, or an open file object
     ) -> None:
-        """Save a Tucker tensor train to a file.
+        """Save a Tucker tensor train to a file. A file holds one object: a second one saved into the same open file hides the first
+        from ``load``.
 
         Parameters
         ----------

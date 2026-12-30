@@ -238,7 +238,8 @@ unconstrained Python/numpy — or write it in jax on device-resident data to kee
 
 `adam` belongs to the corewise geometry. On a manifold geometry it runs, with a warning that it is ill-advised and
 unsupported: its per-coordinate moments are taken over the entries of the core representation, which depend on the
-gauge and have no meaning on the manifold.
+gauge and have no meaning on the manifold. It raises `ValueError` where the gradient's arrays do not have the shapes of the
+cores, as where a rank of the frame is lower than the start's.
 
 The geometry is **structural, never a flag** — `MANIFOLD ⟺ Π`, `COREWISE ⟺ no Π` is bundled in the
 geometry object. Mixing them silently corrupts the result, so they cannot be mixed by accident.

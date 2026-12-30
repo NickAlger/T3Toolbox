@@ -283,15 +283,15 @@ def corewise_stack_dot(
 
 
 def corewise_stack_scale(
-        X:  NDArrayTree,                              # tree; each leaf shape = stack_shape + (core dims)
-        s:  Annotated[NDArray, Spec(shape='stack')],  # one factor per stack element; stack is the leading s.ndim axes
-                                                      #   of each leaf
+        X:  NDArrayTree,                                                      # tree; each leaf shape = stack_shape + (core dims)
+        s:  Annotated[Union[int, float, NDArray], Spec(shape='() | stack')],  # a number, or one per stack element; stack is the
+                                                                              #   leading s.ndim axes of each leaf
 ) -> NDArrayTree:  # same tree structure as X, each leaf scaled
     '''Scale each leaf by a per-stack-slice factor ``s``, broadcasting ``s`` over each leaf's trailing
     (non-stack) axes.
 
     ``s`` has shape equal to the leading stack shape; each leaf has shape ``stack_shape + (core dims)``.
-    A scalar ``s`` (ndim 0) scales every entry uniformly, matching :py:func:`corewise_scale`.
+    A number ``s`` scales every entry uniformly, matching :py:func:`corewise_scale`.
 
     Examples
     --------
@@ -302,15 +302,8 @@ def corewise_stack_scale(
     >>> print(out[0][:, 0], out[1][:, 0, 0])
     [ 10. 100.] [ 10. 100.]
     '''
-    use_jax = tree_contains_jax((X, s))
-    xnp, _, _ = get_backend(False, use_jax)
-    s = xnp.asarray(s)
-    k = s.ndim
-    def go(x):
-        if isinstance(x, list) or isinstance(x, tuple):
-            return tuple([go(xi) for xi in x])
-        return x * s.reshape(s.shape + (1,) * (xnp.ndim(x) - k))
-    return go(X)
+    k = np.ndim(s)
+    return corewise_map(lambda x: x * (s if k == 0 else s[(...,) + (None,) * (np.ndim(x) - k)]), X)
 
 
 def _divided(

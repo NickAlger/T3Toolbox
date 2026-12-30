@@ -324,6 +324,19 @@ class TestArithmetic(unittest.TestCase):
                         for c in np.ndindex(*u.stack_shape):
                             assert_close(entries(result, masks, c), expected(entries(u, masks, c), entries(v, masks, c)))
 
+    def test_one_number_for_each_vector(self):
+        """The entries of each element ``c`` of the stack K + C times ``s[c]``, and divided by it."""
+        for name, (options, K) in INPUTS.items():
+            x, masks = ref.random_t3(self.rng, **options)
+            for cls in CLASSES:
+                v = random_vector(self.rng, cls, x, masks, K)
+                s = np.array(self.rng.choice([-1.0, 1.0], v.stack_shape) * self.rng.uniform(0.5, 2.0, v.stack_shape))
+                for op, w, factor in [('v * s', v * s, s), ('s * v', s * v, s), ('v / s', v / s, 1 / s)]:
+                    with self.subTest(name, op=op, cls=cls.__name__):
+                        self.assertEqual((type(w), w.shape, w.stack_shape), (cls, v.shape, v.stack_shape))
+                        for c in np.ndindex(*v.stack_shape):
+                            assert_close(entries(w, masks, c), factor[c] * entries(v, masks, c))
+
     def test_kinds_of_numbers(self):
         """A number is an integer, a number of numpy or an array without axes, also on the left, where numpy would otherwise take over."""
         x, masks = ref.random_t3(self.rng)
@@ -380,12 +393,12 @@ class TestArithmetic(unittest.TestCase):
                         w - v
 
     def test_refuses_multiples_by_what_is_not_a_number(self):
-        """One number for the whole stack: not one for each element, not a vector and not a point. Here the stack is as
-        long as the last axis of each array, along which numpy would broadcast an array of one number for each element."""
+        """One number, or one for each vector of the stack: not one for each point or for each of K alone, which numpy would broadcast, not a vector and
+        not a point."""
         x, masks = ref.random_t3(self.rng, stack=(6,), N=6, r=6)
         for cls in CLASSES:
-            v = random_vector(self.rng, cls, x, masks)
-            for name, s in [('one for each element', np.ones(6)), ('an array of one', np.ones(1)), ('a list', [2.0]), ('None', None),
+            v = random_vector(self.rng, cls, x, masks, (2,))
+            for name, s in [('one for each point', np.ones(6)), ('one for each of K', np.ones((2, 1))), ('an array of one', np.ones(1)), ('a list', [2.0]), ('None', None),
                             ('a vector', v), ('a point', x)]:
                 for op, call in [('v * s', lambda: v * s), ('s * v', lambda: s * v), ('v / s', lambda: v / s)]:
                     with self.subTest(name, op=op, cls=cls.__name__), self.assertRaises((TypeError, ValueError)):

@@ -888,17 +888,17 @@ def utv_scale(
             Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)')],
         ],
-        s: Annotated[Union[float, NDArray], Spec(shape='S')],  # a number for each vector; with no stack, one number
+        s: Annotated[Union[float, NDArray], Spec(shape='() | S')],  # one number, or one for each vector
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)')],
     Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)')],
 ]:
-    """Each vector of a stack times its own number."""
-    match_types(utv_scale, locals())
+    """A vector times a number, or each vector of a stack times its own number."""
+    p = match_types(utv_scale, locals())
     V, H = coordinates
-    if np.ndim(s) == 0:                          # no stack: s may be a Python number
+    if p.took['s'] == 'shape=()':
         return V * s, H * s
-    return V * s[None, ..., None, None], H * s[None, ..., None, None, None]
+    return V * s[..., None, None], H * s[..., None, None, None]
 
 
 def utv_gauge_residual(

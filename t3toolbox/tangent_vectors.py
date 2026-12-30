@@ -599,7 +599,8 @@ class T3Frame(common.ExplicitEquality):
         return T3Frame(*cores).orthonormalized()
 
     def save(self, file) -> None:
-        """Save the frame cores to a ``.npz`` file (load with :py:meth:`load`)."""
+        """Save the frame cores to a ``.npz`` file (load with :py:meth:`load`). A file holds one object: a second one saved into the same
+        open file hides the first from ``load``."""
         save_core_families(file, self.data, kind='T3Frame')
 
     @staticmethod
@@ -648,7 +649,8 @@ class T3Frame(common.ExplicitEquality):
         back as it is, up to rounding.
 
         What stands at the frame is taken along by :py:meth:`T3Tangent.orthonormalized` and
-        :py:meth:`T3BasePoint.orthonormalized`.
+        :py:meth:`T3BasePoint.orthonormalized`. A covector is not: orthonormalize the frame first, and make the vectors and covectors
+        at the new one.
 
         Examples
         --------
@@ -1113,7 +1115,8 @@ class T3BasePoint(common.ExplicitEquality):
                 f"left_ranks={self.frame.left_ranks}{ss})")
 
     def save(self, file) -> None:
-        """Save the frame and the centers to a ``.npz`` file (load with :py:meth:`load`)."""
+        """Save the frame and the centers to a ``.npz`` file (load with :py:meth:`load`). A file holds one object: a second one saved into
+        the same open file hides the first from ``load``."""
         save_core_families(file, self.frame.data + self.centers, kind='T3BasePoint')
 
     @staticmethod
@@ -1262,7 +1265,8 @@ class T3BasePoint(common.ExplicitEquality):
         and each still stands for the tensor it stood for.
 
         Its frame contains the space of this point's frame. ``MANIFOLD.base_point(p.to_t3())`` gives the point at the frame
-        of its own cores instead.
+        of its own cores instead. A covector is not taken along: orthonormalize first, and make the vectors and covectors at the
+        new frame.
 
         Examples
         --------
@@ -1653,25 +1657,26 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
         return self._like(cw.corewise_sub(self.coordinates, other.coordinates))
 
     def __mul__(
-            self:    Annotated['_CoordinatesAtFrame', Spec(frame='F')],
-            scalar:  Annotated[Union[float, NDArray], Spec(shape='()')],
+            self: Annotated['_CoordinatesAtFrame', Spec(frame='F')],
+            s:    Annotated[Union[float, NDArray], Spec(shape='() | K+C')],
     ) -> Annotated['_CoordinatesAtFrame', Spec(frame='F')]:  # of this class
-        """Scaled by a scalar."""
-        if np.ndim(scalar) != 0:
-            raise TypeError('v * s takes a scalar s, for a %s v; got %s of shape %s'
-                            % (type(self).__name__, type(scalar).__name__, np.shape(scalar)))
-        return self._like(cw.corewise_scale(self.coordinates, scalar))
+        """Times a number, or each vector of the stack times its own: an array ``s`` has the shape ``K + C`` of the whole stack."""
+        if np.shape(s) not in ((), self.stack_shape):
+            raise TypeError('v * s takes a number s, or one for each vector of the stack (shape K + C = %s), for a %s v; got %s of shape %s'
+                            % (self.stack_shape, type(self).__name__, type(s).__name__, np.shape(s)))
+        return self._like(cw.corewise_stack_scale(self.coordinates, s))
 
     __rmul__ = __mul__
     __array_ufunc__ = None  # an array on the left, s * v, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(
             self: Annotated['_CoordinatesAtFrame', Spec(frame='F')],
-            s:    Annotated[Union[float, NDArray], Spec(shape='()')],
+            s:    Annotated[Union[float, NDArray], Spec(shape='() | K+C')],
     ) -> Annotated['_CoordinatesAtFrame', Spec(frame='F')]:  # of this class
-        """Divided by a scalar."""
-        if np.ndim(s) != 0:
-            raise TypeError('%s / s takes a scalar s; got %s' % (type(self).__name__, type(s).__name__))
+        """Divided by a number, or each vector of the stack by its own, with ``s`` as in ``v * s``."""
+        if np.shape(s) not in ((), self.stack_shape):
+            raise TypeError('%s / s takes a number s, or one for each vector of the stack (shape K + C = %s); got %s of shape %s'
+                            % (type(self).__name__, self.stack_shape, type(s).__name__, np.shape(s)))
         return self._like(cw._divided(self.coordinates, s))
 
     def __neg__(
@@ -1731,7 +1736,8 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
             flat, frame.coordinate_shapes, stack_shape=tuple(tangent_stack_shape) + frame.stack_shape))
 
     def save(self, file) -> None:
-        """Save the frame and the coordinates to a ``.npz`` file (load with :py:meth:`load`)."""
+        """Save the frame and the coordinates to a ``.npz`` file (load with :py:meth:`load`). A file holds one object: a second one saved
+        into the same open file hides the first from ``load``."""
         save_core_families(file, self.frame.data + self.coordinates, kind=type(self).__name__)
 
     @classmethod
@@ -2194,7 +2200,8 @@ class T3Tangent(_CoordinatesAtFrame):
         Spec(name='coordinates.H',           space='X', len='d', elm_shape='K+C+(qL[i], mD[i], qR[i+1])')
     ]:  # (mD, mU, qL, qR) = self.frame.orthonormal_ranks()
         """The same vector at the orthonormalized frame (:py:meth:`T3Frame.orthonormalized`): its coordinates are taken along,
-        and its tensor does not change. They are not gauged in general (:py:meth:`gauged`).
+        and its tensor does not change. They are not gauged in general (:py:meth:`gauged`). A covector is not taken along:
+        orthonormalize the frame first, and make the vectors and covectors at the new one.
 
         Examples
         --------

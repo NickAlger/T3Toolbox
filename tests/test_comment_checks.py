@@ -568,6 +568,11 @@ class TestCallsOnAnnotations(unittest.TestCase):
             function, function, others): 'a uniform point of t3toolbox.uniform is given as the pair of its arrays and its masks, as in t3toolbox.fitting (below). '
             'prepare_fit reads the validation batch, which has a sample stack of its own, and start_base_point'
            for function, others in [('adam', ''), ('gradient_descent', ''), ('mc_sgd', ''), ('newton_cg', ", 'val_batch': None, 'start_base_point': None")]},
+        "t3toolbox.experimental.rank_continuation:fit_with_rank_continuation: the call reads fit_with_rank_continuation and {**locals(), 'x0': "
+        "fitting._arrays_of(x0), 'val_batch': None}, not this function and its locals()":
+            'as the optimizers: x0 is the pair of its arrays and its masks, and the validation batch has a sample stack of its own',
+        **{'t3toolbox.experimental.rank_continuation:fit_with_rank_continuation %s: may be an array, and has no pattern' % argument:
+            'a function, or options: no array is given here' for argument in ('callback', 'newton', 'width_step')},
         't3toolbox.optimizers:newton_cg: the call is not the first statement':
             'the options are checked first, before any setup, with messages that say what each may be',
         **{'t3toolbox.optimizers:%s kwargs: may be an array, and has no pattern' % function: 'passed on to the backend optimizer, which parses them'

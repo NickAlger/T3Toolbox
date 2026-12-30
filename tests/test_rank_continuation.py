@@ -111,6 +111,8 @@ class TestTheDriver(unittest.TestCase):
             (TypeError, 'packed', lambda: fit_with_rank_continuation(ut3.MANIFOLD, batch.unpack(), zero())),
             (ValueError, 'g0_reference', lambda: fit_with_rank_continuation(ut3.MANIFOLD, batch, zero(), g0_reference='warm')),
             (ValueError, 'width_step', lambda: fit_with_rank_continuation(ut3.MANIFOLD, batch, zero(), width_step=lambda n, r, records: (n - 1, r), use_jit=False)),
+            (ValueError, r'^fit_with_rank_continuation: x0.*a limitation of x0(.|\n)*Fit the elements separately',
+             lambda: fit_with_rank_continuation(ut3.MANIFOLD, batch, ut3.zeros(SHAPE, (1,) * 4, (1,) * 5, stack_shape=(2,)))),
         ]:
             with self.subTest(words=words), self.assertRaisesRegex(error, words):
                 call()

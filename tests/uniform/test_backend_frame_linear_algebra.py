@@ -3,7 +3,7 @@
 # https://github.com/NickAlger/T3Toolbox
 """The backend's linear algebra on the coordinates ``(V, H)`` at a uniform frame, as bare arrays.
 
-- ``utv_scale`` is each vector of a stack times its own number;
+- ``utv_scale`` is a vector times a number, or each vector of a stack times its own;
 - ``ufv_point_coordinates`` is a point as a vector at its own frame: the last TT center ``Hc[d-1]`` in its slot, and zero in the others;
 - ``ufv_coordinates_unit`` is a vector of the standard basis.
 
@@ -38,19 +38,19 @@ class TestUtvScale(unittest.TestCase):
                 assert_close(scaled[0], np.einsum('...,i...jo->i...jo', s, V))
                 assert_close(scaled[1], np.einsum('...,i...ajb->i...ajb', s, H))
 
-    def test_a_plain_number_without_a_stack(self):
-        """One vector takes one number, a Python one too: element 0 of a stack of one."""
-        V, H = random_pair(self.rng)
-        for s in (2.5, -2):
-            with self.subTest(s=s):
-                stacked = utv_scale((V[:, None], H[:, None]), np.array([float(s)]))
-                for actual, expected in zip(utv_scale((V, H), s), stacked):
-                    assert_close(actual, expected[:, 0])
+    def test_one_number(self):
+        """``s V`` and ``s H``, for one vector and for a stack; the number a Python one, or an array without axes."""
+        for stack in [(), (2, 3)]:
+            V, H = random_pair(self.rng, 3, stack)
+            for name, s in [('float', 2.5), ('int', -2), ('an array', np.array(2.5))]:
+                with self.subTest(name, stack=stack):
+                    for actual, A in zip(utv_scale((V, H), s), (V, H)):
+                        assert_close(actual, float(s) * A)
 
     def test_refuses_numbers_that_are_not_one_for_each_element(self):
-        """The numbers have the shape of the stack; what numpy would broadcast to it is refused."""
+        """Several numbers have the shape of the stack; what numpy would broadcast to it is refused."""
         pair = random_pair(self.rng, 3, (2, 3))
-        for shape in [(), (3,), (2, 1), (3, 2)]:
+        for shape in [(3,), (2, 1), (3, 2)]:
             with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, 'utv_scale'):
                 utv_scale(pair, np.ones(shape))
 

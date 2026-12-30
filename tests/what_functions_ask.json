@@ -867,6 +867,11 @@
     "C=()"
    ]
   },
+  "experimental.rank_continuation:fit_with_rank_continuation": {
+   "x0": [
+    "C=()"
+   ]
+  },
   "fitting:_minimal": {
    "x": [
     "squashed"

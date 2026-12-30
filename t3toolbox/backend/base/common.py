@@ -561,6 +561,9 @@ def save_core_families(
     Uses ``'f{family_index}_{core_index}'`` keys so :py:func:`load_core_families` can regroup them, and records
     ``kind`` under the key ``'kind'`` when given. ``np.savez`` adds ``.npz`` to a file name without it. Shared by the
     frontend ``save`` methods.
+
+    A file holds one object: a second one saved into the same open file hides the first from :py:func:`load_core_families`, because a
+    ``.npz`` file is a zip archive, which is found from its end.
     """
     arrays = {'f%d_%d' % (fi, ci): np.asarray(c) for fi, fam in enumerate(families) for ci, c in enumerate(fam)}
     if kind is not None:

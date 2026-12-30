@@ -87,6 +87,20 @@ class TestFrontendOptimizers(unittest.TestCase):
         self.assertIsInstance(x_a, t3.TuckerTensorTrain)
         self.assertLess(self._true_err(x_a), 0.4 * e0)
 
+    def test_adam_refuses_a_gradient_of_other_shapes_than_the_cores(self):
+        """Shared factors with an up rank below the shared Tucker rank: 2 below 4, and 1 below 2, which numpy would broadcast."""
+        rng, geometry = np.random.default_rng(0), t3m.shared(t3m.MANIFOLD, (0, 0, 1))
+        shape = (4, 4, 5)
+        for tucker_ranks, tt_ranks in (((4, 4, 2), (1, 2, 2, 1)), ((2, 2, 2), (1, 1, 2, 1))):
+            B, _, B2 = (rng.standard_normal((n, N)) for n, N in zip(tucker_ranks, shape))
+            x = t3.TuckerTensorTrain((B, B, B2), tuple(rng.standard_normal((r0, n, r1)) for r0, n, r1 in zip(tt_ranks, tucker_ranks, tt_ranks[1:])))
+            batch = ApplyBatch((), [rng.standard_normal((6, N)) for N in shape], rng.standard_normal(6))
+            for use_jit in (False, True) if jax_available else (False,):
+                with self.subTest(tucker_ranks=tucker_ranks, use_jit=use_jit), warnings.catch_warnings():
+                    warnings.simplefilter('ignore')
+                    with self.assertRaisesRegex(ValueError, '^adam: .*COREWISE.*mc_sgd or newton_cg'):
+                        topt.adam(geometry, batch, x, np.random.default_rng(0), 4, max_iter=2, use_jit=use_jit)
+
     def test_newton_cg_adapter(self):
         """Newton-CG through the adapter recovers the (exact low-rank, noiseless) target to high accuracy."""
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)   # manifold zero-start is valid

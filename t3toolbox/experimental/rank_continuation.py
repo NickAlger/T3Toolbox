@@ -10,16 +10,18 @@ This is experimental: the loop is settled, and its settings are not. How many al
 and the machine. Each is an argument, and the records say what each level cost."""
 import functools as ft
 import time
-from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.optimization.fitting as backend_fitting
+import t3toolbox.backend.optimization.optimizers as backend_optimizers
 import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as optimizers
 import t3toolbox.uniform as ut3
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.manifold import manifold_dim
 from t3toolbox.uniform.packed_vectors import PackedVectors
 
@@ -57,7 +59,7 @@ def _n_data(
 def fit_with_rank_continuation(
         geometry:   Union[ut3.UT3ManifoldGeometry, ut3.UT3SharedManifoldGeometry],                         # ut3.MANIFOLD, or ut3.shared of it
         batch:      Union[fitting.ProbeBatch, fitting.ApplyBatch, fitting.EntriesBatch],                   # packed
-        x0:         Tuple[ut3.UT3Supercores, Optional[ut3.UT3Masks]],                                      # the start; the zero tensor of ranks 1 is fine
+        x0:         Annotated[ut3.UT3Supercores, Spec(limitations='C=()')],                                # the start with its masks, (x, masks); the zero tensor of ranks 1 is fine
         val_batch:  Optional[Union[fitting.ProbeBatch, fitting.ApplyBatch, fitting.EntriesBatch]] = None,  # packed: chooses the level that is returned
 
         tau:                 float = 10.0,          # which edges grow, and by how much:
@@ -137,6 +139,9 @@ def fit_with_rank_continuation(
     >>> print(records[-1]['val'] < 1e-3, np.allclose(ut3.to_dense(x, masks), target.to_dense(), atol=1e-2))
     True True
     """
+    # the validation batch has a sample stack W of its own, and is matched where it is read
+    match_types(fit_with_rank_continuation, {**locals(), 'x0': fitting._arrays_of(x0), 'val_batch': None}, given=backend_fitting._jets_given(batch), first=('x0',),
+                notes={**fitting._width_note(batch, x0), **backend_optimizers._NO_STACK})
     who = 'fit_with_rank_continuation'
     if not isinstance(geometry, (ut3.UT3ManifoldGeometry, ut3.UT3SharedManifoldGeometry)):
         raise TypeError('%s: the geometry is ut3.MANIFOLD or ut3.shared(ut3.MANIFOLD, ...), got %r' % (who, geometry))

@@ -56,6 +56,8 @@ def save(
     """Save a uniform object of any kind and its masks to one ``.npz`` file, which :py:func:`load` reads. A name gets ``.npz`` added unless it ends in it.
     What stands at a frame is saved with the frame.
 
+    A file holds one object: a second one saved into the same open file hides the first from ``load``.
+
     A vector or covector of the core space needs its masks, not ``None``: they are those of its point.
 
     Examples

@@ -386,12 +386,12 @@ def _scale_jet(
     jet_PX = xnp.asarray(jet_PX)
     m = len(lengths)
     factors_P = _slot_factors(lengths, tuple(jet_PX.shape[:m]), _lowest_precision_dtype(xnp, jet_PX), xnp)
-    return factors_P.reshape(factors_P.shape + (1,) * (jet_PX.ndim - m)) * jet_PX
+    return xnp.asarray(factors_P.reshape(factors_P.shape + (1,) * (jet_PX.ndim - m)) * jet_PX)   # an array with no axes too
 
 
 def _read_lengths(
         length:  Union[numbers.Real, NDArray, Sequence[Union[numbers.Real, NDArray]]],  # as given
-        m:       int,                                                                   # jet variables, at least 1
+        m:       int,                                                                   # jet variables
         name:    str,                                                                   # the function, for the message
 ) -> Annotated[List[Union[numbers.Real, NDArray]], Spec(len='m')]:  # one length per jet variable
     '''``length`` read as one length per jet variable: one number (or a 0-d array) for every variable, or ``m`` of
@@ -429,7 +429,8 @@ def probe_rescale_direction(
     ``length**t``.
 
     ``length`` is one number (or a 0-dimensional array), the same for every jet variable, or one per jet variable:
-    a sequence or a 1-dimensional array of ``m`` lengths. A length may be a jax scalar computed from the data, and
+    a sequence or a 1-dimensional array of ``m`` lengths. With no jet variable, ``order = ()``, the factor is an empty
+    product, 1: the sample and the data come back with the values they had. A length may be a jax scalar computed from the data, and
     it may be traced under ``jax.jit``. If the inputs, the data or the length are on jax, the inputs and the data
     returned are.
 
@@ -441,7 +442,7 @@ def probe_rescale_direction(
     Parameters
     ----------
     order: tuple of int
-        The jet shape, with at least one jet variable (with none a sample has no direction).
+        The jet shape; ``()`` for no jets.
     sample: tuple or list of NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: tuple or list of NDArray
@@ -463,9 +464,9 @@ def probe_rescale_direction(
         If ``order`` is not a tuple of integers, ``sample`` or ``y`` is not a tuple or a list, or a member of
         ``sample`` is not an array (numpy or jax).
     ValueError
-        If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` or ``y`` has no mode, a member
-        of ``sample`` is a number (it has no mode edge), an array of ``y`` does not lead with ``F`` exactly and then
-        have a mode axis, or ``length`` has neither one value nor ``m`` of them.
+        If a jet shape entry is negative, ``sample`` or ``y`` has no mode, a member of ``sample`` is a number (it has no
+        mode edge), an array of ``y`` does not lead with ``F`` exactly and then have a mode axis, or ``length`` has
+        neither one value nor ``m`` of them.
 
     See Also
     --------
@@ -498,11 +499,7 @@ def probe_rescale_direction(
                     notes={**jets._ragged_notes(sample=sample), **jets._ragged_notes(y=y)})
     name = 'probe_rescale_direction'
     jets._require_modes(s['d'], name, 'sample')
-    order = tuple(n - 1 for n in s['F'])
-    if not order:
-        raise ValueError('%s needs a jet shape with at least one jet variable: with no jets a sample has no '
-                         'direction' % name)
-    lengths = _read_lengths(length, len(order), name)
+    lengths = _read_lengths(length, len(s['F']), name)
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, length)))  # once, over all the inputs
     return (tuple(_scale_jet(w_PWo, lengths, xnp) for w_PWo in sample),
             tuple(_scale_jet(y_FXo, lengths, xnp) for y_FXo in y))
@@ -530,7 +527,7 @@ def apply_rescale_direction(
     Parameters
     ----------
     order: tuple of int
-        The jet shape, with at least one jet variable.
+        The jet shape; ``()`` for no jets.
     sample: tuple or list of NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: NDArray
@@ -552,9 +549,8 @@ def apply_rescale_direction(
         If ``order`` is not a tuple of integers, ``sample`` is not a tuple or a list, a member of ``sample`` is not an
         array (numpy or jax), or ``y`` is a tuple, a list or a ``PackedVectors``.
     ValueError
-        If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` has no mode, a member of
-        ``sample`` is a number (it has no mode edge), ``y`` does not lead with ``F`` exactly, or ``length`` has neither
-        one value nor ``m`` of them.
+        If a jet shape entry is negative, ``sample`` has no mode, a member of ``sample`` is a number (it has no mode
+        edge), ``y`` does not lead with ``F`` exactly, or ``length`` has neither one value nor ``m`` of them.
 
     See Also
     --------
@@ -597,11 +593,7 @@ def apply_rescale_direction(
                     notes={**jets._ragged_notes(sample=sample), **jets._one_array_notes('apply_rescale_direction', y=y)})
     name = 'apply_rescale_direction'
     jets._require_modes(s['d'], name, 'sample')
-    order = tuple(n - 1 for n in s['F'])
-    if not order:
-        raise ValueError('%s needs a jet shape with at least one jet variable: with no jets a sample has no '
-                         'direction' % name)
-    lengths = _read_lengths(length, len(order), name)
+    lengths = _read_lengths(length, len(s['F']), name)
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, length)))  # once, over all the inputs
     return tuple(_scale_jet(w_PWo, lengths, xnp) for w_PWo in sample), _scale_jet(y, lengths, xnp)
 

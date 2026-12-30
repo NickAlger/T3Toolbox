@@ -1630,6 +1630,18 @@ class TestWeightsSharing(unittest.TestCase):
         # all-singleton partitions are trivially compatible
         self.assertTrue(bool(W.has_shared_tucker_weights((0, 1, 2)).all()))
 
+    def test_nan_in_the_weights(self):
+        """A weight vector with a nan is not equal to another, whichever of the two has it, nor to a zero one; on both layers."""
+        w = np.random.randn(3, 4)
+        with_nan = w.copy()
+        with_nan[1, 0] = np.nan
+        tt = tuple(np.ones((3, 2)) for _ in range(3))
+        masks = np.ones((2, 3, 4), dtype=bool), np.ones((3, 3, 2), dtype=bool)
+        for pair, shared in (((w, w), [True] * 3), ((with_nan, w), [True, False, True]), ((w, with_nan), [True, False, True]),
+                             ((np.zeros((3, 4)), with_nan), [False] * 3), ((np.zeros((3, 4)),) * 2, [True] * 3)):
+            np.testing.assert_array_equal(t3w_backend.t3_tucker_weights_shared((pair, tt), (0, 0)), shared)
+            np.testing.assert_array_equal(t3w_backend.ut3_tucker_weights_shared((np.stack(pair), np.stack(tt), masks), (0, 0)), shared)
+
     def test_uniform_twin_masked_and_garbage_robust(self):
         spec = (0, 0, 1)
         xs = self._tied()
