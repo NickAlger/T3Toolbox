@@ -232,7 +232,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **The sampling functions take `incoming_left=` and `incoming_right=`** in place of `left_boundary=` and `right_boundary=`: `entries`, `apply`, `probe`,
   their transposes and Hessians, on both layers, and `sampling_variables`. `to_dense`, `norm` and the others keep the old names. Besides `'ones'`,
   `'open'` and a vector, each takes a `BoundaryMessage`: its `plain`, `dot`, `tilde` and `tilde_dot` parts, as a neighbouring piece sends it. So a piece of a
-  chain can be sampled and differentiated inside a network that moves too (`docs/boundary_legs.md`, "Pieces that exchange messages").
+  chain can be sampled and differentiated inside a network that moves too (`docs/boundary_legs.md`, "Pieces that exchange messages"). With a leg of the
+  chain open, a part of a message at the other end may have an axis for the slots of that leg, after the samples: `F + W + (r_open,) + [K] + C + (r,)`.
 - **`inner` takes a matrix at a boundary leg**, a row for each index of the first operand's leg and a column for each of the second's, in place of one vector for both:
   `x.inner(y, left_boundary=a)` is now `x.inner(y, left_boundary=np.outer(a, a))`. The same in `t3_inner_product`, `ut3_inner`, and the inner product's corewise
   transpose, sweep and Hessian. `'ones'` and `'open'` are unchanged.

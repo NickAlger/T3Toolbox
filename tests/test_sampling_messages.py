@@ -22,6 +22,7 @@ from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage as Mes
 
 N, n, r, D, CUT = (4, 5, 3, 4), (3, 2, 3, 2), (2, 3, 4, 3, 2), 4, 2
 W, K = (5,), (2,)
+LEFT, RIGHT = slice(0, CUT), slice(CUT, D)
 
 
 def flat(x):
@@ -31,7 +32,7 @@ def flat(x):
 class Case:
     """A point, a direction, samples and seeds on one layer, whole; and the arguments of a call on some of its sites."""
 
-    def __init__(self, kind, call, order, C, uniform, seed=0):
+    def __init__(self, kind, call, order, C, uniform, seed=0, W=W):
         rng = np.random.default_rng(seed)
         np.random.seed(seed)
         self.kind, self.call, self.order, self.uniform = kind, call, order, uniform
@@ -105,16 +106,19 @@ class TestTwoPiecesAreTheWhole(unittest.TestCase):
         self.assertEqual(a.shape, b.shape)
         self.assertLess(np.linalg.norm(a - b), tol * np.linalg.norm(b))
 
-    def pieces(self, case, name, kw):
-        """Three exchanges: the plain and dot parts are right after one, a seed made from them after two, the tilde
-        parts after three."""
-        left, right = slice(0, CUT), slice(CUT, D)
+    def exchange(self, case, name, kw, at_left='ones', at_right='ones'):
+        """What arrives at the cut from the left and from the right. Three exchanges: the plain and dot parts are right after one,
+        a seed made from them after two, the tilde parts after three. ``at_left``, ``at_right``: what closes the whole."""
         to_left = to_right = 'ones'
         for _ in range(3):
-            to_right, to_left = (case.ask(left, (name, 'outgoing_right'), incoming_right=to_left, **kw)[1],
-                                 case.ask(right, (name, 'outgoing_left'), incoming_left=to_right, **kw)[1])
-        return (case.ask(left, (name,), incoming_right=to_left, **kw)[0],
-                case.ask(right, (name,), incoming_left=to_right, **kw)[0])
+            to_right, to_left = (case.ask(LEFT, (name, 'outgoing_right'), incoming_left=at_left, incoming_right=to_left, **kw)[1],
+                                 case.ask(RIGHT, (name, 'outgoing_left'), incoming_left=to_right, incoming_right=at_right, **kw)[1])
+        return to_right, to_left
+
+    def pieces(self, case, name, kw):
+        to_right, to_left = self.exchange(case, name, kw)
+        return (case.ask(LEFT, (name,), incoming_right=to_left, **kw)[0],
+                case.ask(RIGHT, (name,), incoming_left=to_right, **kw)[0])
 
     def check(self, uniform, orders=((), (2,)), stacks=((), (3,))):
         for kind in ('probe', 'apply', 'entries'):
@@ -141,6 +145,49 @@ class TestTwoPiecesAreTheWhole(unittest.TestCase):
 
     def test_uniform(self):
         self.check(uniform=True)
+
+    def check_open(self, kind, call, order, C, uniform, side):
+        """The whole has the leg at one end open. The messages are made with the slots of the leg as a last sample axis, ``W + (r,)``, on which the
+        leg is closed with the identity. The piece without the leg is called like that too; the piece with it is called with the leg open."""
+        case = Case(kind, call, order, C, uniform)
+        size, at = case.legs[side == 'right'], len(order) + len(W)              # the leg's axis among the samples of one mode
+        pack = np.stack if uniform else tuple
+        slots = Case(kind, call, order, C, uniform, W=W + (size,))
+        slots.sample = pack([np.repeat(np.expand_dims(a, at), size, axis=at) for a in case.sample])
+        in_place = lambda a: np.moveaxis(a, at, -2 if side == 'left' and kind == 'probe' else -1)       # around the mode's axis
+        value = (lambda v: pack([in_place(a) for a in v])) if kind == 'probe' else in_place
+        case.c = {q: value(c) for q, c in slots.c.items()}
+        identity = np.broadcast_to(np.eye(size).reshape((size,) + (1,) * len(C) + (size,)), W + (size,) + C + (size,))
+        for name, calls, kw, form in QUESTIONS[:4]:                             # those without data
+            if call not in calls:
+                continue
+            with self.subTest(kind=kind, call=call, order=order, C=C, uniform=uniform, side=side, name=name, args=str(kw)):
+                whole, = case.ask(slice(0, D), (name,), **{'incoming_' + side: 'open'}, **kw)
+                to_right, to_left = self.exchange(slots, name, kw, **{'at_' + side: identity})
+                if side == 'right':
+                    a, = slots.ask(LEFT, (name,), incoming_right=to_left, **kw)
+                    b, = case.ask(RIGHT, (name,), incoming_left=to_right, incoming_right='open', **kw)
+                else:
+                    a, = case.ask(LEFT, (name,), incoming_left='open', incoming_right=to_left, **kw)
+                    b, = slots.ask(RIGHT, (name,), incoming_left=to_right, **kw)
+                if form == 'blocks':
+                    self.close([tuple(p) + tuple(q) for p, q in zip(a, b)], [tuple(p) for p in whole])
+                else:
+                    a, b = (value(a), b) if side == 'right' else (a, value(b))
+                    if kind == 'probe':
+                        self.close(tuple(a) + tuple(b), tuple(whole))
+                    else:
+                        self.close(a, whole)
+                        self.close(b, whole)
+
+    def test_with_an_open_leg(self):
+        for uniform in (False, True):
+            for side in ('left', 'right'):
+                for call in ('manifold', 'corewise'):
+                    for order, C in (((), ()), ((1,), (3,))):
+                        self.check_open('probe', call, order, C, uniform, side)
+                    self.check_open('apply', call, (1,), (3,), uniform, side)
+                    self.check_open('entries', call, (), (3,), uniform, side)
 
 
 class TestTheForms(unittest.TestCase):
@@ -190,6 +237,21 @@ class TestTheForms(unittest.TestCase):
             for k, e in enumerate(np.eye(case.legs[1])):                       # zero at a slot that is not real
                 self.same(opened[..., k], case.ask(slice(0, D), ('Jp',), incoming_left=message, incoming_right=e))
 
+    def test_a_part_with_an_axis_for_the_open_leg(self):
+        """The right leg open, and each part of a message at the left with an axis for its slots, or the same for all: the leg's axis is one call for
+        each unit vector, with the message of that slot."""
+        rng = np.random.default_rng(6)
+        for case in self.cases():
+            r_left, r_right = case.legs
+            parts = dict(plain=rng.standard_normal(W + (r_right, 3, r_left)), dot=rng.standard_normal(W + (r_right,) + K + (3, r_left)))
+            for alike in ((), ('plain',), ('dot',)):                            # the same for every slot, given without the axis
+                given = {part: x[:, 0] if part in alike else x for part, x in parts.items()}
+                opened = case.ask(slice(0, D), ('Jp',), incoming_left=Message(**given), incoming_right='open')[0]
+                for k, e in enumerate(np.eye(r_right)):
+                    message = Message(**{part: x if part in alike else x[:, k] for part, x in given.items()})
+                    closed = case.ask(slice(0, D), ('Jp',), incoming_left=message, incoming_right=e)[0]
+                    self.same([Jp[..., k] for Jp in opened], tuple(closed))
+
     def test_what_is_refused(self):
         rng = np.random.default_rng(5)
         wide, wide_dot = rng.standard_normal(W + (3, 5)), rng.standard_normal(W + K + (3, 5))
@@ -200,6 +262,10 @@ class TestTheForms(unittest.TestCase):
                                            ('a tuple', (a, dot, None, None), 'incoming_left must be one of: .*BoundaryMessage; got a tuple')):
                 with self.subTest(what=what), self.assertRaisesRegex((ValueError, TypeError), pattern):
                     case.ask(slice(0, D), ('Jp',), incoming_left=message)
+            by_slot = lambda size: Message(np.ones(W + (size, 3, case.legs[0])))
+            for what, message, right in (('an axis for a leg that is closed', by_slot(case.legs[1]), 'ones'), ('an axis of another size', by_slot(case.legs[1] + 1), 'open')):
+                with self.subTest(what=what), self.assertRaisesRegex(ValueError, r'incoming_left\.plain has shape'):
+                    case.ask(slice(0, D), ('Jp',), incoming_left=message, incoming_right=right)
             with self.subTest(what='two seeds, one tilde'), self.assertRaisesRegex(ValueError, 'two seeds'):
                 case.ask(slice(0, D), ('g', 'JtJp'), y=True, incoming_left=Message(a, tilde=a))
             with self.subTest(what='two seeds, one tilde sent'), self.assertRaisesRegex(ValueError, 'two seeds'):

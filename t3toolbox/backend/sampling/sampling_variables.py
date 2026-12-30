@@ -337,7 +337,8 @@ starts from the coefficient of its own grade, so what a caller gives is always t
 of one sweep. For apply and entries the seed is one array, given to every piece: it multiplies what arrives at bond ``d``, so
 their tilde sweeps start from the seed times the plain and the dot parts, and no tilde part is read. Their ``z`` and
 ``Jp`` close bond ``d`` with what arrives there; where it has a dot part, ``Jp`` is ``mu_dot nu + mu nu_dot``. A part
-that the call does not read passes unread.
+that the call does not read passes unread. Where the leg at the other end is open, a part has the stacks above, the same for
+every slot of that leg, or an axis for the slots right after ``W`` (:doc:`/sampling_variables`, "Boundary data").
 
 **What a piece sends** is asked for in ``want``: ``'outgoing_right'`` at bond ``d`` and ``'outgoing_left'`` at bond 0, in the
 form of an incoming message, so that one piece's ``outgoing_right`` is the next one's ``incoming_left``. The parts that move
@@ -1272,8 +1273,8 @@ class BoundaryMessage:
     It is one polynomial, in ``e1``, which moves the cores along the direction, and ``e2``, which moves the inputs along the
     seed, with ``e1^2 = e2^2 = 0``. Its fields are the coefficients of ``1, e1, e2, e1 e2``, ``None`` where one is zero. A
     boundary vector, which does not move, is the message with a ``plain`` part alone. A part is given with every axis,
-    ``F + W + C + (r,)``, and the ``dot`` part with ``K`` before ``C`` (:doc:`/sampling_variables`, "Boundary data"). The shorter form ``(r,)``, one
-    vector for all, is for a vector only.
+    ``F + W + C + (r,)``, and the ``dot`` part with ``K`` before ``C``; where the leg at the other end is open, a part may have an axis for its slots after
+    ``W`` (:doc:`/sampling_variables`, "Boundary data"). The shorter form ``(r,)``, one vector for all, is for a vector only.
 
     It goes in as ``incoming_left`` or ``incoming_right``, and :py:func:`sampling_variables` gives one for each of
     ``'outgoing_left'`` and ``'outgoing_right'``. A function reads the parts it needs, and the others pass unread. Which leg a
@@ -1740,16 +1741,19 @@ def _check_message_part(
         size:     int,                                    # its leg's (_part_size)
         setting:  _Setting,
 ) -> None:
-    '''A part of an incoming message has exactly the shape the call reads it in: a ``ValueError`` otherwise.'''
-    expected = setting.box + setting.W + K + setting.C + (size,)
-    if np.shape(part) != expected:
-        raise ValueError('sampling_variables: incoming_%s.%s has shape %s, where this call needs %s: %s and the leg\'s %s'
+    '''A part of an incoming message has exactly a shape the call reads it in, the same for every slot of an open leg or with
+    the leg's axis: a ``ValueError`` otherwise.'''
+    legs = tuple(size for _, size in setting.legs)
+    expected, by_slot = (setting.box + setting.W + axes + K + setting.C + (size,) for axes in ((), legs))
+    if np.shape(part) not in (expected, by_slot):
+        raise ValueError('sampling_variables: incoming_%s.%s has shape %s, where this call needs %s: %s and the leg\'s %s%s'
                          % (side, _Parts._fields[k], np.shape(part), expected, 'F+W+K+C' if K else 'F+W+C',
-                            'padded width' if setting.uniform else 'size'))
+                            'padded width' if setting.uniform else 'size',
+                            '; or %s, with an axis for the open leg after W' % (by_slot,) if legs else ''))
 
 
 def _message_part(
-        part:     Optional[Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')]],  # as given; None: zero
+        part:     Optional[Annotated[NDArray, Spec(shape='F+W+legs_given+K+C+(r,)')]],  # legs_given = legs or (); None: zero
         k:        int,                                    # which: the coefficient of 1, e1, e2 or e1 e2
         side:     Literal['left', 'right'],
         K:        Tuple[int, ...],                        # its stack of directions: () for one that carries none
@@ -1758,8 +1762,8 @@ def _message_part(
         dtype:    Any,
         xnp,
 ) -> Optional[Annotated[NDArray, Spec(shape='F+W+legs+K+C+(r,)')]]:
-    '''One part of an incoming message in the engine's layout: an axis per open leg after the samples. A dot part at a frame is
-    in the other basis.'''
+    '''One part of an incoming message in the engine's layout: an axis per open leg after the samples. A part given without
+    these axes is the same for every slot. A dot part at a frame is in the other basis.'''
     if part is None and k > 0:
         return None
     m, nW, nC, legs = len(setting.order), len(setting.W), len(setting.C), tuple(size for _, size in setting.legs)
@@ -1769,6 +1773,8 @@ def _message_part(
     _check_message_part(part, k, side, K, size, setting)
     x = xnp.asarray(part, dtype=dtype)
     at = m + nW
+    if np.ndim(x) == at + len(legs) + len(K) + nC + 1:     # it has them (or no leg is open)
+        return x
     x = xnp.reshape(x, np.shape(x)[:at] + (1,) * len(legs) + np.shape(x)[at:])
     return xnp.broadcast_to(x, np.shape(x)[:at] + legs + np.shape(x)[at + len(legs):])
 

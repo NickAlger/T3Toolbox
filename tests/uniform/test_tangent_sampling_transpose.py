@@ -162,24 +162,26 @@ def assert_transpose(rng, kind, g, frame, sample, c, masks, K=(), **options):
 # --------------------------------------------------------------------------------------------------
 # Inputs
 # --------------------------------------------------------------------------------------------------
-def cut_out(rng, kind, start, stop, order=()):
+def cut_out(rng, kind, start, stop, order=(), open_left=False):
     """A stack of frames of four modes, a sample and a ``c`` with a stack ``K = (3,)``; the same for the piece of modes ``start`` to ``stop - 1``; and what
     the piece has at its two legs: a message from the rest of the chain or, at an end of the whole, that end's own treatment. That is ``'open'`` for
-    ``entries`` and ``apply`` and closing vectors for ``probe``, whose ``tilde`` part has no place for an open leg.
+    ``entries`` and ``apply`` and closing vectors for ``probe``, unless ``open_left``, for a piece at the left end.
 
     ``<c, J v>``, for a ``v`` that moves the piece's cores only, depends on them through the outer sides: down cores with left cores on the left, and
     with right cores on the right. ``plain`` is a side contracted with its vectors, ``F + W + C + (rL,)`` or ``(rR,)``. For ``probe`` the values at the
     outer modes depend on ``v`` too, through their side with ``c`` in place of one of its vectors: ``tilde`` is the sum of those,
-    ``F + W + K + C + (rL,)`` or ``(rR,)``. Each term of ``<c, J v>`` has ``c`` once, so none has a ``tilde`` on both sides. The parts that the
-    functions do not read hold junk, and so do the slots that are not real."""
+    ``F + W + K + C + (rL,)`` or ``(rR,)``. Each term of ``<c, J v>`` has ``c`` once, so none has a ``tilde`` on both sides. Where the whole has an open
+    leg, so has the ``c`` of the outer modes, and ``tilde`` has an axis for it, after ``W``. The parts that the functions do not read hold junk, and so do
+    the slots that are not real."""
     F, W, K, C = sizes(order), (4,), (3,), (2,)
     frame, masks = random_frame(rng, shape=(4, 3, 5, 2), stack=C)
     left_mask, right_mask = masks.frame_left_mask, masks.frame_right_mask
     sample = random_index(rng, frame.shape, W) if kind == 'entries' else ref.random_vectors(rng, frame.shape, frame.N, F + W)
     left, right = 'ones', 'ones'                                                                    # how the whole chain is closed
     if kind == 'probe':
-        c = ref.random_vectors(rng, frame.shape, frame.N, F + W + K + C)
+        c = ref.random_vectors(rng, frame.shape, frame.N, F + W + K + C + ((frame.rL,) if open_left else ()))
         left, right = (rng.standard_normal(W + C + (r,)) for r in (frame.rL, frame.rR))
+        left = 'open' if open_left else left
     elif start == 0:
         left, c = 'open', np.where(left_mask[0], 1.0, 1e3) * rng.standard_normal(F + W + K + C + (frame.rL,))
     elif stop == 4:
@@ -188,7 +190,8 @@ def cut_out(rng, kind, start, stop, order=()):
         c = rng.standard_normal(F + W + K + C)
 
     plain = [1e3 * rng.standard_normal(F + W + C + (r,)) for r in (frame.rL, frame.rR)]
-    tilde = [1e3 * rng.standard_normal(F + W + K + C + (r,)) for r in (frame.rL, frame.rR)]
+    leg = (frame.rL,) if open_left else ()
+    tilde = [1e3 * rng.standard_normal(F + W + leg + K + C + (r,)) for r in (frame.rL, frame.rR)]
     dot = [1e3 * rng.standard_normal(F + W + K + C + (r,)) for r in (frame.rR, frame.rL)]       # of the other chain's width
     for p in np.ndindex(*C):
         arguments, options = dense_arguments(kind, frame, sample, masks, p, order, left, right)
@@ -202,7 +205,12 @@ def cut_out(rng, kind, start, stop, order=()):
             at_left, at_right = (...,) + k + p + at_left[-1:], (...,) + k + p + at_right[-1:]
             if start > 0:
                 tilde[0][at_left] = sampling_definitions.mu_tilde(*arguments, start, w_tilde=seed, **options)
-            if stop < 4:
+            if open_left:                                                                           # one for each real slot of the leg
+                real = left_mask[(0,) + p]
+                by_slot = sampling_definitions.nu_tilde(*arguments, stop - 1, w_tilde=[c_i[..., real, :] for c_i in seed], **options)
+                for j, slot in enumerate(np.flatnonzero(real)):
+                    tilde[1][(slice(None),) * len(F + W) + (slot,) + at_right[1:]] = by_slot[..., j, :]
+            elif stop < 4:
                 tilde[1][at_right] = sampling_definitions.nu_tilde(*arguments, stop - 1, w_tilde=seed, **options)
 
     def cut(a):
@@ -566,6 +574,15 @@ class TestTangentProbeTranspose(unittest.TestCase):
                     whole, piece, legs = cut_out(self.rng, 'probe', start, stop, order)
                     g = ut3.tangent_probe_transpose(*piece, order=order, sum_over_samples=summed, **legs)
                     assert_part_of_the_whole(self.rng, 'probe', g, piece, whole, start, stop, order, summed)
+
+    def test_message_beside_an_open_leg(self):
+        """The left leg of the whole is open, and the piece at that end is sent a tilde part with an axis for its slots: it has the covector of the whole
+        there; also for each sample."""
+        for order, summed in [((), True), ((2,), False)]:
+            with self.subTest(order=order, sum_over_samples=summed):
+                whole, piece, legs = cut_out(self.rng, 'probe', 0, 2, order, open_left=True)
+                g = ut3.tangent_probe_transpose(*piece, order=order, sum_over_samples=summed, **legs)
+                assert_part_of_the_whole(self.rng, 'probe', g, piece, whole, 0, 2, order, summed)
 
     def test_message_without_some_parts(self):
         """A part that a message does not have is zero: without a tilde part it is a closing vector, and without any the leg is closed with zero."""

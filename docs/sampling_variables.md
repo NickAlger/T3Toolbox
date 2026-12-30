@@ -323,6 +323,13 @@ and so on. On the uniform layout the size `r` of a leg is its width. For
 `apply` and `entries` the seed is one array, which every piece is given. It multiplies what arrives at bond `d`,
 so `nu_tilde` starts from the seed times `nu`, and no tilde part is read.
 
+**When the leg at the other end is open**, a part may differ from slot to slot of that leg. It then has an axis for the
+slots, of the leg's size `r_open`, right after the samples: `F + W + (r_open,) + C + (r,)`, or
+`F + W + (r_open,) + K + C + (r,)` where the table has `K`. A part in the shape of the table is the same for every slot.
+Of what one neighbour sends, the tilde and the tilde-dot part differ, since its seed has an axis for the leg; its plain
+and dot parts do not reach the leg. Asked with the slots of the leg as one more sample axis, the last one, the neighbour
+sends all its parts in this shape ([an example](boundary_legs.md#pieces-that-exchange-messages)).
+
 What each quantity reads, at each end:
 
 | | `probe` | `apply`, `entries` |

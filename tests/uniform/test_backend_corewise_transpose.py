@@ -381,6 +381,34 @@ class TestUt3ProbeCorewiseTranspose(unittest.TestCase):
                 g = ut3_probe_corewise_transpose(*middle, order, sum_over_samples=summed, **messages)
                 assert_middle_of_the_whole(self.rng, 'probe', g, whole, order, summed)
 
+    def test_message_beside_an_open_leg(self):
+        """A chain of three modes with the leg at one end open, and the piece of the two modes at that end. The value at the other mode has an axis for the
+        leg, and so has the tilde part that the piece is sent, after the samples. The piece has the covector of the whole there."""
+        B, G = cores = random_cores(self.rng)
+        for order in [(), (2,)]:
+            F, W = sizes(order), (5,)
+            ww = self.rng.standard_normal((3,) + F + W + (4,))
+            for side in ('left', 'right'):
+                with self.subTest(order=order, open=side):
+                    c = self.rng.standard_normal((3,) + F + W + ((3, 4) if side == 'left' else (4, 3)))
+                    arguments, options = dense_arguments('probe', cores, ww, (), order, **{side: 'open'})
+                    seed = [np.flip(c_i, range(len(F))) for c_i in c]
+                    if side == 'left':
+                        sites, away = slice(0, 2), 2
+                        plain = sampling_definitions.nu(*arguments, 1, **options)
+                        tilde = sampling_definitions.nu_tilde(*arguments, 1, w_tilde=seed, **options)           # F + W + the leg + the bond
+                        legs = dict(incoming_left='open', incoming_right=BoundaryMessage(plain, tilde=tilde))
+                    else:
+                        sites, away = slice(1, 3), 0
+                        plain = sampling_definitions.mu(*arguments, 1, **options)
+                        tilde = sampling_definitions.mu_tilde(*arguments, 1, w_tilde=seed, **options)           # F + W + the bond + the leg
+                        legs = dict(incoming_left=BoundaryMessage(plain, tilde=np.moveaxis(tilde, -1, -2)), incoming_right='open')
+                    g = ut3_probe_corewise_transpose((B[sites], G[sites]), ww[sites], c[sites], order, **legs)
+                    v = tuple(self.rng.standard_normal(A.shape) for A in cores)
+                    for A in v:
+                        A[away] = 0.0
+                    assert_pairs(g, tuple(A[sites] for A in v), pair_with_derivative('probe', cores, v, ww, c, order=order, **{side: 'open'}))
+
     def test_message_without_some_parts(self):
         """A part that a message does not have is zero: without a tilde part it is a closing vector, and without any the leg is closed with zero."""
         cores, ww = random_cores(self.rng, stack=(2,)), self.rng.standard_normal((3, 4, 4))

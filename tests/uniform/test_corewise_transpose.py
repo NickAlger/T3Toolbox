@@ -478,6 +478,31 @@ class TestProbeCorewiseTranspose(unittest.TestCase):
                 g = ut3.probe_corewise_transpose(*middle, order=order, sum_over_samples=summed, **messages)
                 assert_middle_of_the_whole(self.rng, 'probe', g, whole, order, summed)
 
+    def test_message_beside_an_open_leg(self):
+        """A chain of three modes with its left leg open, and the piece of the first two. The value at the last mode has an axis for the leg, and so has
+        the tilde part that the piece is sent, after the samples. The piece has the covector of the whole there."""
+        x, masks = ref.random_t3(self.rng, shape=(4, 3, 5))
+        leg, bond = masks.tt_edge_mask[0], masks.tt_edge_mask[2]
+        for order in [(), (2,)]:
+            with self.subTest(order=order):
+                F = sizes(order)
+                ww, c = (ref.random_vectors(self.rng, x.shape, x.N, F + lead) for lead in ((4,), (4, x.r)))
+                arguments, options = dense_arguments('probe', x, ww, masks, (), order, left='open')
+                seed = [np.flip(c_i[..., leg, :N_i], range(len(F))) for c_i, N_i in zip(c.array, x.shape)]
+                plain, tilde = 1e3 * self.rng.standard_normal(F + (4, x.r)), 1e3 * self.rng.standard_normal(F + (4, x.r, x.r))
+                plain[..., bond] = sampling_definitions.nu(*arguments, 1, **options)
+                tilde[(...,) + np.ix_(leg, bond)] = sampling_definitions.nu_tilde(*arguments, 1, w_tilde=seed, **options)
+
+                ww_piece, c_piece = (ut3.PackedVectors(a.array[:2], x.shape[:2]) for a in (ww, c))
+                piece = ut3.UT3Supercores(x.tucker_supercore[:2], x.tt_supercore[:2], x.shape[:2])
+                g = ut3.probe_corewise_transpose(piece, ww_piece, c_piece, ut3.UT3Masks(masks.tucker_edge_mask[:2], masks.tt_edge_mask[:3]), order=order,
+                                                 incoming_left='open', incoming_right=BoundaryMessage(plain, tilde=tilde))
+                v = ref.random_corewise_vector(self.rng, x, masks, junk=0.0)
+                for A in v.coordinates:
+                    A[2] = 0.0
+                v_piece = ut3.UT3CorewiseTangentSupercores(tuple(A[:2] for A in v.coordinates), x.shape[:2])
+                assert_pairs(g, v_piece, pair_with_derivative('probe', x, v, ww, c, masks, order=order, left='open'))
+
     def test_message_without_some_parts(self):
         """A part that a message does not have is zero: without a tilde part it is a closing vector, and without any the leg is closed with zero."""
         x, masks = ref.random_t3(self.rng, stack=(2,))

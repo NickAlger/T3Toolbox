@@ -220,6 +220,30 @@ True
 
 ```
 
+If a leg of the whole is open, the seed has an axis for it at every mode, and so what a piece sends depends on the slot of the
+leg. To get the messages, make the slots one more axis of the samples, the last one, with the same inputs for every slot; the
+piece at that end closes the leg of slot `k` with the unit vector `e_k`. That piece then takes the message as it comes, beside
+its open leg. For the other piece the slots stay samples, and its result sums over them:
+
+```python
+>>> r = v.frame.right_ranks[-1]                                       # the right leg is open
+>>> c = [np.random.randn(5, N, r) for N in x.shape]
+>>> ww_slots = [np.repeat(w[:, None], r, axis=1) for w in ww]         # samples and slots, W = (5, 3)
+>>> c_slots = [np.moveaxis(c_i, -1, 1) for c_i in c]
+>>> e = np.broadcast_to(np.eye(r), (5, r, r))                         # e[w, k] is the unit vector of slot k
+>>> ((to_right,), (to_left,)) = (
+...     sample('probe', v1.frame.data, ww_slots[:2], ('outgoing_right',), held=held(c_slots[:2])),
+...     sample('probe', v2.frame.data, ww_slots[2:], ('outgoing_left',), held=held(c_slots[2:]), incoming_right=e))
+>>> to_right                                                          # an axis for the slots, after the 5 samples
+BoundaryMessage(plain=(5, 3, 4), tilde=(5, 3, 4))
+>>> g1 = v1.frame.probe_transpose(ww_slots[:2], c_slots[:2], incoming_right=to_left)
+>>> g2 = v2.frame.probe_transpose(ww[2:], c[2:], incoming_left=to_right, incoming_right='open')
+>>> g = v.frame.probe_transpose(ww, c, incoming_right='open')
+>>> all(np.allclose(a, b) for k in (0, 1) for a, b in zip(g1.data[1][k] + g2.data[1][k], g.data[1][k]))
+True
+
+```
+
 How many exchanges a quantity takes follows from what it is made of. A message with a seed that is itself computed, the
 residual of a gradient or the `J p` of `Jᵀ J p`, is right only when that seed is, so there the plain and dot parts are
 exchanged first, and then the tilde parts. For `apply` and `entries` each piece knows the value of the whole once it has the
@@ -437,7 +461,7 @@ A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuc
 | What meets the leg | Shape | At a slot that is not real |
 |---|---|---|
 | a closing vector | `(r,)` or `stack_shape + (r,)`; in sampling `(r,)`, or one per sample with every axis written, `W + stack_shape + (r,)` | its entry is ignored; `'ones'` is ones on the real slots |
-| a part of a [message](#pieces-that-exchange-messages) | every axis written, `F + W + stack_shape + (r,)`, with a tangent's `K` before `stack_shape` where the part has it ([the table](sampling_variables.md#boundary-data)); not `(r,)` | its entry is ignored |
+| a part of a [message](#pieces-that-exchange-messages) | every axis written, `F + W + stack_shape + (r,)`, with a tangent's `K` before `stack_shape` where the part has it, and an axis for the slots of an open leg at the other end where it differs between them ([the shapes](sampling_variables.md#boundary-data)); not `(r,)` | its entry is ignored |
 | nothing, the leg is `'open'` | an axis of length `r` | padding: read the axis at the real slots, which may differ between the elements of a stack |
 | a matrix between it and the leg of another tensor, in `inner` | `(r, r_other)` | its entries there are ignored |
 | the leg of another tensor or of a frame | any two widths | it must not be real in the other either ([below](#where-two-legs-meet)) |
