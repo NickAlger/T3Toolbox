@@ -882,7 +882,7 @@ class SharedManifoldGeometry:
         if safety.checks_active(x.centers, shared_data.centers):       # numerical: of this point
             mine = (backend_sharing.ufv_companion_centers(x.centers[1], x.frame.masks.data, groups) if layer == 'uniform' else
                     tuple(tuple(x.centers[1][i] for i in group) for group in groups if len(group) > 1))
-            safety.require(safety.frames_equal(shared_data.centers, mine),
+            safety.require(safety.cores_equal(shared_data.centers, mine, 3),
                            'SharedManifoldGeometry: the companion (shared_data=) was made at another base point. Make it with '
                            'shared_frame_data(x) of this one, or run in unsafe mode (safety.unsafe()).')
         return shared_data

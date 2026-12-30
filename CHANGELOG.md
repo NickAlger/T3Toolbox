@@ -804,6 +804,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **On the uniform layer**: `direct_sum_stack(axis=)`; `size` and `data_size` of a T3, the real entries counted; `reverse`, `stack` and `unstack` of `UT3Weights`; `UT3Masks`
   at the top level.
 - **`safety.frames_equal` takes frames**, not only their raw arrays.
+- **`safety.cores_equal(cores1, cores2, core_ndim)`**: whether two sequences of cores are equal up to rounding, each core of each stack element by itself.
 - **In the backend**: `ranks.t3_ranks`, the ranks of raw cores; `ufv_conversions.t3tangent_to_ut3tangent` and `ut3tangent_to_t3tangent`; `common.tree_to_numpy`.
 - **Uniform signatures state the array's own shape and which slots are real**: `Spec(shape='(d,)+C+(n, N)', real='(mn[i], N[i])')`,
   and `value='mn'` for a mask (`docs/type_patterns.md`, section 5). `match_types` compares the masks and the padded widths of
@@ -820,6 +821,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **Frames that differ by rounding are one frame**, on both layers. The check that two vectors are at one frame (`safety.frames_equal`) compared each entry relative to
+  itself, so an entry that is 0 in one frame and 1e-16 in the other made them two: adding tangents at the frames of `x` and of `(x * 3.0) / 3.0` was refused at 20 of 50
+  seeds. It now compares each core of each stack element in norm, `‖A − B‖ ≤ rtol · max(‖A‖, ‖B‖)`, with the same `rtol`. So does the check that a companion of shared
+  factors (`shared_data=`) was made at this base point.
 - **On the uniform layer, a transpose of `probe`, `apply` or `entries` with an open leg and a stack of directions** raised a broadcasting error, or, where the stack was
   one axis as long as the leg, silently dropped elements of it: the leg's mask was laid along the stack.
 - **A uniform manifold fit runs from a start padded wider than its modes**, `n > N`, where the second step raised.

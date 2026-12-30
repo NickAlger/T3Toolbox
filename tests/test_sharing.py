@@ -936,6 +936,20 @@ class TestSharedGeometry(unittest.TestCase):
         for A, B in zip(f2.data[0], t3m.MANIFOLD.base_point(x_tied).frame.data[0]):
             self.assertTrue(np.array_equal(np.asarray(A), np.asarray(B)))
 
+    def test_the_companion_of_a_point_up_to_rounding(self):
+        # points whose centers differ in one entry, 0 in one and 1e-16 in the other, are one point; another point is refused
+        np.random.seed(0)
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0, 1))
+        x, z = (t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 3), (1, 2, 2, 1)).share((0, 0, 1)) for _ in range(2))
+        frame, (Vc, (H0, *rest)) = geom.base_point(x).data
+        centers = [H0.copy() for _ in range(2)]
+        for H, entry in zip(centers, (0.0, 1e-16)):
+            H[0, 0, 0] = entry
+        p, q = (bvf.T3BasePoint(bvf.T3Frame(*frame), (Vc, (H, *rest))) for H in centers)
+        geom.randn(p, shared_data=geom.shared_frame_data(q))
+        with self.assertRaises(ValueError):
+            geom.randn(p, shared_data=geom.shared_frame_data(geom.base_point(z)))
+
     def test_tied_coordinates_residual_is_per_stack_element(self):
         # The TIED-tangent precondition must not let one untied stack element hide behind the others:
         # the residual keeps the C stack, and retract reduces with .all().

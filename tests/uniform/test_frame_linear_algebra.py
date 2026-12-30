@@ -448,7 +448,6 @@ class TestWhatTheFunctionsRefuse(unittest.TestCase):
             with self.subTest(function=function.__name__):
                 function(a, type(b)(other, b.coordinates), self.masks)                      # not refused
 
-    @unittest.expectedFailure   # each entry is compared relative to itself, so 0 and 1e-16 are two numbers however large the rest of the core is
     def test_one_frame_up_to_rounding_of_a_zero(self):
         """The same for an entry that should be zero: here an entry that is 0 in one and 1e-16 in the other, in cores of size 1."""
         real = ref.frame_real_slots(self.frame.shape, self.frame.N, self.masks)[0]
@@ -457,6 +456,27 @@ class TestWhatTheFunctionsRefuse(unittest.TestCase):
         D_0[zero_entry], D_1[zero_entry] = 0.0, 1e-16
         u, v = (VECTOR(ut3.UT3FrameSupercores(D, *rest, self.frame.shape), self.v.coordinates) for D in (D_0, D_1))
         ut3.tangent_add(u, v, self.masks)
+
+    def test_one_frame_after_a_round_trip(self):
+        """The frames of x and of (x * 3) / 3 are one frame. The ranks of x are not minimal."""
+        for seed in range(8):
+            x, x_masks = ref.random_t3(np.random.default_rng(seed), r=6, legs=(1, 1), tucker_ranks=(3, 4, 3), tt_ranks=(1, 5, 5, 1))
+            (p, masks), (q, _) = (ut3.MANIFOLD.base_point(y, x_masks) for y in (x, (x * 3.0) / 3.0))
+            with self.subTest(seed=seed):
+                ut3.tangent_add(p.as_tangent(), q.as_tangent(), masks)                      # not refused
+
+    def test_one_core_of_another_size(self):
+        """Each core is measured by itself: a relative change of 1e-6 in one core, of one mode in one element of the stack, makes another frame, also
+        beside cores a million times larger."""
+        for k, name in enumerate('DULR'):
+            large = [A * (1.0 if j == k else 1e6) for j, A in enumerate(self.frame.supercores)]
+            large[k][0] *= 1e6                                                              # the other modes of the family,
+            large[k][:, 0] *= 1e6                                                           # and the other elements of the stack
+            changed = [A.copy() for A in large]
+            changed[k][1, 1, 2] *= 1 + 1e-6
+            u, v = (VECTOR(ut3.UT3FrameSupercores(*cores, self.frame.shape), self.v.coordinates) for cores in (large, changed))
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'tangent_add'):
+                ut3.tangent_add(u, v, self.masks)
 
 
 if __name__ == '__main__':

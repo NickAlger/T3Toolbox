@@ -79,24 +79,67 @@ class TestSafetyMode(unittest.TestCase):
             safety.require(False, 'boom')
 
 
+def _frame(C=()):  # raw cores of a frame with d = 2, stack C, standard normal: not orthonormal
+    shapes = (((2, 5), (3, 6)), ((1, 2, 3), (2, 3, 1)), ((1, 2, 2), (2, 3, 2)), ((2, 2, 3), (3, 3, 1)))      # D, U, L, R
+    return tuple(tuple(np.random.randn(*C, *core) for core in family) for family in shapes)
+
+
+def _with_core(frame, k, i, core):  # the frame with core i of family k replaced
+    return tuple(tuple(core if (l, j) == (k, i) else A for j, A in enumerate(family)) for l, family in enumerate(frame))
+
+
 class TestFramesEqual(unittest.TestCase):
+    def setUp(self):
+        np.random.seed(0)
+        self.frame = _frame()
+        self.other = _with_core(self.frame, 0, 0, np.zeros((2, 5)))
+
     def test_value_equal_different_object(self):
-        a = (np.ones((2, 3)), (np.arange(6.0).reshape(2, 3),))
-        b = (np.ones((2, 3)), (np.arange(6.0).reshape(2, 3),))    # value-equal, different objects
+        a, b = self.frame, tuple(tuple(A.copy() for A in family) for family in self.frame)    # value-equal, different objects
         self.assertIsNot(a, b)
         self.assertTrue(safety.frames_equal(a, b))                # the jit round-trip case -> accepted
 
     def test_genuinely_different(self):
-        self.assertFalse(safety.frames_equal((np.ones((2, 3)),), (np.zeros((2, 3)),)))
+        self.assertFalse(safety.frames_equal(self.frame, self.other))
 
     def test_different_shapes(self):
-        self.assertFalse(safety.frames_equal((np.ones((2, 3)),), (np.ones((2, 4)),)))
+        self.assertFalse(safety.frames_equal(self.frame, _with_core(self.frame, 0, 0, np.ones((2, 4)))))
 
     def test_or_skip_unsafe(self):
-        a, b = (np.ones((2, 3)),), (np.zeros((2, 3)),)            # different
-        self.assertFalse(safety.frames_equal_or_skip(a, b))      # safe -> the real (False) result
+        self.assertFalse(safety.frames_equal_or_skip(self.frame, self.other))      # safe -> the real (False) result
         with safety.unsafe():
-            self.assertTrue(safety.frames_equal_or_skip(a, b))   # unsafe -> skipped (passes)
+            self.assertTrue(safety.frames_equal_or_skip(self.frame, self.other))   # unsafe -> skipped (passes)
+
+    def test_rounding_of_a_zero(self):
+        """An entry that is 0 in one frame and 1e-16 in the other, in a core of size 1: one frame."""
+        for k in range(4):
+            cores = [self.frame[k][1].copy() for _ in range(2)]
+            for core, entry in zip(cores, (0.0, 1e-16)):
+                core[(0,) * core.ndim] = entry
+            a, b = (_with_core(self.frame, k, 1, core) for core in cores)
+            with self.subTest('DULR'[k]):
+                self.assertTrue(safety.frames_equal(a, b))
+
+    def test_each_core_of_each_stack_element_is_measured_by_itself(self):
+        """One core of one element of the stack changed by a relative 1e-6 makes another frame, also where every other core is a million times
+        larger."""
+        C, at = (2, 3), (1, 2)
+        frame = _frame(C)
+        for k in range(4):
+            large = tuple(tuple(1e6 * A for A in family) for family in frame)
+            large[k][1][at] /= 1e6
+            changed = large[k][1].copy()
+            changed[at] *= 1 + 1e-6
+            with self.subTest('DULR'[k]):
+                self.assertFalse(safety.frames_equal(large, _with_core(large, k, 1, changed)))
+
+    def test_cores_whose_squared_norm_is_not_representable(self):
+        """The rule at any scale."""
+        for scale in (1e-200, 1e200):
+            a, b, c = (tuple(tuple(scale * s * A for A in family) for family in self.frame) for s in (1.0, 1 + 1e-14, 1 + 1e-6))
+            with self.subTest(scale=scale):
+                self.assertTrue(safety.frames_equal(a, b))
+                self.assertFalse(safety.frames_equal(a, c))
 
 
 @unittest.skipUnless(HAS_JAX, 'jax not available')
@@ -109,8 +152,7 @@ class TestJaxTolerance(unittest.TestCase):
 
     def test_frames_equal_in_single_precision_uses_the_loose_tolerance(self):
         # two frames differing by ~1e-7, the size of float32's rounding
-        a = (jnp.ones((2, 3), jnp.float32),)
-        b = (jnp.ones((2, 3), jnp.float32) + np.float32(1.2e-7),)
+        a, b = (tuple(tuple(jnp.ones(A.shape, jnp.float32) + np.float32(e) for A in family) for family in _frame()) for e in (0.0, 1.2e-7))
         self.assertTrue(safety.frames_equal(a, b))                      # 1e-5: equal
         self.assertFalse(safety.frames_equal(a, b, rtol=safety.DEFAULT_RTOL_DOUBLE))  # 1e-9: different
 
@@ -127,12 +169,12 @@ class TestEagerOnlyUnderJit(unittest.TestCase):
         self.assertTrue(captured['tracing'])
 
     def test_checks_skip_under_trace(self):
-        out = {}
+        out, frame = {}, _frame()
         def f(x):
             out['active'] = safety.checks_active(x)
-            out['or_skip'] = safety.frames_equal_or_skip((x,), (jnp.zeros(3),))  # would be False eagerly
+            out['or_skip'] = safety.frames_equal_or_skip(_with_core(frame, 0, 0, x), frame)  # would be False eagerly
             return x
-        jax.jit(f)(jnp.ones(3))
+        jax.jit(f)(jnp.ones((2, 5)))
         self.assertFalse(out['active'])                          # safe mode, but tracing -> inactive
         self.assertTrue(out['or_skip'])                          # skipped under trace -> passes
 

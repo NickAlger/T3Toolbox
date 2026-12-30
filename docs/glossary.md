@@ -400,7 +400,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   doubled-rank T3 to the frame's ranks by the implicit T3-SVD. `COREWISE`: add the step to the cores.
   [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **same-frame** (`safety.frames_equal`; also: same tangent space, `FRAMES` in the contract tables, formerly `SF`).
-  Two tangents share a tangent space iff their frames are numerically equal (identity is a fast path). Checked in
+  Two tangents share a tangent space iff their frames are numerically equal, each core relative to its own norm
+  (identity is a fast path). Checked in
   safe mode. [`T3Tangent`](numerical_contracts.md#t3tangent)
 - **same-mask precondition**. Uniform tangents combine at the same frame, whose structural part compares the frames'
   masks; weight absorption requires the weights' masks to equal the frame's. A host-side check, since padding would

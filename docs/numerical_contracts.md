@@ -59,7 +59,7 @@ geometries, sampling kinds), whose equality decides compiled-program reuse
 
 | property | meaning | checker |
 |---|---|---|
-| **same-frame** (`FRAMES`) | two tangents share one tangent space — their frames are *numerically equal* (`safety.frames_equal`, with an object-identity fast path; a jit round-trip of the same frame passes) | built into the checked ops |
+| **same-frame** (`FRAMES`) | two tangents share one tangent space — their frames are *numerically equal*: `‖A − B‖ ≤ rtol · max(‖A‖, ‖B‖)` for each core of each stack element (`safety.frames_equal`, with an object-identity fast path; a jit round-trip of the same frame passes) | built into the checked ops |
 | **orthogonal** (`ORTH`) | the frame is orthonormal (D/U/L/R conditions) | `T3Frame.is_orthogonal(atol)` |
 | **gauged** (`GAUGE`) | the coordinates satisfy the gauge conditions (47)–(48), relative to the tangent's own norm ([below](#the-gauge-check-relative-to-the-own-norm)) | `T3Tangent.is_gauged(atol)` |
 | **minimal rank** | no stored rank is redundant | `has_minimal_ranks` (structural) / `has_numerically_minimal_ranks` (numerical) — **diagnostic only, never enforced** (see the verdict below) |

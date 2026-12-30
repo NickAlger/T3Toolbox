@@ -74,7 +74,7 @@ Everything below is importable directly from ``t3toolbox``.
 - :py:mod:`~t3toolbox.safety` with the :py:func:`~t3toolbox.safety.safe` /
   :py:func:`~t3toolbox.safety.unsafe` context managers -- the ambient numerical-precondition mode.
   Module-level helpers: ``SafetyTolerances``, ``set_default_safety``, ``current_safety``,
-  ``effective_rtol``, ``comparison_rtol``, ``checks_active``, ``require``, ``frames_equal``,
+  ``effective_rtol``, ``comparison_rtol``, ``checks_active``, ``require``, ``cores_equal``, ``frames_equal``,
   ``frames_equal_or_skip``, ``is_tracing``, and the ``DEFAULT_RTOL_*`` constants.
 
 The backend surface

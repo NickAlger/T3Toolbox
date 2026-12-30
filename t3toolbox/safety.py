@@ -69,6 +69,7 @@ from types import ModuleType
 
 import numpy as np
 
+import t3toolbox.backend.base.corewise as corewise
 from t3toolbox.backend.base.common import NDArray, jax_available
 from t3toolbox.backend.base.type_patterns import _STRUCTURAL, Property, is_asked_for, masks_of_argument, signature_statements
 
@@ -85,6 +86,7 @@ __all__ = [
     'is_tracing',
     'checks_active',
     'require',
+    'cores_equal',
     'frames_equal',
     'frames_equal_or_skip',
     'check_numerical_properties',
@@ -271,25 +273,59 @@ def _real_content(
     return frame if isinstance(frame, (tuple, list)) or not hasattr(frame, 'up_tt_cores') else frame.data
 
 
+def cores_equal(
+        cores1:     typ.Any,                     # arrays, or nested tuples and lists of them: stack axes, then the axes of a core
+        cores2:     typ.Any,                     # the same
+        core_ndim:  int,                         # the number of axes of one core: 2 for (n, N), 3 for (r, n, r)
+        rtol:       typ.Optional[float] = None,  # relative to the larger of the two norms; None: the ambient tolerance
+) -> bool:
+    '''Numerical equality of two sequences of cores: the same shapes and, for every core ``A``, ``B`` of every stack element,
+    ``||A - B|| <= rtol * max(||A||, ||B||)`` in the Frobenius norm.
+
+    The axes in front of a core are a stack: ``C``, or the mode axis and ``C`` of a supercore, whose padding the caller masks first.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.safety as safety
+    >>> A, B = np.eye(3), np.eye(3)
+    >>> B[0, 1] = 1e-16                                          # rounding, in a core of norm sqrt(3)
+    >>> print(safety.cores_equal((A,), (B,), 2))
+    True
+    >>> print(safety.cores_equal((1e6 * A, A), (1e6 * A, 1.0001 * A), 2))   # each core by itself
+    False
+    '''
+    if rtol is None:
+        rtol = comparison_rtol(cores1, cores2)
+    flat1, flat2 = ([np.asarray(core) for core in _flatten_arrays(cores)] for cores in (cores1, cores2))
+
+    def norms(A):  # one for each stack element
+        return corewise.corewise_stack_norm(A, A.ndim - core_ndim)
+    return len(flat1) == len(flat2) and all(
+        A.shape == B.shape and bool(np.all(norms(A - B) <= rtol * np.maximum(norms(A), norms(B)))) for A, B in zip(flat1, flat2))
+
+
 def frames_equal(
         data1:  typ.Any,                     # a frame of either layer, or a nested tuple of arrays, the real content only
         data2:  typ.Any,                     # the same
-        rtol:   typ.Optional[float] = None,  # entry by entry, relative to data2's; None: the ambient tolerance
+        rtol:   typ.Optional[float] = None,  # core by core, relative to the core's norm; None: the ambient tolerance
 ) -> bool:
     '''Numerical equality of two frames, given as frames or as nested core tuples (e.g. ``T3Frame.data``).
 
-    The honest "same tangent space" test: two frames are the same iff their cores are equal. It accepts
+    The honest "same tangent space" test: two frames are the same iff their cores are equal, each core of each stack
+    element up to rounding (:py:func:`cores_equal`). It accepts
     the value-equal-but-different-object frames a jit round-trip produces, while rejecting a genuinely
     different frame. Raw arrays are the **real content only**: a padded representation (the
     uniform layer) masks its supercores first (``ufv_apply_frame_masks``), so don't-care padding never
     participates; a ``UT3Frame`` is masked here.
     ``rtol`` defaults to the ambient tolerance for their precision (falling back to the defaults if
-    unsafe -- this is a pure comparison, mode-agnostic).'''
-    data1, data2 = _real_content(data1), _real_content(data2)
+    unsafe -- this is a pure comparison, mode-agnostic).
+
+    Per core, because the tensor of a tangent is linear in each core: to first order, the errors of the cores add up in it.'''
+    (down1, *tt1), (down2, *tt2) = _real_content(data1), _real_content(data2)
     if rtol is None:
-        tols = _safety.get() or _DEFAULT
-        rtol = tols.rtol_single if _is_single((data1, data2)) else tols.rtol_double
-    return _arrays_allclose(_flatten_arrays(data1), _flatten_arrays(data2), rtol)
+        rtol = comparison_rtol(down1, tt1, down2, tt2)
+    return cores_equal(down1, down2, 2, rtol) and cores_equal(tt1, tt2, 3, rtol)
 
 
 def frames_equal_or_skip(
@@ -304,14 +340,7 @@ def frames_equal_or_skip(
 
     The ``b1 is b2`` identity is the O(1) fast path; this only runs (and only matters) when the objects
     differ but may still represent the same frame (the jit round-trip).'''
-    tols = _safety.get()
-    if tols is None:
-        return True                                              # unsafe -> skip
-    flat1, flat2 = _flatten_arrays(data1), _flatten_arrays(data2)
-    if is_tracing(*flat1, *flat2):
-        return True                                              # under a trace -> skip
-    rtol = tols.rtol_single if _is_single((data1, data2)) else tols.rtol_double
-    return _arrays_allclose(flat1, flat2, rtol)
+    return not checks_active(data1, data2) or frames_equal(data1, data2)
 
 
 def check_numerical_properties(
@@ -458,13 +487,6 @@ def _require_tied(x: typ.Any, sharing: typ.Sequence, who: str, argument: str, *m
         require(bool((residual <= effective_rtol(data[0] if len(data) == 2 else data[:2])).all()),
                 '%s requires %s tied within each sharing group. Make a tied point with the geometry\'s base_point (or '
                 'backend.algebra.sharing.tucker_tie_factors) and a tied vector with its randn or riesz, or run in unsafe mode (safety.unsafe()).' % (who, argument))
-
-
-def _arrays_allclose(flat1: typ.Sequence[NDArray], flat2: typ.Sequence[NDArray], rtol: float) -> bool:
-    if len(flat1) != len(flat2):
-        return False
-    return all(a.shape == b.shape and np.allclose(np.asarray(a), np.asarray(b), rtol=rtol, atol=0.0)
-               for a, b in zip(flat1, flat2))
 
 
 def _flatten_arrays(tree: typ.Any) -> typ.List[typ.Any]:  # the leaves of nested tuples and lists

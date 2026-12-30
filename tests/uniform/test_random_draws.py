@@ -351,6 +351,15 @@ class TestSharedManifoldRandn(unittest.TestCase):
             drawn.append(tensors_at(self.geometry.randn(self.p, self.masks, (3,), **options), self.masks, (1,)))
         assert_close(drawn[1], drawn[0])
 
+    def test_the_companion_of_the_point_up_to_rounding(self):
+        """Points whose centers differ in one entry, 0 in one and 1e-16 in the other, are one point."""
+        Vc, Hc = self.p.centers
+        real = ref.coordinate_real_slots(self.p.shape, self.p.frame.N, self.masks)[1]
+        entry = tuple(np.argwhere(real)[0])                                                         # in mode 0, whose group has two modes
+        centers = [np.where(np.arange(Hc.size).reshape(Hc.shape) == np.ravel_multi_index(entry, Hc.shape), value, Hc) for value in (0.0, 1e-16)]
+        p, q = (ut3.UT3BasePointSupercores(self.p.frame, (Vc, H)) for H in centers)
+        self.geometry.randn(p, self.masks, shared_data=self.geometry.shared_frame_data(q, self.masks))  # not refused
+
     def test_refuses_a_wrong_companion(self):
         """That of another point in safe mode, and that of other groups in every mode."""
         other_point = self.geometry.shared_frame_data(*self.geometry.base_point(*self.tied_t3()))

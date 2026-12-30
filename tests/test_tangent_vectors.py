@@ -437,6 +437,16 @@ class TestTangentVectors(unittest.TestCase):
         self.assertEqual((), vs.sum_tangents().tangent_stack_shape)
         self.check_relerr(dn(vs).sum(axis=0), dn(vs.sum_tangents()))
 
+    def test_tangents_at_one_frame_up_to_rounding(self):
+        # the frames of x and of (x * 3) / 3 are one frame; the second structure has ranks that are not minimal
+        for structure in (((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)), ((4, 5, 6), (3, 4, 3), (1, 5, 5, 1))):
+            for seed in range(8):
+                np.random.seed(seed)
+                x = t3.TuckerTensorTrain.randn(*structure)
+                p, q = (bvf.t3_orthogonal_representations(y) for y in (x, (x * 3.0) / 3.0))
+                with self.subTest(structure=str(structure), seed=seed):
+                    p.as_tangent() + q.as_tangent()                       # not refused
+
     def test_base_point_to_t3(self):
         # T3BasePoint.to_t3 is the point; as_tangent is the point as a vector of its own tangent space.
         STRUCT = ((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))

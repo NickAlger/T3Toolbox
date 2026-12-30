@@ -574,7 +574,7 @@ class UT3SharedManifoldGeometry(_Sharing):
             raise ValueError('UT3SharedManifoldGeometry: the companion (shared_data=) is a %s one of the groups %s, and this geometry has %s. Make it with '
                              'shared_frame_data(p, masks) of this geometry.' % (shared_data.layout, shared_data.groups, groups))
         if safety.checks_active(p.centers, shared_data.centers):
-            safety.require(safety.frames_equal(shared_data.centers, sharing_module.ufv_companion_centers(p.centers[1], masks, groups)),
+            safety.require(safety.cores_equal(shared_data.centers, sharing_module.ufv_companion_centers(p.centers[1], masks, groups), 3),
                            'UT3SharedManifoldGeometry: the companion (shared_data=) was made at another point. Make it with shared_frame_data(p, masks) of this one, or run in '
                            'unsafe mode (safety.unsafe()).')
         return shared_data
