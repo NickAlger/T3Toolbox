@@ -857,6 +857,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **Factors or vectors with a `nan` do not count as shared or tied**, on both layers (`has_shared_tucker_factors`, the tied-vector check of a shared geometry; backend `tucker_sharing_residual`,
+  `ut3_sharing_residual`, `fv_tied_coordinates_residual`, `ufv_tied_coordinates_residual`). A `nan` in the first factor of a group, or in the coordinates, gave the residual 0. The residual is `nan` now.
 - **Stacking tangents, cotangents or base points that already have a stack `C` of frames**, on both layers (`stack_frame` and a point's `stack`; backend `tv_stack_frame_stack`,
   `utv_stack_frame_stack`). The coordinates and centers got the new axes after `C`, and the frames before it. With as many pieces as `C` is long the result was wrong and nothing was
   said. They follow the frames now: `K + C_new + C`.

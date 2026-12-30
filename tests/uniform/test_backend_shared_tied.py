@@ -130,7 +130,6 @@ class TestUt3SharingResidual(T3Case):
     def test_refuses_groups_that_cannot_share(self):
         self.assert_refuses_groups_that_cannot_share(ut3_sharing_residual)
 
-    @unittest.expectedFailure        # finding 1 of the report
     def test_nan(self):
         """A nan in the first factor of a group is not a residual of zero."""
         x, masks = ref.tied(*self.random_t3(), self.sharing)
@@ -365,7 +364,6 @@ class TestUfvTiedCoordinatesResidual(TiedCase):
             with self.subTest(s=s):
                 assert_close(self.residual(ut3.UT3TangentSupercores(v.frame, tuple(s * A for A in v.coordinates)), *at), residuals(v, *at))
 
-    @unittest.expectedFailure        # finding 1 of the report
     def test_nan(self):
         """Coordinates with a nan have no residual of zero."""
         self.assertFalse(self.residual(*self.two_vectors(np.nan))[0] == 0.0)

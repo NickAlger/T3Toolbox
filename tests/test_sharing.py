@@ -164,6 +164,15 @@ class TestSharingCheckers(unittest.TestCase):
         for size in (1.0, 1e200, 1e-200):
             np.testing.assert_allclose(sharing.tucker_sharing_residual((size * B, 2 * size * B), (0, 0)), [1.0, 1.0], rtol=1e-12)
 
+    def test_nan(self):
+        """A factor with a nan is not equal to another, whichever of the two has it, nor to a zero one."""
+        B = np.random.randn(3, 3, 6)
+        with_nan = B.copy()
+        with_nan[1, 0, 0] = np.nan
+        for pair in ((with_nan, B), (B, with_nan)):
+            np.testing.assert_array_equal(sharing.tucker_factors_shared(pair, (0, 0)), [True, False, True])
+        self.assertFalse(sharing.tucker_factors_shared((np.zeros((3, 6)), with_nan[1]), (0, 0)))
+
     def test_group_rank_mismatch_raises(self):
         # equal mode sizes but unequal Tucker ranks within a group: structural error
         tk = (np.random.randn(3, 6), np.random.randn(2, 6))
@@ -977,6 +986,11 @@ class TestSharedGeometry(unittest.TestCase):
         for size in (1e200, 1e-200):                          # relative: the size of the vector does not matter
             r = sharing.fv_tied_coordinates_residual((size * raw).coordinates, companion)
             np.testing.assert_allclose(r, r_raw, rtol=1e-9)
+
+        with_nan = [np.array(A) for A in tied.tucker_coordinates]
+        with_nan[0][1] = np.nan                               # a nan is not tied
+        r = sharing.fv_tied_coordinates_residual((tuple(with_nan), tied.tt_coordinates), companion)
+        np.testing.assert_array_equal(r <= 1e-10, [True, False, True, True])
 
         # untie ONE element of an otherwise tied tangent
         tkv = [np.array(A) for A in tied.tucker_coordinates]

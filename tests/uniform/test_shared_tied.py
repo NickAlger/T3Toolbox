@@ -225,7 +225,6 @@ class TestHasSharedTuckerFactors(unittest.TestCase):
             with self.subTest(name), safety.unsafe(), self.assertRaises(ValueError):
                 ut3.has_shared_tucker_factors(x, masks, sharing)
 
-    @unittest.expectedFailure        # the residual of a first factor with a nan is 0: finding 1 of the report
     def test_nan(self):
         """A factor with a nan is not equal to another, whichever of the two has it."""
         x, masks = self.tied_t3(stack=(2,))

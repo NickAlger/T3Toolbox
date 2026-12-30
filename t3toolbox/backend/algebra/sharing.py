@@ -267,9 +267,8 @@ def tucker_sharing_residual(
         for ii in group[1:]:
             diff = tucker_factors[ii] - B_ref
             num = corewise.corewise_stack_norm(diff, diff.ndim - 2)
-            pos = denom > 0.0
-            devs.append(xnp.where(pos, num / xnp.where(pos, denom, 1.0),   # branch-free zero guard
-                                  xnp.where(num > 0.0, xnp.inf, 0.0)))
+            zero = denom == 0.0                                   # branch-free zero guard; a nan is not zero
+            devs.append(xnp.where(zero & (num > 0.0), xnp.inf, num / xnp.where(zero, 1.0, denom)))
     if not devs:                                                  # all-singleton: trivially tied
         return xnp.zeros(s['stack'])
     return xnp.max(xnp.stack(devs), axis=0)   # max over the checks, keep the stack
@@ -926,9 +925,8 @@ def fv_tied_coordinates_residual(
     n_stack = tucker_coordinates[0].ndim - 2           # over all d cores at once; keep K+C
     num = corewise.corewise_stack_norm(tuple(T - V for V, T in zip(tucker_coordinates, tied)), n_stack)
     den = corewise.corewise_stack_norm(tuple(tucker_coordinates), n_stack)
-    pos = den > 0.0
-    return xnp.where(pos, num / xnp.where(pos, den, 1.0),   # branch-free zero guard
-                     xnp.where(num > 0.0, xnp.inf, 0.0))
+    zero = den == 0.0                                      # branch-free zero guard; a nan is not zero
+    return xnp.where(zero & (num > 0.0), xnp.inf, num / xnp.where(zero, 1.0, den))
 
 
 ############################################################
@@ -1003,9 +1001,8 @@ def ut3_sharing_residual(
         for ii in group[1:]:
             diff = masked_tucker[ii] - B_ref
             num = corewise.corewise_stack_norm(diff, diff.ndim - 2)
-            pos = denom > 0.0
-            devs.append(xnp.where(pos, num / xnp.where(pos, denom, 1.0),   # branch-free zero guard
-                                  xnp.where(num > 0.0, xnp.inf, 0.0)))
+            zero = denom == 0.0                                   # branch-free zero guard; a nan is not zero
+            devs.append(xnp.where(zero & (num > 0.0), xnp.inf, num / xnp.where(zero, 1.0, denom)))
     if not devs:                                                  # all-singleton: trivially tied
         return xnp.zeros(masked_tucker.shape[1:-2])
     return xnp.max(xnp.stack(devs), axis=0)   # max over the checks, keep stack_shape
@@ -1189,9 +1186,8 @@ def ufv_tied_coordinates_residual(
 
     n_stack = tkv.ndim - 3
     num, den = (corewise.corewise_stack_norm(xnp.moveaxis(A, 0, n_stack), n_stack) for A in (tied_sc - tkv, tkv))   # over d and the core axes; keep K+C
-    pos = den > 0.0
-    return xnp.where(pos, num / xnp.where(pos, den, 1.0),    # branch-free zero guard
-                     xnp.where(num > 0.0, xnp.inf, 0.0))
+    zero = den == 0.0                                      # branch-free zero guard; a nan is not zero
+    return xnp.where(zero & (num > 0.0), xnp.inf, num / xnp.where(zero, 1.0, den))
 
 
 
