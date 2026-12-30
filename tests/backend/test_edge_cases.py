@@ -449,7 +449,7 @@ class TestTheFrontend(unittest.TestCase):
         for y in (x, UT3.from_t3(x)):
             for v in (t3m.COREWISE.randn(y), M.randn(M.base_point(y).frame)):
                 for product in (lambda: v * np.arange(5.0), lambda: np.arange(5.0) * v):
-                    with self.subTest(type(v).__name__), self.assertRaisesRegex(TypeError, 'scalar'):
+                    with self.subTest(type(v).__name__), self.assertRaisesRegex(TypeError, r'v \* s'):
                         product()
                 self.assertIs(type(np.float64(2.0) * v), type(v))
 
