@@ -571,6 +571,7 @@ True
 
 ## See also
 
+- [Cutting and joining](../segments.md): what a cut and a join mean, for T3s, frames and tangent vectors.
 - [How do I sum, average or marginalize over modes, or integrate against weights?](marginals.md): removing a mode by summing over it.
 - [How do I change the ranks of a Tucker tensor train?](ranks.md#change-the-mode-sizes): padding or cutting a mode with
   `resize`.

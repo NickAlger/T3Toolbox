@@ -14,6 +14,7 @@ Core design
    tiers_and_preconditions
    frame_variations
    tangent_space_dimension
+   segments
    boundary_legs
    batching_and_stacking
    grouped_contractions

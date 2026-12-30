@@ -172,7 +172,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   truncate cores to shrink. Growing ranks this way gives rank continuation's warm start. [How to use it](rank_continuation.md#how-to-use-it)
 - **segment** (`segment`, `concatenate`; also: piece, cut and join). The sites `start .. stop-1` of a T3, frame, base
   point, tangent or cotangent, every store sliced; `concatenate` joins pieces whose bases agree at each seam.
-  [Cut and join](boundary_legs.md#cut-and-join)
+  [Cutting and joining](segments.md)
 - **share** (`x.share(sharing)`). Project a T3 onto the shared-factor format: each group's factor is the dominant
   subspace of its concatenated matricizations, then grouped T3-SVD rounding.
   [The format](sharing.md#the-format-an-ordinary-t3-with-tied-factors)

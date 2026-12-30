@@ -260,9 +260,7 @@ right leg cannot be open there; the backend's `ut3_sampling.ut3_probe` returns i
 
 ## Segments
 
-A segment ([`segment`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment)) is cut at interior
-bonds, so its natural reading is with both legs open. The default closure with ones still applies to
-it where a value is taken, `x.segment(1, 3).to_dense()`, and sums over those bonds, which is rarely what you want; pass `'open'`.
+The legs of a piece cut from a chain are the bonds that were cut, and the piece is read with them `'open'`: [Cutting and joining](segments.md).
 
 ## Frames of tensors with wide legs
 
@@ -383,22 +381,7 @@ True
 
 ## Cut and join
 
-`segment(start, stop)` cuts a frame, a base point, a tangent or a cotangent: every store sliced to the sites
-`start, ..., stop - 1`. `concatenate` joins pieces, and checks that both bases agree in size at each seam (on the
-uniform layer, that the same slots are real in both pieces, since slot `k` meets slot `k`). A piece's legs at the cut are interior bonds, so a piece is read
-with them open. Orthonormality survives a cut and a join; the gauge does not survive a join, and neither do the
-centers of base points made separately.
-
-```python
->>> u = t3m.MANIFOLD.randn(p.frame, entrywise=True)          # any coordinates, not gauged
->>> first, second = u.segment(0, 1), u.segment(1)
->>> first.shape, second.shape
-((5,), (6, 7))
->>> g = type(u).concatenate([first.gauged(), second.gauged()])
->>> bool(g.is_gauged()), bool(np.allclose(g.to_dense(**legs), u.to_dense(**legs)))
-(False, True)
-
-```
+How a frame, a base point, a tangent or a covector is cut and joined, and what survives it: [Cutting a tangent](segments.md#cutting-a-tangent).
 
 ## The T3 of a tangent
 
@@ -604,3 +587,7 @@ Two T3s in one environment `a`, `b` are closed by `(a, a)` and `(b, b)`, and `k`
 
 `+`, `-` and `sum_stack` are ragged only. A sum that shares the legs keeps them and widens the bonds, and here a leg is as wide as the bonds. Nor does it go with cutting: done on
 two pieces of a chain and joined, it has cross terms, the first piece of `x` with the second of `y`.
+
+## See also
+
+- [Cutting and joining](segments.md): a chain cut at any bond, where each piece is the environment of the other.
