@@ -1249,7 +1249,7 @@ def _tied(
     if sharing is None:
         return x
     if isinstance(x, tuple):
-        return ut3_apart_manifold._tied_t3(geometry, *x)
+        return ut3_apart_manifold._tied_t3(geometry, *x, '%s.base_point' % type(geometry).__name__)
     import t3toolbox.backend.algebra.sharing as backend_sharing
     backend_sharing.validate_sharing(sharing, x.shape)              # structural validation
     if isinstance(x, ut3.UniformTuckerTensorTrain):
