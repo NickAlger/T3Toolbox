@@ -59,6 +59,13 @@ knowing:
   sweep would (all Tucker steps see the same TT-rounded tensor). Lossless calls agree exactly.
 - **The reported Tucker singular values at group modes are the group spectrum `s_g`** — the next
   section says precisely what that is.
+- **The error is bounded by a sum.** Without sharing, the error of a capped `t3svd` is at most the root of the sum of
+  the squared tails. Here the bonds are rounded before the groups are truncated, and for that order what is proved is
+  `error ≤ g + b`: `g` is the root of the sum of the squared group tails (the tail of a group is that of its
+  concatenated matricizations, cut at the group's rank; a mode alone is a group of one), and `b` the root of the sum of
+  the squared tails of the bonds. Rounding a bond projects each mode's matricization on the side of its other modes, so
+  a group's tail does not grow, and the triangle inequality does the rest. The root of `g² + b²` can be exceeded: it is
+  rare, and it was by 1% in the one case we know.
 
 `rank_adjustment_sweep(direction, sharing=…)` is the matching lossless rank-minimization step: the
 per-mode reduction can clip a shared rank at one mode but not another (untying the group), while the
