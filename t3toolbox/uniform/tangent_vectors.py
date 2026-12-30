@@ -1032,10 +1032,10 @@ def t3svd_orthogonal_representations(
 
 def random_orthogonal_frame(
         shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # one, per mode, or (d,)+C
-        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # one, per bond, or (d+1,)+C
+        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # per mode, or (d,)+C
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # per bond, or (d+1,)+C
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
-        use_jax:       bool = False,                                                           # the supercores' type
+        use_jax:       bool = False,                                               # the supercores' type
 ) -> Tuple[
     Annotated[
         UT3FrameSupercores,

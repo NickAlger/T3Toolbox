@@ -215,7 +215,6 @@ class TestResize(unittest.TestCase):
             ('from rank 0 and to it', (o, o_masks), ((2, 3, 0), (1, 2, 3, 0))),
             ('one for all elements',  (z, z_masks), ((4, 2, 1), (3, 2, 5, 1))),
             ('one for each element',  (z, z_masks), (self.rng.integers(0, 5, (3, 2, 3)), self.rng.integers(0, 6, (4, 2, 3)))),
-            ('one for all edges',     (z, z_masks), (2, 3)),
             ('one mode',              (w, w_masks), ((2,), (4, 1))),
         ]:
             with self.subTest(name):
@@ -300,6 +299,13 @@ class TestResize(unittest.TestCase):
                     ut3.resize(x, *args, **options)
                 with safety.unsafe(), self.assertRaises(ValueError):
                     ut3.resize(x, *args, **options)
+
+    def test_refuses_one_rank_for_all(self):
+        """Ranks are a sequence: one integer in its place is a ``TypeError`` that names the argument."""
+        x, masks = random_t3(self.rng, n=4, r=5)
+        for name, ranks in [('tucker_ranks', (2, (1, 2, 2, 1))), ('tt_ranks', ((2, 2, 2), 2))]:
+            with self.subTest(name), self.assertRaisesRegex(TypeError, name):
+                ut3.resize(x, masks, *ranks)
 
     def test_refuses_an_array_of_ranks_that_are_not_integers(self):
         """One for each edge, or one for each edge and element: the dtype is refused, whatever the numbers."""

@@ -164,8 +164,7 @@ class TestRandomOrthogonalFrame(unittest.TestCase):
     def test_orthonormal_with_the_ranks_given(self):
         """Each form of the ranks, where an orthonormal frame can have them all: then the four families have the ranks of the T3."""
         by_element = np.array([[2, 3], [2, 2], [3, 2]]), np.array([[2, 2], [3, 2], [2, 2], [3, 1]])
-        for name, shape, n, r, stack in [('one number', (4, 5, 6), 2, 2, ()),
-                                         ('one for each edge', (4, 5, 6), (3, 2, 1), (2, 3, 2, 2), ()),
+        for name, shape, n, r, stack in [('one for each edge', (4, 5, 6), (3, 2, 1), (2, 3, 2, 2), ()),
                                          ('one for each edge, stack', (4, 5, 6), (3, 2, 1), (2, 3, 2, 2), (2, 3)),
                                          ('one for each element', (4, 5, 6), *by_element, (2,)),
                                          ('one mode', (7,), (4,), (2, 3), (2,))]:
@@ -196,11 +195,11 @@ class TestRandomOrthogonalFrame(unittest.TestCase):
 
     def test_law(self):
         """Every space of the frame is uniformly distributed, and the elements of the stack are independent."""
-        assert_uniform_spaces(*ut3.random_orthogonal_frame((3, 4, 3), 2, (2, 3, 3, 2), (2000,)))
+        assert_uniform_spaces(*ut3.random_orthogonal_frame((3, 4, 3), (2, 2, 2), (2, 3, 3, 2), (2000,)))
 
     def test_draws_from_numpys_global_state(self):
         """The same seed gives the same spaces; the next draw gives others."""
-        draw = lambda: spaces(*ut3.random_orthogonal_frame((4, 5, 6), 2, 2), ())
+        draw = lambda: spaces(*ut3.random_orthogonal_frame((4, 5, 6), (2, 2, 2), (2, 2, 2, 2)), ())
         first, second = draw(), draw()
         np.random.seed(0)
         for A, B, C in zip(first, second, draw()):
@@ -209,7 +208,7 @@ class TestRandomOrthogonalFrame(unittest.TestCase):
 
     def test_refusals(self):
         """Too few ranks, and a negative one."""
-        for name, n, r in [('Tucker ranks', (2, 2), 2), ('TT ranks', 2, (2, 2, 2)), ('negative', (2, -1, 2), 2)]:
+        for name, n, r in [('Tucker ranks', (2, 2), (2, 2, 2, 2)), ('TT ranks', (2, 2, 2), (2, 2, 2)), ('negative', (2, -1, 2), (2, 2, 2, 2))]:
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'rank'):
                 ut3.random_orthogonal_frame((4, 5, 6), n, r)
 

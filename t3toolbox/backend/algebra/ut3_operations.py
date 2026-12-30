@@ -308,8 +308,14 @@ def ut3_resized(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
-        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # new: one, per mode, or (d,)+C; at most n
-        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # new: one, legs included, per bond, or (d+1,)+C; at most r
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
+        ],  # new; one per mode, S = (), or one per mode and stack element, S = C; at most n
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d+1')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
+        ],  # new; one per bond, T = (), or one per bond and stack element, T = C; at most r
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
@@ -322,7 +328,7 @@ def ut3_resized(
         ],
         Spec(properties='prefix masks if masks')
     ],
-]:  # mm[i] has tucker_ranks[i] real slots, mq[i] tt_ranks[i]; those of one integer, that many
+]:  # mm[i] has tucker_ranks[i] real slots, mq[i] tt_ranks[i]
     """The T3 at other ranks in arrays of the same widths. An edge that grows gets zero slots, the first of its padding, and the tensor stays; one that shrinks
     keeps the first of its real slots, a truncation of the cores as they are. The masks are data, and the ranks may be traced too; those above a width raise
     ``ValueError`` where they are known (:py:func:`ut3_widened` makes room).
@@ -351,10 +357,8 @@ def ut3_resized(
         length, width = mask.shape[0], mask.shape[-1]
         mnp = mask_numpy(mask, ranks_)
         k = mnp.asarray(ranks_)
-        if k.dtype.kind not in 'iu' or k.shape not in ((), (length,), (length,) + C):
-            raise ValueError('ut3_resized: %s has the shape %s and the dtype %s; it is one integer for all edges, one for each, or one for each edge and element of the '
-                             'stack %s' % (name, k.shape, k.dtype, C))
-        k = mnp.broadcast_to(k, (length,)) if k.shape == () else k
+        if k.shape not in ((length,), (length,) + C):
+            raise ValueError('ut3_resized: %s has the shape %s; it is one number for each edge, or one for each edge and element of the stack %s' % (name, k.shape, C))
         if not is_traced(k) and (np.any(np.asarray(k) < 0) or np.any(np.asarray(k) > width)):
             raise ValueError('ut3_resized: %s = %s do not fit the padded width %d. Widen first (ut3_widened, or x.widened(n=, r=) and masks.widened(n=, r=)).'
                              % (name, np.asarray(k).tolist(), width))

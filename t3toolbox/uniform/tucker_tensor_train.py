@@ -277,7 +277,7 @@ class UT3Supercores(common.ExplicitEquality):
         >>> import numpy as np
         >>> import t3toolbox.uniform as ut3
         >>> np.random.seed(0)
-        >>> (x, x_masks), (y, y_masks) = (ut3.randn((4, 5, 6), 2, (2, 3, 2, 1)) for _ in range(2))
+        >>> (x, x_masks), (y, y_masks) = (ut3.randn((4, 5, 6), (2, 2, 2), (2, 3, 2, 1)) for _ in range(2))
         >>> z, z_masks = x.direct_sum(y), x_masks.direct_sum(y_masks)
         >>> print(z_masks.tt_ranks, np.allclose(ut3.to_dense(z, z_masks), ut3.to_dense(x, x_masks) + ut3.to_dense(y, y_masks)))
         [4 6 4 2] True
@@ -436,7 +436,7 @@ class UT3Supercores(common.ExplicitEquality):
         >>> import numpy as np
         >>> import t3toolbox.uniform as ut3
         >>> np.random.seed(0)
-        >>> (x, x_masks), (y, y_masks) = ut3.randn((4, 5, 6), 2, (1, 2, 2, 1)), ut3.randn((4, 5, 6), 4, (1, 3, 3, 1))
+        >>> (x, x_masks), (y, y_masks) = ut3.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)), ut3.randn((4, 5, 6), (4, 4, 4), (1, 3, 3, 1))
         >>> z = ut3.UT3Supercores.stack((x.widened(n=4, r=3), y))
         >>> z_masks = ut3.UT3Masks.stack((x_masks.widened(n=4, r=3), y_masks))
         >>> print(z)
@@ -539,10 +539,10 @@ def to_t3(
 
 def zeros(
         shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        tucker_ranks:  Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # None: all 1
-        tt_ranks:      Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # None: all 1
+        tucker_ranks:  Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # None: all 1
+        tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # None: all 1
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
-        use_jax:       bool = False,                                                                        # the supercores' type
+        use_jax:       bool = False,                                                                # the supercores' type
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='prefix masks')]]:
     """The zero tensor at the given ranks. The forms of the ranks are those of :py:func:`randn`; ``None`` is rank 1 on every edge. ``use_jax`` makes the
     supercores jax arrays.
@@ -565,15 +565,15 @@ def ones(
 
 def randn(
         shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # as in zeros
-        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # as in zeros
+        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # as in zeros
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # as in zeros
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
-        use_jax:       bool = False,                                                           # the supercores' type
+        use_jax:       bool = False,                                               # the supercores' type
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='prefix masks')]]:
     """A uniform T3 whose real core entries are independent standard normal numbers, from numpy's global random state. The entries of the tensor itself are
     not normal.
 
-    The ranks are one number for all edges, one for each edge, or arrays of shapes ``(d,) + stack_shape`` and ``(d+1,) + stack_shape``, which give each
+    The ranks are one number for each edge, or arrays of shapes ``(d,) + stack_shape`` and ``(d+1,) + stack_shape``, which give each
     element of the stack its own. The padded widths are the largest ranks. ``use_jax`` makes the supercores jax arrays.
 
     >>> import numpy as np
@@ -1184,7 +1184,7 @@ def rank_adjustment_sweep(
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
-    >>> x, x_masks = ut3.randn((10, 10, 10), 9, (1, 9, 9, 1))
+    >>> x, x_masks = ut3.randn((10, 10, 10), (9, 9, 9), (1, 9, 9, 1))
     >>> y, y_masks, _, _ = ut3.t3svd(x, x_masks, max_tucker_ranks=[9, 1, 9], max_tt_ranks=[1, 9, 2, 1])
     >>> print(ut3.has_minimal_ranks(y, y_masks))
     False
@@ -1218,7 +1218,7 @@ def has_shared_tucker_factors(
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
     >>> np.random.seed(0)
-    >>> x, masks = ut3.randn((5, 5, 6), 2, (1, 2, 2, 1))
+    >>> x, masks = ut3.randn((5, 5, 6), (2, 2, 2), (1, 2, 2, 1))
     >>> tied = dataclasses.replace(x, tucker_supercore=x.tucker_supercore[[0, 0, 2]])
     >>> print(ut3.has_shared_tucker_factors(x, masks, (0, 0, 1)), ut3.has_shared_tucker_factors(tied, masks, (0, 0, 1)))
     False True
@@ -1344,9 +1344,15 @@ def continuation_ranks(
 def resize(
         x:      Annotated[UT3Supercores, Spec(properties='tied if sharing')],
         masks:  Union[UT3Masks, None],  # required; None: every slot is real
-        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # new: one, per mode, or (d,)+C; at most x.n
-        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # new: one, legs included, per bond, or (d+1,)+C; at most x.r
-        sharing:       Optional[Annotated[Sequence, Spec(len='d')]] = None,                    # a hashable group label per mode
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
+        ],  # new; one per mode, S = (), or one per mode and stack element, S = C; at most x.n
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d+1')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
+        ],  # new; one per bond, T = (), or one per bond and stack element, T = C; at most x.r
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 ) -> Tuple[
     Annotated[
         UT3Supercores,
@@ -1361,7 +1367,7 @@ def resize(
         Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
         Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')
     ],
-]:  # mm[i] has tucker_ranks[i] real slots, mq[i] tt_ranks[i]; those of one integer, that many
+]:  # mm[i] has tucker_ranks[i] real slots, mq[i] tt_ranks[i]
     """The T3 at other ranks, in arrays of the same widths. An edge that grows gets zero slots, and the tensor stays the same. One that shrinks keeps the first of its
     real slots, which cuts the cores as they are; :py:func:`t3svd` with ``max_tucker_ranks=``, ``max_tt_ranks=`` gives a good approximation at lower ranks instead.
 

@@ -1956,14 +1956,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     @staticmethod
     def zeros(
             shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-            tucker_ranks:  Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # None: all 1
-            tt_ranks:      Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # None: all 1
+            tucker_ranks:  Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # None: all 1
+            tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # None: all 1
             stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:       bool = False,
     ) -> Annotated['UniformTuckerTensorTrain', Spec(properties='prefix masks')]:
         """Uniform Tucker tensor train of zeros.
 
-        ``tucker_ranks``/``tt_ranks`` accept a scalar, a per-mode sequence, or a full ``(d,)+stack`` /
+        ``tucker_ranks``/``tt_ranks`` accept a per-mode sequence, or a full ``(d,)+stack`` /
         ``(d+1,)+stack`` array (the variety: ranks varying per stack element). ``None`` -> all ranks 1.
 
         Examples
@@ -2005,14 +2005,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     @staticmethod
     def randn(
             shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-            tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # as in zeros
-            tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # as in zeros
+            tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # as in zeros
+            tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # as in zeros
             stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:       bool = False,
     ) -> Annotated['UniformTuckerTensorTrain', Spec(properties='prefix masks')]:
         """Uniform Tucker tensor train with random N(0,1) supercores.
 
-        ``tucker_ranks``/``tt_ranks`` accept a scalar, a per-mode sequence, or a full ``(d,)+stack`` /
+        ``tucker_ranks``/``tt_ranks`` accept a per-mode sequence, or a full ``(d,)+stack`` /
         ``(d+1,)+stack`` array -- the latter setting **per-stack-element ranks** (the variety) while
         keeping one padded supercore shape, which a ragged round-trip cannot express.
 

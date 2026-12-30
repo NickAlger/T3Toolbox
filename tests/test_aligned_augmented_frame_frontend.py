@@ -163,15 +163,16 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         UFb, umvb = frames_as_data.utv_align_augmented_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
         self.assertTrue(equal_trees(UF1.data, UFb) and np.array_equal(umv, umvb))
 
-    def test_one_tucker_rank_for_all(self):
-        """One integer is the rank of every Tucker edge, in the start, a step and the loop."""
+    def test_one_rank_for_all_is_refused(self):
+        """Ranks are a sequence: one integer in its place is a ``TypeError`` that names the argument, in the start, a step and the loop."""
         x_old, hint, _, _ = points()
-        p = bvf.T3BasePoint.augmented(x_old, 3, TARGET[1])
-        step, _ = t3m.MANIFOLD.project_ambient(p.frame, hint).align_augmented(*OLD, 3, TARGET[1])
-        loop, _ = bvf.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, 3, TARGET[1], hint, t3m.MANIFOLD.project_ambient)
-        for frame in (p.frame, step, loop):
-            self.assertEqual((frame.down_ranks, frame.left_ranks), ((3, 3, 3), TARGET[1]))
-        self.assertTrue(p.to_t3().allclose(x_old))
+        v = t3m.MANIFOLD.project_ambient(bvf.T3BasePoint.augmented(x_old, *TARGET).frame, hint)
+        old_frame = t3m.MANIFOLD.base_point(x_old).frame
+        for name, ranks in [('tucker_ranks', (3, TARGET[1])), ('tt_ranks', (TARGET[0], 3))]:
+            for call in (lambda: bvf.T3BasePoint.augmented(x_old, *ranks), lambda: v.align_augmented(*OLD, *ranks),
+                         lambda: bvf.fv_aligned_augmented_frame(old_frame, *ranks, hint, t3m.MANIFOLD.project_ambient)):
+                with self.subTest(name), self.assertRaisesRegex(TypeError, name):
+                    call()
 
     def test_at_augmented_frame(self):
         """A base point at an augmented frame of its own: at the hint-free frame it is ``padded``'s result; at an aligned

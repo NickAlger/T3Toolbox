@@ -24,32 +24,31 @@ TUCKER_BY_ELEMENT = np.array([[[1, 2, 3], [4, 1, 2]], [[2, 2, 1], [3, 5, 1]], [[
 TT_BY_ELEMENT = np.array([[[2, 1, 3], [1, 1, 2]], [[3, 1, 2], [2, 4, 1]], [[1, 2, 2], [6, 3, 1]], [[2, 3, 1], [1, 2, 5]]])          # (d+1,) + (2, 3)
 
 RANKS = {  # shape, tucker_ranks, tt_ranks, stack_shape
-    'one number':                   (SHAPE, 3, 2, ()),
-    'one number, stack':            (SHAPE, 3, 2, (3, 1, 2)),
+    'the same ranks, stack':        (SHAPE, (3, 3, 3), (2, 2, 2, 2), (3, 1, 2)),
     'one for each edge':            (SHAPE, (2, 3, 1), (4, 2, 3, 1), ()),
     'one for each edge, stack':     (SHAPE, (2, 3, 1), (4, 2, 3, 1), (3, 2)),
     'one for each stack element':   (SHAPE, TUCKER_BY_ELEMENT, TT_BY_ELEMENT, (2, 3)),
     'by element, and by edge':      (SHAPE, TUCKER_BY_ELEMENT, (4, 2, 3, 1), (2, 3)),
-    'one number, and by element':   (SHAPE, 3, TT_BY_ELEMENT, (2, 3)),
+    'by edge, and by element':      (SHAPE, (3, 3, 3), TT_BY_ELEMENT, (2, 3)),
     'lists':                        ([4, 6, 5], [2, 3, 1], [4, 2, 3, 1], [2]),
     'one mode':                     ((4,), (3,), (2, 5), (2,)),
     'a rank above the mode size':   ((4, 3), (7, 2), (1, 2, 1), ()),
     'some ranks zero':              (SHAPE, (2, 0, 1), (2, 1, 0, 3), (2,)),
-    'every rank zero':              (SHAPE, 0, 0, ()),
+    'every rank zero':              (SHAPE, (0, 0, 0), (0, 0, 0, 0), ()),
 }
 
 REFUSED_RANKS = {  # tucker_ranks, tt_ranks, stack_shape for the shape (4, 6, 5): one thing is wrong
-    'a negative Tucker rank':               ((2, -1, 2), 2, ()),
-    'a negative TT rank':                   (2, (1, 2, 2, -1), ()),
-    'a negative Tucker rank, one element':  ([[2, 2], [2, -1], [2, 2]], 2, (2,)),
-    'a negative TT rank, one element':      (2, [[1, 1], [2, 2], [2, 2], [1, -1]], (2,)),
-    'a Tucker rank that is no integer':     ((2, 2.7, 2), 2, ()),
-    'a TT rank that is no integer':         (2, (1, 2, 2.7, 1), ()),
-    'too many Tucker ranks':                ((2, 2, 2, 2), 2, ()),
-    'too few TT ranks':                     (2, (1, 2, 1), ()),
-    'Tucker ranks of another stack':        (np.full((3, 2), 2), 2, (3,)),
-    'TT ranks of another stack':            (2, np.full((4, 2), 2), (3,)),
-    'Tucker ranks of a stack, and none':    (np.full((3, 2), 2), 2, ()),
+    'a negative Tucker rank':               ((2, -1, 2), (2, 2, 2, 2), ()),
+    'a negative TT rank':                   ((2, 2, 2), (1, 2, 2, -1), ()),
+    'a negative Tucker rank, one element':  ([[2, 2], [2, -1], [2, 2]], (2, 2, 2, 2), (2,)),
+    'a negative TT rank, one element':      ((2, 2, 2), [[1, 1], [2, 2], [2, 2], [1, -1]], (2,)),
+    'a Tucker rank that is no integer':     ((2, 2.7, 2), (2, 2, 2, 2), ()),
+    'a TT rank that is no integer':         ((2, 2, 2), (1, 2, 2.7, 1), ()),
+    'too many Tucker ranks':                ((2, 2, 2, 2), (2, 2, 2, 2), ()),
+    'too few TT ranks':                     ((2, 2, 2), (1, 2, 1), ()),
+    'Tucker ranks of another stack':        (np.full((3, 2), 2), (2, 2, 2, 2), (3,)),
+    'TT ranks of another stack':            ((2, 2, 2), np.full((4, 2), 2), (3,)),
+    'Tucker ranks of a stack, and none':    (np.full((3, 2), 2), (2, 2, 2, 2), ()),
 }
 
 REFUSED_SIZES = {  # shape, stack_shape: one thing is wrong
@@ -118,7 +117,7 @@ class TestUt3Zeros(unittest.TestCase):
                 ut3_zeros(SHAPE, tucker_ranks, tt_ranks, stack)
         for name, (shape, stack) in REFUSED_SIZES.items():
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
-                ut3_zeros(shape, 2, 2, stack)
+                ut3_zeros(shape, (2, 2, 2), (2, 2, 2, 2), stack)
 
 
 class TestUt3Ones(unittest.TestCase):
@@ -150,7 +149,7 @@ class TestUt3CorewiseRandn(unittest.TestCase):
 
     def test_every_real_slot_has_its_own_number(self):
         """No two are the same: within a core, between cores or over the stack."""
-        for name in ('one number, stack', 'one for each stack element'):
+        for name in ('the same ranks, stack', 'one for each stack element'):
             shape, tucker_ranks, tt_ranks, stack = RANKS[name]
             with self.subTest(name):
                 x, masks = as_t3(ut3_corewise_randn(shape, tucker_ranks, tt_ranks, stack), shape)
@@ -180,9 +179,9 @@ class TestUt3CorewiseRandn(unittest.TestCase):
 
     def test_draws_from_numpys_global_state(self):
         """The same seed gives the same T3; the next draw is another."""
-        first, second = (as_t3(ut3_corewise_randn(SHAPE, 3, 2), SHAPE) for _ in range(2))
+        first, second = (as_t3(ut3_corewise_randn(SHAPE, (3, 3, 3), (2, 2, 2, 2)), SHAPE) for _ in range(2))
         np.random.seed(0)
-        again = as_t3(ut3_corewise_randn(SHAPE, 3, 2), SHAPE)
+        again = as_t3(ut3_corewise_randn(SHAPE, (3, 3, 3), (2, 2, 2, 2)), SHAPE)
         for a, b, c in zip(real_entries(*first), real_entries(*second), real_entries(*again)):
             assert_close(c, a)
             self.assertGreater(np.abs(b - a).max(), 0.1)
@@ -194,7 +193,16 @@ class TestUt3CorewiseRandn(unittest.TestCase):
                 ut3_corewise_randn(SHAPE, tucker_ranks, tt_ranks, stack)
         for name, (shape, stack) in REFUSED_SIZES.items():
             with self.subTest(name), self.assertRaisesRegex((TypeError, ValueError), 'shape'):
-                ut3_corewise_randn(shape, 2, 2, stack)
+                ut3_corewise_randn(shape, (2, 2, 2), (2, 2, 2, 2), stack)
+
+
+class TestOneRankForAll(unittest.TestCase):
+    def test_refused(self):
+        """Ranks are a sequence: one integer in its place is a ``TypeError`` that names the argument."""
+        for make in (ut3_zeros, ut3_corewise_randn):
+            for name, tucker_ranks, tt_ranks in [('tucker_ranks', 2, (1, 2, 2, 1)), ('tt_ranks', (2, 2, 2), 2)]:
+                with self.subTest(make.__name__, argument=name), self.assertRaisesRegex(TypeError, name):
+                    make(SHAPE, tucker_ranks, tt_ranks)
 
 
 @unittest.skipUnless(HAS_JAX, 'needs jax')
@@ -202,8 +210,8 @@ class TestUseJax(unittest.TestCase):
     def test_use_jax(self):
         """The supercores are numpy arrays by default and jax arrays on request; the masks are numpy either way."""
         import jax
-        for name, make in dict(ut3_zeros=lambda **kw: ut3_zeros(SHAPE, 3, 2, **kw), ut3_ones=lambda **kw: ut3_ones(SHAPE, **kw),
-                               ut3_corewise_randn=lambda **kw: ut3_corewise_randn(SHAPE, 3, 2, **kw)).items():
+        for name, make in dict(ut3_zeros=lambda **kw: ut3_zeros(SHAPE, (3, 3, 3), (2, 2, 2, 2), **kw), ut3_ones=lambda **kw: ut3_ones(SHAPE, **kw),
+                               ut3_corewise_randn=lambda **kw: ut3_corewise_randn(SHAPE, (3, 3, 3), (2, 2, 2, 2), **kw)).items():
             for options, array_type in [({}, np.ndarray), (dict(use_jax=True), jax.Array)]:
                 with self.subTest(name, **options):
                     cores, masks = make(**options)

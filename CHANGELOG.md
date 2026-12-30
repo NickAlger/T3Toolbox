@@ -66,6 +66,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   functions that call it. A float was accepted, and some functions read it as an integer (`x.direct_sum_stack(1.5)` summed axis 1). Numpy and jax integers, traced ones and
   one-axis integer arrays are accepted as before. A few functions raised `ValueError` for these (`newton_cg(switch_k=2.0)`, `ranks.oversampled_ranks(..., p=1.0)`).
   See `docs/type_patterns.md`, section 7.
+- **Ranks are a sequence on the uniform layer too.** `UniformTuckerTensorTrain.randn` and `zeros`, `UT3Frame.random_orthogonal`, and the backend's `ut3_corewise_randn` and `ut3_zeros` took one
+  integer for the ranks of all edges, and raise `TypeError` now: `randn((5, 6, 7), 2, 2)` is `randn((5, 6, 7), (2,) * 3, (2,) * 4)`. Rank caps still take one integer.
 - **More of what a signature does not state is refused, mostly on the uniform layer.** The `concatenate` methods of `t3toolbox.uniform` take one tuple or list that is not nested, and no
   generator (`TypeError`). `ValueError`: arrays of one element that do not fit each other in `ut3_stack`, `ufv_stack`, `utv_stack_tangent_stack` and the stacking of masks, and masks there that are
   not bool; a closing vector of another width in `ut3_squash_tails_masks` and `ufv_squash_tails_masks`; left masks of another width in `utv_corewise_lift_transpose`; and, on both layers, a
@@ -765,8 +767,6 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
-- **One integer for all ranks** in `resize`, `augmented_base_point` (`T3BasePoint.augmented`), `tangent_align_augmented` (`T3Tangent.align_augmented`) and `aligned_augmented_frame`
-  (`fv_aligned_augmented_frame`), on both layers. It is the rank of every edge, the boundary legs included, as in `ut3.randn`.
 - **`orthonormalized`: an orthonormal frame of the same space.** The space of tangents of the result contains that of the frame given, and equals it where the cores have full rank within
   their ranks. A method of `T3Frame`, and of `T3BasePoint` and `T3Tangent`, which keep their tensors; in `t3toolbox.uniform`, `frame_orthonormalized`, `base_point_orthonormalized` and
   `tangent_orthonormalized`; in the backend, `fv_orthonormalized` and `ufv_orthonormalized`.

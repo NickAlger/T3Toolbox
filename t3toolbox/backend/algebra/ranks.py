@@ -48,12 +48,11 @@ def normalize_max_ranks(
         who:     str = 'normalize_max_ranks',                # the caller and what it calls spec, for the messages
         name:    str = 'spec',
 ) -> Annotated[Tuple[Optional[int], ...], Spec(len='length')]:  # None where there is no cap
-    '''Normalize a specification of ranks, or of caps on them, to a per-position tuple.
+    '''Normalize a max-rank specification to a per-position tuple.
 
     ``None`` -> no cap anywhere; a scalar caps every position uniformly; a sequence is per-position
     (length-checked). A negative cap raises ``ValueError``. Shared by :py:func:`t3svd` and the
-    elementwise-multiply (``t3m``) backends, and the functions that take target ranks, so a scalar like
-    ``max_tt_ranks=4`` works the same everywhere.
+    elementwise-multiply (``t3m``) backends so a scalar like ``max_tt_ranks=4`` works the same everywhere.
     '''
     if spec is None:
         return (None,) * length

@@ -727,7 +727,7 @@ class TestFramesAndPoints(unittest.TestCase):
         self.assert_close(ut3.to_dense(*ut3.base_point_to_ut3(p, m)), dense(y, y_m))
         for a, b in zip(ss, ss_p):
             np.testing.assert_array_equal(a, b)
-        f, m = ut3.random_orthogonal_frame(SHAPE, 2, (1, 2, 2, 1), (3,))
+        f, m = ut3.random_orthogonal_frame(SHAPE, (2, 2, 2), (1, 2, 2, 1), (3,))
         self.assertTrue(np.all(ut3.frame_is_orthogonal(f, m)))
         self.assertEqual((f.stack_shape, m.down_ranks[:, 0].tolist()), ((3,), [2, 2, 2]))
 
@@ -1082,12 +1082,12 @@ class TestRefusals(unittest.TestCase):
             self.assertFalse(ut3.corewise_equal(self.x, y, self.m, y_m))
 
     def test_numbers_that_are_not_what_is_asked_for(self):
-        for call in (lambda: self.x.narrowed(n=2.7), lambda: ut3.randn(SHAPE, (2.7, 2, 2), 2), lambda: ut3.zeros(SHAPE, 2, 1.5)):
+        for call in (lambda: self.x.narrowed(n=2.7), lambda: ut3.randn(SHAPE, (2.7, 2, 2), (1, 2, 2, 1)), lambda: ut3.zeros(SHAPE, (2, 2, 2), (1, 1.5, 1, 1))):
             with self.assertRaisesRegex((TypeError, ValueError), 'integer|int dtype'):
                 call()
         with self.assertRaisesRegex(ValueError, 'at least 0'):
-            ut3.randn(SHAPE, -1, 2)
-        for call in (lambda: self.x / 'a', lambda: self.x / self.x, lambda: ut3.randn(SHAPE, 2, 2, 3), lambda: ut3.zeros(SHAPE, stack_shape=None)):
+            ut3.randn(SHAPE, (2, -1, 2), (1, 2, 2, 1))
+        for call in (lambda: self.x / 'a', lambda: self.x / self.x, lambda: ut3.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1), 3), lambda: ut3.zeros(SHAPE, stack_shape=None)):
             with self.assertRaisesRegex((TypeError, ValueError), 'truediv|randn|zeros'):
                 call()
 
@@ -1138,9 +1138,9 @@ class TestRefusals(unittest.TestCase):
         np.testing.assert_allclose(dense(x.narrowed(n=4, r=5), m.narrowed(n=4, r=5)), dense(self.x, self.m), atol=1e-10)
         with self.assertRaisesRegex(ValueError, 'drops real slots'):
             m.narrowed(r=1)
-        with self.assertRaisesRegex(ValueError, 'at most'):
+        with self.assertRaisesRegex(ValueError, 'narrowed'):
             m.narrowed(n=10)
-        with self.assertRaisesRegex(ValueError, 'at most'):
+        with self.assertRaisesRegex(ValueError, 'narrowed'):
             x.narrowed(n=10)
 
     def test_numerical_preconditions(self):

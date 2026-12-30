@@ -125,13 +125,11 @@ class TestTheMethodsRefuseFirst(unittest.TestCase):
 
 class TestOneRankForAll(unittest.TestCase):
     def test_resize(self):
-        """One integer is the rank of every edge, the boundary legs included."""
+        """Ranks are a sequence: one integer in its place is a ``TypeError`` that names the argument."""
         x = _t3(np.random.default_rng(5), (5, 6, 7), (2, 3, 4), (1, 3, 4, 1), stack=(2,))
-        for k in (3, np.array(3)):
-            y, z = x.resize((5, 6, 7), k, k), x.resize((5, 6, 7), (3, 3, 3), (3, 3, 3, 3))
-            self.assertEqual(y.structure, ((5, 6, 7), (3, 3, 3), (3, 3, 3, 3), (2,)))
-            for a, b in zip(y.tucker_cores + y.tt_cores, z.tucker_cores + z.tt_cores):
-                np.testing.assert_allclose(a, b)
+        for name, ranks in [('new_tucker_ranks', (3, (1, 3, 3, 1))), ('new_tt_ranks', ((3, 3, 3), 3))]:
+            with self.subTest(name), self.assertRaisesRegex(TypeError, name):
+                x.resize((5, 6, 7), *ranks)
 
 
 class TestNewlyRefused(unittest.TestCase):

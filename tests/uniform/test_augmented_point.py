@@ -62,8 +62,6 @@ def augmentations(rng):
     yield ('two stack axes, one set of ranks', *random_t3(rng, SHAPE, (2, 3), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1])), (3, 2, 3), (1, 3, 3, 1))
     yield ('TT ranks for each element, Tucker ranks for all', *random_t3(rng, (4, 5, 6, 4), (2,), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 2, 1])),
            (3, 3, 3, 3), np.array([[1, 1], [3, 3], [3, 4], [3, 3], [1, 1]]))
-    yield ('one Tucker rank for all', *random_t3(rng, SHAPE, (2,), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1])), 3, (1, 3, 3, 1))
-    yield ('one rank for all', *random_t3(rng, (5,), (2,), tucker_ranks=1, legs=(1, 1)), 1, 1)
     yield ('ranks of x not minimal', *random_t3(rng, SHAPE, n=6, tucker_ranks=np.array([5, 3, 3]), tt_ranks=np.array([1, 4, 3, 1])), (4, 4, 4), (1, 4, 4, 1))
     x, masks = random_t3(rng, SHAPE, **STACKED, junk=0.0)
     yield ('cores of zeros', ut3.UT3Supercores(*(0.0 * A for A in x.supercores), SHAPE), masks, *LARGER)
@@ -115,6 +113,13 @@ class TestAugmentedBasePoint(unittest.TestCase):
                             p, _, split = ut3.augmented_base_point(y, y_masks, *ranks, **options)
                             self.assertEqual(split, (Na, 5))
                             self.assertEqual((p.frame.N, p.frame.nD, p.frame.nU, p.frame.rL, p.frame.rR), (N, Na + tucker, Na + tucker, 5 + tt, 5 + tt))
+
+    def test_refuses_one_rank_for_all(self):
+        """Ranks are a sequence: one integer in its place is a ``TypeError`` that names the argument."""
+        x, masks = random_t3(self.rng, SHAPE, **STACKED)
+        for name, ranks in [('tucker_ranks', (3, (1, 3, 3, 1))), ('tt_ranks', ((3, 3, 3), 3))]:
+            with self.subTest(name), self.assertRaisesRegex(TypeError, name):
+                ut3.augmented_base_point(x, masks, *ranks)
 
     def test_refuses_a_block_too_small(self):
         """Mode 1 gains two Tucker slots, and bond 1 two TT slots: a block of two is enough, and one of one is not."""

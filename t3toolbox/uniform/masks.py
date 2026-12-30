@@ -202,7 +202,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
 
         >>> import t3toolbox.uniform as ut3
         >>> x, x_masks = ut3.zeros((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        >>> y, y_masks = ut3.zeros((4, 5, 6), 2, (1, 2, 2, 1))
+        >>> y, y_masks = ut3.zeros((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
         >>> print(x_masks.direct_sum(y_masks).tucker_edge_mask.astype(int))
         [[1 1 0 1 1]
          [1 1 1 1 1]
@@ -498,10 +498,10 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
 def _manifold_ranks(
         shape:         Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
-        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # one, per mode, or HOST int (d,)+C
-        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # one, per bond, or HOST int (d+1,)+C
+        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # per mode, or HOST int (d,)+C
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # per bond, or HOST int (d+1,)+C
         stack_shape:   Annotated[Tuple[int, ...], Spec(value='C')],
-        sharing:       Optional[Annotated[Sequence, Spec(len='d')]],                           # a hashable group label per mode
+        sharing:       Optional[Annotated[Sequence, Spec(len='d')]],               # a hashable group label per mode
         who:           str,
 
         old_ranks: Optional[
@@ -511,11 +511,7 @@ def _manifold_ranks(
             ]
         ] = None,  # those of the old point, below which no rank is lowered
 ) -> Tuple[Union[Sequence[int], NDArray], Union[Sequence[int], NDArray]]:          # in the forms given, if a manifold has them
-    """:py:func:`~t3toolbox.backend.algebra.ranks.manifold_ranks` of ranks each given as one integer, per mode, or per mode and stack element."""
-    if np.ndim(tucker_ranks) == 0:
-        tucker_ranks = ranks.normalize_max_ranks(tucker_ranks, len(shape), who, 'tucker_ranks')
-    if np.ndim(tt_ranks) == 0:
-        tt_ranks = ranks.normalize_max_ranks(tt_ranks, len(shape) + 1, who, 'tt_ranks')
+    """:py:func:`~t3toolbox.backend.algebra.ranks.manifold_ranks` of ranks each given per mode or per mode and stack element."""
     n, r = np.asarray(tucker_ranks), np.asarray(tt_ranks)
     if n.ndim == 1 and r.ndim == 1 and (old_ranks is None or not stack_shape):
         return ranks.manifold_ranks(shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, who, *((tuple(k.tolist()) for k in old_ranks) if old_ranks else ()))

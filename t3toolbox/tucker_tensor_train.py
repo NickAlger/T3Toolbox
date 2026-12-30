@@ -1281,9 +1281,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def resize(
             self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing')],
             new_shape:         Annotated[Sequence[int], Spec(value='(new_N[0],...,new_N[d-1])')],
-            new_tucker_ranks:  Union[int, Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')]],  # one for all, or per mode
-            new_tt_ranks:      Union[int, Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')]],    # one for all, the boundary legs included, or per bond
-            sharing:           Optional[Annotated[Sequence, Spec(len='d')]] = None,                            # a hashable group label per mode
+            new_tucker_ranks:  Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')],
+            new_tt_ranks:      Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')],
+            sharing:           Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(properties='tied if sharing'),
@@ -1334,8 +1334,6 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True True
         '''
         match_types(TuckerTensorTrain.resize, locals())
-        new_tucker_ranks = ranks.normalize_max_ranks(new_tucker_ranks, self.d, 'TuckerTensorTrain.resize', 'new_tucker_ranks')
-        new_tt_ranks = ranks.normalize_max_ranks(new_tt_ranks, self.d + 1, 'TuckerTensorTrain.resize', 'new_tt_ranks')
         sharing = None if sharing is None else tuple(sharing)
         tucker_cores, tt_cores = self.data
 

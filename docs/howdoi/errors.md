@@ -371,9 +371,8 @@ TypeError: TuckerTensorTrain.randn: stack_shape must be a sequence of integers; 
 ```
 
 The uniform [`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn)
-accepts a number for the ranks, and checks the lengths (`rank spec has shape (3,), expected a
-scalar, (4,), or (4,)` for three TT ranks). So do the rank caps of
-[`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd).
+refuses a number for the ranks too. The rank caps of
+[`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) take one, as the cap on every edge.
 
 ## Combine two T3s
 

@@ -594,10 +594,12 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
         self.assertTrue(np.array_equal(np.asarray(z.tucker_ranks), tucker_ranks))
         self.assertTrue(np.array_equal(np.asarray(z.tt_ranks), tt_ranks))
 
-    def test_randn_scalar_rank_spec(self):
-        # a scalar rank caps every mode the same
-        ux = ut3.UniformTuckerTensorTrain.randn((5, 6, 7), 2, 2)
-        self.assertEqual(self._first_elem_ranks(ux, ()), ((2, 2, 2), (2, 2, 2, 2)))
+    def test_one_rank_for_all_is_refused(self):
+        for make in (ut3.UniformTuckerTensorTrain.randn, ut3.UniformTuckerTensorTrain.zeros):
+            with self.assertRaisesRegex(TypeError, 'tucker_ranks'):
+                make((5, 6, 7), 2, (1, 2, 2, 1))
+            with self.assertRaisesRegex(TypeError, 'tt_ranks'):
+                make((5, 6, 7), (2, 2, 2), 2)
 
     def test_constructor_bad_rank_spec_raises(self):
         with self.assertRaises(ValueError):
