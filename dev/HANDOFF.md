@@ -30,11 +30,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   `tests/uniform/` (2026-12-29, after round 11): 1547 tests, 53 expected failures, 92 seconds. The report of the run: `dev/units/uniform_masks/tests/report_2026-12-29.html`. Open `dev/units/uniform_masks/tests/status.html` first: the families done and to go, and every issue found, with whether a failing test holds it. The record of the trial that settled the process: `dev/units/uniform_masks/tests_trial_2026-12-28.html`; notes and findings: `dev/units/uniform_masks/tests/`. Next, in the order the maintainer
   chooses (none of it started): his answers to the open questions; the repairs that the expected failures hold; the ledger of what the older tests
   hold that no new file does; then the older tests and the old modules go, with his yes.
-  - **To look into later: stacking tangents** (the maintainer, 2026-12-29). There are two functions. `stack_tangents` stacks many vectors at one frame over a new outer `K`
-    (`K_new + K + C`, one frame; the frontend checks the frames are one). `stack_frame` stacks vectors at different frames over the frame stack (frames `C_new + C`, coordinates
-    `K + C_new + C`), as frames and base points stack. Finding 72 was in the second: pieces that already carry a frame stack got the new axes of their coordinates after `C`. It is
-    repaired so that the coordinates follow the frames. The maintainer said something feels off about this and could not yet say what: he thinks of stacking as many tangents at one
-    frame, and pieces at different frames are outside what he has thought through. To revisit with the design of stacks as trees (finding 65).
+  - The stacks `K` and `C` need another look from first principles (the maintainer, 2026-12-29, after findings 72 and 21): a unit of its own now, U30, `dev/units/stacking/`.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
@@ -50,7 +46,7 @@ right"), given by the dependencies; units with him run one at a time, the indepe
 Kinds of session: **with him** (interactive throughout); **plan, then build** (a planning session with him, then
 independent work); **a ruling / a decision, then a list**; **a list** (independent work through small items).
 
-**Open, 14:**
+**Open, 15:**
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
@@ -63,6 +59,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When he chooses | U27 What it means for two objects to be equal: the kinds, and one name for each | noted 2026-12-28; small | nothing; good before U19 | with him | `units/equality/` |
 | When he chooses | U28 The uniform edge weights with their masks apart | an idea with a trial, noted 2026-12-28 | U25 | the design, with him | `units/uniform_weights/` |
 | When he chooses | U29 Precision: single, double, and what the library promises | noted 2026-12-29, set aside from U25; tests are in double precision until then | nothing; good before the jax tests are looked at again | with him, from first principles | `units/precision/` |
+| When he chooses | U30 The stacks `K` and `C`, from first principles | noted 2026-12-29: two findings in one day (stacking pieces that have a frame stack; `transport` to more new frames than old) and the maintainer's sense that the design needs another look; the two narrow repairs are made | nothing | with him, from first principles | `units/stacking/` |
 | When he chooses | U26 The arrows checked outside the sampling engine | a candidate, noted 2026-12-26; not sized | nothing | plan, then build | `units/leg_typing/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
