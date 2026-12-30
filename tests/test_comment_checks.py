@@ -560,6 +560,18 @@ class TestCallsOnAnnotations(unittest.TestCase):
            'states the cores and they are what is matched; the geometry of such a point matches the masks against them'
            for where, point in [('fitting:' + f, "x_cores': _cores_of(x_cores)") for f in ('local_model', 'measured_plan', 'plan_within', 'point_objective')]
            + [('optimizers:' + f, "x0': bfit._cores_of(x0)") for f in ('adam', 'gradient_descent', 'mc_sgd', 'newton_cg')]},
+        "t3toolbox.backend.optimization.fitting:augmented_start: the call reads augmented_start and {**locals(), 'x_old': x_old[:2]}, not this function "
+        "and its locals()":
+            "x_old is a ragged point's cores or a uniform one's .data. Both are tuples, which a Union cannot tell apart, so the signature states the first two "
+            'parts, which both have',
+        **{"t3toolbox.optimizers:%s: the call reads %s and {**locals(), 'x0': _fitting._arrays_of(x0)%s}, not this function and its locals()" % (
+            function, function, others): 'a uniform point of t3toolbox.uniform is given as the pair of its arrays and its masks, as in t3toolbox.fitting (below). '
+            'prepare_fit reads the validation batch, which has a sample stack of its own, and start_base_point'
+           for function, others in [('adam', ''), ('gradient_descent', ''), ('mc_sgd', ''), ('newton_cg', ", 'val_batch': None, 'start_base_point': None")]},
+        't3toolbox.optimizers:newton_cg: the call is not the first statement':
+            'the options are checked first, before any setup, with messages that say what each may be',
+        **{'t3toolbox.optimizers:%s kwargs: may be an array, and has no pattern' % function: 'passed on to the backend optimizer, which parses them'
+           for function in ('adam', 'gradient_descent', 'mc_sgd')},
         **{"t3toolbox.fitting:%s: the call reads %s and {**locals(), %s}, not this function and its locals()" % (
             function, function, ', '.join("'%s': _arrays_of(%s)" % (name, name) for name in names)):
             'a uniform point of t3toolbox.uniform is given as the pair of its arrays and its masks. The language states no tuple of objects, so the signature '

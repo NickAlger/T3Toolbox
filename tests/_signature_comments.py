@@ -71,9 +71,9 @@ import tokenize
 import typing as typ
 
 import t3toolbox.backend.base.common as common
-from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Axes, Given, Group,
-                                                  Leaf, Spec, _annotation_choices, _class_fields, _leaves, _specs, _states_pattern,
-                                                  _letters_by_frame, _without_statements, type_pattern)
+from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Given, Group,
+                                                  Leaf, Spec, _annotation_choices, _class_fields, _specs, _states_pattern,
+                                                  _letters_by_frame, _statements, _without_statements, type_pattern)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILIES = sorted(MODE_FAMILIES + BOND_FAMILIES, key=len, reverse=True)       # longest first: rL before r
@@ -106,6 +106,7 @@ class Comment(typ.NamedTuple):
     classes:    typ.Tuple[typ.Optional[str], ...] = ()   # of an annotation: the class of each reading, or None
     patterns:   typ.Tuple = ()                   # of an annotation: the library's TypePattern of each reading
     case:       typ.Optional[int] = None         # of a typing.overload stub: its place among the function's stubs
+    equations:  typ.Tuple = ()                   # of an annotation: the Property of each equation it states, C=()
 
 
 class Unreadable(Exception):
@@ -318,6 +319,8 @@ def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:
     try:
         evaluated = eval(compile(ast.Expression(annotation), comment.file, 'eval'), dict(names))
         whole = evaluated
+        comment = comment._replace(equations=tuple(p for _, said in _statements(whole, names) for p in said.properties + said.limitations
+                                                   if p.group is not None))
         evaluated = _without_statements(whole, names)        # its frame, point and properties are not a pattern
         if evaluated is not whole and not _states_pattern(evaluated, names):
             return comment                               # it states nothing else
@@ -356,24 +359,15 @@ def admitted_groups(comments: typ.Iterable[Comment]) -> typ.Dict[str, typ.Tuple[
     """What a function's signature admits for each group of axes that it writes (a stack ``W``, ``K``, ``C``, ``S``; the
     jet axes ``F``, ``F_in[i]``; ...), from its read comments: {name: the cases of GROUP_CASES}. The one place that says so:
 
-    - ``C`` is on every core. So where the signature writes an argument's TT cores with no group (an optimizer's
-      ``x0``), it admits ``C`` empty only, though a batch beside it is of a class that has a ``C``;
+    - an equation that always holds, ``Spec(limitations='C=()')`` on some argument, admits the group empty only. One with a condition,
+      ``C=() if rtol``, admits both, in different calls;
     - any other group admits both, but those of NEVER_EMPTY, which are left out. The language cannot say that a group is
       nonempty."""
-    patterns = [(c.target, p) for c in comments if c.cls == 'read'
-                for p in c.patterns or [type_pattern(text) for _, text in c.readings]]
-    written = {name for _, p in patterns for name, kind in p.names if kind in ('group', 'mode group')}
-    admitted = {name: GROUP_CASES for name in sorted(written.difference(NEVER_EMPTY))}
-    if 'C' in admitted and any(_cores_without_a_group(p) for target, p in patterns if not target.startswith('->')):
-        admitted['C'] = ('empty',)
-    return admitted
-
-
-def _cores_without_a_group(pattern) -> bool:
-    """Whether a pattern has a sequence of arrays of three axes (TT cores), and no group of axes anywhere."""
-    return not any(kind in ('group', 'mode group') for _, kind in pattern.names) and any(
-        leaf.length and sum(len(term.axes) for term in leaf.expr or () if isinstance(term, Axes)) == 3
-        for leaf in _leaves(pattern.body))
+    comments = list(comments)
+    written = {name for c in comments if c.cls == 'read' for p in c.patterns or [type_pattern(text) for _, text in c.readings]
+               for name, kind in p.names if kind in ('group', 'mode group')}
+    empty = {p.group for c in comments for p in c.equations if p.condition is None}
+    return {name: ('empty',) if name in empty else GROUP_CASES for name in sorted(written.difference(NEVER_EMPTY))}
 
 
 def unreadable_counts(comments: typ.Iterable[Comment]) -> typ.Dict[str, int]:

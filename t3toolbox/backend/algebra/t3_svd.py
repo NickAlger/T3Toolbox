@@ -706,11 +706,11 @@ def dense_ttsvd(
 
 def dense_t3svd(
         T:                 Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')],
-        stack_shape:       Annotated[Sequence[int], Spec(value='C')] = (),
+        stack_shape:       Annotated[Sequence[int], Spec(value='C'), Spec(limitations='C=() if rtol, C=() if atol')] = (),
         max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
         max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
-        rtol:              Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
-        atol:              Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        rtol:              Optional[float] = None,  # tail tolerance, as in truncated_svd
+        atol:              Optional[float] = None,  # tail tolerance, as in truncated_svd
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -792,7 +792,7 @@ def dense_t3svd(
         ...
     ValueError
     '''
-    s = match_types(dense_t3svd, locals())
+    s = match_types(dense_t3svd, locals(), notes={'stack_shape': linalg._NO_TOLERANCE_ON_A_STACK})
     stack_shape, shape = s['C'], s['N']
     use_jax = common.is_jax_ndarray(T)
     xnp, xmap, xscan = common.get_backend(False, use_jax)

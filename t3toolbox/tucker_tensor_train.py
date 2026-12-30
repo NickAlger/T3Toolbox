@@ -25,6 +25,7 @@ import t3toolbox.backend.algebra.tt_orthogonalization as orth
 import t3toolbox.backend.algebra.t3_operations as ragged_operations
 import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orthogonalization
 import t3toolbox.backend.algebra.t3_linalg as ragged_linalg
+import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.t3_svd as ragged_t3svd
 import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.backend.algebra.stacking as stacking
@@ -57,6 +58,9 @@ __all__ = [
 #####################################################################
 #########    The frontend's checks of a sampling call    ############
 #####################################################################
+_NO_TOLERANCE_ON_A_STACK = {'self': linalg._NO_TOLERANCE_ON_A_STACK}      # the way out, where rtol or atol meets a stack
+
+
 # Each sampling method parses its arguments under its own name; the form of a direction is guarded here.
 
 def _core_directions(
@@ -2348,7 +2352,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             return TuckerTensorTrain(*ragged_linalg.t3_scale(self.data, other))
 
     def t3m(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(limitations='C=() if rtol, C=() if atol')],
             other: Annotated[
                 'TuckerTensorTrain',
                 Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
@@ -2361,8 +2365,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
             max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
             max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
 
-            rtol:  Optional[float] = None,  # requires C = ()
-            atol:  Optional[float] = None,  # requires C = ()
+            rtol:  Optional[float] = None,
+            atol:  Optional[float] = None,
 
             oversample: float = 1,  # method='swap' only; intermediate-rank relaxation
     ) -> Annotated[
@@ -2403,12 +2407,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             unstack first. Max-rank truncation *is* stacking-compatible.
         """
         _refuse_other_layer('TuckerTensorTrain.t3m', self, other)
-        match_types(TuckerTensorTrain.t3m, locals())
-        if (rtol is not None or atol is not None) and len(self.stack_shape) > 0:
-            raise ValueError(
-                'rtol/atol truncation is not supported for stacked Tucker tensor trains '
-                '(stack elements could truncate to different ranks).\n'
-                'Use max_tucker_ranks/max_tt_ranks for stacked input, or unstack first.')
+        match_types(TuckerTensorTrain.t3m, locals(), notes=_NO_TOLERANCE_ON_A_STACK)
 
         valid = ('form_then_round', 'inplace_fused', 'swap')
         if method not in valid:
@@ -3199,12 +3198,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ##########################################
 
     def down_svd_tucker_core(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(limitations='C=() if rtol, C=() if atol')],
             ii:        int,                     # which Tucker core to orthogonalize
             min_rank:  Optional[int] = None,    # a floor on the kept rank k
             max_rank:  Optional[int] = None,    # a cap on the kept rank k
-            rtol:      Optional[float] = None,  # requires C = ()
-            atol:      Optional[float] = None,  # requires C = ()
+            rtol:      Optional[float] = None,
+            atol:      Optional[float] = None,
     ) -> Tuple[
         Annotated[
             'TuckerTensorTrain',
@@ -3270,18 +3269,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.linalg.norm(B @ B.T - np.eye(rank)) < 1e-12)) # Tucker core is (down) orthogonal
         True
         '''
+        match_types(TuckerTensorTrain.down_svd_tucker_core, locals(), notes=_NO_TOLERANCE_ON_A_STACK)
         result = ragged_orthogonalization.t3_down_svd_tucker_core(
             self.data, ii, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
         )
         return TuckerTensorTrain(*result[0]), result[1]
 
     def left_svd_tt_core(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(limitations='C=() if rtol, C=() if atol')],
             ii:        int,                     # which tt core to orthogonalize
             min_rank:  Optional[int] = None,    # a floor on the kept rank k
             max_rank:  Optional[int] = None,    # a cap on the kept rank k
-            rtol:      Optional[float] = None,  # requires C = ()
-            atol:      Optional[float] = None,  # requires C = ()
+            rtol:      Optional[float] = None,
+            atol:      Optional[float] = None,
     ) -> Tuple[
         Annotated[
             'TuckerTensorTrain',
@@ -3346,19 +3346,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.linalg.norm(np.einsum('iaj,iak->jk', G, G) - np.eye(G.shape[2])) < 1e-12)) # TT-core is left-orthogonal
         True
         '''
-        match_types(TuckerTensorTrain.left_svd_tt_core, locals())
+        match_types(TuckerTensorTrain.left_svd_tt_core, locals(), notes=_NO_TOLERANCE_ON_A_STACK)
         result = ragged_orthogonalization.t3_left_svd_tt_core(
             self.data, ii, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
         )
         return TuckerTensorTrain(*result[0]), result[1]
 
     def right_svd_tt_core(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(limitations='C=() if rtol, C=() if atol')],
             ii:        int,                     # which tt core to orthogonalize
             min_rank:  Optional[int] = None,    # a floor on the kept rank k
             max_rank:  Optional[int] = None,    # a cap on the kept rank k
-            rtol:      Optional[float] = None,  # requires C = ()
-            atol:      Optional[float] = None,  # requires C = ()
+            rtol:      Optional[float] = None,
+            atol:      Optional[float] = None,
     ) -> Tuple[
         Annotated[
             'TuckerTensorTrain',
@@ -3423,19 +3423,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.linalg.norm(np.einsum('iaj,kaj->ik', G, G) - np.eye(G.shape[0])) < 1e-12)) # TT-core is right orthogonal
         True
         '''
-        match_types(TuckerTensorTrain.right_svd_tt_core, locals())
+        match_types(TuckerTensorTrain.right_svd_tt_core, locals(), notes=_NO_TOLERANCE_ON_A_STACK)
         result = ragged_orthogonalization.t3_right_svd_tt_core(
             self.data, ii, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
         )
         return TuckerTensorTrain(*result[0]), result[1]
 
     def up_svd_tt_core(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(limitations='C=() if rtol, C=() if atol')],
             ii:        int,                     # which tt core to orthogonalize
             min_rank:  Optional[int] = None,    # a floor on the kept rank k
             max_rank:  Optional[int] = None,    # a cap on the kept rank k
-            rtol:      Optional[float] = None,  # requires C = ()
-            atol:      Optional[float] = None,  # requires C = ()
+            rtol:      Optional[float] = None,
+            atol:      Optional[float] = None,
     ) -> Tuple[
         Annotated[
             'TuckerTensorTrain',
@@ -3494,6 +3494,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.linalg.norm(np.einsum('iaj,ibj->ab', G, G) - np.eye(G.shape[1])) < 1e-12)) # TT-core is up orthogonal
         True
         '''
+        match_types(TuckerTensorTrain.up_svd_tt_core, locals(), notes=_NO_TOLERANCE_ON_A_STACK)
         result = ragged_orthogonalization.t3_up_svd_tt_core(
             self.data, ii, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
         )
@@ -5083,13 +5084,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ##############################################################
 
     def t3svd(
-            self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')],
+            self: Annotated[
+                'TuckerTensorTrain',
+                Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal', limitations='C=() if rtol, C=() if atol')
+            ],
 
             *,
             max_tucker_ranks:   Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
             max_tt_ranks:       Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
-            rtol:               Optional[float] = None,  # requires C = ()
-            atol:               Optional[float] = None,  # requires C = ()
+            rtol:               Optional[float] = None,
+            atol:               Optional[float] = None,
             assume_orthogonal:  bool = False,
 
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
@@ -5336,14 +5340,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(y.to_dense('open', 'open'), x.to_dense('open', 'open')))
         True
         '''
-        match_types(TuckerTensorTrain.t3svd, locals())
+        match_types(TuckerTensorTrain.t3svd, locals(), notes=_NO_TOLERANCE_ON_A_STACK)
         sharing = None if sharing is None else tuple(sharing)
-        if len(self.stack_shape) > 0 and ((rtol is not None) or (atol is not None)):
-            raise ValueError(
-                'Cannot use rtol or atol with t3svd for stacked Tucker tensor train.\n' +
-                'Different elements of the stack could end out having different shapes.\n' +
-                'First unstack, then call t3svd for each unstacked Tucker tensor train.'
-            )
         safety.check_numerical_properties(TuckerTensorTrain.t3svd, locals())
 
         result = ragged_t3svd.t3svd(
@@ -5354,14 +5352,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return TuckerTensorTrain(*result[0]), result[1], result[2]
 
     def share(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(limitations='C=() if rtol, C=() if atol')],
             sharing: Annotated[Sequence, Spec(len='d')],  # one hashable group label per mode
 
             *,
             max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,  # equal within groups
             max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
-            rtol:              Optional[float] = None,  # requires C = ()
-            atol:              Optional[float] = None,  # requires C = ()
+            rtol:              Optional[float] = None,
+            atol:              Optional[float] = None,
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(properties='orthogonal(tt[d-1]), tied, squashed if self'),
@@ -5418,20 +5416,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(zs.data[0][0] is zs.data[0][1], bool(0.0 < rel_err < 1.0))
         True True
         '''
-        match_types(TuckerTensorTrain.share, locals())
+        match_types(TuckerTensorTrain.share, locals(), notes=_NO_TOLERANCE_ON_A_STACK)
         sharing = tuple(sharing)
-        if (rtol is not None or atol is not None) and len(self.stack_shape) > 0:
-            raise ValueError(
-                'rtol/atol truncation is not supported for stacked Tucker tensor trains in share() '
-                '(stack elements could truncate to different ranks).\n'
-                'Use max_tucker_ranks/max_tt_ranks for stacked input, or unstack first.')
         result = ragged_t3svd.t3_share_tucker_factors(
             self.data, sharing,
             max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks, rtol=rtol, atol=atol)
         return TuckerTensorTrain(*result[0])
 
     def continuation_ranks(
-            self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing')],  # no stack: a limitation
+            self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing', limitations='C=()')],
 
             tau:          float = 10.0,          # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
             n_chunk:      int   = 1,             # rank increment added to each grown edge
@@ -5545,14 +5538,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(Xs.continuation_ranks(tau=1.0, max_grow=1, sharing=(0, 0, 1)))
         ((3, 3, 2), (1, 2, 2, 1))
         '''
-        match_types(TuckerTensorTrain.continuation_ranks, locals())
+        match_types(TuckerTensorTrain.continuation_ranks, locals(), notes={'self': 'The elements of a stack could continue to different ranks. '
+                                                                                   'Unstack first, and take them one at a time.'})
         sharing = None if sharing is None else tuple(sharing)
-        if len(self.stack_shape) > 0:
-            raise ValueError(
-                'continuation_ranks is defined for a single (unstacked) Tucker tensor train.\n'
-                'Different stack elements could continue to different ranks. Unstack first, then call '
-                'continuation_ranks for each unstacked Tucker tensor train.'
-            )
         safety.check_numerical_properties(TuckerTensorTrain.continuation_ranks, locals())
         _, ss_tucker, ss_tt = self.t3svd(sharing=sharing)
         # The boundary legs keep their sizes: they belong to the environment. The rule reads a rank from the length of its spectrum, and the
@@ -5649,11 +5637,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
     @staticmethod
     def t3svd_dense(
             T:                 Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')],
-            stack_shape:       Annotated[Sequence[int], Spec(value='C')] = (),
+            stack_shape:       Annotated[Sequence[int], Spec(value='C'), Spec(limitations='C=() if rtol, C=() if atol')] = (),
             max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
             max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
-            rtol:              Optional[float] = None,  # requires C = ()
-            atol:              Optional[float] = None,  # requires C = ()
+            rtol:              Optional[float] = None,
+            atol:              Optional[float] = None,
     ) -> Tuple[
         Annotated['TuckerTensorTrain', Spec(properties='orthogonal(tt[d-1]), squashed')],
         Annotated[Tuple[NDArray, ...], Spec(name='Tucker singular values', len='d',   elm_shape='C+(n[i],)')],
@@ -5732,14 +5720,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(rel_err <= math.sqrt(2 * 3 - 1) * 1e-3))
         True
         '''
-        match_types(TuckerTensorTrain.t3svd_dense, locals())
-        if stack_shape and ((rtol is not None) or (atol is not None)):
-            raise ValueError(
-                'Cannot use t3svd_dense with rtol or atol for stacked tensor T.\n' +
-                'Different elements of the stack could end out having different shapes.\n' +
-                'First unstack, then call t3svd_dense for each unstacked tensor.\n' +
-                'stack_shape = ' + str(stack_shape)
-            )
+        match_types(TuckerTensorTrain.t3svd_dense, locals(), notes={'stack_shape': _NO_TOLERANCE_ON_A_STACK['self']})
 
         result = ragged_t3svd.dense_t3svd(
             T,

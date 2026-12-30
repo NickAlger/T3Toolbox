@@ -1295,14 +1295,8 @@ def oversampled_ranks(
 
 
 def continuation_ranks(
-        x: Annotated[
-            UT3Supercores,
-            Spec(properties='tied if sharing'),
-            Spec(name='tucker_supercore', shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
-            Spec(name='tt_supercore',     shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
-            Spec(name='shape',            value='(N[0],...,N[d-1])')
-        ],  # no stack: a limitation
-        masks: Union[UT3Masks, None],  # required; None: every slot is real
+        x:      Annotated[UT3Supercores, Spec(properties='tied if sharing', limitations='C=()')],
+        masks:  Union[UT3Masks, None],  # required; None: every slot is real
 
         tau:          float = 10.0,             # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
         n_chunk:      int   = 1,                # rank increment added to each grown edge
@@ -1341,7 +1335,8 @@ def continuation_ranks(
     >>> print(y_masks.tucker_ranks, np.allclose(ut3.to_dense(y, y_masks), a.to_dense()))
     [2 3 3] True
     """
-    match_types(continuation_ranks, locals())
+    match_types(continuation_ranks, locals(), notes={'x': 'The elements of a stack could continue to different ranks. Take them one at a time, '
+                                                          'with ut3.map_over_stack.'})
     safety.check_numerical_properties(continuation_ranks, locals(), sharing=sharing)
     return ut3_svd.ut3_continuation_ranks(x.supercores, x.shape, _given(x, masks).data, tau, n_chunk, kappa_guard, max_grow, sharing)
 

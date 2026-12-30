@@ -3339,7 +3339,7 @@ class TestReviewC13Tucker(unittest.TestCase):
         xs = t3.TuckerTensorTrain.randn((5, 5, 4), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
         with self.assertRaises(ValueError) as cm:
             xs.share((0, 0, 1), rtol=1e-3)
-        self.assertIn('stacked', str(cm.exception))
+        self.assertRegex(str(cm.exception), r'share: self(.|\n)*the elements of a stack')
         xs.share((0, 0, 1), max_tucker_ranks=2)                  # caps still work on a stack
 
     def test_has_numerically_minimal_ranks_on_a_stack(self):

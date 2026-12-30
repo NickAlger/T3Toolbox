@@ -2391,8 +2391,8 @@ class T3Tangent(_CoordinatesAtFrame):
 
     # ---- augmented frames --------------------------------------------------------------------------------------------
     def align_augmented(
-            self: Annotated['T3Tangent', Spec(properties='tied if sharing', limitations='squashed')],  # tied: of its frame only, one down
-                                                                                                       #   core for a group
+            self: Annotated['T3Tangent', Spec(properties='tied if sharing', limitations='squashed, K=()')],  # tied: of its frame only, one down
+                                                                                                             #   core for a group
             old_tucker_ranks:  Annotated[Sequence[int], Spec(value='(old_n[0],...,old_n[d-1])')],  # the zero tensor: (0,)*d
             old_tt_ranks:      Annotated[Sequence[int], Spec(value='(old_r[0],...,old_r[d])')],    # the zero tensor: (1, 0, ..., 0, 1)
 

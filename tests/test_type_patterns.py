@@ -8,7 +8,7 @@ What is covered: reading a pattern (each part, each body, the canonical text, ev
 accepted and refused; tags and guards; alternatives; the numbers of axes (an extra leading stack, an unsplit
 block, ``~``); the uniform form and its pads; the result record; the messages (the function's and the argument's
 names, not the sentences); the cache; the patterns in a signature's annotations (``Spec``, ``signature_patterns``,
-``match_types(f, locals())``) and the integers they ask for, with ``jit`` and ``vmap``. The named patterns of the library's objects are in
+``match_types(f, locals())``), the groups that they say are empty, and the integers they ask for, with ``jit`` and ``vmap``. The named patterns of the library's objects are in
 ``tests/test_type_patterns_named.py``; ``jit`` and ``vmap`` of a call that states them in ``tests/test_dispatch.py``.
 """
 import copy
@@ -1865,6 +1865,147 @@ class TestFirst(unittest.TestCase):
                          dict(match_types('f', given={'F': (3,)}, first=('sample',), **both).sizes))
         with self.assertRaisesRegex(TypeError, 'first names z'):
             match_types('f', first=('z',), **both)
+
+
+def tensors(
+        X:     Annotated[np.ndarray, Spec(shape='C+(m, n)'), Spec(limitations='C=() if rtol, C=() if atol')],
+        z:     Annotated[np.ndarray, Spec(shape='W+C')],
+        rtol:  typ.Optional[float] = None,
+        atol:  typ.Optional[float] = None,
+):
+    return match_types(tensors, locals(), notes={'X': 'Take them one at a time.'})
+
+
+def blocks(
+        x:  Annotated[np.ndarray, Spec(shape='W+K+C+(n,)'), Spec(limitations='K=()', properties='C=()')],
+):
+    return match_types(blocks, locals())
+
+
+@dataclasses.dataclass(frozen=True)
+class Row:
+    a:  Annotated[np.ndarray, Spec(shape='C+(n,)')]
+
+    def alone(self: Annotated['Row', Spec(limitations='C=()')]):
+        return match_types(Row.alone, locals())
+
+
+@dataclasses.dataclass(frozen=True)
+class PackedRow:
+    a:  Annotated[np.ndarray, Spec(shape='C+(n,)')]
+
+
+class TestAGroupThatIsEmpty(unittest.TestCase):
+    """``C=()`` in ``Spec(limitations=)`` or ``Spec(properties=)``: a value that the shapes are matched with."""
+
+    def test_a_stack_does_not_fit_where_the_condition_holds(self):
+        self.assertEqual(tensors(zeros(5, 2, 3), zeros(4, 5))['C'], (5,))
+        self.assertEqual(tensors(zeros(2, 3), zeros(4), rtol=0.0)['W'], (4,))
+        for tolerance in ({'rtol': 0.1}, {'rtol': 0.0}, {'atol': 0.1}):
+            with self.subTest(tolerance), self.assertRaisesRegex(ValueError, r'^tensors: X has shape \(5, 2, 3\)(.|\n)*one at a time'):
+                tensors(zeros(5, 2, 3), zeros(4, 5), **tolerance)
+
+    def test_a_negated_condition(self):
+        def f(x: Annotated[np.ndarray, Spec(shape='C+(n,)'), Spec(limitations='C=() if not stacked')], stacked: bool):
+            return match_types(f, locals())
+        self.assertEqual(f(zeros(5, 3), True)['C'], (5,))
+        with self.assertRaisesRegex(ValueError, 'f: x has shape'):
+            f(zeros(5, 3), False)
+
+    def test_the_two_calls_are_told_apart_by_the_cache(self):
+        x, z = zeros(5, 2, 3), zeros(4, 5)
+        tensors(x, z)
+        with self.assertRaises(ValueError):
+            tensors(x, z, rtol=0.1)
+        self.assertEqual(tensors(x, z)['C'], (5,))
+
+    def test_it_splits_a_run_of_groups(self):
+        s = blocks(zeros(4, 5, 3))
+        self.assertEqual((s['W'], s['K'], s['C']), ((4, 5), (), ()))
+
+    def test_an_empty_group_inside_a_run_leaves_the_rest_a_block(self):
+        def f(x: Annotated[np.ndarray, Spec(shape='W+K+C+(n,)'), Spec(limitations='K=()')], y: Annotated[np.ndarray, Spec(shape='W+C')]):
+            return match_types(f, locals())
+        s = f(zeros(4, 5, 3), zeros(4, 5))
+        self.assertEqual((s['W+C'], s['K'], s['n']), ((4, 5), (), 3))
+        with self.assertRaisesRegex(ValueError, r'f: y and x disagree on W\+C'):
+            f(zeros(4, 5, 3), zeros(4, 6))
+
+    def test_the_jet_axes_of_every_mode(self):
+        for group in ('F', 'F_in'):                  # the two have one number of axes
+            def f(ww:  Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='F_in[i]+W+(N[i],)')],
+                  z:   Annotated[np.ndarray, Spec(shape='F+W'), Spec(limitations=group + '=()')]):
+                return match_types(f, locals())
+            with self.subTest(group):
+                self.assertEqual(f([zeros(4, 5, 2), zeros(4, 5, 3)], zeros(4, 5))['W'], (4, 5))
+                with self.assertRaisesRegex(ValueError, 'f: z has shape'):
+                    f([zeros(4, 5, 2), zeros(4, 5, 3)], zeros(7, 4, 5))
+
+    def test_beside_a_tuple_a_sequence_a_class_and_self(self):
+        def f(
+                pair:  Annotated[
+                    typ.Tuple[Annotated[np.ndarray, Spec(name='a', shape='S+(j,)')], Annotated[np.ndarray, Spec(name='b', shape='S+(m,)')]],
+                    Spec(limitations='S=()')
+                ],
+                many:  Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='K+(N[i],)'), Spec(limitations='K=()')],
+                row:   Annotated[Row, Spec(limitations='C=()')],
+        ):
+            return match_types(f, locals())
+        good = {'pair': (zeros(2), zeros(3)), 'many': [zeros(4)], 'row': Row(zeros(5))}
+        s = f(**good)
+        self.assertEqual((s['S'], s['K'], s['C']), ((), (), ()))
+        for name, stacked in (('pair', (zeros(7, 2), zeros(7, 3))), ('many', [zeros(7, 4)]), ('row', Row(zeros(7, 5)))):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'f: %s' % name):
+                f(**{**good, name: stacked})
+        self.assertEqual(Row(zeros(5)).alone()['C'], ())
+        with self.assertRaisesRegex(ValueError, r'^Row\.alone: self\.a has shape'):
+            Row(zeros(7, 5)).alone()
+
+    def test_beside_one_class_of_a_union_it_is_of_that_class(self):
+        def f(x: Union[Annotated[Row, Spec(limitations='C=()')], PackedRow]):
+            return match_types(f, locals())
+        self.assertEqual(f(PackedRow(zeros(7, 5)))['C'], (7,))
+        with self.assertRaisesRegex(ValueError, r'f: x\.a has shape'):
+            f(Row(zeros(7, 5)))
+
+    def test_an_argument_that_is_not_given_says_nothing(self):
+        def f(x: typ.Optional[Annotated[np.ndarray, Spec(shape='C'), Spec(limitations='C=()')]], y: Annotated[np.ndarray, Spec(shape='C')]):
+            return match_types(f, locals())
+        self.assertEqual(f(None, zeros(4))['C'], (4,))
+        with self.assertRaises(ValueError):
+            f(zeros(), zeros(4))
+
+    def test_beside_a_value_given_for_the_group(self):
+        def f(x: Annotated[np.ndarray, Spec(shape='C+(n,)'), Spec(limitations='C=()')], C):
+            return match_types(f, {'x': x}, given={'C': C})
+        self.assertEqual(f(zeros(3), ())['n'], 3)
+        for x in (zeros(3), zeros(5, 3)):
+            with self.subTest(x.shape), self.assertRaisesRegex(ValueError, 'f: .*of x and given disagree on the number of axes of C'):
+                f(x, (5,))
+
+    def test_mistakes_in_the_signature(self):
+        for said in ('C=(3,)', 'C=1', 'len(C)=0', '=()', 'C=() if', 'C=() if not'):
+            with self.subTest(said), self.assertRaises(SyntaxError):
+                Spec(limitations=said)
+        with self.assertRaises(SyntaxError):         # of the array and of its groups: two Specs
+            Spec(shape='C', limitations='C=()')
+
+        def another_letter(x: Annotated[np.ndarray, Spec(shape='C'), Spec(limitations='K=()')]):
+            match_types(another_letter, locals())
+
+        def of_the_return(x: Annotated[np.ndarray, Spec(shape='C')]) -> Annotated[np.ndarray, Spec(shape='C'), Spec(properties='C=()')]:
+            match_types(of_the_return, locals())
+
+        def of_a_part(x: typ.Tuple[Annotated[np.ndarray, Spec(name='a', shape='C'), Spec(limitations='C=()')]]):
+            match_types(of_a_part, locals())
+
+        def no_such_flag(x: Annotated[np.ndarray, Spec(shape='C'), Spec(limitations='C=() if rtol')]):
+            match_types(no_such_flag, locals())
+
+        for f, x, where in ((another_letter, zeros(3), 'x'), (of_the_return, zeros(3), 'return'), (of_a_part, (zeros(3),), 'x'),
+                            (no_such_flag, zeros(3), 'x')):
+            with self.subTest(f.__name__), self.assertRaisesRegex(SyntaxError, r'%s, the annotation of %s: ' % (f.__name__, where)):
+                f(x)
 
 
 if __name__ == '__main__':

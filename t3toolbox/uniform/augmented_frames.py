@@ -174,8 +174,8 @@ def base_point_at_augmented_frame(
 
 
 def tangent_align_augmented(
-        v:      Annotated[UT3TangentSupercores, Spec(properties='tied if sharing')],  # of its frame only: one down core for a group. No stack K
-        masks:  Union[Annotated[UT3FrameMasks, Spec(limitations='squashed')], None],  # the frame's; required; None: every slot is real
+        v:      Annotated[UT3TangentSupercores, Spec(properties='tied if sharing', limitations='K=()')],  # tied: of its frame only, one down core for a group
+        masks:  Union[Annotated[UT3FrameMasks, Spec(limitations='squashed')], None],                      # the frame's; required; None: every slot is real
         split:  Tuple[int, int],  # the pair Na, Rb that augmented_base_point returns
 
         tucker_ranks:  Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # output: one, per mode, or (d,)+C;   None: the present ones

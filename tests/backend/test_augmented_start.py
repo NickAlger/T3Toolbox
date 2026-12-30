@@ -393,7 +393,7 @@ class TestAugmentedStart(unittest.TestCase):
     def test_a_stack_is_refused(self):
         setup, _, _, _ = fit_case('ragged')
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD, stack_shape=(2,))
-        with self.assertRaisesRegex(ValueError, 'augmented_start: x_old has a stack'):
+        with self.assertRaisesRegex(ValueError, r'augmented_start: x_old\..* has shape(.|\n)*It takes no stack'):
             setup.problem.augmented_start(x_old.data, *TARGET)
 
 

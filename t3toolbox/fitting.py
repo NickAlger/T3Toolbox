@@ -1769,26 +1769,27 @@ def augmented_start(
         x_old: Union[
             Annotated[
                 t3.TuckerTensorTrain,
-                Spec(properties='tied if sharing'),
-                Spec(name='tucker_cores', len='d', elm_shape='(old_n[i], N[i])'),
-                Spec(name='tt_cores',     len='d', elm_shape='(old_r[i], old_n[i], old_r[i+1])')
+                Spec(properties='tied if sharing', limitations='C=()'),
+                Spec(name='tucker_cores', len='d', elm_shape='C+(old_n[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(old_r[i], old_n[i], old_r[i+1])')
             ],
             Annotated[
                 ut3.UniformTuckerTensorTrain,
-                Spec(properties='tied if sharing'),
-                Spec(name='tucker_supercore',       shape='(d,)+(old_n, N)',            real='(mold_n[i], N[i])'),
-                Spec(name='tt_supercore',           shape='(d,)+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
+                Spec(properties='tied if sharing', limitations='C=()'),
+                Spec(name='tucker_supercore',       shape='(d,)+C+(old_n, N)',            real='(mold_n[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(old_n,)',   value='mold_n'),
-                Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(old_r,)', value='mold_r')
+                Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+C+(old_n,)',   value='mold_n'),
+                Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+C+(old_r,)', value='mold_r')
             ],
             Annotated[
                 ut3_apart.UT3Supercores,
-                Spec(name='tucker_supercore', shape='(d,)+(old_n, N)',            real='(mold_n[i], N[i])'),
-                Spec(name='tt_supercore',     shape='(d,)+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
+                Spec(limitations='C=()'),
+                Spec(name='tucker_supercore', shape='(d,)+C+(old_n, N)',            real='(mold_n[i], N[i])'),
+                Spec(name='tt_supercore',     shape='(d,)+C+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
                 Spec(name='shape',            value='(N[0],...,N[d-1])')
             ],  # with its masks, tied if sharing: a pair
-        ],  # the old point; rank 0 = the zero tensor; no stack: a limitation
+        ],  # the old point; rank 0 = the zero tensor
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
 
@@ -1843,9 +1844,7 @@ def augmented_start(
     ((3, 4, 3), True, True)
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), start_base_point=start)
     """
-    match_types(augmented_start, {**locals(), 'x_old': _arrays_of(x_old)}, given=fb._jets_given(batch), first=('x_old',),
-                notes={'x_old': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own '
-                                'number of passes. Start the elements one at a time.'})
+    match_types(augmented_start, {**locals(), 'x_old': _arrays_of(x_old)}, given=fb._jets_given(batch), first=('x_old',), notes=fb._ALIGNED_ONE_AT_A_TIME)
     x_old = _with_masks(x_old, 'augmented_start: x_old')
     _require_geometry(geometry, x_old)
     if not _is_manifold(geometry):

@@ -1766,10 +1766,13 @@ def _point_objective_parts(
 def _scored(
         geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x_cores: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # as point_objective; no stack: a limitation
+        x_cores: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(limitations='C=()')
+        ],  # as point_objective
         regularizer: Optional[Regularizer],
         plan:        Plan,
         compiled:    bool,  # both terms as one jax program
@@ -2007,12 +2010,19 @@ def _augmented_misfit_gradient(
     return project
 
 
+_ALIGNED_ONE_AT_A_TIME = {'x_old': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own number of passes. '
+                                   'Start the elements one at a time.'}
+
+
 def augmented_start(
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x_old:         Tuple,                                                      # the old point, no stack, its legs
-                                                                                   #   of size 1: ragged (tucker_cores,
-                                                                                   #   tt_cores) or a uniform T3's .data;
-                                                                                   #   rank 0 = the zero tensor
+        x_old: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(old_n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(old_r[i], old_n[i], old_r[i+1])')],
+            ],
+            Spec(limitations='C=()')
+        ],  # the old point: ragged, or a uniform T3's .data, these two and its shape and masks; rank 0 = the zero tensor; squashed: a limitation
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
 
@@ -2072,12 +2082,9 @@ def augmented_start(
     >>> bool(np.isclose(stats['losses'][0], bfit.point_objective(bgeo.ManifoldGeometryOps(), batch, x0.data)))
     True
     """
-    match_types(augmented_start, locals(), given=_jets_given(batch))
+    match_types(augmented_start, {**locals(), 'x_old': x_old[:2]}, given=_jets_given(batch), first=('x_old',), notes=_ALIGNED_ONE_AT_A_TIME)
     t_start = time.perf_counter()
     uniform = len(x_old) == 4
-    if np.ndim(x_old[0] if uniform else x_old[0][0]) != (3 if uniform else 2):
-        raise ValueError('augmented_start: x_old has a stack; the alignment stops on a tolerance, so each element needs its '
-                         'own number of passes. Start the elements one at a time.')
     tucker, tt = ((np.asarray(m).sum(axis=-1) for m in x_old[3]) if uniform else
                   (np.array([B.shape[-2] for B in x_old[0]]), np.array([G.shape[-3] for G in x_old[1]])))
     bgeo._require_boundary_legs_of_size_one(int(tt[0]), int(tt[-1]) if uniform else x_old[1][-1].shape[-1],

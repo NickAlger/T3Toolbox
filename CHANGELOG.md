@@ -869,6 +869,11 @@ All notable changes to T3Toolbox are documented here. The format follows
   `Spec(limitations=)` takes the same words, for what the implementation asks and the mathematics does not. A stacked start of an
   optimizer is now a `ValueError`, where it was a `NotImplementedError`. The geometries of
   `t3toolbox.manifold` do so; what they refuse is unchanged, and some refusals are worded differently.
+- **A signature says which stack must be empty with an equation**, `Spec(limitations='C=()')` or, with a condition, `Spec(limitations='C=() if rtol')`,
+  and `match_types` checks it (`docs/type_patterns.md`, section 7). The optimizers, `augmented_start`, `continuation_ranks`, `align_augmented` (no stack `K` of vectors)
+  and the truncations by `rtol` or `atol` state it. They refuse what they refused, with a `ValueError` as before, worded differently: the message shows the array and its axes.
+  `down_svd_tucker_core`, `left_svd_tt_core`, `right_svd_tt_core`, `up_svd_tt_core` and the two `align_augmented` refuse a stack under their own names, where the message
+  named a function of the backend.
 
 ### Fixed
 

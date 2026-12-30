@@ -1400,10 +1400,10 @@ def _packed_frame(
 
 
 def _ragged_coordinates(
-        frame: UT3Frame,  # unstacked: C = ()
+        frame: Annotated[UT3Frame, Spec(limitations='C=()')],
         coordinates: Tuple[
-            Annotated[NDArray, Spec(name='V', shape='(d,)+(nU, N)',      real='(mnU[i], N[i])')],
-            Annotated[NDArray, Spec(name='H', shape='(d,)+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='V', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ],
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],

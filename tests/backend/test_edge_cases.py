@@ -878,12 +878,30 @@ class TestSVDs(unittest.TestCase):
             f(x)
             with self.assertRaisesRegex(ValueError, 'boundary legs of sizes 2 and 1'):
                 f(wide)
-        with self.assertRaisesRegex(ValueError, 'x0 has the stack'):
+        with self.assertRaisesRegex(ValueError, 'x0.* has shape(.|\\n)*a point with no stack'):
             t3o.gradient_descent(M, batch, T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,)))
         untied = UT3.from_t3(T3.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
         batch = t3t.ApplyBatch((), [np.random.randn(20, N) for N in untied.shape], np.random.randn(20)).pack(N=untied.N)
         with self.assertRaisesRegex(ValueError, 'tied'):
             t3f.augmented_start(t3m.shared(M, (0, 0, 1)), batch, untied, (3, 3, 3), (1, 3, 3, 1))
+
+    def test_a_stack_is_refused_by_the_function_that_was_called(self):
+        '''Where the signature says that a stack is empty, C=() or K=(): the refusal names the function and the argument, also where the data of a fit
+        has the same stack.'''
+        x = T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
+        ww = [np.random.randn(20, N) for N in x.shape]
+        batch = t3t.ApplyBatch((), ww, x.apply(ww))
+        frame = t3t.T3BasePoint.augmented(x, (3, 3, 3), (1, 3, 3, 1)).frame
+        old = (2, 2, 2), (1, 2, 2, 1)
+        M.randn(frame).align_augmented(*old)
+        cases = [('gradient_descent: x0', lambda: t3o.gradient_descent(M, batch, x)), ('newton_cg: x0', lambda: t3o.newton_cg(M, batch, x)),
+                 ('T3Tangent.align_augmented: self.coordinates', lambda: M.randn(frame, (3,)).align_augmented(*old)),
+                 ('T3Tangent.align_augmented: self.coordinates', lambda: M.randn(frame, (1,)).align_augmented(*old))]
+        cases += [('TuckerTensorTrain.%s: self' % name, lambda name=name: getattr(x, name)(1, rtol=0.1))
+                  for name in ('down_svd_tucker_core', 'left_svd_tt_core', 'right_svd_tt_core', 'up_svd_tt_core')]
+        for who, call in cases:
+            with self.subTest(who), self.assertRaisesRegex(ValueError, '^' + who.replace('.', r'\.')):
+                call()
 
     def test_a_curvature_damping_for_each_element(self):
         x = T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))

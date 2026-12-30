@@ -52,7 +52,7 @@ library: [How to read T3Toolbox signatures](reading_signatures.md).
 | space | `P⊗V_i*`, `X`, `Y*` | the space it lives in: which axes are jets, which are covectors. Stored, and not used by the parser |
 | tags | `HOST int`, `bool`, `ragged or uniform` | a host numpy array; a dtype kind (`bool`, `int`, `float`); that either form is taken (section 5) |
 | body | `len=d, elm_shape=C+(n[i], N[i])` | the container and the shape (section 2) |
-| note | `; requires stack = ()` | free words, for what the language does not state |
+| note | `; in descending order` | free words, for what the language does not state |
 
 Only a body is required. Most patterns have one member. Where there are several, joined by `|`, the argument is
 one of them (section 4), and tags sit in the member they describe:
@@ -331,7 +331,7 @@ library's.
 | `name` alone | beside a tuple of parts: the name of a part that is itself a tuple (a uniform T3's masks) | `Annotated[Tuple[...], Spec(name='masks')]` |
 | `space` | the space it lives in; not used by the parser | `Spec(space='P⊗V_i', ...)` |
 | `tags` | the dtype kind, `HOST` (a numpy array also under jax), or both | `Spec(tags='HOST int', ...)` |
-| `frame`, `point`, `properties` | what holds of an object as a whole, in a `Spec` of their own (below); not used by the parser | `Spec(frame='F', properties='orthonormal frame')` |
+| `frame`, `point`, `properties`, `limitations` | what holds of an object as a whole, in a `Spec` of their own (below) | `Spec(frame='F', properties='orthonormal frame')` |
 
 A `Spec` that cannot be read, or whose fields do not go together, raises `SyntaxError` when it is made, so when its
 module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type: they go in a trailing comment.
@@ -535,6 +535,31 @@ as given when it is not `None`: `tied if sharing`. For "a or b" the word is repe
 `Spec(limitations='squashed')`. It is checked in the same way, and a search for it lists what could be lifted. A property or a
 limitation may also stand beside the raw data of an object, `Annotated[Tuple[...], Spec(limitations='squashed')]`.
 `frame=` and `point=` stand beside a class only; that raw centers belong to a raw frame is a comment.
+
+**A function that takes no stack says so with an equation**, `C=()`, among the words of `limitations=`, or of `properties=` where the
+mathematics asks for it. The left side is any group of axes that an argument of the signature writes: `K=()`, `S=()`, `F=()`; the right side is `()`, and
+no other. It takes the conditions that the words take. The shapes keep the letter, and the equation says when it is empty:
+
+```python
+>>> def total(
+...         X:     Annotated[NDArray, Spec(shape='C+(m, n)'), Spec(limitations='C=() if rtol')],
+...         rtol:  Optional[float] = None,
+... ):
+...     return match_types(total, locals(), notes={'X': 'Take the elements one at a time.'})['C']
+>>> total(np.zeros((7, 4, 5))), total(np.zeros((4, 5)), rtol=0.1)
+((7,), ())
+>>> total(np.zeros((7, 4, 5)), rtol=0.1)
+Traceback (most recent call last):
+    ...
+ValueError: total: X has shape (7, 4, 5): 3 axes, where its pattern needs 2: C has 0 axes (from C=() if rtol, a limitation of X)  [shape=C+(m, n)]
+    Take the elements one at a time.
+
+```
+
+`match_types` solves with it as with a value in `given`, so it also splits a run of groups: `W+K+C` with `K=(), C=()` is all `W`. A `given` that
+gives the same group axes is refused. An equation is of one argument, and holds in a call where that argument is given; in a `Union` of classes that
+state it one by one, where the value is of that class. It stands beside the whole annotation, whatever that is: one array, a sequence, a tuple of parts
+(not one of its parts), a class, a `Union` of them, a method's `self`. It does not stand on a return, which is written without the letter instead.
 
 What shapes and masks decide, `match_types` checks, in every mode: `minimal ranks`, `prefix masks`, `squashed`, and that arguments at one
 frame `F` have one structure. An argument at another frame `G`, named by its class alone, has ranks of its own (`rL_G`, `nD_G`);

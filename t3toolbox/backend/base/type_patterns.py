@@ -963,6 +963,9 @@ class Spec:
       On an argument it is what must hold, on a return what does;
     - ``limitations``: the same words, of an argument: what the implementation asks for and the mathematics does not.
 
+    Beside the words, both take an equation on a group of axes, of an argument: ``C=()``, there is no such stack, with the same
+    conditions, ``C=() if rtol``. It is a value that the shapes are matched with, and may stand beside any annotation.
+
     The Python type says the rest (:py:func:`signature_patterns`). Words on the letters (``n[i] = nD[i] + nU[i]``) are
     not type information: they go in a comment beside the annotation, or in the docstring. Fields that do not go
     together, or that cannot be read, raise ``SyntaxError`` when the object is made.
@@ -1019,21 +1022,24 @@ class Spec:
 #: slot that is): :py:func:`match_types` checks them. These three are about ranks, which on the uniform layer the masks hold, so where the masks
 #: are a value of their own the words stand on them. Minimal ranks depend on the mode sizes too: beside masks alone it is written
 #: ``minimal ranks(N[i])``, with the name that the ``value=`` of a shape in the same signature gives them. A property is about the slots that ``real=`` names, and about every slot where
-#: there is no ``real=`` (:py:func:`real_masks`). ``Spec(limitations=)`` has the same words.
+#: there is no ``real=`` (:py:func:`real_masks`). ``Spec(limitations=)`` has the same words. An equation on a group of axes, ``C=()``,
+#: stands among the words in both.
 PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])', 'tied', 'gauged', 'minimal ranks',
               'minimal ranks(N[i])', 'prefix masks', 'squashed')
 
 _STATEMENT = ('frame', 'point', 'properties', 'limitations')
 _PROPERTY = re.compile(r'(?P<word>orthogonal\((?:tt|tucker)\[[\w+\- ]+\]\)|[a-z]+(?: (?!if )[a-z]+)*)(?:\((?P<sizes>\w+)\[i\]\))?'
                        r'(?: if (?P<negated>not )?(?P<condition>(?!not$)\w+))?')
+_EQUATION = re.compile(r'(?P<word>(?P<group>\w+)=\(\))(?: if (?P<negated>not )?(?P<condition>(?!not$)\w+))?')
 
 
 class Property(typ.NamedTuple):
-    """One word of ``Spec(properties=)``, with its condition if it has one."""
+    """One word of ``Spec(properties=)``, or one equation ``C=()``, with its condition if it has one."""
     word:       str
     condition:  typ.Optional[str] = None             # the name after ``if``: a flag, or an argument that has the property
     negated:    bool = False                         # ``if not``
     sizes:      typ.Optional[str] = None             # ``minimal ranks(N[i])``: the name of the mode sizes, 'N'
+    group:      typ.Optional[str] = None             # ``C=()``: the group of axes that is empty, 'C'
 
 
 class Statement(typ.NamedTuple):
@@ -1067,9 +1073,13 @@ def _read_statement(spec: Spec) -> Statement:
     def read(field):
         found = []
         for text in _split_top(field, ',') if field is not None else ():
+            m = _EQUATION.fullmatch(text.strip())
+            if m:
+                found.append(Property(m['word'], m['condition'], bool(m['negated']), None, m['group']))
+                continue
             m = _PROPERTY.fullmatch(text.strip())
             if (m and re.sub(r'\[.*\]', '[i]', m['word'])) not in PROPERTIES or m['sizes'] and m['word'] != 'minimal ranks':
-                refuse('%r is not a property. The properties are %s; one may end in a condition, "gauged if not entrywise"'
+                refuse('%r is not a property. The properties are %s, and a group of axes that is empty, "C=()"; one may end in a condition, "gauged if not entrywise"'
                        % (text.strip(), ', '.join(PROPERTIES)))
             found.append(Property(m['word'], m['condition'], bool(m['negated']), m['sizes']))
         return tuple(found)
@@ -1090,9 +1100,22 @@ def _without_statements(annotation, namespace: typ.Dict[str, typ.Any]):
     return annotation
 
 
+def _in_a_part(annotation, within: bool = False) -> bool:
+    """Whether a ``Spec`` that speaks of an object as a whole stands inside a tuple of parts, where nothing would read it."""
+    if within and any(isinstance(m, Spec) and _is_statement(m) for m in getattr(annotation, '__metadata__', ())):
+        return True
+    return any(_in_a_part(a, within or typ.get_origin(annotation) is tuple) for a in typ.get_args(annotation)
+               if typ.get_origin(annotation) is not typ.Literal)
+
+
+def _only_equations(spec: Spec) -> bool:
+    statement = _read_statement(spec)
+    return statement.frame is statement.point is None and all(p.group for p in statement.properties + statement.limitations)
+
+
 def _statements(annotation, namespace) -> typ.List[typ.Tuple[typ.Tuple[type, ...], Statement]]:
     """(the classes, what is said of an object of one of them) for each ``Spec`` of an annotation that speaks of an
-    object as a whole."""
+    object as a whole. Beside anything but classes and tuples of parts it holds equations alone, and the class is ``object``."""
     annotation = _evaluated(annotation, namespace)
     if typ.get_origin(annotation) is not typ.Annotated:
         return [found for member in _union_members(annotation) if member is not annotation
@@ -1109,6 +1132,8 @@ def _statements(annotation, namespace) -> typ.List[typ.Tuple[typ.Tuple[type, ...
                 raise SyntaxError('%r: masks alone have minimal ranks for some mode sizes, "minimal ranks(N[i])"; an object that has its shape, '
                                   '"minimal ranks"' % (specs[0],))
         return [((tuple, list), statement)]
+    if len(specs) == 1 and _only_equations(specs[0]) and not all(isinstance(c, type) and dataclasses.is_dataclass(c) for c in classes):
+        return [((object,), _read_statement(specs[0]))]
     if len(specs) > 1 or not all(isinstance(c, type) and dataclasses.is_dataclass(c) for c in classes):
         raise SyntaxError('%r stands beside a class, a Union of classes or (without a frame or a point) a tuple of parts, and once; the Python type beside it is %s'
                           % (specs[0], typ.get_args(annotation)[0]))
@@ -1312,6 +1337,25 @@ def _check_structural_properties(function, values, fields: typ.Mapping[str, typ.
                             name, must, ', a limitation of this implementation' if p in statement.limitations else '', why))
 
 
+def empty_groups(
+        function:  typ.Callable,
+        values:    typ.Mapping[str, typ.Any],  # its arguments: locals()
+        who:       str,                        # for a refusal
+) -> typ.Dict[str, '_Source']:                 # group -> where the signature says so
+    """The groups of axes that the equations of a signature, ``C=()``, say are empty in this call: of the arguments given, those whose
+    condition holds."""
+    empty = {}
+    for name, found in signature_statements(function).items():
+        value = values.get(name)
+        for classes, statement in found if not isinstance(value, (str, type(None))) else ():
+            for p in statement.properties + statement.limitations if isinstance(value, classes) else ():
+                if p.group is not None and is_asked_for(p, values, who, name):
+                    condition = '' if p.condition is None else ' if %s%s' % ('not ' if p.negated else '', p.condition)
+                    kind = 'limitation' if p in statement.limitations else 'precondition'
+                    empty.setdefault(p.group, _Source(name, '%s%s, a %s of %s' % (p.word, condition, kind, name), '', ''))
+    return empty
+
+
 _STATEMENTS: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> what its signature states
 
 
@@ -1342,6 +1386,8 @@ def signature_statements(
                         if stated:
                             found['return[%d]' % k] = stated
                     continue
+                if name != 'return' and _in_a_part(_evaluated(annotation, inner.__globals__)):
+                    raise SyntaxError('what holds of an object, and which groups are empty, stands beside the whole tuple and not beside a part of it')
                 stated = tuple(_statements(annotation, inner.__globals__))
             except SyntaxError as e:
                 raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
@@ -1353,6 +1399,16 @@ def signature_statements(
                            for spec in _specs(_evaluated(a, inner.__globals__))):
                     raise SyntaxError('%s, the annotation of %s: "minimal ranks(%s[i])", and no value of the signature is (%s[0],...,%s[d-1])'
                                       % (inner.__qualname__, name, p.sizes, p.sizes, p.sizes))
+            groups = {p.group for _, statement in stated for p in statement.properties + statement.limitations} - {None}
+            if groups and name.startswith('return'):
+                raise SyntaxError('%s, the annotation of %s: "%s=()" is of an argument; a return without the axes is written without the letter'
+                                  % (inner.__qualname__, name, min(groups)))
+            patterns, objects = _read_signature(inner) if groups else ({}, {})
+            written = {used for p in [*patterns.values(), *(p for found_ in objects.values() for _, p in found_)] for used, kind in p.names
+                       if kind in ('group', 'mode group')}
+            if groups - written:
+                raise SyntaxError('%s, the annotation of %s: "%s=()", and no argument of the signature has that group of axes'
+                                  % (inner.__qualname__, name, min(groups - written)))
         _STATEMENTS[function] = types.MappingProxyType(found)
     return _STATEMENTS[function]
 
@@ -2146,7 +2202,8 @@ def _blame(rows: typ.List, kinds: typ.Dict[str, str]) -> _Refusal:
             if source is None or source is _GIVEN:
                 break
             shape = source.has.startswith('has shape')
-            alone = [row for row in rows[:k] if row[0] == coefficients and row[2] is not None and row[1] != rhs]
+            alone = [row for row in rows[:k] if row[0] == coefficients and row[2] is not None and row[1] != rhs
+                     and (row[2] is _GIVEN or row[2].has)]        # an equation, C=(), is told as what settled C
             if alone and list(coefficients.values()) == [1] and not (shape and rhs < 0):
                 name = next(iter(coefficients))
                 label = name if kinds.get(name) == 'size' else 'the number of axes of %s' % name
@@ -2174,16 +2231,16 @@ def _blame(rows: typ.List, kinds: typ.Dict[str, str]) -> _Refusal:
                     'number of axes' % ', '.join(JET_BLOCKS))
 
 
-def _unsplit_blocks(occurrences, undetermined: typ.Set[str]) -> typ.Optional[typ.List[typ.Tuple[str, ...]]]:
+def _unsplit_blocks(occurrences, solved: typ.Dict[str, typ.Optional[int]]) -> typ.Optional[typ.List[typ.Tuple[str, ...]]]:
     """The runs of adjacent groups whose split is not determined, if each such group is always in the same run (all
-    marked ~ or none): the blocks to carry whole. None if they are not such runs."""
-    runs = set()
+    marked ~ or none): the blocks to carry whole. None if they are not such runs. A group known to be empty does not end a run."""
+    runs, undetermined = set(), {name for name, n in solved.items() if n is None}
     for occurrence in occurrences:
         run = []
         for item in occurrence.items + (None,):
             if isinstance(item, Group) and item.name in undetermined and not item.per_mode:
                 run.append(item)
-            elif run:
+            elif run and not (isinstance(item, Group) and solved[item.name] == 0):
                 if len({g.loose for g in run}) > 1:
                     return None
                 runs.add(tuple(g.name for g in run))
@@ -2192,7 +2249,7 @@ def _unsplit_blocks(occurrences, undetermined: typ.Set[str]) -> typ.Optional[typ
     return sorted(runs) if len(names) == len(set(names)) and set(names) == undetermined else None
 
 
-def _numbers_of_axes(occurrences, counts, static, kinds, beyond_d) -> typ.Tuple[typ.Dict, typ.Dict]:
+def _numbers_of_axes(occurrences, counts, static, kinds, beyond_d, empty) -> typ.Tuple[typ.Dict, typ.Dict]:
     """Step 3: the number of axes of every group and every length (``d``), from one exact linear system; never
     from sizes. Returns ``(solved, block_of)``: name -> integer, with an unsplit block under its whole name, and
     group -> the block it is inside."""
@@ -2207,6 +2264,7 @@ def _numbers_of_axes(occurrences, counts, static, kinds, beyond_d) -> typ.Tuple[
             rows.append(({name: 1}, len(value), _GIVEN, 0))
         if name in beyond_d:                         # a family indexed from d: it has d members, or d+1
             rows.append(({'d': 1}, len(value) - beyond_d[name], _GIVEN, 0))
+    rows += [({name: 1}, 0, source, 0) for name, source in empty.items()]
     jets = [name for name in JET_BLOCKS if kinds.get(name, 'group' if name in static else None) is not None]
     rows += [({a: 1, b: -1}, 0, None, 0) for a, b in zip(jets, jets[1:])]
     for (name, offset), n, source in counts:         # a literal length is a row with no unknown
@@ -2232,7 +2290,7 @@ def _numbers_of_axes(occurrences, counts, static, kinds, beyond_d) -> typ.Tuple[
     try:
         solved = _solution(rows)
         undetermined = {name for name, n in solved.items() if n is None}
-        blocks = _unsplit_blocks(occurrences, undetermined) if undetermined else None
+        blocks = _unsplit_blocks(occurrences, solved) if undetermined else None
         if blocks and all(len({row[0].get(name, 0) for name in block}) == 1 for row in rows for block in blocks):
             block_of = {name: '+'.join(block) for block in blocks for name in block}
             rows = [({block_of.get(name, name): c for name, c in row[0].items()},) + row[1:] for row in rows]
@@ -2317,7 +2375,9 @@ def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, widths,
             position, k = position + solved['d'] + item.bond, k + 1
         else:
             name = block_of.get(item.name, item.name)
-            run = len(name.split('+')) if item.name in block_of else 1     # an unsplit block is matched whole
+            run = 1
+            if item.name in block_of:                # an unsplit block is matched whole, and the empty groups in it with it
+                run += next(j for j, other in enumerate(items[k:]) if getattr(other, 'name', None) == name.split('+')[-1])
             got = shape[position:position + solved[name]]
             if item.loose:
                 loose.append((name, got, source))
@@ -2478,7 +2538,7 @@ def _check_real(occurrences, masks, values, tags) -> None:
                                        _axis_text(entry, '⊕', '⊗'), due, known.path, o.source.text))
 
 
-def _match(given: typ.Mapping, arguments: typ.Mapping) -> 'TypeMatch':
+def _match(given: typ.Mapping, arguments: typ.Mapping, empty: typ.Mapping[str, _Source]) -> 'TypeMatch':
     """The parse itself; raises ``_Refusal``."""
     patterns, kinds, beyond_d = {}, {}, {}           # beyond_d: a family indexed from d -> 1 if d+1 members, else 0
     for name, pair in arguments.items():
@@ -2508,13 +2568,13 @@ def _match(given: typ.Mapping, arguments: typ.Mapping) -> 'TypeMatch':
             raise _Refusal(SyntaxError, (), 'the name %s is a tag of this call and also a %s in a pattern'
                            % (name, kinds[name]))
     try:
-        return _steps(arguments, patterns, kinds, beyond_d, static, tags)
+        return _steps(arguments, patterns, kinds, beyond_d, static, tags, empty)
     except _Refusal as refusal:                      # say which bracketed terms its arguments carry in this call
         refusal.text += _carried(refusal.arguments, patterns, tags)
         raise
 
 
-def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
+def _steps(arguments, patterns, kinds, beyond_d, static, tags, empty) -> 'TypeMatch':
     """Steps 1 to 6 of the parse, the tags known."""
     leaves = []                                      # steps 1 and 2: each leaf takes the member its sort allows
     forms, took, counts, waiting = {}, {}, [], {}
@@ -2539,7 +2599,7 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
         tags['form'] = next(iter(forms.values()))
 
     # step 3: the numbers of axes; step 4: the alternatives that waited for them
-    solved, block_of = _numbers_of_axes([o for group in per_leaf for o in group], counts, static, kinds, beyond_d)
+    solved, block_of = _numbers_of_axes([o for group in per_leaf for o in group], counts, static, kinds, beyond_d, empty)
     for slot, members in waiting.items():
         argument, path, value, pattern = leaves[slot]
         member = _by_axes(argument, path, value, members, pattern, tags, solved)
@@ -2556,6 +2616,7 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
                 values[(name, member)] = (member_value, _GIVEN)
         else:
             values[(name, None)] = (value, _GIVEN)
+    values.update({(name, None): ((), source) for name, source in empty.items() if kinds.get(name) == 'group'})
     for name, n in solved.items():
         if kinds.get(name) == 'size':
             _bind(values, (name, None), n, _COUNTS)
@@ -2606,11 +2667,11 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
                      readonly(took))
 
 
-def _order_hint(given: typ.Mapping, arguments: typ.Mapping) -> typ.Optional[str]:
+def _order_hint(given: typ.Mapping, arguments: typ.Mapping, empty: typ.Mapping[str, _Source]) -> typ.Optional[str]:
     """After a refusal: would the call fit with a tuple's parts, or two arguments, in another order?"""
     def fits(trial):
         try:
-            _match(given, trial)
+            _match(given, trial, empty)
             return True
         except (_Refusal, TypeError, ValueError, SyntaxError):
             return False
@@ -2835,7 +2896,8 @@ def match_types(
 
     - ``given``: values known beforehand, by name: a size (``d=3``), a group (``F=(3, 2)``), a family's true sizes
       (``N=(4, 5, 6)``), or a boolean, which is a tag that a guarded term reads (``sum_over_samples=True``).
-      With a function, a flag that is one of its parameters is found in the mapping.
+      With a function, a flag that is one of its parameters is found in the mapping. A group that the signature says is empty,
+      ``Spec(limitations='C=()')``, is known too; a ``given`` that says otherwise is refused, as an argument would be.
     - An argument named ``left_boundary`` or ``right_boundary`` (in sampling ``incoming_left``, ``incoming_right``) sets
       the tag ``left_open`` or ``right_open``: the end is open if and only if the value is ``'open'``. A bracketed leg,
       ``[(r[0],)]``, is present at an open end.
@@ -2896,7 +2958,7 @@ def match_types(
     if isinstance(function, str) != (values is None) or not isinstance(who, (str, type(None))):
         raise TypeError('match_types takes a function and a mapping of its arguments, match_types(f, locals()), or a '
                         'name and arguments with their patterns, match_types("f", x=(x, "shape=C")); who is a name')
-    given = {} if given is None else given
+    given, empty = {} if given is None else given, {}
     if values is not None:
         function = getattr(function, '__func__', function)   # a classmethod, cls.f: its function
         stated = signature_statements(function)
@@ -2905,6 +2967,7 @@ def match_types(
             raise SyntaxError('%s: no parameter has a pattern in its annotation' % function.__qualname__)
         who = who or function.__qualname__
         given = {**{flag: values[flag] for p in patterns.values() for flag in p.flags if flag in values}, **given}
+        empty = empty_groups(function, values, who) if stated else {}
         taken = {}
         for name, pattern in patterns.items():
             value = values[name]
@@ -2923,7 +2986,7 @@ def match_types(
             raise TypeError('match_types: first names %s, which the call does not parse' % ', '.join(unknown))
         arguments = {**{name: arguments[name] for name in first}, **arguments}
     try:                                             # the same patterns on the same shapes have the same parse
-        key = [tuple([(name, _signature(value, True)) for name, value in given.items()])]
+        key = [tuple([(name, _signature(value, True)) for name, value in given.items()]), tuple(empty.items())]
         for name, (value, pattern) in arguments.items():
             pattern = type_pattern(pattern) if type(pattern) is str else pattern
             key.append((name, pattern, _argument_key(value, pattern)))
@@ -2932,13 +2995,13 @@ def match_types(
     except (TypeError, AttributeError, ValueError):  # a value that cannot be keyed: the slow path, which says why
         key = hit = None
     try:
-        result = _match(given, arguments) if hit is None else hit
+        result = _match(given, arguments, empty) if hit is None else hit
         if values is not None and structural:        # after the parse: the objects are well formed
             _check_structural_properties(function, values, structural, who, result)
         if values is not None:
             _check_integers(function, values)
     except _Refusal as refusal:
-        hint = _order_hint(given, arguments) if refusal.arguments and refusal.kind is not SyntaxError else None
+        hint = _order_hint(given, arguments, empty) if refusal.arguments and refusal.kind is not SyntaxError else None
         raise _refused(refusal, who or function, notes, hint) from None
     if hit is not None:
         _CACHE.move_to_end(key)

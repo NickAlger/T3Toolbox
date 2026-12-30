@@ -118,12 +118,16 @@ def _svd(
         return tuple(a.astype(np.float32) for a in np.linalg.svd(A.astype(np.float64), full_matrices=False))
 
 
+_NO_TOLERANCE_ON_A_STACK = ('With a tolerance the elements of a stack could keep different ranks. Cap the ranks instead, which a stack takes, or unstack '
+                            'first and take the elements one at a time.')
+
+
 def truncated_svd(
-        A:         Annotated[NDArray, Spec(shape='stack+(N, M)')],
+        A:         Annotated[NDArray, Spec(shape='stack+(N, M)'), Spec(limitations='stack=() if rtol, stack=() if atol')],
         min_rank:  Optional[int] = None,    # a floor on the kept rank r
         max_rank:  Optional[int] = None,    # a cap on the kept rank r
-        rtol:      Optional[float] = None,  # relative tail tolerance; requires stack = ()
-        atol:      Optional[float] = None,  # absolute tail tolerance; requires stack = ()
+        rtol:      Optional[float] = None,  # relative tail tolerance
+        atol:      Optional[float] = None,  # absolute tail tolerance
 ) -> Tuple[
     Annotated[NDArray, Spec(name='U',  shape='stack+(N, r)')],
     Annotated[NDArray, Spec(name='ss', shape='stack+(r,)')],
@@ -231,7 +235,7 @@ def truncated_svd(
         ...
     ValueError
     '''
-    s = match_types(truncated_svd, locals())
+    s = match_types(truncated_svd, locals(), notes={'A': _NO_TOLERANCE_ON_A_STACK})
     xnp, _, _ = get_backend(False, is_jax_ndarray(A))
 
     #
@@ -240,11 +244,6 @@ def truncated_svd(
     if rtol is None and atol is None:
         K = min(s['N'], s['M'])
     else:
-        if s['stack'] != ():
-            raise ValueError(
-                'truncated_svd: rtol and atol need one matrix A, and A is a stack %s of them (A.shape = %s): '
-                'different elements of the stack could keep different ranks. Unstack first, then call '
-                'truncated_svd for each matrix.' % (s['stack'], A.shape))
         rtol1 = 0.0 if rtol is None else rtol
         atol1 = 0.0 if atol is None else atol
         largest = _largest_magnitude(ss0, 1)

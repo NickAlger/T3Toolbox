@@ -442,13 +442,14 @@ class TestWhatASignatureAdmitsForAGroupOfAxes(unittest.TestCase):
                                        "b: Annotated[NDArray, Spec(shape='E_left')]"),
                          {'F': both, 'a_new_name': both, 'F_in': both, 'W': both})
 
-    def test_cores_written_without_a_stack_admit_C_empty_only(self):
+    def test_an_equation_admits_the_group_empty_only_and_one_with_a_condition_both(self):
         batch = "y: Annotated[NDArray, Spec(shape='W+C')], "
-        cores = "x: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='%s(r[i], n[i], r[i+1])')]"
-        self.assertEqual(self.admitted(batch + cores % ''), {'W': ('empty', 'nonempty'), 'C': ('empty',)})
-        self.assertEqual(self.admitted(batch + cores % 'C+'), {'W': ('empty', 'nonempty'), 'C': ('empty', 'nonempty')})
-        matrices = "Q: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(M[i], N[i])')]"     # not cores
-        self.assertEqual(self.admitted(batch + matrices)['C'], ('empty', 'nonempty'))
+        x = "x: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])'), Spec(%s)]"
+        both = ('empty', 'nonempty')
+        for said, cases in (("limitations='C=()'", ('empty',)), ("properties='C=()'", ('empty',)),
+                            ("limitations='C=() if rtol, C=() if atol'", both), ("limitations='W=() if rtol'", both)):
+            with self.subTest(said):
+                self.assertEqual(self.admitted(batch + x % said), {'W': both, 'C': cases})
 
     def test_in_the_library(self):
         comments = {}
@@ -458,11 +459,14 @@ class TestWhatASignatureAdmitsForAGroupOfAxes(unittest.TestCase):
         for function, letter, cases in (
                 ('t3toolbox.tucker_tensor_train:TuckerTensorTrain.norm', 'C', both),
                 ('t3toolbox.manifold:ManifoldGeometry.inner', 'K', both),
-                ('t3toolbox.optimizers:newton_cg', 'C', empty),                             # its x0 has no stack
+                ('t3toolbox.optimizers:newton_cg', 'C', empty),                             # its x0: C=()
                 ('t3toolbox.optimizers:newton_cg', 'W', both),
                 ('t3toolbox.optimizers:newton_cg', 'F', both),                              # the jets of its batch
                 ('t3toolbox.backend.algebra.utv_operations:utv_corewise_inner', 'S', both),
                 ('t3toolbox.backend.optimization.optimizers:newton_cg', 'C', empty),
+                ('t3toolbox.backend.optimization.optimizers:_resolve_g0_reference', 'C', empty),   # stated of a frame whose type has no shapes
+                ('t3toolbox.tucker_tensor_train:TuckerTensorTrain.t3svd', 'C', both),              # C=() if rtol
+                ('t3toolbox.tangent_vectors:T3Tangent.align_augmented', 'K', empty),
                 ('t3toolbox.backend.algebra.t3_svd:dense_ttsvd', 'C', None)):
             with self.subTest(function, letter=letter):
                 self.assertEqual(reader.admitted_groups(comments[function]).get(letter), cases)

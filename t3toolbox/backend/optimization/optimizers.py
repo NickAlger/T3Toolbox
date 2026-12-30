@@ -187,10 +187,13 @@ def _mc_sgd_step(
         geom:         bgeo.GeometryOps,       # static
         regularizer:  Optional[Regularizer],  # static
         plan:         bfit.Plan,              # static
-        cores: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # the current point; uniform: the bare supercore pair; tied if the geometry is shared; no stack: a limitation
+        cores: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(limitations='C=()')
+        ],  # the current point; uniform: the bare supercore pair; tied if the geometry is shared
         batch_B:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the drawn batch
         gamma:    Annotated[Union[NDArray, float], Spec(shape='()')],          # the draw's misfit scale (traced under jit)
 ) -> Tuple[
@@ -301,9 +304,12 @@ def _zero_reference_gnorm(
             Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # D, U, L, R
             Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame's .data
         ],  # the canonical frame at the zero tensor, orthonormal, tied if shared (geom.zero_base_point(frame)[0])
-        centers0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        centers0: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+            ],
+            Spec(limitations='C=()')
         ],  # its centers there: zeros (geom.zero_base_point(frame)[1])
         plan:      bfit.Plan,
         compiled:  bool,  # the Riesz map and the inner product as the programs a Newton step runs
@@ -322,12 +328,15 @@ def _zero_reference_gnorm(
 def _resolve_g0_reference(
         geom:   bgeo.GeometryOps,
         batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
-        frame: Union[
-            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # D, U, L, R
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame's .data
-            Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
-            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point's .data
-        ],  # iteration 0's local-model frame (its structure is copied); no stack: a limitation
+        frame: Annotated[
+            Union[
+                Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # D, U, L, R
+                Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame's .data
+                Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
+                Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point's .data
+            ],
+            Spec(limitations='C=()')
+        ],  # iteration 0's local-model frame (its structure is copied)
 
         g0_reference:  Optional[Literal['zero', 'warm_start']],  # the validated selector (_check_g0_reference)
         compute:       bool,                                     # False when g0norm_newton is given: both references are fixed
@@ -375,11 +384,14 @@ def _resolve_g0_reference(
 def gradient_descent(
         geom:   bgeo.GeometryOps,
         batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
+        x0: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(limitations='C=()')
         ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks, or the pair (cores, masks), for a geometry whose
-            #   points carry their masks, and so is the result; tied if the geometry is shared; no stack, squashed: limitations
+            #   points carry their masks, and so is the result; tied if the geometry is shared; squashed: a limitation
         regularizer:              Optional[Regularizer] = None,
         n_iter:                   int = 100,
         gtol_rel:                 float = 1e-8,            # stop when ‖g‖ <= gtol_rel * ‖g_0‖
@@ -464,11 +476,14 @@ def gradient_descent(
 def mc_sgd(
         geom:   bgeo.GeometryOps,
         batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
+        x0: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(limitations='C=()')
         ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks, or the pair (cores, masks), for a geometry whose
-            #   points carry their masks, and so is the result; tied if the geometry is shared; no stack, squashed: limitations
+            #   points carry their masks, and so is the result; tied if the geometry is shared; squashed: a limitation
         rng:          np.random.Generator,           # passed to the draw each step
         batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # not scaled on a draw
@@ -532,11 +547,14 @@ def mc_sgd(
 def adam(
         geom:   bgeo.GeometryOps,
         batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
+        x0: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(limitations='C=()')
         ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks, or the pair (cores, masks), for a geometry whose
-            #   points carry their masks, and so is the result; tied if the geometry is shared; no stack, squashed: limitations
+            #   points carry their masks, and so is the result; tied if the geometry is shared; squashed: a limitation
         rng:          np.random.Generator,           # passed to the draw each step
         batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # not scaled on a draw
@@ -683,10 +701,10 @@ def _cg_body(
 
 
 def _cg_core(
-        local_model: bfit.LocalModel,  # supplies H (`hvp`, T -> T*), `riesz` and the metric (`geom.inner`); no stack: a limitation
+        local_model: Annotated[bfit.LocalModel, Spec(limitations='C=()')],  # supplies H (`hvp`, T -> T*), `riesz` and the metric (`geom.inner`)
         rhs: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],  # the right-hand side (= −g), a covector at the model's frame
 
         tol:      Union[float, NDArray],  # stop at ‖Π rhs − Π H Π p‖ ≤ tol (traced under jit)
@@ -728,10 +746,10 @@ def _cg_core(
 
 
 def _cg_solve(
-        local_model: bfit.LocalModel,  # as _cg_core
+        local_model: Annotated[bfit.LocalModel, Spec(limitations='C=()')],  # as _cg_core
         rhs: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],
         tol:      float,
         maxiter:  int,
@@ -1169,8 +1187,8 @@ def _resolution_eps(
 
 
 def _objective_resolution(
-        lm:              bfit.LocalModel,  # the model at the point; no stack: a limitation
-        regularization:  Optional[float],  # rho(X) at the point; None when unregularized
+        lm:              Annotated[bfit.LocalModel, Spec(limitations='C=()')],  # the model at the point
+        regularization:  Optional[float],                                       # rho(X) at the point; None when unregularized
 ) -> float:  # f_resolution + eps |rho|, or eps (|f| + |rho|)
     """The objective's floating-point resolution at the model's point, the scale below which a change of the objective
     cannot be measured. The trust region's ``objective_floor`` reads it (times ``_TR_RESOLUTION_FACTOR``), and so does
@@ -1193,10 +1211,10 @@ _TINY = float(np.finfo(np.float64).tiny)   # the smallest positive normal float 
 
 
 def _initial_radius(
-        lm: bfit.LocalModel,  # iteration 0's local model
+        lm: Annotated[bfit.LocalModel, Spec(limitations='C=()')],  # iteration 0's local model
         g: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],  # the Riesz image of its gradient
         gnorm:     float,         # ‖g‖ > 0
         compiled:  bool = False,  # the two calls as the programs a Newton step runs
@@ -1323,11 +1341,14 @@ def _gauss_newton_view(
 def newton_cg(
         geom:   bgeo.GeometryOps,
         batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # uniform: packed, pack_batch
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
+        x0: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(limitations='C=()')
         ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks, or the pair (cores, masks), for a geometry whose
-            #   points carry their masks, and so is the result; tied if the geometry is shared; no stack, squashed: limitations
+            #   points carry their masks, and so is the result; tied if the geometry is shared; squashed: a limitation
         regularizer: Optional[Regularizer] = None,
 
         max_newton:              int = 30,      # Newton iterations (history rows) -- rejected trust-region trials included

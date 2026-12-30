@@ -688,6 +688,12 @@
     "squashed if atol"
    ]
   },
+  "backend.algebra.t3_svd:dense_t3svd": {
+   "stack_shape": [
+    "C=() if rtol",
+    "C=() if atol"
+   ]
+  },
   "backend.algebra.tv_operations:tv_corewise_lift": {
    "frame": [
     "orthonormal frame"
@@ -721,6 +727,22 @@
   "backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": {
    "frame_masks": [
     "squashed"
+   ]
+  },
+  "backend.base.linalg:truncated_svd": {
+   "A": [
+    "stack=() if rtol",
+    "stack=() if atol"
+   ]
+  },
+  "backend.optimization.fitting:_scored": {
+   "x_cores": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.fitting:augmented_start": {
+   "x_old": [
+    "C=()"
    ]
   },
   "backend.optimization.fitting:ragged_minimal": {
@@ -790,9 +812,69 @@
     "squashed"
    ]
   },
+  "backend.optimization.optimizers:_cg_core": {
+   "local_model": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:_cg_solve": {
+   "local_model": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:_initial_radius": {
+   "lm": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:_mc_sgd_step": {
+   "cores": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:_objective_resolution": {
+   "lm": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:_resolve_g0_reference": {
+   "frame": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:_zero_reference_gnorm": {
+   "centers0": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:adam": {
+   "x0": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:gradient_descent": {
+   "x0": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:mc_sgd": {
+   "x0": [
+    "C=()"
+   ]
+  },
+  "backend.optimization.optimizers:newton_cg": {
+   "x0": [
+    "C=()"
+   ]
+  },
   "fitting:_minimal": {
    "x": [
     "squashed"
+   ]
+  },
+  "fitting:augmented_start": {
+   "x_old": [
+    "C=()"
    ]
   },
   "fitting:local_model": {
@@ -805,7 +887,25 @@
     "squashed"
    ]
   },
+  "optimizers:adam": {
+   "x0": [
+    "C=()"
+   ]
+  },
+  "optimizers:gradient_descent": {
+   "x0": [
+    "C=()"
+   ]
+  },
+  "optimizers:mc_sgd": {
+   "x0": [
+    "C=()"
+   ]
+  },
   "optimizers:newton_cg": {
+   "x0": [
+    "C=()"
+   ],
    "start_base_point": [
     "squashed"
    ]
@@ -817,7 +917,61 @@
   },
   "tangent_vectors:T3Tangent.align_augmented": {
    "self": [
-    "squashed"
+    "squashed",
+    "K=()"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.continuation_ranks": {
+   "self": [
+    "C=()"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.down_svd_tucker_core": {
+   "self": [
+    "C=() if rtol",
+    "C=() if atol"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.left_svd_tt_core": {
+   "self": [
+    "C=() if rtol",
+    "C=() if atol"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.right_svd_tt_core": {
+   "self": [
+    "C=() if rtol",
+    "C=() if atol"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.share": {
+   "self": [
+    "C=() if rtol",
+    "C=() if atol"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.t3m": {
+   "self": [
+    "C=() if rtol",
+    "C=() if atol"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.t3svd": {
+   "self": [
+    "C=() if rtol",
+    "C=() if atol"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.t3svd_dense": {
+   "stack_shape": [
+    "C=() if rtol",
+    "C=() if atol"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.up_svd_tt_core": {
+   "self": [
+    "C=() if rtol",
+    "C=() if atol"
    ]
   },
   "uniform.augmented_frames:augmented_base_point": {
@@ -826,8 +980,16 @@
    ]
   },
   "uniform.augmented_frames:tangent_align_augmented": {
+   "v": [
+    "K=()"
+   ],
    "masks": [
     "squashed"
+   ]
+  },
+  "uniform.tucker_tensor_train:continuation_ranks": {
+   "x": [
+    "C=()"
    ]
   },
   "uniform_tangent_vectors:UT3BasePoint.augmented": {
@@ -838,6 +1000,11 @@
   "uniform_tangent_vectors:UT3Tangent.align_augmented": {
    "self": [
     "squashed"
+   ]
+  },
+  "uniform_tangent_vectors:_ragged_coordinates": {
+   "frame": [
+    "C=()"
    ]
   }
  }

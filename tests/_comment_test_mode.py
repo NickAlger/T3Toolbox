@@ -23,7 +23,8 @@ case whose parameters fit it as well (an object fits a parameter that names its 
 refused. It records and never raises: whatever the function returns or raises passes through untouched. Beyond the
 arguments it supplies: each boolean parameter that a guard names, as a flag of its own name; ``left_open`` and
 ``right_open`` from the boundary arguments (``left_boundary``, ``incoming_left``, ...) when their types are not matched; ``F`` from
-``order`` (``tuple(n + 1 for n in order)``), an argument or the field of a batch. A weak reading (``[W]``, kinds) passes if any of its readings fits; the
+``order`` (``tuple(n + 1 for n in order)``), an argument or the field of a batch; ``()`` for each group that an equation of the
+signature, ``C=()``, says is empty. A weak reading (``[W]``, kinds) passes if any of its readings fits; the
 readings of one call take one kind. Outcomes, keyed by function and the first line of the message:
 
 | outcome | meaning |
@@ -66,7 +67,7 @@ import _signature_comments
 import t3toolbox.manifold as t3m
 from t3toolbox import safety
 from t3toolbox.backend.base.type_patterns import (Alternatives, BOUNDARY_ARGUMENTS, Parts, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
-                                                  _terms, is_asked_for, match_types, signature_statements, type_pattern)
+                                                  _terms, empty_groups, is_asked_for, match_types, signature_statements, type_pattern)
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
 MAX_COMBINATIONS = 64
@@ -93,6 +94,7 @@ class _Spec(typ.NamedTuple):
     guards:      typ.Tuple[str, ...]                                # boolean parameters that a guard names
     case:        typ.Optional[int] = None                           # of a typing.overload stub: its place
     groups:      typ.Tuple[str, ...] = ()                           # the names of the signature's groups of axes
+    empty:       typ.Callable = lambda values: ()                   # a call's arguments -> the groups its equations, C=(), say are empty
 
 
 ###############################################################################
@@ -194,7 +196,8 @@ def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) ->
         guards = {g for c in found for _, r in c.readings for g in re.findall(r'\bif (?:not )?(\w+)', r)}
         return _Spec(name, comments[0].function, signature, {c.target: c for c in found if c.target[:2] != '->'},
                      tuple(c for c in found if c.target[:2] == '->'), tuple(p for p in signature.parameters
-                                                                            if p in guards), case, groups)
+                                                                            if p in guards), case, groups,
+                     lambda values: empty_groups(func, values, comments[0].function))
 
     cases = [spec_of(k) for k in sorted({c.case for c in comments if c.case is not None})]
     checks = [(spec, functools.partial(_before, spec)) for spec in [spec_of(None)] if spec.inputs or spec.returns]
@@ -439,6 +442,7 @@ def _before(spec: _Spec, args, kwargs):
     order = values.get('order', getattr(batch, 'order', None))
     if isinstance(order, (tuple, list)) and all(type(n) is int for n in order):
         given['F'] = tuple(n + 1 for n in order)
+    given.update(dict.fromkeys(spec.empty(values), ()))
     used = {name: _of_class(c, values[name]) for name, c in spec.inputs.items() if name in passed and name != 'cls'
             and spec.signature.parameters[name].kind not in (inspect.Parameter.VAR_POSITIONAL,
                                                              inspect.Parameter.VAR_KEYWORD)}
