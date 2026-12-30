@@ -83,12 +83,18 @@ Together they stand in the order `W + K + C`, with `C` next to the core's own ax
 
 **Which stacks a function takes is in its signature:** the capital letters in the `Spec`s of its arguments and returns. Most functions take them. The fitting and optimization layers are the exception: what they fit has no stack `C` at this time, which is a limitation.
 
-**Every function that involves a stack `X`, one of `W`, `K`, `C`, is tested at `X = ()` and at `len(X) > 0`,** unless its signature states a precondition or a limitation about the shape of that stack. No function requires `len(X) > 0` at present; one that turns out to is looked at with suspicion and raised with the maintainer. The exception is a function that is specifically about manipulating stacks, such as `unstack`: it may make assumptions about the length of the stack where that is reasonable, and state them. None does at present. So a stated limitation to a nonempty stack is no surprise in such a function, and is one anywhere else. Usually what a function computes for a stack is what it computes for each element, so the check is the definition, element by element. What makes a stack able to show a mistake:
+**Every function that involves a stack `X` is tested at `X = ()` and at `len(X) > 0`,** unless its signature states a precondition or a limitation about the shape of that stack. `X` is `W`, `K` or `C`, or a stack that a helper states under another name, such as `S`: a block of axes stated in a signature is meant to work at any shape. No function requires `len(X) > 0` at present; one that turns out to is looked at with suspicion and raised with the maintainer. The exception is a function that is specifically about manipulating stacks, such as `unstack`: it may make assumptions about the length of the stack where that is reasonable, and state them. None does at present. So a stated limitation to a nonempty stack is no surprise in such a function, and is one anywhere else. Usually what a function computes for a stack is what it computes for each element, so the check is the definition, element by element. What makes a stack able to show a mistake:
 
 - elements that differ, in their numbers and in their ranks, so that one element's result cannot pass for another's;
 - a block with two axes of different sizes, since mistakes in counting axes hide when there is one;
 - where a function takes two blocks, both at once and of different shapes. `K` and `C` are the two that get confused, and `K = (3,)` on `C = (3,)` cannot tell them apart;
 - an argument that can be given once for all elements or once for each (a boundary vector, a cap, a scale), in both forms.
+
+## Jets
+
+The sampling functions and the fits take a jet shape, `order`: a tuple with the highest order of derivative for each jet variable. It gives their arrays a block of leading jet axes, written `F` in the signatures. `F = ()`, from `order = ()`, is the unjetted case: no derivatives, a Taylor series of order zero. Fitting with jets and fitting without are both first class.
+
+**Every function that involves jet axes is tested with the block empty and with it nonempty,** unless its signature states a precondition or a limitation about them. The block is `F`, or the jet axes of something else under a name of its own, such as `F_in[i]` for the inputs: as with a stack, a block of axes stated in a signature is meant to work at any shape.
 
 ## Boundary legs
 
