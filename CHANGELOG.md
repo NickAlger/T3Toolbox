@@ -244,7 +244,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`T3BasePoint.augmented` keeps the point's ranks.** It reduced a point of more rank than its tensor needs, without saying so, and a step of the alignment given
   the point's own ranks then returned a frame that was not orthonormal. The point's own frame now stands in the leading slots, whatever its
   ranks; target ranks below them are refused. The alignment takes a frame of any ranks. Target ranks that no manifold has are lowered to the
-  nearest, with a warning (`ranks.manifold_ranks`): there are none such for a rank at a short end of the chain.
+  nearest, but not below the point's own, with a warning (`ranks.manifold_ranks`): there are none such for a rank at a short end of the chain.
 - **A truncated product keeps wide boundary legs.** `t3m` with a truncation closed them with ones; `'form_then_round'` and `'inplace_fused'`
   now keep them, multiplied and never truncated, as `*` does. `'swap'` refuses them. For the old result, `squash_tails` both operands first.
 - **The tolerance of a check follows the precision of the numbers**, not whether they are numpy or jax arrays: `1e-5` if an array is in single

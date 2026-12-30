@@ -37,8 +37,8 @@ block's complement) and well conditioned. Because it is slot-indexed, successive
 `fv_aligned_augmented_frame(old_frame, tucker_ranks, tt_ranks, hint, project)` refines the start toward a **hint**: a
 tensor whose projection onto the frame's tangent space should be large, given through `project(frame, hint)`, a
 tangent at each frame the loop visits (`MANIFOLD.project_ambient` for a T3 or a dense hint). `old_frame` is the frame
-of the old point (`MANIFOLD.base_point(x_old).frame`), whose ranks need not be minimal; the target's must be at least those. For `augmented_start` the hint is the misfit
-gradient.
+of the old point (`MANIFOLD.base_point(x_old).frame`), whose ranks need not be minimal; the target's must be at least those. Target ranks that no manifold has are lowered to
+the nearest, with a warning, but not below the old point's. For `augmented_start` the hint is the misfit gradient.
 
 The loop takes no stack. It stops on a tolerance, so each element of a stack would need its own number of passes:
 align the elements one at a time.

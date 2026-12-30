@@ -240,7 +240,6 @@ class TestTangentAlignAugmented(unittest.TestCase):
         with self.assertWarnsRegex(RuntimeWarning, 'tangent_align_augmented'):
             self.check(OLD, NEW, (NEW[0], NEW[1], (1, 3, 4, 1), (1, 3, 4, 1)), ((3, 4, 4), (1, 3, 5, 1)))
 
-    @unittest.expectedFailure        # finding 2 of the report: the ranks are lowered below those of the old frame, and are then refused
     def test_output_ranks_of_an_old_frame_that_is_not_minimal(self):
         """The output has the ranks of the old frame, bond 2 of L and of R differing: all new vectors go."""
         self.check(OLD, NEW, OLD, ((2, 3, 2), (1, 2, 3, 1)))
@@ -377,7 +376,6 @@ class TestAlignedAugmentedFrame(unittest.TestCase):
             after, new_masks, _, _ = self.run_loop(frame, masks, self.rng.standard_normal(SHAPE), ranks=((2, 3, 2), (1, 2, 5, 1)))
         self.assert_holds(after, new_masks, frame, masks, self.TARGET)
 
-    @unittest.expectedFailure        # finding 2 of the report: the target is lowered below the ranks of the old frame, and is then refused
     def test_old_ranks_that_are_not_minimal(self):
         """The old frame may have any ranks: here bond 2 has 3 beside a mode of Tucker rank 2 and a leg of 1, and only mode 1 gains a vector."""
         frame, masks = old_frame(self.rng, OLD)

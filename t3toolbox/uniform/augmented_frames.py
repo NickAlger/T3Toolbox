@@ -28,6 +28,26 @@ from t3toolbox.uniform.masks import _manifold_ranks
 __all__ = ['augmented_base_point', 'base_point_at_augmented_frame', 'tangent_align_augmented', 'aligned_augmented_frame']
 
 
+def _t3_ranks(
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        who:    str,                                                 # the caller, for the message
+        split:  Tuple[Optional[int], Optional[int]] = (None, None),  # count only this many first Tucker and TT slots; None: all
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker', tags='HOST int', shape='(d,)+C')],
+    Annotated[NDArray, Spec(name='tt',     tags='HOST int', shape='(d+1,)+C')],
+]:
+    """The ranks of the T3 whose frame has these masks, or whose frame is the old block of one: the down ranks, and the left ranks with the right leg."""
+    down, _, left, right = (np.asarray(m) for m in common.host_masks(tuple(frame_masks), who))
+    Na, Rb = split
+    left, right = left[..., :Rb].sum(axis=-1), right[..., :Rb].sum(axis=-1)
+    return down[..., :Na].sum(axis=-1), np.concatenate([left[:-1], right[-1:]])
+
+
 def augmented_base_point(
         x: Annotated[
             UT3Supercores,
@@ -73,8 +93,8 @@ def augmented_base_point(
     and at TT slots.
 
     The new blocks are as wide as the old ones, whatever the ranks, unless ``tucker_block`` or ``tt_block`` says otherwise. A store that gains more slots than its
-    block is wide raises ``ValueError``; give a larger block, or widen ``x`` and its masks first. Ranks that no manifold has are lowered to the nearest, with a warning. The
-    masks must not be traced.
+    block is wide raises ``ValueError``; give a larger block, or widen ``x`` and its masks first. Ranks that no manifold has are lowered to the nearest, with a warning, but
+    not below those of ``x``, which need not be minimal. The masks must not be traced.
 
     Examples
     --------
@@ -101,7 +121,8 @@ def augmented_base_point(
     else:
         frame, frame_masks, centers = ufv_conversions.ut3_orthogonal_representations(x.supercores, x.shape, old)
         center_masks = ufv_masking.ufv_coordinate_masks(frame_masks)
-    tucker_ranks, tt_ranks = _manifold_ranks(x.shape, tucker_ranks, tt_ranks, C, sharing, 'augmented_base_point')
+    tucker_ranks, tt_ranks = _manifold_ranks(x.shape, tucker_ranks, tt_ranks, C, sharing, 'augmented_base_point',
+                                             _t3_ranks(frame_masks, 'augmented_base_point'))
     nD, _, rL, _ = ufv_masking.ufv_frame_widths(x.N, x.n, x.r)                       # those of x's frame; the zero tensor's is empty
     frame, frame_masks, split = uniform_augmented_frames.ufv_augmented_frame(
         frame, x.shape, frame_masks, tucker_ranks, tt_ranks, sharing=sharing, seed=seed,
@@ -197,7 +218,8 @@ def tangent_align_augmented(
     match_types(tangent_align_augmented, locals())
     frame = v.frame
     if tucker_ranks is not None and tt_ranks is not None:
-        tucker_ranks, tt_ranks = _manifold_ranks(v.shape, tucker_ranks, tt_ranks, frame.stack_shape, sharing, 'tangent_align_augmented')
+        tucker_ranks, tt_ranks = _manifold_ranks(v.shape, tucker_ranks, tt_ranks, frame.stack_shape, sharing, 'tangent_align_augmented',
+                                                 _t3_ranks(_given(frame, masks).data, 'tangent_align_augmented', split))
     stores, new_masks, movement = uniform_augmented_frames.utv_align_augmented_frame(
         frame.supercores, v.coordinates, v.shape, _given(frame, masks).data, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
     return UT3FrameSupercores(*stores, v.shape), UT3FrameMasks(*new_masks), movement
@@ -302,8 +324,9 @@ def aligned_augmented_frame(
     True
     """
     match_types(aligned_augmented_frame, locals())
-    tucker_ranks, tt_ranks = _manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, (), sharing, 'aligned_augmented_frame')
     shape, old = old_frame.shape, _given(old_frame, old_masks).data
+    tucker_ranks, tt_ranks = _manifold_ranks(shape, tucker_ranks, tt_ranks, (), sharing, 'aligned_augmented_frame',
+                                             _t3_ranks(old, 'aligned_augmented_frame'))
     if use_jit and common.jax_available:
         old = common.tree_to_jax(old)
     stores, masks, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(

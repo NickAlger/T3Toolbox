@@ -1284,7 +1284,7 @@ class T3BasePoint(common.ExplicitEquality):
             seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
     ) -> Annotated[
         'T3BasePoint',
-        Spec(point='X', properties='orthonormal frame, minimal ranks, tied if sharing')
+        Spec(point='X', properties='orthonormal frame, minimal ranks if x_old, tied if sharing')
     ]:  # x_old at the hint-free augmented frame
         """``x_old`` at larger ranks, at its hint-free augmented frame: the start of an alignment.
 
@@ -1295,10 +1295,10 @@ class T3BasePoint(common.ExplicitEquality):
         :py:func:`fv_aligned_augmented_frame` then aligns the new slots with a tangent hint; this is its start, and its
         ``max_passes=0`` result.
 
-        ``x_old`` keeps its ranks, minimal or not. Ranks that no manifold has are lowered to the nearest, with a warning
-        (:py:func:`~t3toolbox.backend.algebra.ranks.manifold_ranks`). A structurally zero ``x_old`` -- any Tucker rank
-        or interior TT rank 0, e.g. ``TuckerTensorTrain.zeros(shape, (0,)*d, (1,)+(0,)*(d-1)+(1,))`` -- is the zero
-        tensor, whose frame is empty. The target ranks must contain ``x_old``'s
+        ``x_old`` keeps its ranks, minimal or not. Ranks that no manifold has are lowered to the nearest, but not below
+        those of ``x_old``, with a warning (:py:func:`~t3toolbox.backend.algebra.ranks.manifold_ranks`). A structurally
+        zero ``x_old`` -- any Tucker rank or interior TT rank 0, e.g.
+        ``TuckerTensorTrain.zeros(shape, (0,)*d, (1,)+(0,)*(d-1)+(1,))`` -- is the zero tensor, whose frame is empty. The target ranks must contain ``x_old``'s
         structure; one with more rank than its tensor needs may have to be reduced first (``t3svd``). In safe mode, a shared
         ``x_old`` must have tied factors.
 
@@ -1320,7 +1320,8 @@ class T3BasePoint(common.ExplicitEquality):
         """
         match_types(T3BasePoint.augmented, locals(), notes=_X_OLD_NOTES)
         old_frame, old_centers = _old_base_point_data(x_old, sharing, 'T3BasePoint.augmented')
-        tucker_ranks, tt_ranks = ranks.manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, sharing, 'T3BasePoint.augmented')
+        tucker_ranks, tt_ranks = ranks.manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, sharing, 'T3BasePoint.augmented',
+                                                      *_t3_ranks(T3Frame(*old_frame).structure[1:5]))
         frame = augmented_frames.fv_augmented_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing, seed=seed)
         return T3BasePoint(T3Frame(*frame), augmented_frames.fv_augmented_centers(old_centers, frame))
 
@@ -2222,7 +2223,9 @@ class T3Tangent(_CoordinatesAtFrame):
         """
         match_types(T3Tangent.align_augmented, locals())
         if tucker_ranks is not None and tt_ranks is not None:
-            tucker_ranks, tt_ranks = ranks.manifold_ranks(self.shape, tucker_ranks, tt_ranks, sharing, 'T3Tangent.align_augmented')
+            old_stores = ranks.compute_orthogonal_representation_ranks(self.shape, old_tucker_ranks, old_tt_ranks)
+            tucker_ranks, tt_ranks = ranks.manifold_ranks(self.shape, tucker_ranks, tt_ranks, sharing, 'T3Tangent.align_augmented',
+                                                          *_t3_ranks(old_stores))
         frame, movement = augmented_frames.tv_align_augmented_frame(
             self.frame.data, self.coordinates, old_tucker_ranks, old_tt_ranks, tucker_ranks, tt_ranks,
             sharing=sharing, update=update)
@@ -2457,6 +2460,19 @@ def _structurally_zero(
     return any(int(n) == 0 for n in tucker_ranks) or any(int(r) == 0 for r in tt_ranks[1:-1])
 
 
+def _t3_ranks(
+        stores: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='down',  value='(nD[0],...,nD[d-1])')],
+            Annotated[Tuple[int, ...], Spec(name='up',    value='(nU[0],...,nU[d-1])')],
+            Annotated[Tuple[int, ...], Spec(name='left',  value='(rL[0],...,rL[d])')],
+            Annotated[Tuple[int, ...], Spec(name='right', value='(rR[0],...,rR[d])')],
+        ],
+) -> Tuple[Annotated[Tuple[int, ...], Spec(name='tucker', len='d')], Annotated[Tuple[int, ...], Spec(name='tt', len='d+1')]]:
+    """The ranks of the T3 whose frame has these ranks: the down ranks, and the left ranks with the right leg."""
+    down, _, left, right = stores
+    return down, left[:-1] + right[-1:]
+
+
 # A uniform old point: the way out, beside its refusal.
 _X_OLD_NOTES = {'x_old': 'A UniformTuckerTensorTrain becomes a TuckerTensorTrain with x_old.to_t3().'}
 
@@ -2653,7 +2669,8 @@ def fv_aligned_augmented_frame(
     True
     """
     match_types(fv_aligned_augmented_frame, locals())
-    tucker_ranks, tt_ranks = ranks.manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, sharing, 'fv_aligned_augmented_frame')
+    tucker_ranks, tt_ranks = ranks.manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, sharing, 'fv_aligned_augmented_frame',
+                                                  *_t3_ranks(old_frame.structure[1:5]))
     frame, movements = augmented_frames.fv_aligned_augmented_frame(
         old_frame.data, tucker_ranks, tt_ranks, hint, lambda F, z: project(T3Frame(*F), z).coordinates,
         sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes,

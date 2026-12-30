@@ -227,6 +227,15 @@ def manifold_ranks(
         ],  # the boundary ranks are kept
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
         who:      Optional[str] = None,                                 # the caller named in the warning; None: this function
+
+        old_tucker_ranks: Optional[Union[
+            Annotated[Sequence[int], Spec(value='(old_n[0],...,old_n[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ]] = None,  # those of a point that is taken to larger ranks: no rank is lowered below its own; None: no such point
+        old_tt_ranks: Optional[Union[
+            Annotated[Sequence[int], Spec(value='(old_r[0],...,old_r[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ]] = None,
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
@@ -236,10 +245,13 @@ def manifold_ranks(
         Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
         Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
     ],
-]:  # the ranks given if some manifold has them, else the largest within them that one has
+]:  # the ranks given if some manifold has them, else the largest within them that one has, or the old ranks where these are larger
     '''The ranks of the manifold that a point is taken to when these ranks are asked for: the ranks themselves where they are minimal,
     and otherwise :py:func:`compute_minimal_ranks` of them, with a ``RuntimeWarning`` that names both. Rank continuation raises
     every rank by the same amount, and near the ends of the chain that asks for more than the modes allow.
+
+    The ranks of a point need not be minimal, and a point does not fit in ranks below its own. Given them, as ``old_tucker_ranks`` and
+    ``old_tt_ranks``, no rank is lowered below the old one there. A rank that is asked for below the old one is not raised.
 
     Examples
     --------
@@ -253,14 +265,30 @@ def manifold_ranks(
     ((3, 5, 5), (1, 3, 5, 1))
     >>> print(caught[0].message)
     manifold_ranks: no manifold of tensors of shape (3, 6, 7) has the Tucker ranks (5, 5, 5) and TT ranks (1, 5, 5, 1); using (3, 5, 5) and (1, 3, 5, 1), the largest within them.
+
+    From a point whose last bond has rank 5 beside a Tucker rank 3:
+
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter('ignore')
+    ...     print(manifold_ranks((5, 6, 7), (4, 4, 4), (1, 4, 6, 1)))
+    ...     print(manifold_ranks((5, 6, 7), (4, 4, 4), (1, 4, 6, 1), old_tucker_ranks=(3, 3, 3), old_tt_ranks=(1, 3, 5, 1)))
+    ((4, 4, 4), (1, 4, 4, 1))
+    ((4, 4, 4), (1, 4, 5, 1))
     '''
     match_types(manifold_ranks, locals())
     tucker, tt = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing)
+    within = 'the largest within them'
+    if old_tucker_ranks is not None and old_tt_ranks is not None:
+        kept = tuple(np.maximum(low, np.minimum(asked, old))                                 # not below the old, nor above the asked
+                     for low, asked, old in ((tucker, tucker_ranks, old_tucker_ranks), (tt, tt_ranks, old_tt_ranks)))
+        if not (np.array_equal(kept[0], np.asarray(tucker)) and np.array_equal(kept[1], np.asarray(tt))):
+            tucker, tt = kept if np.ndim(tucker_ranks) > 1 else (tuple(int(k) for k in r) for r in kept)
+            within = 'lowered no further than the old ranks'
     if np.array_equal(np.asarray(tucker), np.asarray(tucker_ranks)) and np.array_equal(np.asarray(tt), np.asarray(tt_ranks)):
         return tucker_ranks, tt_ranks
     show = lambda r: np.asarray(r).tolist() if np.ndim(r) > 1 else tuple(int(k) for k in r)
-    warnings.warn('%s: no manifold of tensors of shape %s has the Tucker ranks %s and TT ranks %s; using %s and %s, the largest '
-                  'within them.' % (who or 'manifold_ranks', tuple(shape), show(tucker_ranks), show(tt_ranks), show(tucker), show(tt)),
+    warnings.warn('%s: no manifold of tensors of shape %s has the Tucker ranks %s and TT ranks %s; using %s and %s, %s.'
+                  % (who or 'manifold_ranks', tuple(shape), show(tucker_ranks), show(tt_ranks), show(tucker), show(tt), within),
                   RuntimeWarning, stacklevel=3)
     return tucker, tt
 

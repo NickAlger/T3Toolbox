@@ -211,6 +211,22 @@ class TestAPointAtHigherRanks(unittest.TestCase):
             warnings.simplefilter('error')
             bvf.T3BasePoint.augmented(x, *used)
 
+    def test_old_ranks_that_are_not_minimal_are_kept(self):
+        """The last bond of ``x`` has rank 5 beside a mode of Tucker rank 3. Asked for 6 there, where 4 are minimal, a frame that holds that of ``x`` has 5."""
+        x, asked = T3.randn((6, 7, 8), (3, 3, 3), (1, 3, 5, 1)), ((4, 4, 4), (1, 4, 6, 1))
+        hint = np.random.default_rng(0).standard_normal((6, 7, 8))
+        with self.assertWarnsRegex(RuntimeWarning, 'T3BasePoint.augmented'):
+            p = bvf.T3BasePoint.augmented(x, *asked)
+        np.testing.assert_allclose(p.to_t3().to_dense(), x.to_dense(), atol=1e-10)
+        with self.assertWarnsRegex(RuntimeWarning, 'T3Tangent.align_augmented'):
+            f, _ = M.project_ambient(p.frame, hint).align_augmented(x.tucker_ranks, x.tt_ranks, *asked)
+        with self.assertWarnsRegex(RuntimeWarning, 'fv_aligned_augmented_frame'):
+            g, _ = bvf.fv_aligned_augmented_frame(M.base_point(x).frame, *asked, hint, M.project_ambient)
+        for frame in (p.frame, f, g):
+            self.assertTrue(frame.is_orthogonal())
+            self.assertEqual((frame.down_ranks, frame.left_ranks), ((4, 4, 4), (1, 4, 5, 1)))
+            np.testing.assert_allclose(M.project_ambient(frame, x).to_dense(), x.to_dense(), atol=1e-10)
+
     def test_lower_ranks_are_refused(self):
         x = T3.randn((6, 7, 8), (2, 3, 2), (1, 2, 4, 1))                # more rank than its tensor needs: 4, where 2 do
         with self.assertRaisesRegex(ValueError, 'reduced with t3svd first'):

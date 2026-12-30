@@ -169,7 +169,6 @@ class TestAugmentedBasePoint(unittest.TestCase):
                 with safety.unsafe():
                     ut3.augmented_base_point(y, masks, (3, 3, 3), (1, 3, 3, 1), sharing='aba')
 
-    @unittest.expectedFailure        # ValueError: the ranks asked for are lowered to minimal ones, which are below the ranks of x. Finding 1 of the report
     def test_ranks_of_x_not_minimal_from_the_right(self):
         """Bond 2 of ``x`` has rank 5 beside a mode of rank 3. Every rank asked for is at least that of ``x``."""
         x, masks = random_t3(self.rng, SHAPE, r=6, tucker_ranks=3, tt_ranks=np.array([1, 3, 5, 1]))

@@ -476,13 +476,20 @@ def _manifold_ranks(
         stack_shape:   Annotated[Tuple[int, ...], Spec(value='C')],
         sharing:       Optional[Annotated[Sequence, Spec(len='d')]],               # a hashable group label per mode
         who:           str,
+
+        old_ranks: Optional[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker', tags='HOST int', shape='(d,)+C')],
+                Annotated[NDArray, Spec(name='tt',     tags='HOST int', shape='(d+1,)+C')],
+            ]
+        ] = None,  # those of the old point, below which no rank is lowered
 ) -> Tuple[Union[Sequence[int], NDArray], Union[Sequence[int], NDArray]]:          # in the forms given, if a manifold has them
     """:py:func:`~t3toolbox.backend.algebra.ranks.manifold_ranks` of ranks each given per mode or per mode and stack element."""
     n, r = np.asarray(tucker_ranks), np.asarray(tt_ranks)
-    if n.ndim == 1 and r.ndim == 1:
-        return ranks.manifold_ranks(shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, who)
+    if n.ndim == 1 and r.ndim == 1 and (old_ranks is None or not stack_shape):
+        return ranks.manifold_ranks(shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, who, *((tuple(k.tolist()) for k in old_ranks) if old_ranks else ()))
     full = lambda a: np.broadcast_to(a.reshape(a.shape + (1,) * (1 + len(stack_shape) - a.ndim)), a.shape[:1] + tuple(stack_shape))
-    return ranks.manifold_ranks(shape, full(n), full(r), sharing, who)
+    return ranks.manifold_ranks(shape, full(n), full(r), sharing, who, *(old_ranks or ()))
 
 
 if common.jax_available:
