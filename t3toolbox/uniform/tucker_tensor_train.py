@@ -405,8 +405,8 @@ class UT3Supercores(common.ExplicitEquality):
         """The same tensor at smaller padded widths, the last slots of every edge dropped; ``None`` keeps a width.
 
         The functions that lower ranks change the masks and keep the widths, so this is how to get smaller arrays afterwards. The masks:
-        :py:meth:`UT3Masks.narrowed <t3toolbox.uniform.masks.UT3Masks.narrowed>`. It raises ``ValueError`` if a real slot would be dropped. The
-        arrays alone cannot show that, so narrow the masks too.
+        :py:meth:`UT3Masks.narrowed <t3toolbox.uniform.masks.UT3Masks.narrowed>`. Dropping a real slot would change the tensor. The
+        arrays alone cannot show that, and there is no error here; the masks' method raises ``ValueError``. So narrow both.
 
         >>> import numpy as np
         >>> import t3toolbox.uniform as ut3
@@ -428,7 +428,7 @@ class UT3Supercores(common.ExplicitEquality):
 
     @staticmethod
     def stack(
-            tree,  # a nested tuple of UT3Supercores, of one shape and one N, n, r
+            tree,  # nested tuples or lists of UT3Supercores, with or without a stack, of one shape and one N, n, r
     ) -> 'UT3Supercores':
         """The elements of a nested tuple as one stack: the inverse of :py:meth:`unstack`. They need one ``shape`` and one ``N``, ``n`` and ``r``; the ranks may
         differ. The masks: :py:meth:`UT3Masks.stack <t3toolbox.uniform.masks.UT3Masks.stack>`.
@@ -544,8 +544,8 @@ def zeros(
         stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:       bool = False,                                                                # the supercores' type
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='prefix masks')]]:
-    """The zero tensor at the given ranks. The forms of the ranks are those of :py:func:`randn`; ``None`` is rank 1 on every edge. ``use_jax`` makes the
-    supercores jax arrays.
+    """The zero tensor at the given ranks. The forms of the ranks, and the padded widths, are those of :py:func:`randn`; ``None`` is rank 1 on every edge.
+    ``use_jax`` makes the supercores jax arrays.
     """
     match_types(zeros, locals())
     cores, masks = ut3_constructors.ut3_zeros(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
@@ -557,7 +557,7 @@ def ones(
         stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:      bool = False,  # the supercores' type
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='squashed, minimal ranks(N[i]), prefix masks')]]:
-    """The tensor of ones, at ranks 1. ``use_jax`` makes the supercores jax arrays."""
+    """The tensor of ones, at ranks 1 and padded rank widths 1. ``use_jax`` makes the supercores jax arrays."""
     match_types(ones, locals())
     cores, masks = ut3_constructors.ut3_ones(shape, tuple(stack_shape), use_jax=use_jax)
     return UT3Supercores(*cores, shape), UT3Masks(*masks)
@@ -574,7 +574,8 @@ def randn(
     not normal.
 
     The ranks are one number for each edge, or arrays of shapes ``(d,) + stack_shape`` and ``(d+1,) + stack_shape``, which give each
-    element of the stack its own. The padded widths are the largest ranks. ``use_jax`` makes the supercores jax arrays.
+    element of the stack its own. The padded widths are the largest mode size and the largest ranks, a rank width at least 1.
+    ``use_jax`` makes the supercores jax arrays.
 
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
@@ -699,8 +700,9 @@ def norm(
     The boundary arguments are those of :py:func:`to_dense`; an open leg counts as one more axis.
 
     By default a copy is orthogonalized first, which is accurate at any scale. ``use_orthogonalization=False`` is faster, the root of ``<x, x>``, and right
-    only where the square of the norm can be represented: in single precision, for norms between about 1e-19 and 1e19. ``jax.grad`` through either is
-    finite where the tensor is not zero; padding does not disturb it.
+    only where the square of the norm can be represented: in single precision, for norms between about 1e-19 and 1e19. It also loses digits where
+    the tensor is a small difference of large terms, as ``x.direct_sum(-y)`` is for ``y`` near ``x``. ``jax.grad`` through either is finite where the
+    tensor is not zero; padding does not disturb it.
 
     >>> import numpy as np
     >>> import t3toolbox.uniform as ut3
@@ -732,8 +734,12 @@ def inner(
             None
         ],                               # required; None: every slot is real
 
-        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, ry) | C+(r, ry)')]] = 'ones',
-        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, ry) | C+(r, ry)')]] = 'ones',
+        left_boundary: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, ry) | C+(r, ry)')]
+        ] = 'ones',  # 'open' needs the same real slots in both legs
+        right_boundary: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, ry) | C+(r, ry)')]
+        ] = 'ones',  # 'open' needs the same real slots in both legs
 
         *,
         use_orthogonalization: bool = True,  # for numerical stability
@@ -1282,6 +1288,8 @@ def oversampled_ranks(
     present ones is not enough (:doc:`/rank_continuation`).
 
     The boundary legs keep their sizes. With ``sharing``, a label for each mode, they are ranks for tied Tucker factors (:doc:`/sharing`).
+
+    They may be larger than the padded widths, ``x.n`` and ``x.r``. Then make room first, with ``x.widened(n=, r=)`` and ``masks.widened(n=, r=)``.
 
     >>> import t3toolbox.uniform as ut3
     >>> x, masks = ut3.zeros((4, 6, 5), (2, 3, 2), (1, 2, 2, 1))

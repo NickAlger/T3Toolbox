@@ -110,17 +110,16 @@ def ut3_to_dense(
     Examples
     --------
     >>> import numpy as np, jax
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
     >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
     >>> np.random.seed(0)
-    >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
-    >>> tk, tt, shape, masks = x.data
-    >>> to_dense = lambda tk, tt: ut3_to_dense(ut3_apply_masks((tk, tt), shape, masks), shape)
+    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> tk, tt = x.supercores
+    >>> to_dense = lambda tk, tt: ut3_to_dense(ut3_apply_masks((tk, tt), x.shape, masks.data), x.shape)
     >>> print(tk.shape, to_dense(tk, tt).shape)                              # stored 6 wide in every mode
     (3, 3, 6) (4, 5, 6)
-    >>> print(np.allclose(jax.jit(to_dense)(tk, tt), x.to_dense(), atol=1e-5))
+    >>> print(np.allclose(jax.jit(to_dense)(tk, tt), ut3.to_dense(x, masks), atol=1e-5))
     True
     """
     s = match_types(ut3_to_dense, locals())
@@ -159,15 +158,15 @@ def ut3_corewise_from_t3(
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
     >>> np.random.seed(0)
     >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
-    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=3)
-    >>> dB, dG = ut3_conversions.ut3_corewise_from_t3(ux.supercores, y.data, ux.shape, ux.masks.data)
+    >>> ux, masks = ut3.from_t3(x, N=7, n=4, r=3)
+    >>> dB, dG = ut3_conversions.ut3_corewise_from_t3(ux.supercores, y.data, ux.shape, masks.data)
     >>> print(dG.shape)
     (3, 3, 4, 3)
-    >>> back = ut3_conversions.ut3_to_t3((dB, dG), ux.shape, ux.masks.data)
+    >>> back = ut3_conversions.ut3_to_t3((dB, dG), ux.shape, masks.data)
     >>> print(all(np.array_equal(a, b) for a, b in zip(back[1], y.tt_cores)))
     True
     """

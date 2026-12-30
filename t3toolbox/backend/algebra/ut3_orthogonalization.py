@@ -2,7 +2,8 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Orthogonalization for uniform supercores -- SVD-based so the masks stay a deterministic prefix.
+"""Orthogonalization for uniform supercores -- SVD-based, so the real slots of an edge that is orthogonalized are a deterministic prefix.
+The boundary legs, and the edges that a function does not touch, keep their masks, gaps included.
 
 Supercore-level sweeps, their core-level mirrors, and ``ut3_orthogonality_residual``. Why SVD
 rather than QR is load-bearing: ``docs/contributor/uniform_svd_prefix_orthogonalization.md``; the

@@ -97,8 +97,8 @@ def ut3_orthogonal_representations(
         Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',    real='(mnU[i], N[i])')],
         Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(r, nD, r)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ],
-]:  # frame, frame_masks, centers; at the padding nD = min(n, N), nU = min(nD, r r) (a frame may be padded wider); each mask has its real slots
-    #   first, but mrL[0] = mr[0], mrR[d] = mr[d]
+]:  # frame, frame_masks, centers; at the padding nD = min(n, N), or n if already_left_orthogonal, nU = min(nD, r r) (a frame may be padded wider);
+    #   each mask has its real slots first, but mrL[0] = mr[0], mrR[d] = mr[d]
     '''The orthonormal frame of a uniform Tucker tensor train, the frame's masks, and the point's centers at it:
     ``((D, U, L, R), frame_masks, (Vc, Hc))``.
 
@@ -278,8 +278,8 @@ def t3frame_to_ut3frame(
     ``N``/``nD``/``nU``/``rL``/``rR`` to force larger) and records the real extents as prefix masks
     (``ufv_make_frame_masks``; the real content lands in the upper-left, so the prefix masks are correct). The default
     left width also covers the right basis's size at bond ``d``, which at the frame of a T3 is at least the left basis's
-    there. So :py:func:`t3coordinates_to_ut3coordinates`, whose arrays show the size of the left basis at the bonds ``0, ..., d-1``
-    only, has the same default widths.
+    there. The default widths of :py:func:`t3coordinates_to_ut3coordinates` can be smaller: coordinates do not show the sizes ``rL[d]`` and
+    ``rR[0]``. To pack both, pass the frame's widths there.
     '''
     s = match_types(t3frame_to_ut3frame, locals())
     down_cores, up_cores, left_cores, right_cores = frame
@@ -371,8 +371,8 @@ def t3coordinates_to_ut3coordinates(
         N:   Optional[int] = None,  # padded mode dim   (default max(shape))
         nD:  Optional[int] = None,  # padded down rank  (default max(down_ranks), at least 1)
         nU:  Optional[int] = None,  # padded up rank    (default max(up_ranks), at least 1)
-        rL:  Optional[int] = None,  # padded left rank  (default max(left_ranks + (right_ranks[d],)), at least 1)
-        rR:  Optional[int] = None,  # padded right rank (default max(right_ranks), at least 1)
+        rL:  Optional[int] = None,  # padded left rank  (default the largest of rL[i], i < d, and rR[d]; at least 1)
+        rR:  Optional[int] = None,  # padded right rank (default the largest of rR[i], i > 0; at least 1)
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)',      real='(mnU[i], N[i])')],
     Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -380,8 +380,9 @@ def t3coordinates_to_ut3coordinates(
     '''Pack ragged coordinates ``(V, H)`` into uniform coordinates ``(V, H)``, the real blocks in the leading
     slots.
 
-    Inverse of :py:func:`ut3coordinates_to_t3coordinates`. The default widths are those of
-    :py:func:`t3frame_to_ut3frame` for the frame of these coordinates; at that frame's widths, the result is read
+    Inverse of :py:func:`ut3coordinates_to_t3coordinates`. The default widths are the largest that the
+    coordinates show. They can be smaller than those of :py:func:`t3frame_to_ut3frame` for the frame of these coordinates, whose bonds ``rL[d]`` and
+    ``rR[0]`` are on no coordinate; then pass that frame's widths. At the frame's widths, the result is read
     through its gauge-shifted masks (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks`).
     '''
     match_types(t3coordinates_to_ut3coordinates, locals())

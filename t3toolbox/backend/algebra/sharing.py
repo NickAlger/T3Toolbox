@@ -417,22 +417,22 @@ def ut3_tie_tucker_factors(
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
-    >>> u = ut3.UniformTuckerTensorTrain.from_t3(x)                      # untied
-    >>> print(bool(sharing.ut3_sharing_residual(u.supercores, u.shape, u.masks.data, (0, 0, 1)) > 0.1))
+    >>> u, masks = ut3.from_t3(x)                                        # untied
+    >>> print(bool(sharing.ut3_sharing_residual(u.supercores, u.shape, masks.data, (0, 0, 1)) > 0.1))
     True
-    >>> tied = sharing.ut3_tie_tucker_factors(u.supercores, u.shape, u.masks.data, (0, 0, 1))
-    >>> print(float(sharing.ut3_sharing_residual(tied, u.shape, u.masks.data, (0, 0, 1))))
+    >>> tied = sharing.ut3_tie_tucker_factors(u.supercores, u.shape, masks.data, (0, 0, 1))
+    >>> print(float(sharing.ut3_sharing_residual(tied, u.shape, masks.data, (0, 0, 1))))
     0.0
 
     The TT cores come back untouched, and re-tying is a bitwise fixed point:
 
     >>> print(bool(np.array_equal(tied[1], u.tt_supercore)))
     True
-    >>> again = sharing.ut3_tie_tucker_factors(tied, u.shape, u.masks.data, (0, 0, 1))
+    >>> again = sharing.ut3_tie_tucker_factors(tied, u.shape, masks.data, (0, 0, 1))
     >>> print(bool(np.array_equal(np.asarray(again[0]), np.asarray(tied[0]))))
     True
     '''
@@ -884,7 +884,7 @@ def fv_tied_coordinates_residual(
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
         shared_data:  'SharedFrameData',       # the frame's companion (fv_shared_frame_data)
-        rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
+        rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps * max dim
 ) -> Annotated[NDArray, Spec(shape='K+C')]:  # relative deviation per stack element (0 == already tied)
     '''How far a tangent's coordinates are from the TIED tangent subspace, per stack element.
 
@@ -974,17 +974,17 @@ def ut3_sharing_residual(
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
     >>> tk, tt = x.data
     >>> tied = t3.TuckerTensorTrain((tk[0], tk[0], tk[2]), tt)   # tie modes 0, 1
-    >>> u = ut3.UniformTuckerTensorTrain.from_t3(tied)
-    >>> print(float(sharing.ut3_sharing_residual(u.supercores, u.shape, u.masks.data, (0, 0, 1))))
+    >>> u, masks = ut3.from_t3(tied)
+    >>> print(float(sharing.ut3_sharing_residual(u.supercores, u.shape, masks.data, (0, 0, 1))))
     0.0
-    >>> u2 = ut3.UniformTuckerTensorTrain.from_t3(x)             # untied
-    >>> print(bool(sharing.ut3_sharing_residual(u2.supercores, u2.shape, u2.masks.data, (0, 0, 1)) > 0.1))
+    >>> u2, masks2 = ut3.from_t3(x)                              # untied
+    >>> print(bool(sharing.ut3_sharing_residual(u2.supercores, u2.shape, masks2.data, (0, 0, 1)) > 0.1))
     True
     '''
     match_types(ut3_sharing_residual, locals())
@@ -1172,7 +1172,7 @@ def ufv_tied_coordinates_residual(
             Annotated[NDArray, Spec(name='right', tags='bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
         ],  # of the legs of the coordinates
         shared_data:  'SharedFrameData',       # the frame's UNIFORM companion (ufv_shared_frame_data)
-        rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
+        rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps * max dim
 ) -> Annotated[NDArray, Spec(shape='K+C')]:  # relative deviation per stack element (0 == already tied)
     '''The uniform twin of :py:func:`fv_tied_coordinates_residual`, on the MASKED coordinate content.
 

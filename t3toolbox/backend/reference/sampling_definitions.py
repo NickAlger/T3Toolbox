@@ -152,8 +152,8 @@ over ``Vc[i]``, through :py:func:`~t3toolbox.backend.sampling.probing.dense_prob
 :py:func:`~t3toolbox.backend.sampling.apply.dense_apply` or :py:func:`~t3toolbox.backend.sampling.entries.dense_entries`. ``Jp``
 is the same function of the dense tangent tensor. ``g`` and ``JtJp`` are the dense Jacobian, built by applying
 the forward map to a basis of directions, transposed onto the seed. ``Kp`` is the second derivative of the dense
-objective ``<seed, z>`` in the cores of the base point: by central finite differences for numpy arrays (exact
-to rounding, the objective being a polynomial along the direction) and by automatic differentiation for jax
+objective ``<seed, z>`` in the cores of the base point: by central finite differences for numpy arrays (with
+no truncation error, the objective being a polynomial along the direction) and by automatic differentiation for jax
 arrays.
 """
 import math
@@ -1253,8 +1253,8 @@ def _Kp_by_finite_differences(
     ``phi`` is linear in each core, so its gradient in one core is ``phi`` with a basis in place of that core,
     with no step. Along ``(D, G) + e (D_dot, G_dot)`` that gradient is a polynomial in ``e`` of degree at most
     ``2 d - 1``, and its derivative at ``e = 0`` is taken by the central difference on the ``2 d`` points
-    ``e = +-h, ..., +-d h``, which is exact for such a polynomial. So the result is right to rounding, with no
-    truncation error.'''
+    ``e = +-h, ..., +-d h``, which is exact for such a polynomial. So there is no truncation error. There is rounding,
+    which is small where the direction is about as large as the cores.'''
     D_dot, G_dot = core_directions
     G = _point(S, 'Kp')
     d, h = S.d, 1.0 / S.d
@@ -4634,8 +4634,12 @@ def Kp(
     ``(D, G)`` is the gradient on the corewise frame, and ``Kp`` is the derivative of that along the direction. It is
     not the second derivative of ``f``, which has the Gauss-Newton term ``JtJp`` as well. The route is read off
     the arrays, as everywhere in the library: with numpy arrays, central finite differences of the gradient, which
-    are exact to rounding because ``phi`` is a polynomial along the direction; with jax arrays, automatic
-    differentiation, in the precision jax is set to. The two agree to rounding.
+    have no truncation error because ``phi`` is a polynomial along the direction; with jax arrays, automatic
+    differentiation, in the precision jax is set to.
+
+    With numpy arrays, give a direction about as large as the cores: a much larger one loses digits. In one case the relative error was
+    1e-13 for a direction 10 times as large, and 1e-5 for one 1000 times as large. ``Kp`` is linear in the direction, so scale it before and the
+    result after.
 
     Returns
     -------

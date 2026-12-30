@@ -265,7 +265,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
 
     @staticmethod
     def stack(
-            tree,  # a nested tuple of UT3FrameSupercores, of one shape and one N, nD, nU, rL, rR
+            tree,  # nested tuples or lists of UT3FrameSupercores, with or without a stack, of one shape and one N, nD, nU, rL, rR
     ) -> 'UT3FrameSupercores':
         """One frame with a stack ``C``, from a nested tuple of frames; the inverse of :py:meth:`unstack`. The elements must have one ``shape`` and
         the same padded widths, but the ranks may differ. The masks are stacked the same way.
@@ -364,7 +364,7 @@ class _AtFrame(common.ExplicitEquality):
     @classmethod
     def stack(
             cls,
-            tree,  # a nested tuple of objects of this class, of one shape, one N, nD, nU, rL, rR and one K
+            tree,  # nested tuples or lists of objects of this class, with or without a stack C, of one shape, one N, nD, nU, rL, rR and one K
     ) -> '_AtFrame':  # of this class
         """One object with a stack ``C`` of frames, from a nested tuple of objects at different frames; the inverse of :py:meth:`unstack`. The
         elements must have one ``shape``, the same padded widths and the same ``K``, but the ranks may differ. The masks are stacked with
@@ -673,8 +673,9 @@ class UT3TangentSupercores(_Coordinates):
     read through the frame's, and so is a stack ``K`` of vectors at that frame.
 
     **Different coordinates can be the same vector.** Any arrays of the right shapes are the coordinates of a vector, and two of them are the same
-    vector when they differ by a gauge direction, along which the tensor does not change. :py:func:`gauged` picks the coordinates orthogonal to those
-    directions. At an orthonormal frame, the dot of gauged coordinates is the inner product of the tensors, and that of others in general is not;
+    vector when they differ by a gauge direction, along which the tensor does not change. :py:func:`gauged` picks those with ``V[i]``
+    orthogonal to ``D[i]``, and ``H[i]`` to ``L[i]`` for every ``i`` but the last. At an orthonormal frame, the dot of gauged coordinates is the inner
+    product of the tensors, and that of others in general is not;
     :py:meth:`MANIFOLD.inner <t3toolbox.uniform.manifold.UT3ManifoldGeometry.inner>` gauges first.
 
     **The same coordinates at another frame are another vector.** So two vectors are added at one frame, with :py:func:`tangent_add`.
@@ -801,7 +802,7 @@ def from_t3frame(
         N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
         nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
         nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
-        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i], rR[d]))
         rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
 ) -> Tuple[
     Annotated[UT3FrameSupercores, Spec(properties='orthonormal frame if frame')],
@@ -809,7 +810,8 @@ def from_t3frame(
 ]:
     """A ragged frame as a uniform one, with its masks. On every edge the real slots come first.
 
-    ``N``, ``nD``, ``nU``, ``rL``, ``rR`` are the padded sizes, by default the largest of each kind; one that is too small raises ``ValueError``.
+    ``N``, ``nD``, ``nU``, ``rL``, ``rR`` are the padded sizes, by default the largest of each kind, and for ``rL`` at least ``rR[d]``; one that is too
+    small raises ``ValueError``.
 
     Examples
     --------
@@ -857,7 +859,7 @@ def from_t3basepoint(
         N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
         nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
         nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
-        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i], rR[d]))
         rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
 ) -> Tuple[
     Annotated[UT3BasePointSupercores, Spec(properties='orthonormal frame if p')],
@@ -865,7 +867,8 @@ def from_t3basepoint(
 ]:
     """A ragged point as a uniform one, with the masks of its frame. On every edge the real slots come first.
 
-    ``N``, ``nD``, ``nU``, ``rL``, ``rR`` are the padded sizes, by default the largest of each kind; one that is too small raises ``ValueError``.
+    ``N``, ``nD``, ``nU``, ``rL``, ``rR`` are the padded sizes, by default the largest of each kind, and for ``rL`` at least ``rR[d]``; one that is too
+    small raises ``ValueError``.
     :py:func:`from_t3tangent` has an example."""
     match_types(from_t3basepoint, locals())
     return _from_ragged(UT3BasePointSupercores, p, p.centers, dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR))
@@ -886,7 +889,7 @@ def from_t3tangent(
         N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
         nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
         nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
-        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i], rR[d]))
         rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
 ) -> Tuple[
     Annotated[UT3TangentSupercores, Spec(properties='orthonormal frame if v')],
@@ -894,7 +897,8 @@ def from_t3tangent(
 ]:
     """A ragged tangent vector as a uniform one, with the masks of its frame. On every edge the real slots come first.
 
-    ``N``, ``nD``, ``nU``, ``rL``, ``rR`` are the padded sizes, by default the largest of each kind; one that is too small raises ``ValueError``.
+    ``N``, ``nD``, ``nU``, ``rL``, ``rR`` are the padded sizes, by default the largest of each kind, and for ``rL`` at least ``rR[d]``; one that is too
+    small raises ``ValueError``.
 
     Examples
     --------
@@ -929,7 +933,7 @@ def from_t3cotangent(
         N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
         nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
         nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
-        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+        rL:     Optional[int] = None,  # padded left rank  (default max(rL[i], rR[d]))
         rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
 ) -> Tuple[
     Annotated[UT3CotangentSupercores, Spec(properties='orthonormal frame if g')],
@@ -937,7 +941,8 @@ def from_t3cotangent(
 ]:
     """A ragged covector as a uniform one, with the masks of its frame. On every edge the real slots come first.
 
-    ``N``, ``nD``, ``nU``, ``rL``, ``rR`` are the padded sizes, by default the largest of each kind; one that is too small raises ``ValueError``.
+    ``N``, ``nD``, ``nU``, ``rL``, ``rR`` are the padded sizes, by default the largest of each kind, and for ``rL`` at least ``rR[d]``; one that is too
+    small raises ``ValueError``.
     :py:func:`from_t3tangent` has an example."""
     match_types(from_t3cotangent, locals())
     return _from_ragged(UT3CotangentSupercores, g, g.coordinates, dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR))
@@ -964,14 +969,17 @@ def orthogonal_representations(
 ) -> Tuple[
     Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
     Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
-]:  # at the widths nD = min(n, N), nU = min(nD, r r), rL = rR = r of x
+]:  # at the widths nD = min(n, N), or n if already_left_orthogonal, nU = min(nD, r r), rL = rR = r of x
     """The point ``x`` with an orthonormal frame at it, and the masks of the frame.
 
     The masks returned read everything at the point: its centers, and the tangent vectors and covectors there. They are another object than the masks
     of ``x``, which read ``x`` only. Keep them with the point: the masks of another frame, if the widths fit, can give a wrong number and no error.
 
     In them the real slots come first on every edge, except on the boundary legs, which keep the slots of ``x``. A rank of ``x`` that the rest of
-    the network cannot fill comes out smaller on one side of its edge (:py:func:`frame_has_minimal_ranks`).
+    the network cannot fill comes out smaller on one side of its edge, or on both (:py:func:`frame_has_minimal_ranks`).
+
+    Every core of the frame is orthonormal, the two end cores too: ``L[d-1]`` is the TT center ``Hc[d-1]`` made left-orthogonal, and ``R[0]`` is ``Hc[0]``
+    made right-orthogonal. The tensor of a tangent uses neither of the two.
 
     ``already_left_orthogonal=True`` skips the first sweep. It is for an ``x`` whose Tucker cores are orthonormal and whose TT cores are
     left-orthogonal, as :py:func:`~t3toolbox.uniform.tucker_tensor_train.t3svd` returns it.
@@ -1011,6 +1019,9 @@ def t3svd_orthogonal_representations(
     The keywords are those of :py:func:`~t3toolbox.uniform.tucker_tensor_train.t3svd`. ``max_tucker_ranks`` and ``max_tt_ranks`` truncate, and then
     the point is the truncated tensor. Where nothing is truncated, the down cores of the frame are the singular basis of each mode, and its left cores
     give that of each bond.
+
+    Read the singular values through the masks returned: ``ss_tucker`` through ``down_mask``, and ``ss_tt`` through ``frame_left_mask`` at the bonds
+    ``0, ..., d-1`` and through ``frame_right_mask`` at bond ``d``.
 
     Examples
     --------
@@ -1318,7 +1329,8 @@ def base_point_allclose(
         atol:  float = 0.0,
 ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
     """Whether two points have numerically equal frames and centers at the real slots, for each element of the stack. Both are read through the one
-    ``masks``; ``rtol`` and ``atol`` are as in :py:func:`frame_allclose`.
+    ``masks``; ``rtol`` and ``atol`` are as in :py:func:`frame_allclose`. The frames are compared at the size of the frames, and the centers at that of
+    the centers.
 
     The same tensor can have another frame. To compare the tensors, use :py:func:`~t3toolbox.uniform.tucker_tensor_train.allclose` on their
     :py:func:`base_point_to_ut3`.
@@ -2037,7 +2049,7 @@ def tangent_add(
 
 
 def stack_tangents(
-        tree,                                # a nested tuple of vectors, or of covectors, all at one frame and of one stack
+        tree,                                # nested tuples or lists of vectors, or of covectors, all at one frame and of one stack
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
 ):  # of the class of the leaves
     """Tangent vectors at one frame, or covectors, as one object with a stack ``K`` of the shape of the nested tuple ``tree``. The inverse is the

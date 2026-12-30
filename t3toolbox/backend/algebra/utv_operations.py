@@ -469,23 +469,18 @@ def utv_to_ut3_boundaries(
     Examples
     --------
     >>> import numpy as np
-    >>> import t3toolbox.manifold as t3m
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-    >>> import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
-    >>> import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.utv_operations as utv_operations
     >>> np.random.seed(0)
-    >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1)))
-    >>> frame = t3m.MANIFOLD.base_point(x).frame
-    >>> v = t3m.MANIFOLD.randn(frame)
+    >>> p, frame_masks = ut3.MANIFOLD.base_point(*ut3.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1)))
+    >>> frame, v = p.frame, ut3.MANIFOLD.randn(p.frame, frame_masks)
     >>> left, right = utv_operations.utv_to_ut3_boundaries(frame.supercores, v.coordinates, np.array([2.0, 3.0, 0.0]))
     >>> print(left.tolist(), right.tolist())
     [2.0, 3.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
-    >>> chain = utv_operations.utv_to_ut3(frame.supercores, v.coordinates)
-    >>> masks = utv_operations.utv_to_ut3_masks(frame.masks.data)
-    >>> closed = ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(chain, frame.shape, masks), frame.shape, left, right)
-    >>> bool(np.allclose(closed, v.to_dense(np.array([2.0, 3.0, 0.0]))))
+    >>> chain = ut3.UT3Supercores(*utv_operations.utv_to_ut3(frame.supercores, v.coordinates), frame.shape)
+    >>> masks = ut3.UT3Masks(*utv_operations.utv_to_ut3_masks(frame_masks.data))
+    >>> closed = ut3.to_dense(chain, masks, left, right)
+    >>> bool(np.allclose(closed, ut3.tangent_to_dense(v, frame_masks, np.array([2.0, 3.0, 0.0]))))
     True
     """
     s = match_types(utv_to_ut3_boundaries, locals())
@@ -931,8 +926,8 @@ def utv_gauge_residual(
     coordinate orthogonal to its left-core (``(L^L)^T H^L = 0``). Mask-once, then the gauge grams vectorized
     over ``d``, max-abs reduced over the gram axes (keeping the stack), then the max over all checks (the
     last TT core is excluded -- the ``[:-1]`` boundary). **Relative**, like the ragged twin: the max gram is
-    divided by the coordinate norm of the whole (masked) tangent per stack element, so the result is in
-    ``[0, 1]`` and scale-free; a caller thresholds it against a relative tolerance.
+    divided by the coordinate norm of the whole (masked) tangent per stack element, so the result is
+    scale-free, and at an orthonormal frame it is in ``[0, 1]``; a caller thresholds it against a relative tolerance.
 
     ``scale`` is the **operand scale** of the ragged twin (a tangent formed by cancellation, ``a - b``, is
     measured against ``max(||a||, ||b||)`` rather than its own tiny norm): the grams are divided by

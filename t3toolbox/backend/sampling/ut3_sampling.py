@@ -33,7 +33,7 @@ read wrongly (its slots beyond a mode's size meet zeros, a missing one is read a
 check the ragged data first (:py:mod:`~t3toolbox.backend.sampling.packing`'s checkers, against
 ``shape``), or use the frontend's ``PackedVectors``, which carries them and is checked.
 
-Every function here that calls the engine takes ``incoming_left=`` and ``incoming_right=``, what the rest of
+Every function here but :py:func:`ut3_full_sum` takes ``incoming_left=`` and ``incoming_right=``, what the rest of
 the network contributes at the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default); a
 vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a :py:class:`~t3toolbox.backend.sampling.sampling_variables.BoundaryMessage`,
 what a neighbouring piece sends; or ``'open'``, the leg open.
@@ -119,7 +119,7 @@ def ut3_apply(
 ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r,) if left_open]+[(r,) if right_open]')]:
     """Contract a uniform Tucker tensor train with the input jets in all modes: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply`, one call of the engine on ``cores`` wanting ``z`` (``ww`` packed; one
-    array per sample comes out).
+    number per sample comes out).
 
     ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
     trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
@@ -474,7 +474,7 @@ def ut3_probe_corewise_hessian(
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.sampling.packing as packing
     >>> import t3toolbox.backend.sampling.probing as t3p
     >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
@@ -484,12 +484,12 @@ def ut3_probe_corewise_hessian(
     >>> shape, W = (4, 5, 3), 6
     >>> theta, direction = (t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> ww, c = ([rng.standard_normal((W, N)) for N in shape] for _ in range(2))
-    >>> u, ud = (ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=4).data for x in (theta, direction))
-    >>> masked = lambda B, G: ut3_apply_masks((B, G), shape, u[3])
-    >>> KB, KG = masked(*ut3s.ut3_probe_corewise_hessian(
-    ...     masked(*u[:2]), packing.pack_vectors(ww, N=6), packing.pack_vectors(c, N=6), masked(*ud[:2])))
+    >>> (u, masks), (ud, _) = (ut3.from_t3(x, N=6, n=4, r=4) for x in (theta, direction))
+    >>> masked = lambda cores: ut3_apply_masks(cores, shape, masks.data)
+    >>> KB, KG = masked(ut3s.ut3_probe_corewise_hessian(
+    ...     masked(u.supercores), packing.pack_vectors(ww, N=6), packing.pack_vectors(c, N=6), masked(ud.supercores)))
     >>> K = t3.TuckerTensorTrain(*t3p.t3_probe_corewise_hessian(theta.data, ww, c, direction.data))
-    >>> K = ut3.UniformTuckerTensorTrain.from_t3(K, N=6, n=4, r=4)
+    >>> K, _ = ut3.from_t3(K, N=6, n=4, r=4)
     >>> bool(np.allclose(KB, K.tucker_supercore)), bool(np.allclose(KG, K.tt_supercore))
     (True, True)
     """

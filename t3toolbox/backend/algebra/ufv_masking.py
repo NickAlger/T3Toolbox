@@ -52,8 +52,7 @@ def ufv_coordinate_masks(
 
     A coordinate occupies one TT slot, not a boundary edge, so it takes the frame's left masks without
     the last and the right masks without the first. The down/up masks pass through. This one line is
-    the whole convention, and it was previously open-coded at four sites; call it rather than slicing
-    by hand."""
+    the whole convention: call it rather than slicing by hand."""
     match_types(ufv_coordinate_masks, locals())
     down_mask, up_mask, frame_left_mask, frame_right_mask = frame_masks
     return (down_mask, up_mask, frame_left_mask[:-1], frame_right_mask[1:])
@@ -293,8 +292,8 @@ def ufv_coordinate_masks_over_stack(
     an extra leading tangent stack ``K`` -- the masks a ``K``-stack of tangents at one ``C``-stacked frame
     carries. Every op that produces coordinates with a stack wider than the frame's needs this: the
     sampling transposes (``K_new`` = the kept probe/tangent stack), the ambient projection of a
-    ``K``-stacked gradient, hence ``transport`` of a ``K``-stacked tangent (the last two used to hand a
-    ``C``-stack mask to ``K+C`` coordinates and fail in a reshape). Host numpy: static structure."""
+    ``K``-stacked gradient, hence ``transport`` of a ``K``-stacked tangent. Masks on the host give
+    numpy arrays, masks on jax give jax arrays."""
     match_types(ufv_coordinate_masks_over_stack, locals())
     return _masks_over_stack(ufv_coordinate_masks(frame_masks), frame_stack, out_stack)
 
@@ -309,7 +308,7 @@ def _masks_over_stack(
     """Broadcast a mask family (constant) over an extra leading tangent stack ``K`` -- the shared half of
     :py:func:`ufv_coordinate_masks_over_stack`, for masks that are already gauge-shifted (a geometry's held
     coordinate masks) or that need no shift (a point's ``(down, left)`` pair). ``K = ()`` returns views of the
-    same values. Host numpy: static structure."""
+    same values. Numpy arrays give numpy arrays, and jax arrays give jax arrays."""
     K = tuple(out_stack[:len(out_stack) - len(frame_stack)])
     if tuple(out_stack[len(K):]) != tuple(frame_stack):
         raise ValueError('coordinate stack %s does not end with the frame stack %s' % (tuple(out_stack), tuple(frame_stack)))
@@ -442,7 +441,7 @@ def ufv_unstack_masks(
 
 
 def ufv_stack_masks(
-        masks_tree,  # nested tuple (shaped like C) of unstacked frame masks, of one nD, nU, rL, rR
+        masks_tree,  # nested tuples or lists of frame masks, with or without a stack, of one nD, nU, rL, rR
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
     Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],

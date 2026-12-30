@@ -740,7 +740,7 @@ def ut3_inner_product_corewise_hessian_from_sweep(
     >>> import t3toolbox.backend.algebra.t3_constructors as t3k
     >>> import t3toolbox.backend.algebra.t3_linalg as t3la
     >>> import t3toolbox.backend.algebra.ut3_linalg as ut3la
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
     >>> np.random.seed(0)
@@ -749,14 +749,15 @@ def ut3_inner_product_corewise_hessian_from_sweep(
     >>> thetas = [t3k.t3_corewise_randn(shape, *rk) for rk in ranks]
     >>> zs = [t3k.t3_corewise_randn(shape, (3, 3, 3), (1, 3, 3, 1)) for _ in thetas]
     >>> dirs = [t3k.t3_corewise_randn(shape, *rk) for rk in ranks]
-    >>> pack = lambda xs: ut3.UniformTuckerTensorTrain.stack(
-    ...     [ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x), N=7, n=4, r=4) for x in xs]).data
-    >>> Z, TH, D = pack(zs), pack(thetas), pack(dirs)
-    >>> z, theta = (ut3_apply_masks(x[:2], shape, x[3]) for x in (Z, TH))
-    >>> theta_hat = ut3_apply_masks(D[:2], shape, TH[3])          # the direction with theta's masks
+    >>> def pack(xs):
+    ...     cores, masks = zip(*[ut3.from_t3(t3.TuckerTensorTrain(*x), N=7, n=4, r=4) for x in xs])
+    ...     return ut3.UT3Supercores.stack(cores).supercores, ut3.UT3Masks.stack(masks).data
+    >>> (Z, Z_masks), (TH, TH_masks), (D, _) = pack(zs), pack(thetas), pack(dirs)
+    >>> z, theta = ut3_apply_masks(Z, shape, Z_masks), ut3_apply_masks(TH, shape, TH_masks)
+    >>> theta_hat = ut3_apply_masks(D, shape, TH_masks)           # the direction with theta's masks
     >>> sweep = ut3la.ut3_precompute_inner_product_sweep(z, theta, shape)
     >>> K = ut3la.ut3_inner_product_corewise_hessian_from_sweep(z, theta, theta_hat, sweep, shape)
-    >>> KB, KG = ut3_apply_masks(K, shape, TH[3])
+    >>> KB, KG = ut3_apply_masks(K, shape, TH_masks)
     >>> KB.shape, KG.shape                                        # (d,)+C+(n, N), (d,)+C+(r, n, r)
     ((3, 2, 4, 7), (3, 2, 4, 4, 4))
     >>> ok = []

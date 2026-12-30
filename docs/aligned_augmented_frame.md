@@ -81,8 +81,9 @@ remaining directions there are an arbitrary valid completion.
 3. **Two-colour pairs** (`alternate=True`, the default): a `('D', 'L')` pass (down and left stores), then a
    `('U', 'R')` pass (up and right), the other colour transported. A simultaneous update can cycle with period 2;
    the pairs do not. `alternate=False` runs simultaneous passes.
-4. **The stop:** after a pair whose two movements are both below `tol` (default 0.05). The truncating pass never
-   stops the loop, and a NaN movement never does. `max_passes` (default 10) caps all passes, the truncating one
+4. **The stop:** after a pair whose two movements are both below `tol` (default 0.05); the truncating pass does not
+   stop the loop then. With `alternate=False` the loop stops after any pass below `tol`, from the truncating one on. A
+   NaN movement never stops it. `max_passes` (default 10) caps all passes, the truncating one
    included. An odd remainder runs one final `('D', 'L')` pass. With the defaults: 2 oversampled, 1 truncating, 3
    pairs and a final `('D', 'L')`.
 

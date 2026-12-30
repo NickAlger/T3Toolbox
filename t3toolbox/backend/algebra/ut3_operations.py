@@ -139,19 +139,18 @@ def ut3_pushforward(
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.ut3_masking as ut3_masking
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
     >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)) for _ in range(2))
-    >>> ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
-    >>> cores = ut3_operations.ut3_pushforward(ux.supercores, uy.supercores)
-    >>> masks = ut3_masking.ut3_pushforward_masks(ux.masks.data)
-    >>> J = ut3.UniformTuckerTensorTrain(*cores, ux.shape, ut3.UT3Masks(*masks))
-    >>> print(J.tt_ranks.tolist())
+    >>> (ux, masks), (uy, _) = ut3.from_t3(x), ut3.from_t3(y)
+    >>> J = ut3.UT3Supercores(*ut3_operations.ut3_pushforward(ux.supercores, uy.supercores), ux.shape)
+    >>> J_masks = ut3.UT3Masks(*ut3_masking.ut3_pushforward_masks(masks.data))
+    >>> print(J_masks.tt_ranks.tolist())
     [2, 4, 6, 2]
     >>> moved = lambda s: t3.TuckerTensorTrain(*([a + s * da for a, da in zip(*pair)] for pair in zip(x.data, y.data))).to_dense()
-    >>> closed = J.to_dense(*ut3_operations.ut3_pushforward_boundaries(ux.supercores, uy.supercores))
+    >>> closed = ut3.to_dense(J, J_masks, *ut3_operations.ut3_pushforward_boundaries(ux.supercores, uy.supercores))
     >>> bool(np.allclose(closed, (moved(1e-4) - moved(-1e-4)) / 2e-4, atol=1e-5))
     True
     """
@@ -190,12 +189,12 @@ def ut3_pushforward_boundaries(
     Examples
     --------
     >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
-    >>> x, y = (ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2))) for _ in range(2))
-    >>> left, right = ut3_operations.ut3_pushforward_boundaries(x.supercores, y.supercores, right_boundary=np.array([5.0, 6.0, 0.0]))
+    >>> x, masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2))
+    >>> v = ut3.COREWISE.randn(x, masks)
+    >>> left, right = ut3_operations.ut3_pushforward_boundaries(x.supercores, v.coordinates, right_boundary=np.array([5.0, 6.0, 0.0]))
     >>> print(left.tolist(), right.tolist())
     [1.0, 1.0, 1.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 5.0, 6.0, 0.0]
     """
@@ -542,7 +541,7 @@ def ut3_unstack(
 
 
 def ut3_stack(
-        xx,  # nested tuple (shaped like C) of unstacked (tucker_supercore, tt_supercore) pairs, of one N, n, r
+        xx,  # nested tuples or lists of (tucker_supercore, tt_supercore) pairs, with or without a stack, of one N, n, r
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],

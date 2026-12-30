@@ -298,7 +298,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
 
     @staticmethod
     def stack(
-            tree,  # a nested tuple of UT3Masks, of one n and r
+            tree,  # nested tuples or lists of UT3Masks, with or without a stack, of one n and r
     ) -> 'UT3Masks':
         """The inverse of :py:meth:`unstack`: from a nested tuple of masks, of one ``d``, ``n`` and ``r``, the masks of the stack. The ranks may differ from
         element to element.
@@ -486,7 +486,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     @staticmethod
     def stack(
-            tree,  # a nested tuple of UT3FrameMasks, of one nD, nU, rL, rR
+            tree,  # nested tuples or lists of UT3FrameMasks, with or without a stack, of one nD, nU, rL, rR
     ) -> 'UT3FrameMasks':
         """The masks of a stack of frames, from a nested tuple of the masks of each; the inverse of :py:meth:`unstack`. They must have the same
         widths, but the real slots, and so the ranks, may differ."""

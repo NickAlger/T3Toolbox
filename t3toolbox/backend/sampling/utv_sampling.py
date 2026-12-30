@@ -28,6 +28,8 @@ Every function here that calls the engine takes ``incoming_left=`` and ``incomin
 the network contributes at the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default); a
 vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a :py:class:`~t3toolbox.backend.sampling.sampling_variables.BoundaryMessage`,
 what a neighbouring piece sends; or ``'open'``, the leg open.
+The ``plain`` and ``tilde`` parts of a message are as wide as the leg, ``rL`` at the left and ``rR`` at the right. The ``dot`` part is in the other
+basis: ``rR`` wide at the left and ``rL`` at the right.
 In the shapes, ``[(rL,) if left_open]`` and ``[(rR,) if right_open]`` are the open legs, of the padded width, present only where that leg is
 open: the left one before a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
 """

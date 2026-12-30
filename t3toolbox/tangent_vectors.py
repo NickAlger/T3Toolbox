@@ -2860,7 +2860,8 @@ def fv_aligned_augmented_frame(
       alignment. A rank continuation that aligns eagerly at every level can reach Linux's ``vm.max_map_count`` after
       about seven levels and abort inside XLA. With jax inputs, pass ``use_jit=True``: each step becomes a memoized
       jitted program, two to four per level. numpy inputs need nothing.
-    - ``max_passes`` counts the truncating pass, and the stop is tested on pairs only, never on the truncating pass.
+    - ``max_passes`` counts the truncating pass. The stop is tested on pairs only, never on the truncating pass; with
+      ``alternate=False``, on every pass from the truncating one on.
     - A NaN movement never stops the loop.
 
     Examples

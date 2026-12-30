@@ -438,22 +438,20 @@ def ufv_augmented_centers(
     Examples
     --------
     >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
+    >>> import t3toolbox.backend.algebra.ufv_masking as ufvm
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
-    >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
-    >>> import t3toolbox.backend.algebra.ut3_masking as ut3m
     >>> import t3toolbox.backend.algebra.uniform_augmented_frames as upf
     >>> np.random.seed(0)
-    >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
-    >>> import t3toolbox.backend.algebra.ufv_masking as ufvm
-    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x_old)
-    >>> old_frame, old_masks, old_centers = ufvc.ut3_orthogonal_representations(ux.supercores, ux.shape, ux.masks.data)
-    >>> frame, frame_masks, _split = upf.ufv_augmented_frame(old_frame, ux.shape, old_masks, (3, 4, 3), (1, 3, 3, 1))
-    >>> centers = upf.ufv_augmented_centers(old_centers, frame, ux.shape, ufvm.ufv_coordinate_masks(old_masks), frame_masks)
-    >>> cores = ut3m.ut3_apply_masks(ufvo.ufv_point_cores(frame, centers), ux.shape, ufvm.ufv_point_cores_masks(frame_masks))
-    >>> bool(np.allclose(ut3c.ut3_to_dense(cores, ux.shape), x_old.to_dense()))
+    >>> x_old, x_masks = ut3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
+    >>> shape = x_old.shape
+    >>> old_frame, old_masks, old_centers = ufvc.ut3_orthogonal_representations(x_old.supercores, shape, x_masks.data)
+    >>> frame, frame_masks, _split = upf.ufv_augmented_frame(old_frame, shape, old_masks, (3, 4, 3), (1, 3, 3, 1))
+    >>> centers = upf.ufv_augmented_centers(old_centers, frame, shape, ufvm.ufv_coordinate_masks(old_masks), frame_masks)
+    >>> y = ut3.UT3Supercores(*ufvo.ufv_point_cores(frame, centers), shape)
+    >>> y_masks = ut3.UT3Masks(*ufvm.ufv_point_cores_masks(frame_masks))
+    >>> bool(np.allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x_old, x_masks)))
     True
     """
     match_types(ufv_augmented_centers, locals())

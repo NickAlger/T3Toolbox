@@ -33,10 +33,10 @@ axis is the modes, and an axis written with a family is padded. A match returns 
 ``pads``, the true mode sizes ``N`` from the object's ``shape`` tuple, and no true ranks (they are counts of mask
 values, and may differ across the stack).
 
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> from t3toolbox.backend.algebra.algebra_types import UNIFORM_T3
-    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    >>> s = match_types('my_function', ux=(ux.data, UNIFORM_T3))
+    >>> ux, masks = ut3.from_t3(x)
+    >>> s = match_types('my_function', ux=((*ux.supercores, ux.shape, masks.data), UNIFORM_T3))
     >>> print(s['d'], s['C'], s['N'], dict(s.pads['ux']), 'r' in s.sizes)
     3 (7,) (10, 11, 12) {'n': 5, 'N': 12, 'r': 6} False
 """

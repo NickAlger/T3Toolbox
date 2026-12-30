@@ -9,8 +9,8 @@
 (``docs/boundary_legs.md``) with an end mask; ``ut3_require_same_slots``, which refuses two legs that do not fit, for a caller about to join them. (The jit tracer guard ``require_concrete_masks`` is
 infrastructure and lives in ``common``, beside the ``ValueHashedMasks`` mixin -- the two halves of the
 uniform mask-representation contract, shared by every uniform object's masks.)
-Masks are boolean vectors (prefix in canonical form, possibly gappy after arithmetic),
-static structure, and ALWAYS host numpy (``np``, never ``xnp``) -- do not "fix" that
+Masks are boolean vectors, prefix in canonical form, possibly gappy after arithmetic. On the host, as numpy arrays,
+they are constants of a compiled program; on jax they are data, and one program serves every set of ranks at those widths
 (``docs/uniform_masks_vs_ranks.md``, ``docs/contributor/uniform_rank_masks_rationale.md``).
 
 ``ut3_boundary_vector`` is internal to the library.
@@ -62,7 +62,7 @@ def ut3_make_masks(
     Slot ``j`` of an edge is marked real iff ``j < rank`` -- the canonical prefix form
     (``docs/uniform_masks_vs_ranks.md``). The rank masks carry the stack, so each stack element may
     declare its own ranks (the variety -- see ``docs/uniform_ranks_and_varieties.md``). The mode sizes are
-    no mask: ``shape`` is a static int tuple, part of the T3, in ``.data`` slot 2.
+    no mask: they are the tuple ``shape``, which goes beside the masks.
 
     The masks are where the ranks are: numpy arrays for ranks on the host, whatever the supercores are, and jax arrays for ranks on jax. A negative rank,
     or one above ``n`` or ``r``, raises ``ValueError``; traced ranks are not checked.
@@ -466,7 +466,7 @@ def ut3_unstack_masks(
 
 
 def ut3_stack_masks(
-        masks_tree,  # nested tuple (shaped like C) of unstacked (tucker_edge_mask, tt_edge_mask) pairs, of one n and r
+        masks_tree,  # nested tuples or lists of (tucker_edge_mask, tt_edge_mask) pairs, with or without a stack, of one n and r
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],

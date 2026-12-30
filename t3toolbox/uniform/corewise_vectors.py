@@ -176,7 +176,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
     @classmethod
     def stack(
             cls,
-            tree,  # a nested tuple of objects of this class, of one layout
+            tree,  # nested tuples or lists of objects of this class, with or without a stack, of one layout
     ) -> '_CorewiseCoordinates':  # of this class
         """The elements of a nested tuple as one stack: the inverse of :py:meth:`unstack`. The new axes come first, so elements at one point give a stack ``K`` there, and its masks
         stay those of the point; for elements at different points stack the masks too."""
@@ -580,8 +580,10 @@ def to_t3corewisetangent(
         v:      UT3CorewiseTangentSupercores,
         masks:  Union[UT3Masks, None],  # those of the point; required; None: every slot is real
 ):  # a cv.T3CorewiseTangent, or with a stack a nested tuple of its shape K + C
-    """The ragged vector of the core space: the real entries of ``v``. With a stack, whose elements may have different ranks, a nested tuple of them. The inverse is
-    :py:func:`from_t3corewisetangent`.
+    """The ragged vector of the core space: the real entries of ``v``. With a stack, whose elements may have different ranks, a nested tuple of them.
+
+    Without a stack it is the inverse of :py:func:`from_t3corewisetangent`. That one takes a stack as one ragged object, which
+    ``T3CorewiseTangent.stack`` makes of the nested tuple if the ranks are the same.
 
     Examples
     --------
@@ -603,7 +605,8 @@ def to_t3corewisecotangent(
         g:      UT3CorewiseCotangentSupercores,
         masks:  Union[UT3Masks, None],  # those of the point; required; None: every slot is real
 ):  # a cv.T3CorewiseCotangent, or with a stack a nested tuple of its shape K + C
-    """The ragged covector of the core space, as :py:func:`to_t3corewisetangent` does it for a vector. The inverse is :py:func:`from_t3corewisecotangent`."""
+    """The ragged covector of the core space, as :py:func:`to_t3corewisetangent` does it for a vector. Without a stack it is the inverse of
+    :py:func:`from_t3corewisecotangent`."""
     match_types(to_t3corewisecotangent, locals())
     return _to_ragged(cv.T3CorewiseCotangent, g, masks, 'to_t3corewisecotangent')
 

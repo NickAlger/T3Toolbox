@@ -253,8 +253,8 @@ class UT3ManifoldGeometry:
             v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
             masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is real
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The norm of the tensor of a vector, whatever its gauge: ``inner(v, v) ** 0.5``. Of a gauged vector it is the cheaper
-        :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_coordinate_norm`."""
+        """The norm of the tensor of a vector, whatever its gauge: the root of ``inner(v, v)``, right also where ``inner(v, v)`` itself overflows
+        or underflows. Of a gauged vector it is the cheaper :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_coordinate_norm`."""
         match_types(UT3ManifoldGeometry.norm, locals())
         safety.check_numerical_properties(UT3ManifoldGeometry.norm, locals())
         return tangent_coordinate_norm(gauged(v, masks), masks)
@@ -280,7 +280,8 @@ class UT3ManifoldGeometry:
         ],
     ]:  # m = nD, q = max(rL, rR); at most the point's real slots: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d; mq[0] = mrL[0], mq[d] = mrR[d]
         """The next point: the tensor ``p + v`` truncated to the ranks of ``p`` by the T3-SVD, as a T3 and its masks. Read the new T3 through these masks, not
-        through those of the T3 that ``p`` came from.
+        through those of the T3 that ``p`` came from. The ranks of ``p`` are the down ranks of its frame, the left
+        ranks at the bonds ``0, ..., d-1`` and the right rank at bond ``d``: those of :py:func:`~t3toolbox.uniform.tangent_vectors.base_point_to_ut3`.
 
         It is a retraction of second order: ``p + v`` up to an error of size ``||v||^2``, whose part in the tangent space is of size ``||v||^3``
         (:doc:`/retraction_order`). The smaller the smallest singular value of ``p``, the shorter the steps for which this shows. Where a singular
@@ -1000,7 +1001,7 @@ class UT3CorewiseGeometry(_Sharing):
         ``v`` has one: ``K`` vectors give ``K`` points.
 
         Shared, ``x`` and ``v`` must be tied, which is checked in safe mode; :py:meth:`base_point` and :py:meth:`randn` or :py:meth:`riesz` give tied ones.
-        The result is tied.
+        The result is tied. In unsafe mode, of operands that are not, the Tucker factors of a group become the mean of theirs in ``x + v``.
 
         Examples
         --------

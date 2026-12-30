@@ -127,6 +127,7 @@ def tangent_apply(
     - ``ww``, ``order`` and ``compiled`` are as in ``apply``. A stack ``K`` of vectors ``v`` at a frame gives a value for each, after the samples.
     - The legs are those of the frame, and are closed with what closes the point. Where the rest of the network moves with ``v`` too, what it sends is a
       :py:class:`~t3toolbox.backend.sampling.sampling_variables.BoundaryMessage`, whose ``plain`` and ``dot`` parts are read (:doc:`/boundary_legs`).
+      The two are in different bases: at the left leg ``plain`` is ``rL`` wide and ``dot`` is ``rR`` wide, at the right leg the other way round.
 
     The transpose: :py:func:`tangent_apply_transpose`.
 

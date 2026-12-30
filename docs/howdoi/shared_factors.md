@@ -27,8 +27,8 @@ for ragged and uniform objects except where marked. Backend: they are the raw da
 | Round, and get the group spectrum | [`x.t3svd(sharing=sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, shape, masks, sharing=sharing, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Minimal ranks | [`x.minimal_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks) | [`compute_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | the same, rank arrays |
 | Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left', sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, shape, masks, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
-| Raise the ranks, same tensor | [`x.resize(x.shape, n, r, sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only | [`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes), then `tucker_tie_factors` | none; convert to ragged |
-| Which ranks to raise next | [`x.continuation_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks), ragged and unstacked only | [`compute_continuation_ranks(shape, ss_tucker, ss_tt, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_continuation_ranks) | none; convert to ragged |
+| Raise the ranks, same tensor | [`x.resize(x.shape, n, r, sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged; `t3toolbox.uniform`: [`ut3.resize(x, masks, n, r, sharing=sharing)`](#t3toolbox.uniform.tucker_tensor_train.resize) | [`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes), then `tucker_tie_factors` | [`ut3_resized(x, shape, masks, n, r)`](#t3toolbox.backend.algebra.ut3_operations.ut3_resized) |
+| Which ranks to raise next | [`x.continuation_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks), ragged; `t3toolbox.uniform`: [`ut3.continuation_ranks(x, masks, sharing=sharing)`](#t3toolbox.uniform.tucker_tensor_train.continuation_ranks); unstacked only | [`compute_continuation_ranks(shape, ss_tucker, ss_tt, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_continuation_ranks) | [`ut3_continuation_ranks(x, shape, masks, sharing=sharing)`](#t3toolbox.backend.algebra.ut3_svd.ut3_continuation_ranks) |
 | Degrees of freedom | [`manifold_dim(x.structure, sharing=sharing)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | the same, one call per stack element |
 
 **Tangent vectors.** `geom = shared(MANIFOLD, sharing)` and `p = geom.base_point(x)`, for ragged and uniform objects alike; the
@@ -359,7 +359,9 @@ rtol on a stack raises ValueError
 
 Complete program: [shared_factors_uniform.py](../../examples/howdoi/shared_factors_uniform.py)
 
-A uniform T3 has no `share`, `resize` or `continuation_ranks`: share the ragged T3, then convert.
+`UniformTuckerTensorTrain` has no `share`, `resize` or `continuation_ranks`: share the ragged T3, then convert.
+(`t3toolbox.uniform`, which keeps the masks apart, has [`ut3.resize`](#t3toolbox.uniform.tucker_tensor_train.resize) and
+[`ut3.continuation_ranks`](#t3toolbox.uniform.tucker_tensor_train.continuation_ranks), both with `sharing=`, and no `share`.)
 The tie survives the conversion, and the uniform
 [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd) and
 [`rank_adjustment_sweep`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep)
@@ -875,6 +877,10 @@ Everything used on this page.
 [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd),
 [`rank_adjustment_sweep`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep)
 
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`resize`](#t3toolbox.uniform.tucker_tensor_train.resize),
+[`continuation_ranks`](#t3toolbox.uniform.tucker_tensor_train.continuation_ranks)
+
 Geometries. [`shared`](#t3toolbox.manifold.shared) returns a
 [`SharedManifoldGeometry`](#t3toolbox.manifold.SharedManifoldGeometry) on `MANIFOLD`:
 [`base_point`](#t3toolbox.manifold.SharedManifoldGeometry.base_point),
@@ -918,7 +924,9 @@ Backend. [`sharing`](#t3toolbox.backend.algebra.sharing):
 [`t3_rank_adjustment_sweep`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep).
 [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):
 [`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd),
-[`ut3_rank_adjustment_sweep`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep).
+[`ut3_rank_adjustment_sweep`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep),
+[`ut3_continuation_ranks`](#t3toolbox.backend.algebra.ut3_svd.ut3_continuation_ranks).
+[`ut3_operations.ut3_resized`](#t3toolbox.backend.algebra.ut3_operations.ut3_resized).
 [`ranks`](#t3toolbox.backend.algebra.ranks):
 [`compute_minimal_ranks`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks),
 [`compute_manifold_dim`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim),

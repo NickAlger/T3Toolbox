@@ -74,19 +74,16 @@ def ufv_coordinate_shapes(
     Annotated[Tuple[int, ...], Spec(name='tucker coordinate supercore shape', value='(d,)+C+(nU, M)')],
     Annotated[Tuple[int, ...], Spec(name='tt coordinate supercore shape',     value='(d,)+C+(rL, nD, rR)')],
 ]:  # at the padded widths; M is that of N
-    """The uniform coordinate supercore shapes of a frame -- the backend twin of the frontend
-    ``UT3Frame.uniform_coordinate_shapes`` (which omits the stack; this one includes it).
+    """The shapes of the coordinate supercores ``(V, H)`` at a frame, with its stack ``C``. The property
+    :py:attr:`~t3toolbox.uniform.tangent_vectors.UT3FrameSupercores.coordinate_shapes` gives them without the stack.
 
     The ONE place the uniform frame-to-coordinate axis convention lives, so it cannot drift. The padded
-    dims are read exactly as ``UT3Frame`` and :py:func:`~t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations`
-    read them::
+    dims are read off the frame::
 
         nD = down.shape[-2]    nU = up.shape[-2]    rL = left.shape[-1]    rR = right.shape[-1]    N = down.shape[-1]
 
-    Note ``rL`` comes off the left supercore's **last** axis. Every uniform bond pads to a single ``r``,
-    so the left supercore's leading and trailing bond axes happen to be equal and ``shape[-3]`` gives the
-    same number today -- but that is a coincidence of the padding, not the contract, and it would break
-    silently under per-edge padding. Use this function rather than indexing by hand.
+    The left bonds have one width, ``rL``, and the right bonds another, ``rR``. A TT coordinate has a left bond on its left and a
+    right bond on its right.
     """
     match_types(ufv_coordinate_shapes, locals())
     down_sc, up_sc, left_sc, right_sc = frame
@@ -111,7 +108,7 @@ def ufv_unstack(
 
 
 def ufv_stack(
-        frames,  # nested tuple (shaped like C) of unstacked frames (D, U, L, R), of one N, nD, nU, rL, rR
+        frames,  # nested tuples or lists of frames (D, U, L, R), with or without a stack, of one N, nD, nU, rL, rR
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
     Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
@@ -291,7 +288,7 @@ def ufv_coordinates_reverse(
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', shape='(d,)+S+(mU, M)',      real='(mmU[i], M[i])')],
     Annotated[NDArray, Spec(name='H', shape='(d,)+S+(sL, mD, sR)', real='(msL[i], mmD[i], msR[i+1])')],
-]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
+]:  # M[i] = N[d-1-i], mD = nD, mU = nU, sL = rR, sR = rL
     """Reverse the mode order of uniform coordinates: the tucker-coordinate supercore reverses; the
     tt-coordinate supercore reverses with a bond swap (:py:func:`tt_operations.tt_reverse`). They are read at the
     reversed frame (:py:func:`ufv_frame_reverse`), whose masks reverse with them. Inverse of itself."""
@@ -852,13 +849,12 @@ def ufv_centers_consistency_residual(
     Examples
     --------
     >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
     >>> np.random.seed(0)
-    >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
-    >>> frame, frame_masks, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(x.supercores, x.shape, x.masks.data)
+    >>> x, masks = ut3.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
+    >>> frame, frame_masks, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(x.supercores, x.shape, masks.data)
     >>> error, norm = ufvo.ufv_centers_consistency_residual(frame, (Vc_sc, Hc_sc), x.shape, frame_masks)
     >>> bool(error < 1e-12 * norm)
     True
@@ -907,19 +903,16 @@ def ufv_point_cores(
     Examples
     --------
     >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
     >>> import t3toolbox.backend.algebra.ufv_masking as ufvm
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
-    >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
-    >>> import t3toolbox.backend.algebra.ut3_masking as ut3m
     >>> np.random.seed(0)
-    >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    >>> frame, frame_masks, centers = ufvc.ut3_orthogonal_representations(ux.supercores, ux.shape, ux.masks.data)
+    >>> x, x_masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> frame, frame_masks, centers = ufvc.ut3_orthogonal_representations(x.supercores, x.shape, x_masks.data)
     >>> cores, masks = ufvo.ufv_point_cores(frame, centers), ufvm.ufv_point_cores_masks(frame_masks)
-    >>> bool(np.allclose(ut3c.ut3_to_dense(ut3m.ut3_apply_masks(cores, ux.shape, masks), ux.shape), x.to_dense()))
+    >>> y, y_masks = ut3.UT3Supercores(*cores, x.shape), ut3.UT3Masks(*masks)
+    >>> bool(np.allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x, x_masks)))
     True
     '''
     match_types(ufv_point_cores, locals())
@@ -1001,14 +994,14 @@ def ufv_zero_point_frame(
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform as ut3
     >>> import t3toolbox.backend.algebra.fv_conversions as fvc
     >>> import t3toolbox.backend.algebra.fv_operations as fvo
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufc
     >>> import t3toolbox.backend.algebra.ufv_operations as ufo
     >>> x = t3.TuckerTensorTrain.zeros((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    >>> frame, frame_masks, _ = ufc.ut3_orthogonal_representations(ux.supercores, ux.shape, ux.masks.data)
+    >>> ux, masks = ut3.from_t3(x)
+    >>> frame, frame_masks, _ = ufc.ut3_orthogonal_representations(ux.supercores, ux.shape, masks.data)
     >>> zframe = ufo.ufv_zero_point_frame(frame, ux.shape, frame_masks)
     >>> ragged = fvo.fv_zero_point_frame(fvc.t3_orthogonal_representations(x.data)[0])
     >>> all(np.allclose(a, b) for fa, fb in zip(ufc.ut3frame_to_t3frame(zframe, ux.shape, frame_masks), ragged)
@@ -1098,8 +1091,8 @@ def ufv_lift_factors(
       (:py:func:`ufv_point_cores`' layout);
     - ``bond_svals`` ``(d-1,)+C+(min(rL, rR),)`` and ``eps`` ``C``, as the ragged twin.
 
-    **Padding.** A masked factor is the real block bordered by exact zeros, so its padded singular values are
-    exactly 0 and the clip maps them to a filter of exactly 0 (``padded sigma = 0 -> f = 0``): they add nothing
+    **Padding.** A masked factor is the real block bordered by exact zeros, so its singular values beyond those of the
+    block are 0 up to rounding, and the clip maps them to a filter of exactly 0: they add nothing
     to the pinvs. The pinvs are read through the frame's masks. ``rcond=None`` clips each block at its REAL dimensions (the ragged default,
     ``dtype eps * max(m, n)``, per slot and stack element), so a varying-rank stack keeps exactly the singular
     values the ragged lift keeps. A consumer reading the smallest singular value must restrict to the real slots
@@ -1232,8 +1225,8 @@ def ufv_tied_lift_factors(
     SHARED point -- :py:func:`ufv_lift_factors` plus, per nontrivial sharing group, the damped filter of the group's
     tied solve -- so that :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift` lifts each group's Tucker
     slots to ONE factor direction, ``Bdot_g = M_g^{+eps} [V_i1; ...]``, solved against the companion's stacked-``S``
-    SVD (:py:func:`~t3toolbox.backend.algebra.sharing.ufv_shared_frame_data`). The frame's boundary legs must have
-    size 1, as for the ragged twin.
+    SVD (:py:func:`~t3toolbox.backend.algebra.sharing.ufv_shared_frame_data`). The frame's boundary legs may have
+    any size.
 
     **The padded levels.** The uniform companion is built on the frame's padded supercores, so its group spectrum
     ``s_g`` carries, beyond the group's real levels, padded levels that the SVD does not guarantee to be exact

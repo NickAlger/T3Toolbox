@@ -1271,7 +1271,9 @@ class BoundaryMessage:
 
     It is one polynomial, in ``e1``, which moves the cores along the direction, and ``e2``, which moves the inputs along the
     seed, with ``e1^2 = e2^2 = 0``. Its fields are the coefficients of ``1, e1, e2, e1 e2``, ``None`` where one is zero. A
-    boundary vector, which does not move, is the message with a ``plain`` part alone.
+    boundary vector, which does not move, is the message with a ``plain`` part alone. A part is given with every axis,
+    ``F + W + C + (r,)``, and the ``dot`` part with ``K`` before ``C`` (:doc:`/sampling_variables`, "Boundary data"). The shorter form ``(r,)``, one
+    vector for all, is for a vector only.
 
     It goes in as ``incoming_left`` or ``incoming_right``, and :py:func:`sampling_variables` gives one for each of
     ``'outgoing_left'`` and ``'outgoing_right'``. A function reads the parts it needs, and the others pass unread. Which leg a
