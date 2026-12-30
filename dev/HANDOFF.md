@@ -30,6 +30,11 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   `tests/uniform/` (2026-12-29, after round 11): 1547 tests, 53 expected failures, 92 seconds. The report of the run: `dev/units/uniform_masks/tests/report_2026-12-29.html`. Open `dev/units/uniform_masks/tests/status.html` first: the families done and to go, and every issue found, with whether a failing test holds it. The record of the trial that settled the process: `dev/units/uniform_masks/tests_trial_2026-12-28.html`; notes and findings: `dev/units/uniform_masks/tests/`. Next, in the order the maintainer
   chooses (none of it started): his answers to the open questions; the repairs that the expected failures hold; the ledger of what the older tests
   hold that no new file does; then the older tests and the old modules go, with his yes.
+  - **To look into later: stacking tangents** (the maintainer, 2026-12-29). There are two functions. `stack_tangents` stacks many vectors at one frame over a new outer `K`
+    (`K_new + K + C`, one frame; the frontend checks the frames are one). `stack_frame` stacks vectors at different frames over the frame stack (frames `C_new + C`, coordinates
+    `K + C_new + C`), as frames and base points stack. Finding 72 was in the second: pieces that already carry a frame stack got the new axes of their coordinates after `C`. It is
+    repaired so that the coordinates follow the frames. The maintainer said something feels off about this and could not yet say what: he thinks of stacking as many tangents at one
+    frame, and pieces at different frames are outside what he has thought through. To revisit with the design of stacks as trees (finding 65).
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
