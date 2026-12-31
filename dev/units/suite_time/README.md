@@ -47,6 +47,10 @@ The checker of the local model's tests measured, on a busy machine, that about h
 thread, and the two files took about 28 s as they are and about 15 s on one thread. Neither `tests/conftest.py` nor `tools/run_gate.sh` sets the number of threads, and the suite runs on four workers, each of which lets numpy start its own. Not measured on a quiet
 machine, and not for the whole suite: the first thing to measure when the unit is taken up, since it may account for a large part of the time and costs one line to change.
 
+**A second measurement, on a quiet machine (2026-12-31).** The 173 fit tests of `tests/uniform/` in one process: 60 s as run with 128 s of processor time, and 56 s with numpy on one thread with 56 s of processor time. So in one process the threads cost little wall time and
+double the processor time; on four workers that processor time competes. The writer of one of the families found numpy's SVD no slower on one thread once the machine was quiet, and withdrew the earlier remark for a single process. Still not measured: the suite on four workers
+with and without the threads held.
+
 ## A first step, when the unit is taken up
 
 Three timed runs of the whole suite on a quiet machine, with the time of every test (`--durations=0`): ordinary mode with the cache warm; ordinary mode with the cache off; signature mode. The differences say what compiling costs and what the signature mode costs. Then the
