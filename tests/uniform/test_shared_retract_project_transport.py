@@ -182,7 +182,9 @@ class TestRetract(unittest.TestCase):
                                           ('two groups, one of three', (2,),   SHARING_5, dict(shape=SHAPE_5, sharing=SHARING_5, tucker_ranks=[2, 1, 2, 1, 2])),
                                           ('nothing shared',           (2,),   (0, 1, 2), dict(sharing=(0, 1, 2))),
                                           ('the zero tensor',          (2,),   SHARING,   dict(size=0.0)),
-                                          ('a group of rank zero',     (3,),   SHARING,   dict(stack=(2,), tucker_ranks=np.array([[2, 0], [3, 2], [2, 0]])))]:
+                                          ('a group of rank zero',     (3,),   SHARING,   dict(stack=(2,), tucker_ranks=np.array([[2, 0], [3, 2], [2, 0]]))),
+                                          ('Tucker ranks that fill the modes', (2,), SHARING,
+                                           dict(shape=(3, 2, 3), n=4, tucker_ranks=[3, 2, 3], tt_ranks=[2, 3, 3, 3]))]:
             p, masks = random_point(self.rng, **options)
             v = random_tied(self.rng, p, masks, K, sharing)
             for companion in (None, geometry(sharing).shared_frame_data(p, masks)):
@@ -307,6 +309,8 @@ POINTS = [  # name, sharing, options of random_point
     ('nothing shared',           (0, 1, 2), dict(sharing=(0, 1, 2))),
     ('the zero tensor',          SHARING,   dict(size=0.0)),        # S = 0: the Tucker coordinates of a group are zero
     ('a group of rank zero',     SHARING,   dict(stack=(2,), tucker_ranks=np.array([[2, 0], [3, 2], [2, 0]]))),        # in one element
+    # n = N in every mode: the gauged Tucker coordinates of every vector are zero up to rounding, and every vector is tied
+    ('Tucker ranks that fill the modes', SHARING, dict(shape=(3, 2, 3), n=4, tucker_ranks=[3, 2, 3], tt_ranks=[2, 3, 3, 3])),
 ]
 
 

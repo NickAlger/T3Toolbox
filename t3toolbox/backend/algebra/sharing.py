@@ -888,10 +888,11 @@ def fv_tied_coordinates_residual(
 ) -> Annotated[NDArray, Spec(shape='K+C')]:  # relative deviation per stack element (0 == already tied)
     '''How far a tangent's coordinates are from the TIED tangent subspace, per stack element.
 
-    One **global Frobenius** ratio: ``||Pi_sh(V) - V||_F / ||V||_F``, with both norms taken over all
-    ``d`` Tucker coordinate cores at once and the stack axes ``K + C`` kept. Only the Tucker coordinates can be untied -- the TT coordinates are unrestricted --
-    so they alone enter the norm. Zero reference with a nonzero deviation gives ``inf``, branch-free,
-    matching :py:func:`tucker_sharing_residual`.
+    One **global Frobenius** ratio: ``||Pi_sh(V) - V||_F / ||(V, H)||_F``, with the norms taken over all
+    ``d`` cores at once and the stack axes ``K + C`` kept. Only the Tucker coordinates can be untied -- the TT coordinates are unrestricted --
+    so they alone are compared; the deviation is measured against the size of the whole vector. Against ``V`` alone it would have no meaning where the
+    Tucker ranks fill their modes (``n[i] >= N[i]``): gauged Tucker coordinates are then zero up to rounding, whatever the vector. A zero vector with a
+    nonzero deviation gives ``inf``, branch-free, matching :py:func:`tucker_sharing_residual`.
 
     This is the non-enforcing checker behind the shared geometry's TIED-tangent precondition. It costs
     one tied projection, which is strictly cheaper than the retraction it guards.
@@ -919,13 +920,13 @@ def fv_tied_coordinates_residual(
     True
     '''
     match_types(fv_tied_coordinates_residual, locals())
-    tucker_coordinates, _ = coordinates
+    tucker_coordinates, tt_coordinates = coordinates
     tied, _ = fv_share_tucker_coordinates(coordinates, shared_data, rcond=rcond)
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_coordinates, shared_data.svd_s)))
 
     n_stack = tucker_coordinates[0].ndim - 2           # over all d cores at once; keep K+C
     num = corewise.corewise_stack_norm(tuple(T - V for V, T in zip(tucker_coordinates, tied)), n_stack)
-    den = corewise.corewise_stack_norm(tuple(tucker_coordinates), n_stack)
+    den = xnp.hypot(corewise.corewise_stack_norm(tuple(tucker_coordinates), n_stack), corewise.corewise_stack_norm(tuple(tt_coordinates), n_stack))
     zero = den == 0.0                                      # branch-free zero guard; a nan is not zero
     return xnp.where(zero & (num > 0.0), xnp.inf, num / xnp.where(zero, 1.0, den))
 
@@ -1187,7 +1188,8 @@ def ufv_tied_coordinates_residual(
     xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), shared_data.svd_s)))
 
     n_stack = tkv.ndim - 3
-    num, den = (corewise.corewise_stack_norm(xnp.moveaxis(A, 0, n_stack), n_stack) for A in (tied_sc - tkv, tkv))   # over d and the core axes; keep K+C
+    num, of_V, of_H = (corewise.corewise_stack_norm(xnp.moveaxis(A, 0, n_stack), n_stack) for A in (tied_sc - tkv, tkv, ttv))   # over d and the core axes; keep K+C
+    den = xnp.hypot(of_V, of_H)                            # the size of the whole vector: V alone is rounding where the Tucker ranks fill the modes
     zero = den == 0.0                                      # branch-free zero guard; a nan is not zero
     return xnp.where(zero & (num > 0.0), xnp.inf, num / xnp.where(zero, 1.0, den))
 

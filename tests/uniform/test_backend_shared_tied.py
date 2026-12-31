@@ -307,12 +307,12 @@ class TiedCase(unittest.TestCase):
 
 
 def residuals(v, p, masks, groups, rcond=1e-12):
-    """``|P V - V| / |V|`` over the coordinates ``V`` of all modes, for each vector."""
+    """``|P V - V| / |(V, H)|``: the change of the coordinates ``V`` of all modes, against the size of the whole vector, for each vector."""
     out = np.zeros(v.stack_shape)
     for s in np.ndindex(*v.stack_shape):
-        V, _ = ref.coordinate_blocks(v, masks, s)
+        V, H = ref.coordinate_blocks(v, masks, s)
         PV = projected(p, masks, groups, V, s[len(v.tangent_stack_shape):], rcond)
-        out[s] = np.sqrt(sum(np.sum((A - B) ** 2) for A, B in zip(PV, V)) / sum(np.sum(B ** 2) for B in V))
+        out[s] = np.sqrt(sum(np.sum((A - B) ** 2) for A, B in zip(PV, V)) / sum(np.sum(B ** 2) for B in tuple(V) + tuple(H)))
     return out
 
 
@@ -333,7 +333,8 @@ class TestUfvShareTuckerCoordinates(TiedCase):
 
 class TestUfvTiedCoordinatesResidual(TiedCase):
     def test_definition(self):
-        """``|P V - V| / |V|`` over the coordinates ``V`` of all modes, for each vector, with ``P`` the projection above."""
+        """``|P V - V| / |(V, H)|`` for each vector, with ``P`` the projection above: only ``V`` can be untied, and it is measured against the whole
+        vector, since ``V`` alone is rounding where the Tucker ranks fill their modes."""
         for name, groups, p, masks, K, rcond, rtol in self.cases():
             v = ref.random_tangent(self.rng, p.frame, masks, K)
             expected = residuals(v, p, masks, groups, rcond or 1e-12)

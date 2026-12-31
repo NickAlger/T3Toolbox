@@ -1000,7 +1000,9 @@ class TestSharedGeometry(unittest.TestCase):
         r_mixed = sharing.fv_tied_coordinates_residual(mixed.coordinates, companion)
         self.assertGreater(float(r_mixed[1]), 0.1)                     # the bad element is flagged ...
         self.assertLess(float(np.max(np.delete(np.asarray(r_mixed), 1))), 1e-10)   # ... and only it
-        self.assertAlmostEqual(float(r_mixed[1]), float(r_raw[1]), places=10)
+        size = lambda V, H: np.sqrt(sum(np.sum(np.asarray(A)[1] ** 2) for A in tuple(V) + tuple(H)))   # of the whole vector, element 1
+        self.assertAlmostEqual(float(r_mixed[1]) * size(tkv, tied.tt_coordinates),                    # the same deviation of V, each against
+                               float(r_raw[1]) * size(raw.tucker_coordinates, raw.tt_coordinates), places=10)   # its own vector's size
         with self.assertRaises(ValueError):                            # .all() catches the one element
             geom.retract(p, mixed)
 
