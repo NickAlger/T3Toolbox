@@ -90,14 +90,15 @@ The naive doubled factor `[D_g; V_i]` is not tied: the `V_i` differ across a gro
 the `nU_i` differ, in shape, so nothing can be averaged afterwards. The shared retraction builds the
 embedding tied (SF-ETT §5.2, generalized):
 
-1. recover `Ḋ` per group by the companion's clipped solve, which is exact on tied coordinates (its
+1. balance first: divide `x + v` by its size `s`, and each group's centers `H_i` by their size `c` (powers of 2), so that `Ḋ` comes
+   out as `c Ḋ` and every block of the chain is about as large as the frame's cores. In a core whose blocks differ much in size, the
+   truncation loses the smaller ones to rounding. The last TT core of the result is multiplied by `s`;
+2. recover `Ḋ` per group by the companion's clipped solve, which is exact on tied coordinates (its
    residual doubles as the safe-mode check that the tangent is tied);
-2. put `[D_g; Ḋ]` at every mode of the group, as one array, and rebuild the coordinate block at the down
+3. put `[D_g; Ḋ]` at every mode of the group, as one array, and rebuild the coordinate block at the down
    width `nD` (the `Ḋ` slot), zero-padding singleton blocks;
-3. replace the up core `U_i` by the companion's center `H_i`; the identity "`S_i`-absorbed `U_i` = `H_i`"
+4. replace the up core `U_i` by the companion's center `H_i`; the identity "`S_i`-absorbed `U_i` = `H_i`"
    makes this an exact rewrite of each Tucker term;
-4. balance the blocks: the size of the group's `H_i`, one power of 2 for each group, moves to `Ḋ`, and then the size of all the
-   coordinates moves to the last TT core. In a core whose blocks differ much in size, the truncation loses the smaller ones to rounding;
 5. truncate back to the frame's ranks with the grouped `t3svd`.
 
 ## Warm starts (zero-padded): which tangent channels are alive
