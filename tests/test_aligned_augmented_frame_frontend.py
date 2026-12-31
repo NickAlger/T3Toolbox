@@ -163,6 +163,17 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         UFb, umvb = frames_as_data.utv_align_augmented_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
         self.assertTrue(equal_trees(UF1.data, UFb) and np.array_equal(umv, umvb))
 
+    def test_the_same_tucker_rank_at_every_mode(self):
+        """In the start, a step and the loop."""
+        x_old, hint, _, _ = points()
+        ranks = (3, 3, 3), TARGET[1]
+        p = bvf.T3BasePoint.augmented(x_old, *ranks)
+        step, _ = t3m.MANIFOLD.project_ambient(p.frame, hint).align_augmented(*OLD, *ranks)
+        loop, _ = bvf.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, *ranks, hint, t3m.MANIFOLD.project_ambient)
+        for frame in (p.frame, step, loop):
+            self.assertEqual((frame.down_ranks, frame.left_ranks), ranks)
+        self.assertTrue(p.to_t3().allclose(x_old))
+
     def test_one_rank_for_all_is_refused(self):
         """Ranks are a sequence: one integer in its place is a ``TypeError`` that names the argument, in the start, a step and the loop."""
         x_old, hint, _, _ = points()

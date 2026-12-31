@@ -124,6 +124,11 @@ class TestTheMethodsRefuseFirst(unittest.TestCase):
 
 
 class TestOneRankForAll(unittest.TestCase):
+    def test_resize_to_the_same_rank_at_every_edge(self):
+        """The boundary legs included: both grow from 1 to 3, over a stack."""
+        x = _t3(np.random.default_rng(5), (5, 6, 7), (2, 3, 4), (1, 3, 4, 1), stack=(2,))
+        self.assertEqual(x.resize((5, 6, 7), (3, 3, 3), (3, 3, 3, 3)).structure, ((5, 6, 7), (3, 3, 3), (3, 3, 3, 3), (2,)))
+
     def test_resize(self):
         """Ranks are a sequence: one integer in its place is a ``TypeError`` that names the argument."""
         x = _t3(np.random.default_rng(5), (5, 6, 7), (2, 3, 4), (1, 3, 4, 1), stack=(2,))

@@ -221,6 +221,7 @@ class TestTangentAlignAugmented(unittest.TestCase):
         each = stacked(cut, OLD_ONES, NEW_TIED)
         for name, old, new, out, ranks, stack in [
                 ('one number', OLD, NEW, cut, cut_t3, ()),
+                ('from ranks of one', OLD_ONES, NEW_ZERO, ((2, 2, 2), (2, 2, 2), (1, 2, 2, 1), (1, 2, 2, 1)), ((2, 2, 2), (1, 2, 2, 1)), ()),
                 ('one for each element', stacked(OLD, OLD_ZERO, OLD_TIED), stacked(NEW, NEW_ZERO, NEW_TIED), each, (each[0], each[2]), (2, 3))]:
             with self.subTest(name):
                 self.check(old, new, out, ranks, stack=stack)
@@ -456,6 +457,11 @@ class TestAlignedAugmentedFrame(unittest.TestCase):
         with self.assertWarnsRegex(RuntimeWarning, 'aligned_augmented_frame'):
             after, new_masks, _, _ = self.run_loop(frame, masks, self.rng.standard_normal(SHAPE), ranks=((2, 3, 2), (1, 2, 5, 1)))
         self.assert_holds(after, new_masks, frame, masks, self.TARGET)
+
+    def test_from_ranks_of_one(self):
+        frame, masks = old_frame(self.rng, OLD_ONES)
+        after, new_masks, _, _ = self.run_loop(frame, masks, self.rng.standard_normal(SHAPE), ranks=((2, 2, 2), (1, 2, 2, 1)))
+        self.assert_holds(after, new_masks, frame, masks, ((2, 2, 2), (2, 2, 2), (1, 2, 2, 1), (1, 2, 2, 1)))
 
     def test_refuses_one_rank_for_all(self):
         """Ranks are a sequence: one integer in its place is a ``TypeError`` that names the argument."""

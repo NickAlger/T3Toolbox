@@ -24,6 +24,7 @@ TUCKER_BY_ELEMENT = np.array([[[1, 2, 3], [4, 1, 2]], [[2, 2, 1], [3, 5, 1]], [[
 TT_BY_ELEMENT = np.array([[[2, 1, 3], [1, 1, 2]], [[3, 1, 2], [2, 4, 1]], [[1, 2, 2], [6, 3, 1]], [[2, 3, 1], [1, 2, 5]]])          # (d+1,) + (2, 3)
 
 RANKS = {  # shape, tucker_ranks, tt_ranks, stack_shape
+    'the same ranks':               (SHAPE, (3, 3, 3), (2, 2, 2, 2), ()),
     'the same ranks, stack':        (SHAPE, (3, 3, 3), (2, 2, 2, 2), (3, 1, 2)),
     'one for each edge':            (SHAPE, (2, 3, 1), (4, 2, 3, 1), ()),
     'one for each edge, stack':     (SHAPE, (2, 3, 1), (4, 2, 3, 1), (3, 2)),

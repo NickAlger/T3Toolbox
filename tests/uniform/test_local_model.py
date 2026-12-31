@@ -641,7 +641,8 @@ class TestExactHessianOnTheManifold(unittest.TestCase):
             with self.subTest(sharing=sharing):
                 x, masks = random_point(rng, (5, 5, 4), tucker_ranks=(3, 3, 3), tt_ranks=(1, 2, 3, 1), sharing=sharing)
                 x.tt_supercore[1][..., np.flatnonzero(masks.tt_edge_mask[2])[0]] = 0.0
-                x.tucker_supercore[:2, np.flatnonzero(masks.tucker_edge_mask[0])[0]] = 0.0
+                for i in (0, 1):                                 # each mode's own first real slot; where the two are tied it is one slot
+                    x.tucker_supercore[i, np.flatnonzero(masks.tucker_edge_mask[i])[0]] = 0.0
                 geometry, batch = ut3.MANIFOLD if sharing is None else ut3.shared(ut3.MANIFOLD, sharing), random_batch(rng, 'probe', x, (6,), size=10.0)
                 model = fitting.local_model(geometry, batch, (x, masks), hessian='exact')
                 base, frame_masks = model.base_point

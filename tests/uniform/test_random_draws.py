@@ -179,7 +179,8 @@ class TestRandomOrthogonalFrame(unittest.TestCase):
     def test_orthonormal_with_the_ranks_given(self):
         """Each form of the ranks, where an orthonormal frame can have them all: then the four families have the ranks of the T3."""
         by_element = np.array([[2, 3], [2, 2], [3, 2]]), np.array([[2, 2], [3, 2], [2, 2], [3, 1]])
-        for name, shape, n, r, stack in [('one for each edge', (4, 5, 6), (3, 2, 1), (2, 3, 2, 2), ()),
+        for name, shape, n, r, stack in [('the same ranks', (4, 5, 6), (2, 2, 2), (2, 2, 2, 2), ()),
+                                         ('one for each edge', (4, 5, 6), (3, 2, 1), (2, 3, 2, 2), ()),
                                          ('one for each edge, stack', (4, 5, 6), (3, 2, 1), (2, 3, 2, 2), (2, 3)),
                                          ('one for each element', (4, 5, 6), *by_element, (2,)),
                                          ('one mode', (7,), (4,), (2, 3), (2,))]:

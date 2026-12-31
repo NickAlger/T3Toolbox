@@ -594,6 +594,11 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
         self.assertTrue(np.array_equal(np.asarray(z.tucker_ranks), tucker_ranks))
         self.assertTrue(np.array_equal(np.asarray(z.tt_ranks), tt_ranks))
 
+    def test_randn_the_same_rank_at_every_edge(self):
+        # the boundary legs included: both have rank 2
+        ux = ut3.UniformTuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (2, 2, 2, 2))
+        self.assertEqual(self._first_elem_ranks(ux, ()), ((2, 2, 2), (2, 2, 2, 2)))
+
     def test_one_rank_for_all_is_refused(self):
         for make in (ut3.UniformTuckerTensorTrain.randn, ut3.UniformTuckerTensorTrain.zeros):
             with self.assertRaisesRegex(TypeError, 'tucker_ranks'):
