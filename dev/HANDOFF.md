@@ -57,12 +57,13 @@ right"), given by the dependencies; units with him run one at a time, the indepe
 Kinds of session: **with him** (interactive throughout); **plan, then build** (a planning session with him, then
 independent work); **a ruling / a decision, then a list**; **a list** (independent work through small items).
 
-**Open, 20:**
+**Open, 21:**
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
 | Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; its tests are written anew, all 46 families (2026-12-29), and the repairs their findings called for are built (2026-12-30); then the ledger, and the old modules go | the decisions and the wording in `units/uniform_masks/tests/report_2026-12-30.html`, and his word to start the ledger | in conversation with him | `units/uniform_masks/` |
 | After U25 | U31 The sampling engine: a closed end's vector goes into the end cores first | prototyped on a copy 2026-12-30: about 120 lines in the engine's driver, the same values to rounding, a Hessian product 2.25 times faster at three sites and 1.3 at six, compiling longer; nothing built in the library | U25; three questions for him (the setting's name, its default, the other callers) | build from the prototype | `units/closed_ends/` |
+| After U25 | U36 The augmented frames: three operations in place of what is there | opened 2026-12-31 by the maintainer: a frame at the zero tensor, a frame of increased ranks with a Haar completion, and the alignment of any frame with a hint; today the last two are one function with a pinned old block, a block layout and a schedule | U25 | with him | `units/augmented_frames/` |
 | After U25 | U35 `orthonormalized`: to be investigated | noted 2026-12-31 by the maintainer ("Orthonormalized has many problems"); what is known is on its page, as material | U25 | with him | `units/orthonormalized/` |
 | After U25 | U34 The cost of a sweep that is accurate column by column | noted 2026-12-31: since `50b469006` every orthogonalizing step takes two SVDs, which costs every caller, the retraction of a manifold fit among them (15 to 65% on compiled sweeps, by the implementer); a flag, or one SVD where no singular basis is needed | U25 | measure first | `units/sweep_cost/` |
 | A candidate | U33 The alignment of a segment in an environment | noted 2026-12-30: the alignment is defined for a whole chain with closed ends; the end cores are what a segment sends out, and the method has no information about them; with it two proposals of 2026-12-31, neither settled: the messages that go out of a frame, and every object fits its environment, widths included | nothing | not planned | `units/alignment_of_a_segment/` |
