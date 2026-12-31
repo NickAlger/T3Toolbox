@@ -596,6 +596,14 @@ def adam(
     ``use_jit`` jits the per-step kernel (``lr_t``/``t`` flow in as traced args, so the schedule does not force a
     recompile), auto-converting numpy inputs to jax first (:py:func:`_prepare_jit_inputs`). ``stats['losses']`` is
     the full-batch objective (:py:func:`point_objective`) every 50 steps."""
+    if isinstance(geom, (bgeo.ManifoldGeometryOps, bgeo._UniformManifoldMembers)):      # always, and before anything else: adam is not meant for a manifold
+        warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
+                      "are taken over the entries of the core representation, which have no meaning on the "
+                      "manifold: they depend on the gauge, and the moments are carried from one tangent space to the "
+                      "next without transport. So its iterates depend on the backend, the representation and "
+                      "rounding, and are not reproducible (from the second step the frame is fixed only up to a "
+                      "rotation that rounding chooses). It runs, for curiosity and research; use COREWISE for adam, and "
+                      "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
     match_types(adam, {**locals(), 'x0': bfit._cores_of(x0)}, given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     plan = bfit.Plan() if plan is None else plan
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)

@@ -386,14 +386,6 @@ def adam(
     :py:func:`t3toolbox.backend.optimization.optimizers.adam`."""
     match_types(adam, {**locals(), 'x0': _fitting._arrays_of(x0)}, given=bfit._jets_given(batch), first=('x0',),
                 notes={**_fitting._width_note(batch, x0), **bopt._NO_STACK})
-    if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry)):
-        warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
-                      "are taken over the entries of the core representation, which have no meaning on the "
-                      "manifold: they depend on the gauge, and the moments are carried from one tangent space to the "
-                      "next without transport. So its iterates depend on the backend, the representation and "
-                      "rounding, and are not reproducible (from the second step the frame is fixed only up to a "
-                      "rotation that rounding chooses). It runs, for experimentation; use COREWISE for adam, and "
-                      "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'adam')
     _warn_if_float32_is_reduced(_fitting.backend_point(x0), bbatch, use_jit, 'adam')
     x_cores, stats = bopt.adam(geom, bbatch, _fitting.backend_point(x0), rng, batch_size, regularizer,
