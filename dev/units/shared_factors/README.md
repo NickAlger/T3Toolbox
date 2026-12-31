@@ -52,6 +52,20 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` 
 | 12 | Whether the alignment functions (`aligned_augmented_frame`, `tangent_align_augmented`; ragged `fv_aligned_augmented_frame`, `T3Tangent.align_augmented`) should tie untied down cores themselves. Today a frame that is not tied is refused in safe mode. One factor that spans every mode's old one needs room in the target ranks: up to the sum of the old Tucker ranks of a group | U25, finding 94 | ran | D |
 | 13 | The order of truncation in the shared T3-SVD. It truncates the bonds first and the group's factor after, and its error is bounded by the sum of the two tails (`docs/sharing.md`, "Grouped truncation"). Truncating the group first would give the bound of the unshared T3-SVD, the root of the sum of the squared tails: in the example of finding 89 the errors are 1.5297 and 1.4982. In the repairs of U25 the order was kept and the documentation corrected; whether the other order is wanted was not looked at further | U25, finding 89 | ran | D |
 
+## Two words for "tied" in the type language (2026-12-31)
+
+A signature has two ways to say that things are tied:
+
+- `Spec(properties='tied if sharing')`, of a whole object. What it means depends on the object. For a T3 or a frame it is that the Tucker (down) cores of a sharing group are equal. For a tangent it is not that the `V[i]` are equal: they are
+  `S[i]' Ddot` for one motion `Ddot` of the common factor, and may differ in shape.
+- `Spec(..., tied_by='g')`, of one sequence `x`: `x[i] = x[j]` whenever `g[i] = g[j]`, where `g` is the `name=` of the argument with the group labels. It says which things are equal, whatever they are: cores, ranks, masks.
+
+An example, the point `TuckerTensorTrain.randn((6, 5, 6), (3, 3, 3), (1, 2, 3, 1)).share(('a', 'b', 'a'))` and a random vector of the shared geometry there: `D[0]` and `D[2]` are the same array, `V[0]` is `(2, 6)` and `V[2]` is `(3, 6)`. So
+`tied_by` can say what the property says of a T3 or a frame, and cannot say what it says of a tangent.
+
+`tied_by` came later, with the work on the augmented frames (U36), and the older signatures were not converted. To look at here, with the rest of how sharing is done: whether the property goes for T3s and frames, and what a tied tangent is
+called. With one Tucker coordinate for each group (item 8) the members of a tied tangent would be equal too, and `tied_by` could say all of it.
+
 ## Read first
 
 `docs/contributor/sharing_internals.md`; `docs/numerical_contracts.md`; `t3toolbox/backend/algebra/sharing.py`;
