@@ -41,6 +41,12 @@ On 2026-12-07 the jit table alone was half of the suite's time; it is about a se
 Why CI takes an hour. Three things differ between the 14 minutes of 2026-12-07 and CI today, and their shares have not been separated: the disk cache of compiled programs is off in CI, so everything is compiled; CI runs in the mode that checks every call against its
 signature (`T3TOOLBOX_TYPE_TEST_MODE`); and the suite has grown.
 
+## A lead: numpy's threads (2026-12-30)
+
+The checker of the local model's tests measured, on a busy machine, that about half of those two files' time was numpy's threads waiting for each other: one singular value decomposition of a 144 x 60 matrix took 97 ms as the suite runs it and 1.8 ms with numpy held to one
+thread, and the two files took about 28 s as they are and about 15 s on one thread. Neither `tests/conftest.py` nor `tools/run_gate.sh` sets the number of threads, and the suite runs on four workers, each of which lets numpy start its own. Not measured on a quiet
+machine, and not for the whole suite: the first thing to measure when the unit is taken up, since it may account for a large part of the time and costs one line to change.
+
 ## A first step, when the unit is taken up
 
 Three timed runs of the whole suite on a quiet machine, with the time of every test (`--durations=0`): ordinary mode with the cache warm; ordinary mode with the cache off; signature mode. The differences say what compiling costs and what the signature mode costs. Then the
