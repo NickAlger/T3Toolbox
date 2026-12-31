@@ -8,7 +8,7 @@ What is covered: reading a pattern (each part, each body, the canonical text, ev
 accepted and refused; tags and guards; alternatives; the numbers of axes (an extra leading stack, an unsplit
 block, ``~``); the uniform form and its pads; the result record; the messages (the function's and the argument's
 names, not the sentences); the cache; the patterns in a signature's annotations (``Spec``, ``signature_patterns``,
-``match_types(f, locals())``), the groups that they say are empty, and the integers they ask for, with ``jit`` and ``vmap``. The named patterns of the library's objects are in
+``match_types(f, locals())``), the groups that they say are empty, the bounds on sizes, and the integers they ask for, with ``jit`` and ``vmap``. The named patterns of the library's objects are in
 ``tests/test_type_patterns_named.py``; ``jit`` and ``vmap`` of a call that states them in ``tests/test_dispatch.py``.
 """
 import copy
@@ -2006,6 +2006,83 @@ class TestAGroupThatIsEmpty(unittest.TestCase):
         for f, x, where in ((another_letter, zeros(3), 'x'), (of_the_return, zeros(3), 'return'), (of_a_part, (zeros(3),), 'x'),
                             (no_such_flag, zeros(3), 'x')):
             with self.subTest(f.__name__), self.assertRaisesRegex(SyntaxError, r'%s, the annotation of %s: ' % (f.__name__, where)):
+                f(x)
+
+
+def with_bounds(
+        cores:  Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ranks:  Annotated[typ.Sequence[int], Spec(value='(q[0],...,q[d])', bounds='q >= r')],
+        x:      typ.Optional[Annotated[np.ndarray, Spec(shape='C+(m, k)', bounds='m >= k')]] = None,
+):
+    return match_types(with_bounds, locals(), notes={'ranks': 'A note.'})
+
+
+class TestBounds(unittest.TestCase):
+    """``bounds='A >= B'``: one size of the arguments is at least another."""
+    CORES = chain((7,), (1, 3, 2), (4, 5))
+
+    def test_families_are_compared_entry_by_entry(self):
+        for ranks in ((1, 3, 2), (2, 3, 9)):
+            self.assertEqual(with_bounds(self.CORES, ranks)['q'], ranks)
+        for ranks, entry in (((0, 3, 2), 0), ((9, 2, 9), 1), ((1, 3, 1), 2)):
+            with self.subTest(ranks), self.assertRaisesRegex(ValueError, r'with_bounds: ranks: q\[%d\]' % entry):
+                with_bounds(self.CORES, ranks)
+
+    def test_two_sizes(self):
+        with_bounds(self.CORES, (1, 3, 2), zeros(7, 4, 4))
+        with self.assertRaisesRegex(ValueError, 'with_bounds: x: m = 3'):
+            with_bounds(self.CORES, (1, 3, 2), zeros(7, 3, 4))
+
+    def test_the_note_of_the_argument_is_added(self):
+        with self.assertRaisesRegex(ValueError, 'A note.'):
+            with_bounds(self.CORES, (1, 3, 1))
+
+    def test_it_is_checked_on_every_call(self):         # a second call with the same shapes is read from the cache
+        for _ in range(3):
+            with self.assertRaises(ValueError):
+                with_bounds(self.CORES, (1, 3, 1))
+
+    def test_in_a_part_of_a_tuple_and_of_an_object(self):
+        def of_a_part(xy: typ.Tuple[Annotated[np.ndarray, Spec(name='x', shape='(m,)')], Annotated[np.ndarray, Spec(name='y', shape='(k,)', bounds='k >= m')]]):
+            return match_types(of_a_part, locals())
+
+        def of_an_object(x: Row, y: Annotated[Row, Spec(name='a', shape='C+(k,)', bounds='k >= n')]):
+            return match_types(of_an_object, locals())
+
+        self.assertEqual(of_a_part((zeros(2), zeros(3)))['k'], 3)
+        with self.assertRaises(ValueError):
+            of_a_part((zeros(3), zeros(2)))
+        self.assertEqual(of_an_object(Row(zeros(2)), Row(zeros(3)))['k'], 3)
+        with self.assertRaises(ValueError):
+            of_an_object(Row(zeros(3)), Row(zeros(2)))
+
+    def test_what_cannot_be_read(self):
+        for bounds in ('q > r', 'q <= r', 'q == r', 'q >= 3', 'q >= r + 1', 'q >= r >= s', 'q[i] >= r[i]', 'q', ''):
+            with self.subTest(bounds), self.assertRaises(SyntaxError):
+                Spec(value='(q[0],...,q[d])', bounds=bounds)
+        for fields in (dict(name='x'), dict(len='d'), dict(properties='tied')):
+            with self.subTest(fields), self.assertRaises(SyntaxError):
+                Spec(**fields, bounds='q >= r')
+
+    def test_mistakes_in_the_signature(self):
+        def no_such_size(x: Annotated[np.ndarray, Spec(shape='(m,)', bounds='m >= k')]):
+            match_types(no_such_size, locals())
+
+        def a_group(x: Annotated[np.ndarray, Spec(shape='C+(m,)', bounds='m >= C')]):
+            match_types(a_group, locals())
+
+        def a_family_and_a_size(x: Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='(n[i], k)', bounds='n >= k')]):
+            match_types(a_family_and_a_size, locals())
+
+        def of_two_lengths(x: Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='(r[i], n[i], r[i+1])', bounds='r >= n')]):
+            match_types(of_two_lengths, locals())
+
+        def of_the_return(x: Annotated[np.ndarray, Spec(shape='(m, k)')]) -> Annotated[np.ndarray, Spec(shape='(m, k)', bounds='m >= k')]:
+            match_types(of_the_return, locals())
+
+        for f, x in ((no_such_size, zeros(3)), (a_group, zeros(3)), (a_family_and_a_size, [zeros(3, 2)]), (of_two_lengths, chain((), (1, 1), (1,))),
+                     (of_the_return, zeros(3, 2))):
+            with self.subTest(f.__name__), self.assertRaises(SyntaxError):
                 f(x)
 
 

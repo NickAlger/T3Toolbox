@@ -327,6 +327,7 @@ library's.
 | `value` | integers, read as the sizes they are | `Spec(value='(N[0],...,N[d-1])')` |
 | `len`, `elm_value` | a sequence of tuples of integers | `Spec(len='d', elm_value='(rL[i], nD[i], rR[i+1])')` |
 | `len` alone | an ordered collection of which only the length is stated | `Spec(len='d+1')` |
+| `bounds` | on an argument, beside any of these: one named size is at least another (below) | `Spec(value='(nD[0],...,nD[d-1])', bounds='nD >= old_nD')` |
 | `name` | what to call it; each part of a tuple needs one, and refusals use it (`frame.down[1]`) | `Spec(name='down', ...)` |
 | `name` alone | beside a tuple of parts: the name of a part that is itself a tuple (a uniform T3's masks) | `Annotated[Tuple[...], Spec(name='masks')]` |
 | `space` | the space it lives in; not used by the parser | `Spec(space='P⊗V_i', ...)` |
@@ -335,6 +336,28 @@ library's.
 
 A `Spec` that cannot be read, or whose fields do not go together, raises `SyntaxError` when it is made, so when its
 module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type: they go in a trailing comment.
+
+**A bound**, `bounds='A >= B'`, says that one size is at least another. `A` and `B` are two sizes, or two families of one length, that the arguments
+name; families are compared entry by entry:
+
+```python
+>>> def added_ranks(
+...         cores:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(old_n[i], N[i])')],
+...         ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])', bounds='n >= old_n')],
+... ):
+...     s = match_types(added_ranks, locals())
+...     return tuple(n - old_n for n, old_n in zip(s['n'], s['old_n']))
+>>> added_ranks([np.zeros((2, 5)), np.zeros((3, 6))], (4, 3))
+(2, 0)
+>>> added_ranks([np.zeros((2, 5)), np.zeros((3, 6))], (4, 2))
+Traceback (most recent call last):
+    ...
+ValueError: added_ranks: ranks: n[1] = 2 is less than old_n[1] = 3   [bounds=n >= old_n]
+
+```
+
+There is no other form: no number, no arithmetic, no `<=` (write it the other way around), and none on a return. A size that no argument given has
+is not compared. The ranks of a uniform object are in its masks and are not sizes of the signature, so a bound does not reach them.
 
 **The Python type** says the rest:
 

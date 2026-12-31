@@ -949,6 +949,7 @@ class Spec:
 
     - ``name``: what to call it. A part of an object needs one, ``'down'``: refusals name it, ``frame.down[1]``;
     - ``space``: the space it lives in, ``'X'``, ``'P⊗V_i*'``. Not used by the parser;
+    - ``bounds``: ``'nD >= old_nD'``, of an argument: two sizes that the signature names, families entry by entry;
     - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax; or both.
 
     A ``Spec`` of the fields below says what holds of an object as a whole, and stands beside its class, or beside the
@@ -990,6 +991,7 @@ class Spec:
     value:      typ.Optional[str] = None
     elm_value:  typ.Optional[str] = None
     real:       typ.Optional[str] = None
+    bounds:     typ.Optional[str] = None
     frame:       typ.Optional[str] = None
     point:       typ.Optional[str] = None
     properties:  typ.Optional[str] = None
@@ -1446,6 +1448,8 @@ def _spec_members(
     if any(not isinstance(field, (str, type(None))) for field in dataclasses.astuple(spec)):
         refuse("each field is a string, as the language writes it: len='3'")
     stated = [field for field in _BODIES if getattr(spec, field) is not None]
+    if spec.bounds is not None and (not stated or not _BOUND.fullmatch(spec.bounds)):
+        refuse("bounds= stands beside a shape or a value, and says that one named size is at least another: bounds='nD >= old_nD'")
     mask = spec.value if stated == ['shape', 'value'] else None        # beside a shape, value= names a mask
     stated = ['shape'] if mask is not None else stated
     if spec.real is not None and (stated != ['shape'] or mask is not None):
@@ -1483,6 +1487,51 @@ def _spec_members(
     if len(members) > 1:
         _make_pattern(None, None, (), None, Alternatives(members), repr(spec))       # refused if not told apart
     return members
+
+
+_BOUND = re.compile(r'(?P<large>%s) >= (?P<small>%s)' % (_NAME, _NAME))
+_BOUNDS: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> what signature_bounds returns
+
+
+def signature_bounds(
+        function: typ.Callable,                         # a function, or a wrapper of one that has __wrapped__
+) -> typ.Tuple[typ.Tuple[str, str, str], ...]:          # (argument, A, B) for each bounds='A >= B' in its annotation
+    """The bounds that a signature states, ``Spec(bounds='nD >= old_nD')``. Read once per function. Raises ``SyntaxError`` for one on a return, or for a
+    name that is not a size of the arguments."""
+    if function not in _BOUNDS:
+        def stated(annotation):                         # in every part, whatever contains it
+            for part in (*typ.get_args(annotation), *getattr(annotation, '__metadata__', ())):
+                if not isinstance(part, Spec):
+                    yield from stated(part)
+                elif part.bounds is not None:
+                    yield _BOUND.fullmatch(part.bounds)
+
+        inner = inspect.unwrap(function)
+        found = dict.fromkeys((name, m['large'], m['small']) for name, annotation in inner.__annotations__.items()
+                              for m in stated(_evaluated(annotation, inner.__globals__)))
+        patterns, objects = _read_signature(inner) if found else ({}, {})
+        kinds = {used: kind for p in [*patterns.values(), *(p for choices in objects.values() for _, p in choices)] for used, kind in p.names}
+        for name, large, small in found:
+            if name == 'return' or (kinds.get(large), kinds.get(small)) not in (('size', 'size'), ('family', 'family')):
+                raise SyntaxError("%s, the annotation of %s: bounds='%s >= %s' is of an argument, and compares two sizes, or two families, that the arguments name"
+                                  % (inner.__qualname__, name, large, small))
+        _BOUNDS[function] = tuple(found)
+    return _BOUNDS[function]
+
+
+def _check_bounds(function, sizes: typ.Mapping[str, typ.Any]) -> None:
+    """``sizes``: what the letters of the signature are in this call. One that no argument given has is not compared."""
+    for name, large, small in signature_bounds(function):
+        a, b = sizes.get(large), sizes.get(small)
+        if a is None or b is None:
+            continue
+        if isinstance(a, tuple) and len(a) != len(b):
+            raise _Refusal(SyntaxError, (name,), '%s: bounds=%s >= %s compares %d entries with %d' % (name, large, small, len(a), len(b)))
+        entries = [('', a, b)] if not isinstance(a, tuple) else [('[%d]' % i, *pair) for i, pair in enumerate(zip(a, b))]
+        for at, x, y in entries:
+            if x is not None and y is not None and x < y:
+                raise _Refusal(ValueError, (name,), '%s: %s%s = %d is less than %s%s = %d   [bounds=%s >= %s]'
+                               % (name, large, at, x, small, at, y, large, small))
 
 
 _SIGNATURES: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> (patterns, objects)
@@ -3023,6 +3072,11 @@ def match_types(
     except _Refusal as refusal:
         hint = _order_hint(given, arguments, empty) if refusal.arguments and refusal.kind is not SyntaxError else None
         raise _refused(refusal, who or function, notes, hint) from None
+    if values is not None:
+        try:
+            _check_bounds(function, result.sizes)
+        except _Refusal as refusal:                  # the arguments fit their patterns: no hint about their order
+            raise _refused(refusal, who, notes) from None
     if hit is not None:
         _CACHE.move_to_end(key)
     elif key is not None:

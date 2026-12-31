@@ -905,6 +905,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   and the truncations by `rtol` or `atol` state it. They refuse what they refused, with a `ValueError` as before, worded differently: the message shows the array and its axes.
   `down_svd_tucker_core`, `left_svd_tt_core`, `right_svd_tt_core`, `up_svd_tt_core` and the two `align_augmented` refuse a stack under their own names, where the message
   named a function of the backend.
+- **A signature can say that one size is at least another**: `Spec(value='(nD[0],...,nD[d-1])', bounds='nD >= old_nD')`, on an argument; `match_types` checks it,
+  families entry by entry. The language: `docs/type_patterns.md`, section 7.
 - **A signature can say that a return has one property if an argument has another**: `Spec(properties='orthogonal(tt[0]) if x is orthogonal(tt[d-1])')`
   (`docs/type_patterns.md`, section 7). `reverse` and `segment` of a T3 state so what they do to left- and right-orthogonal form.
 

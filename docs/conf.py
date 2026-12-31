@@ -232,7 +232,7 @@ def _spec(call):
     """'name: space, tags, body' for one Spec(...) call: the language's spelling (name, space and tags if given). What holds of
     an object as a whole stands in a Spec of its own: 'frame=F; properties=orthonormal frame, tied; limitations=squashed'."""
     fields = {keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords}
-    body = ', '.join('%s=%s' % (k, fields[k]) for k in ('shape', 'real', 'len', 'elm_shape', 'value', 'elm_value') if k in fields)
+    body = ', '.join('%s=%s' % (k, fields[k]) for k in ('shape', 'real', 'len', 'elm_shape', 'value', 'elm_value', 'bounds') if k in fields)
     whole = '; '.join('%s=%s' % (k, fields[k]) for k in ('frame', 'point', 'properties', 'limitations') if k in fields)
     return ('%s: ' % fields['name'] if 'name' in fields else '') + whole + ', '.join(
         field for field in (fields.get('space'), fields.get('tags'), body) if field)
