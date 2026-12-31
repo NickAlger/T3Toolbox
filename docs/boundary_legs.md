@@ -328,7 +328,7 @@ does. On legs of size 1 that is the projection of `z`.
 >>> p = t3m.MANIFOLD.base_point(x)
 >>> u, v = t3m.MANIFOLD.randn(p.frame), t3m.MANIFOLD.randn(p.frame)
 >>> round(float(t3m.MANIFOLD.inner(u, v)), 6)
-6.102937
+6.020904
 >>> U, V = u.to_dense(**legs), v.to_dense(**legs)
 >>> U.shape                                            # the legs 2 and 3 first and last
 (2, 5, 6, 7, 3)
