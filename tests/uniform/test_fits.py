@@ -416,14 +416,14 @@ class TestNewtonCG(unittest.TestCase):
 
     def test_start_of_ranks_that_are_not_minimal(self):
         """A bond of rank 2 allows the first and the last Tucker rank to be 2 at most. On the manifold a start of ranks 3 and 4 there is reduced, and the fit finds
-        the target; on the corewise geometry it keeps them. The Tucker cores are stored at a width ``n`` above the stored mode size ``N``: by a stated decision the
-        manifold fit returns the width ``min(n, N)``, and the corewise one ``n``."""
+        the target; on the corewise geometry it keeps them. The Tucker cores are stored at a width ``n`` above the stored mode size ``N``, and both fits return
+        the widths of their start."""
         for name, ranks, options in (('manifold', [2, 2, 2], dict(max_newton=100, gtol_rel=1e-6)), ('corewise', [3, 2, 4], dict(max_newton=1))):
             with self.subTest(name):
                 x, masks, batch, A, y, X = fit_from_far(self.rng, name, 'probe', 12, tucker_ranks=(3, 2, 4), n=8)
                 (found, found_masks), _ = optimizers.newton_cg(GEOMETRIES[name][0], batch, (x, masks), **options)
                 self.assertEqual((list(found_masks.tucker_ranks), list(found_masks.tt_ranks)), (ranks, [1, 2, 2, 1]))
-                self.assertEqual(found.n, min(x.n, x.N) if name == 'manifold' else x.n)
+                self.assertEqual((found.N, found.n, found.r), (x.N, x.n, x.r))
                 if name == 'manifold':
                     assert_close(tensor(cores_of(found, found_masks)), X, rtol=1e-3)
 

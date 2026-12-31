@@ -1885,8 +1885,7 @@ class UniformManifoldGeometryOps(_UniformManifoldMembers):
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
     ]:  # n, r: the widths of self.masks; no more real slots than the point; orthogonal(tt[d-1]); tied if self.groups
         """The manifold retraction of the point ``(frame_data, centers)`` (the tied embedding + grouped SVD when
-        shared); bare pair out, at the padded widths of the point masks held here (a frame is narrower than a point
-        padded past its mode size: ``nD = min(n, N)``)."""
+        shared); bare pair out, at the padded widths of the point, which are the frame's."""
         match_types(UniformManifoldGeometryOps.retract, locals())
         if not self.groups:
             cores, _ = utv_ops.utv_retract(frame_data[:4], centers, var_sc, *frame_data[4:])
@@ -1894,8 +1893,7 @@ class UniformManifoldGeometryOps(_UniformManifoldMembers):
             cores, _ = utv_ops.utv_retract(
                 frame_data[:4], centers, var_sc, *frame_data[4:],
                 shared_data=aux if aux is not None else self.precompute(frame_data, centers))
-        point_tucker_mask, point_tt_mask = self.masks
-        return ut3_operations.ut3_widened(cores, n=point_tucker_mask.shape[-1], r=point_tt_mask.shape[-1])
+        return cores
 
     def point_norm_sq(
             self,

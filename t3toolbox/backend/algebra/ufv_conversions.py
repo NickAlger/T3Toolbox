@@ -97,7 +97,7 @@ def ut3_orthogonal_representations(
         Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',    real='(mnU[i], N[i])')],
         Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(r, nD, r)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ],
-]:  # frame, frame_masks, centers; at the padding nD = min(n, N), or n if already_left_orthogonal, nU = min(nD, r r) (a frame may be padded wider);
+]:  # frame, frame_masks, centers; at the widths of the cores, nD = nU = n;
     #   each mask has its real slots first, but mrL[0] = mr[0], mrR[d] = mr[d]
     '''The orthonormal frame of a uniform Tucker tensor train, the frame's masks, and the point's centers at it:
     ``((D, U, L, R), frame_masks, (Vc, Hc))``.

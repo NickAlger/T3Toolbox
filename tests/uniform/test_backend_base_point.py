@@ -108,12 +108,12 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
                             self.assertEqual(np.flatnonzero(mask[(i,) + c]).tolist(), list(range(k)))
 
     def test_widths(self):
-        """``nD = min(n, N)``, ``nU = min(nD, r r)``, and the bonds keep the width r."""
+        """The frame is stored at the widths of the point: ``nD = nU = n`` and ``rL = rR = r``, also where a mode or a pair of bonds has fewer
+        slots than ``n``."""
         for name, x, masks in generic_t3s(self.rng):
             with self.subTest(name):
                 p, _ = as_point(ut3_orthogonal_representations(x.supercores, x.shape, masks.data), x.shape)
-                nD = min(x.n, x.N)
-                self.assertEqual((p.frame.nD, p.frame.nU, p.frame.rL, p.frame.rR), (nD, min(nD, x.r ** 2), x.r, x.r))
+                self.assertEqual((p.frame.N, p.frame.nD, p.frame.nU, p.frame.rL, p.frame.rR), (x.N, x.n, x.n, x.r, x.r))
 
     def test_cores_without_the_rank_of_their_size(self):
         """At a point of lower rank than its cores the frame is as good and has the same ranks: they are read from the masks, not from the numbers."""

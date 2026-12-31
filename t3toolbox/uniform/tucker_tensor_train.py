@@ -959,19 +959,19 @@ def down_orthogonalize_tucker_cores(
 ) -> Tuple[
     Annotated[
         UT3Supercores,
-        Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
-        Spec(name='tt_supercore',     shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])'),
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mm[i], mr[i+1])'),
         Spec(name='shape',            value='(N[0],...,N[d-1])')
     ],
     Annotated[
         UT3Masks,
         Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
         Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')
     ],
-]:  # m[i] = min(N[i], n[i])
+]:  # at the widths of x; the new Tucker ranks are m[i] = min(N[i], n[i])
     """The same tensor with orthonormal rows in every Tucker core: what is left of each is contracted into the TT core above it. A Tucker rank above its mode
-    size drops to it. Use the masks returned.
+    size drops to it; the widths stay. Use the masks returned.
     """
     match_types(down_orthogonalize_tucker_cores, locals())
     return _orthogonalized(ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores, x, masks)
@@ -983,19 +983,19 @@ def up_orthogonalize_tt_cores(
 ) -> Tuple[
     Annotated[
         UT3Supercores,
-        Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
-        Spec(name='tt_supercore',     shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])'),
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mm[i], mr[i+1])'),
         Spec(name='shape',            value='(N[0],...,N[d-1])')
     ],
     Annotated[
         UT3Masks,
         Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
         Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')
     ],
-]:  # m[i] = min(n[i], r[i] r[i+1])
+]:  # at the widths of x; the new Tucker ranks are m[i] = min(n[i], r[i] r[i+1])
     """The same tensor with every TT core orthonormal as a map from its Tucker edge to its two bonds: what is left of each is contracted into the Tucker core
-    below it. A Tucker rank above the product of the two TT ranks beside it drops to that. Use the masks returned.
+    below it. A Tucker rank above the product of the two TT ranks beside it drops to that; the widths stay. Use the masks returned.
     """
     match_types(up_orthogonalize_tt_cores, locals())
     return _orthogonalized(ut3_orthogonalization.ut3_up_orthogonalize_tt_cores, x, masks)

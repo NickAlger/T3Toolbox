@@ -254,7 +254,7 @@ def t3_orthogonal_representations(
             down_tucker_cores, tt_cores = uniform_orth.down_orthogonalize_tucker_supercores(
                 x[0], x[1],
                 row_mask=prefix_mask(shape_col, N_u), col_mask=tkm_u,
-                out_mask=prefix_mask(down_r, min(tkm_u.shape[-1], N_u)))
+                out_mask=prefix_mask(down_r, tkm_u.shape[-1]))
             down_masks = prefix_mask(down_r, down_tucker_cores.shape[-2])
             left_tt_cores = orth.tt_left_orthogonalize(
                 tt_cores, pad_masks=uniform_orth._tt_left_sweep_pad_masks(bond_masks, down_masks, left_r))
@@ -287,7 +287,7 @@ def t3_orthogonal_representations(
         tucker_coordinates, up_tt_cores = uniform_orth.up_orthogonalize_tt_supercores(
             down_tucker_cores, tt_coordinates,
             row_mask=kron_ab.reshape(kron_ab.shape[:-2] + (-1,)), col_mask=down_masks,
-            out_mask=prefix_mask(up_r, min(r_now * r_now, down_tucker_cores.shape[-2])))
+            out_mask=prefix_mask(up_r, down_tucker_cores.shape[-2]))
 
     # The end step of each sweep: L[d-1] from the last center, R[0] from the first (the sweeps left them as the
     # centers themselves). The right one runs as a left step on the reversed core.

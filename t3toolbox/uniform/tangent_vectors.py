@@ -1072,7 +1072,7 @@ def orthogonal_representations(
 ) -> Tuple[
     Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
     Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
-]:  # at the widths nD = min(n, N), or n if already_left_orthogonal, nU = min(nD, r r), rL = rR = r of x
+]:  # at the widths of x: nD = nU = n, rL = rR = r
     """The point ``x`` with an orthonormal frame at it, and the masks of the frame.
 
     The masks returned read everything at the point: its centers, and the tangent vectors and covectors there. They are another object than the masks

@@ -100,20 +100,11 @@ class TestUfvCoordinateMasksOverStack(unittest.TestCase):
 
 class TestUfvFrameWidths(unittest.TestCase):
     def test_definition(self):
-        """The widths hold the frame of any point padded to N, n, r. Its cores B, (n, N), and G, (r, n, r), are random, so they need all of it:
-
-        - down: the rank of the Tucker core B;
-        - up: the rank of what stands in the slot of B, the core G with B under it as a matrix from its bonds to the mode;
-        - left and right: the rank of that core as a matrix from one bond to the mode and the other bond."""
-        rng = np.random.default_rng(2)
+        """The frame of a point padded to N, n, r is stored at the point's widths, whichever of N, n and r r is least."""
         for name, N, n, r in [('n is least', 8, 5, 3), ('N is least', 4, 6, 3), ('r r is least, then n', 9, 7, 2), ('r r is least, then N', 7, 9, 2),
                               ('bonds of one slot', 5, 3, 1)]:
             with self.subTest(name):
-                B, G = rng.standard_normal((n, N)), rng.standard_normal((r, n, r))
-                GB = np.einsum('anb,nN->aNb', G, B)
-                rank = np.linalg.matrix_rank
-                expected = rank(B), rank(GB.swapaxes(1, 2).reshape(r * r, N)), rank(GB.reshape(-1, r)), rank(GB.reshape(r, -1))
-                self.assertEqual(tuple(ufv_frame_widths(N, n, r)), tuple(int(k) for k in expected))
+                self.assertEqual(tuple(ufv_frame_widths(N, n, r)), (n, n, r, r))
 
 
 class TestUfvMakeFrameMasks(unittest.TestCase):

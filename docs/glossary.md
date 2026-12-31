@@ -142,7 +142,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   `rL`, `rR` the left and right stores' bonds. `nD` and `nU` swapped meaning in 2026.5.0.
   Two limitations of the uniform layer: an object has at least one mode, and a stored width of 0 is allowed but not promised (some
   functions work at it, others refuse it). For results that are promised, store rank 0 at a width of 1 or more with no real slot.
-  No function takes them from the ranks: `x.widened(n=, r=)` and `x.narrowed(n=, r=)` change them, and the tensor stays.
+  A width is part of an object's type, as a shape is of an array: a function gives back the widths it was given, whatever the numbers and the
+  ranks, and objects that are joined or stacked are stored at one set of widths. `x.widened(n=, r=)` and `x.narrowed(n=, r=)` change them, and
+  the tensor stays.
   [The layout](uniform_supercore_layout.md#the-layout)
 - **prefix mask** (`common.prefix_mask`; also: canonical form). A mask whose real slots are `[0, rank)`. `ut3svd` and
   SVD-based orthogonalization produce it; it is an output property, never an input assumption.

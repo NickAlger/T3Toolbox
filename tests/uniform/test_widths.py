@@ -278,7 +278,6 @@ class TestAStoredWidthOfZero(unittest.TestCase):
         for step, call, sizes in [('tt_squash_tails', ut3.squash_tails, dict(r=0, tt_ranks=0)),
                                   ('tt_squash_tails', ut3.norm, dict(r=0, tt_ranks=0)),
                                   ('tt_left_orthogonalize', ut3.norm, dict(n=0, tucker_ranks=0)),
-                                  ('tt_left_orthogonalize', ut3.norm, dict(shape=(0, 0, 0), N=0)),
                                   ('ut3svd', ut3.t3svd, dict(n=0, tucker_ranks=0)),
                                   ('ut3svd', lambda x, masks: ut3.rank_adjustment_sweep(x, masks, sharing='aaa'),
                                    dict(shape=(4, 4, 4), n=0, tucker_ranks=0)),
@@ -316,6 +315,7 @@ class TestResize(unittest.TestCase):
             ('from rank 0 and to it', (o, o_masks), ((2, 3, 0), (1, 2, 3, 0))),
             ('one for all elements',  (z, z_masks), ((4, 2, 1), (3, 2, 5, 1))),
             ('one for each element',  (z, z_masks), (self.rng.integers(0, 5, (3, 2, 3)), self.rng.integers(0, 6, (4, 2, 3)))),
+            ('the same at all edges', (z, z_masks), ((2, 2, 2), (3, 3, 3, 3))),
             ('one mode',              (w, w_masks), ((2,), (4, 1))),
         ]:
             with self.subTest(name):

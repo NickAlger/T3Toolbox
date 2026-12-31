@@ -64,7 +64,7 @@ def augmented_base_point(
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
         seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
 
-        tucker_block:  Optional[int] = None,  # the width of the new block of every down and up slot; None: min(x.n, N)
+        tucker_block:  Optional[int] = None,  # the width of the new block of every down and up slot; None: x.n
         tt_block:      Optional[int] = None,  # that of every left and right slot;                    None: x.r
 ) -> Tuple[
     Annotated[

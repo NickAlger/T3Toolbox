@@ -229,9 +229,7 @@ def ut3_rank_adjustment_sweep(
     # n_i > N_i, which the TT steps cannot see. Traced ranks cannot be compared: the step is then taken wherever the width allows it, and
     # where it is not needed it changes the cores and not the tensor
     if (cores[0].shape[-2] > min(shape)) if is_traced(masks) else np.any(np.moveaxis(masks[0].sum(axis=-1), 0, -1) > np.asarray(shape)):
-        n, r = cores[0].shape[-2], cores[1].shape[-1]
         cores, masks = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(cores, shape, masks)
-        cores, masks = ut3_operations.ut3_widened(cores, n, r), ut3_masking.ut3_widened_masks(masks, n, r)
     if direction == 'right_to_left':
         def reverse(cores, masks):
             return ut3_operations.ut3_reverse(cores), ut3_masking.ut3_reverse_masks(masks)
@@ -552,7 +550,7 @@ def _ut3svd_supercores(
             frame_supercore, tt_supercore = ut3_orthogonalization.down_orthogonalize_tucker_supercores(
                 frame_supercore, tt_supercore,
                 row_mask=prefix_mask(shape_col, N), col_mask=tkm_c,
-                out_mask=prefix_mask(n0_c, min(n, N)))
+                out_mask=prefix_mask(n0_c, n))
             n0_masks = prefix_mask(n0_c, tt_supercore.shape[-2])
             tt_supercore = orth.tt_right_orthogonalize(
                 tt_supercore,
@@ -773,7 +771,7 @@ def _ut3svd_shared_supercores(
             frame_supercore, tt_supercore = ut3_orthogonalization.down_orthogonalize_tucker_supercores(
                 frame_supercore, tt_supercore,
                 row_mask=prefix_mask(ph['shape_col'], N), col_mask=tkm_c,
-                out_mask=prefix_mask(ph['n0'], min(n, N)))
+                out_mask=prefix_mask(ph['n0'], n))
             n0m_now = prefix_mask(ph['n0'], tt_supercore.shape[-2])
             tt_supercore = orth.tt_right_orthogonalize(
                 tt_supercore,

@@ -63,6 +63,12 @@ All notable changes to T3Toolbox are documented here. The format follows
     uniform layer `ut3.tangent_to_ut3_fixed_environment`, `ut3.pushforward_fixed_environment`; in the backend `t3_fixed_environment`, `ut3_fixed_environment` and `ut3_fixed_environment_masks`, which take the two-block chain.
   - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths; only the masks say what the ranks are. So do the
     functions built on them: the frame of `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, the start of a uniform fit.
+  - **So do the orthogonalizations and the frame of a point.** `ut3.down_orthogonalize_tucker_cores`, `ut3.up_orthogonalize_tt_cores`, `ut3.orthogonal_representations` and
+    `ut3.MANIFOLD.base_point` gave back the Tucker width `min(n, N)`, and the frame the up width `min(n, N, r r)`. They give back the widths of their input, with the slots past the new
+    ranks not real. So a frame is stored at its point's widths, `nD = nU = n` and `rL = rR = r` (`ufv_frame_widths`); a manifold fit returns arrays of the widths of its start; the old
+    block of `ut3.augmented_base_point` is `x.n` wide, and so is its new block unless `tucker_block=` says otherwise; and `ut3.norm` of a T3 whose modes have size 0 is 0, where it raised.
+    The rule of the uniform layer: the widths a function returns are set by the widths it is given and by its arguments, and not by the numbers or the ranks. Only functions
+    whose purpose it is change a width: `widened`, `narrowed`, the constructors and the converters.
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an
     increase that does not fit raises; it was as wide as the largest increase. An alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths, and a
     uniform `augmented_start` those of `x_old`.

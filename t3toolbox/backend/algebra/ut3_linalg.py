@@ -310,14 +310,14 @@ def _ut3_left_orthogonalized(
         ],
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, m, r)')],
-]:  # m = min(n, N); down-orthogonal Tucker cores, on the whole width N, then left-orthogonal TT cores
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
+]:  # down-orthogonal Tucker cores, on the whole width N, then left-orthogonal TT cores
     """The two-step chain the norm fast path assumes: down-orthogonalize the Tucker supercores, then
     left-orthogonalize the TT supercores, on every slot. Order matters, and neither step alone suffices.
 
     A masked chain has zero rows and columns, so its blocks are rank deficient. That does not matter to a value: a block is the product of its
-    two factors whatever basis the SVD completes the first one with. So too where that basis has rows past a mode size (always if ``m > N[i]``):
+    two factors whatever basis the SVD completes the first one with. So too where that basis has rows past a mode size (always if ``n > N[i]``):
     the TT core is zero there, and the norm of the chain is still that of its last core."""
     tk, tt = ut3_orthogonalization.down_orthogonalize_tucker_supercores(*_supercores_read(cores, shape))
     return tk, tt_orthogonalization.tt_left_orthogonalize(tt)

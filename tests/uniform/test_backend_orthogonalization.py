@@ -77,15 +77,17 @@ class TestDownOrthogonalizeTuckerSupercores(unittest.TestCase):
         self.rng = np.random.default_rng(0)
 
     def test_without_masks(self):
-        """Every slot is real, and there are ``min(n, N)`` rows. The two bonds of a core may have different widths."""
+        """Every slot is real. The widths stay: the first ``min(n, N)`` rows are orthonormal and the others zero. The two bonds of a core may have
+        different widths."""
         for n, N in [(3, 5), (5, 3)]:
             with self.subTest(n=n, N=N):
                 B, G = self.rng.standard_normal((2, 4, 3, n, N)), self.rng.standard_normal((2, 4, 3, 3, n, 2))
                 new_B, new_G = orth.down_orthogonalize_tucker_supercores(B, G)
-                self.assertEqual(new_B.shape, (2, 4, 3, 3, N))
+                self.assertEqual((new_B.shape, new_G.shape), (B.shape, G.shape))
                 assert_close(np.einsum('...ajb,...jo->...aob', new_G, new_B), np.einsum('...ajb,...jo->...aob', G, B))
                 for index in np.ndindex(2, 4, 3):
-                    assert_orthonormal(new_B[index], 0)
+                    assert_orthonormal(new_B[index][:min(n, N)], 0)
+                self.assertFalse(np.any(new_B[..., min(n, N):, :]))
 
     def test_with_masks(self):
         """With masks, and junk in the padding: the same tensor and orthonormal rows on the real slots, where a core has lower rank as well. ``out_mask``
@@ -93,7 +95,7 @@ class TestDownOrthogonalizeTuckerSupercores(unittest.TestCase):
         for name, cores, shape, masks in inputs(self.rng):
             n, N = cores[0].shape[-2:]
             in_mode = (np.arange(N) < np.array(shape)[:, None]).reshape((len(shape),) + (1,) * (masks[0].ndim - 2) + (N,))   # one for all elements
-            out_mask = np.arange(min(n, N)) < np.minimum(masks[0].sum(axis=-1), in_mode.sum(axis=-1))[..., None]
+            out_mask = np.arange(n) < np.minimum(masks[0].sum(axis=-1), in_mode.sum(axis=-1))[..., None]
             with self.subTest(name):
                 new = orth.down_orthogonalize_tucker_supercores(*cores, row_mask=in_mode, col_mask=masks[0], out_mask=out_mask)
                 assert_same_tensor(new, (out_mask, masks[1]), cores, shape, masks)
@@ -138,15 +140,17 @@ class TestUpOrthogonalizeTTSupercores(unittest.TestCase):
         self.rng = np.random.default_rng(1)
 
     def test_without_masks(self):
-        """Every slot is real, and there are ``min(rL rR, n)`` slices. The two bonds of a core may have different widths."""
+        """Every slot is real. The widths stay: the first ``min(rL rR, n)`` slices are orthonormal and the others zero. The two bonds of a core may
+        have different widths."""
         for n, m in [(4, 4), (7, 6)]:
             with self.subTest(n=n):
                 B, G = self.rng.standard_normal((2, 4, 3, n, 5)), self.rng.standard_normal((2, 4, 3, 3, n, 2))
                 new_B, new_G = orth.up_orthogonalize_tt_supercores(B, G)
-                self.assertEqual(new_G.shape, (2, 4, 3, 3, m, 2))
+                self.assertEqual((new_B.shape, new_G.shape), (B.shape, G.shape))
                 assert_close(np.einsum('...ajb,...jo->...aob', new_G, new_B), np.einsum('...ajb,...jo->...aob', G, B))
                 for index in np.ndindex(2, 4, 3):
-                    assert_orthonormal(new_G[index], 1)
+                    assert_orthonormal(new_G[index][:, :m], 1)
+                self.assertFalse(np.any(new_G[..., m:, :]))
 
     def test_with_masks(self):
         """With masks, and junk in the padding: the same tensor and orthonormal slices on the real slots, where a core has lower rank as well. ``out_mask``
@@ -154,7 +158,7 @@ class TestUpOrthogonalizeTTSupercores(unittest.TestCase):
         for name, cores, shape, masks in inputs(self.rng):
             pairs = masks[1][:-1][..., :, None] & masks[1][1:][..., None, :]                                    # (d,) + C + (r, r)
             pairs = pairs.reshape(pairs.shape[:-2] + (-1,))
-            out_mask = np.arange(min(pairs.shape[-1], masks[0].shape[-1])) < np.minimum(masks[0].sum(axis=-1), pairs.sum(axis=-1))[..., None]
+            out_mask = np.arange(masks[0].shape[-1]) < np.minimum(masks[0].sum(axis=-1), pairs.sum(axis=-1))[..., None]
             with self.subTest(name):
                 new = orth.up_orthogonalize_tt_supercores(*cores, row_mask=pairs, col_mask=masks[0], out_mask=out_mask)
                 assert_same_tensor(new, (out_mask, masks[1]), cores, shape, masks)

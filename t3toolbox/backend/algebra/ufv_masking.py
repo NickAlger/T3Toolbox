@@ -108,23 +108,23 @@ def ufv_frame_widths(
         n:  int,   # its padded Tucker width
         r:  int,   # its padded TT width
 ) -> Tuple[
-    int,   # WD = min(n, N)
-    int,   # WU = min(n, N, r*r)
+    int,   # WD = n
+    int,   # WU = n
     int,   # WL = r
     int,   # WR = r
 ]:
     """The padded widths ``(nD, nU, rL, rR)`` of the frame ``ut3_orthogonal_representations`` gives a point padded to
-    ``(N, n, r)``.
+    ``(N, n, r)``: those of the point, whatever ``N`` is.
 
     Examples
     --------
     >>> import t3toolbox.backend.algebra.ufv_masking as ufv_masking
     >>> ufv_masking.ufv_frame_widths(8, 5, 3)
     (5, 5, 3, 3)
-    >>> ufv_masking.ufv_frame_widths(4, 6, 2)      # the Tucker width capped by N, the up width by r*r
-    (4, 4, 2, 2)
+    >>> ufv_masking.ufv_frame_widths(4, 6, 2)      # a mode narrower than the Tucker width does not narrow the frame
+    (6, 6, 2, 2)
     """
-    return min(n, N), min(n, N, r * r), r, r
+    return n, n, r, r
 
 
 def ufv_make_frame_masks(

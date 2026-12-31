@@ -62,6 +62,8 @@ def augmentations(rng):
     yield ('two stack axes, one set of ranks', *random_t3(rng, SHAPE, (2, 3), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1])), (3, 2, 3), (1, 3, 3, 1))
     yield ('TT ranks for each element, Tucker ranks for all', *random_t3(rng, (4, 5, 6, 4), (2,), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 2, 1])),
            (3, 3, 3, 3), np.array([[1, 1], [3, 3], [3, 4], [3, 3], [1, 1]]))
+    yield ('the same Tucker rank at every mode', *random_t3(rng, SHAPE, (2,), tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1])), (3, 3, 3), (1, 3, 3, 1))
+    yield ('one mode, with a stack', *random_t3(rng, (5,), (2,), tucker_ranks=1, legs=(1, 1)), (1,), (1, 1))
     yield ('ranks of x not minimal', *random_t3(rng, SHAPE, n=6, tucker_ranks=np.array([5, 3, 3]), tt_ranks=np.array([1, 4, 3, 1])), (4, 4, 4), (1, 4, 4, 1))
     x, masks = random_t3(rng, SHAPE, **STACKED, junk=0.0)
     yield ('cores of zeros', ut3.UT3Supercores(*(0.0 * A for A in x.supercores), SHAPE), masks, *LARGER)
@@ -101,9 +103,9 @@ class TestAugmentedBasePoint(unittest.TestCase):
                     assert_close(B, padded(A, B.shape))
 
     def test_widths(self):
-        """The old blocks are ``min(n, N)`` and ``r`` wide, the new ones as wide or as given, whatever the ranks, and the mode axis keeps its width. The zero
-        tensor has no old Tucker block."""
-        for n, N, old in [(4, 7, 4), (8, 6, 6)]:
+        """The old blocks are ``n`` and ``r`` wide, the widths of the point, also where a mode is narrower than ``n``; the new ones as wide or as given,
+        whatever the ranks; and the mode axis keeps its width. The zero tensor has no old Tucker block."""
+        for n, N, old in [(4, 7, 4), (8, 6, 8)]:
             x, masks = random_t3(self.rng, SHAPE, n=n, N=N, r=5, tucker_ranks=2, tt_ranks=np.array([1, 2, 2, 1]))
             zero, zero_masks = random_t3(self.rng, SHAPE, n=n, N=N, r=5, tucker_ranks=0, tt_ranks=np.array([1, 0, 0, 1]))
             for y, y_masks, Na in ((x, masks, old), (zero, zero_masks, 0)):
