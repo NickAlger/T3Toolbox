@@ -135,22 +135,40 @@ ValueError
 
 ## Cutting a tangent
 
-A tangent vector is a sum over the site of its varied core ([frame and coordinates](frame_variations.md)). Cut at a bond, the
-terms fall into two groups. With the Tucker cores left out:
+A tangent vector is a sum over the site of its varied core ([frame and coordinates](frame_variations.md)). With left cores `L`,
+right cores `R`, the varied core `H`, closing vectors `a` and `b`, and the Tucker cores left out, at four sites:
 
-    the varied core is in piece 1:      a ->L0->H1<-  |  <-R2<-R3<- b        the cut bond is in the right basis
-    (and the term with H0)
+    v  =  a H R R R b  +  a L H R R b  +  a L L H R b  +  a L L L H b
 
-    the varied core is in piece 2:      a ->L0->L1->  |  ->L2->H3<- b        the cut bond is in the left basis
-    (and the term with H2)
+Cut in the middle, every term is a piece on the left joined to a piece on the right:
 
-So **a tangent is not the product of its pieces**. It is
+    v  =  (aHR)(RRb)  +  (aLH)(RRb)  +  (aLL)(HRb)  +  (aLL)(LHb)
 
-    v  =  v1 R2  +  L1 v2
+       =  (aHR + aLH)(RRb)  +  (aLL)(HRb + LHb)
 
-where `v1`, `v2` are the tensors of the two pieces, `L1` is the chain of left cores of piece 1, and `R2` the chain of right cores of
-piece 2, each contracted over the cut bond in its own basis. A piece carries all three of its chains (left, right and
-varied), so nothing is lost in a cut:
+       =        v1 R2       +        L1 v2
+
+Here `v1`, `v2` are the tangents of the two pieces, `L1` is the chain of left cores of piece 1, and `R2` the chain of right cores of
+piece 2. So **a tangent is not the product of its pieces**. A piece carries all three of its chains (left, right and varied), so
+nothing is lost in a cut.
+
+**This is the product rule, with `H` as the derivative.** Mark every `H` with `ε`, multiply the two pieces, and keep the coefficient of `ε`:
+
+    (aLL + ε (aHR + aLH)) (RRb + ε (HRb + LHb))   =   (aLL)(RRb)  +  ε (v1 R2 + L1 v2)  +  ε² (aHR + aLH)(HRb + LHb)
+
+The terms kept are those with exactly one `H`. At a frame they are also the only ones that fit. Every edge has an arrow, towards the
+varied core. So a piece on the left ends in the right basis if it holds `H`, and in the left basis if it does not; a piece on the
+right is the other way round:
+
+| The term | The left piece ends in | The right piece begins in | At the cut |
+|---|---|---|---|
+| one `H`, in piece 1: `(aHR)(RRb)`, `(aLH)(RRb)` | the right basis | the right basis | fits |
+| one `H`, in piece 2: `(aLL)(HRb)`, `(aLL)(LHb)` | the left basis | the left basis | fits |
+| no `H`: `(aLL)(RRb)` | the left basis | the right basis | does not fit: `->` meets `<-` |
+| two `H`: `(aHR)(HRb)` and three more | the right basis | the left basis | does not fit: `<-` meets `->` |
+
+Nothing is dropped for being small: the other five products cannot be formed. The rule on dense tensors, at a cut whose two bases
+have different sizes:
 
 ```python
 >>> MANIFOLD, T3 = t3t.MANIFOLD, t3t.TuckerTensorTrain
@@ -207,6 +225,12 @@ The sum over the site of the varied core can be written as one chain, with one f
 
 This is [`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3). On a bond, the first block says that the varied core is still to come,
 and the second that it has passed. The first is in the left basis and the second in the right one, so the ranks grow to `rL + rR`.
+
+It is the product rule again, written with matrices. A number `p + ε q` with `ε² = 0` multiplies as the matrix `[[p, q], [0, p]]`:
+the top right entry of a product is the derivative of the product. The core `[[L, H], [0, R]]` is that matrix, with the two forms
+of one piece on its diagonal: `L` where the varied core is still to come, and `R` where it has passed. In the cores, where there is
+no gauge, both are the core itself: [`pushforward`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward) is the chain
+with `[[G, dG], [0, G]]`.
 
 **This chain is the product of its pieces**, as the tangent was not. The product of the cores of piece `k` is `P_k`:
 
