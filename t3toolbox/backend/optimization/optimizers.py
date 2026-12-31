@@ -67,9 +67,9 @@ _NEWTON_HESSIAN_MODES = bfit._HESSIAN_MODES + ('switch',)       # newton_cg's: '
 # --------------------------------------------------------------------------------------------------
 # Optimizers
 # --------------------------------------------------------------------------------------------------
-_NO_STACK = {'C=()': "The optimizers take a point with no stack, a limitation of this implementation: their stopping tests and line searches "
-                     'need one objective value, and a stack has one for each element. Fit the elements separately '
-                     '(backend.algebra.stacking.unstack), or drive your own loop from local_model, which takes a stack.'}
+_NO_STACK = {'x0': "The optimizers take a point with no stack, a limitation of this implementation: their stopping tests and line searches "
+                   'need one objective value, and a stack has one for each element. Fit the elements separately '
+                   '(backend.algebra.stacking.unstack), or drive your own loop from local_model, which takes a stack.'}
 
 
 def _array_leaves(

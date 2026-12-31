@@ -2010,8 +2010,8 @@ def _augmented_misfit_gradient(
     return project
 
 
-_ALIGNED_ONE_AT_A_TIME = {'C=()': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own number of passes. '
-                                  'Start the elements one at a time.'}
+_ALIGNED_ONE_AT_A_TIME = {'x_old': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own number of passes. '
+                                   'Start the elements one at a time.'}
 
 
 def augmented_start(

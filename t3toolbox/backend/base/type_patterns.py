@@ -1859,8 +1859,7 @@ def _fields_of(value, obj: _Object, path: str, argument: str):
 ###############################################################################
 
 class _Refusal(Exception):
-    """An argument does not fit. Raised inside; ``match_types`` raises it as ``kind`` with the caller's name. ``arguments``: whose
-    notes it carries, the arguments it is about and the equations it comes from, ``'C=()'``."""
+    """An argument does not fit. Raised inside; ``match_types`` raises it as ``kind`` with the caller's name."""
     def __init__(self, kind, arguments: typ.Tuple, text: str):
         super().__init__(text)
         self.kind, self.arguments, self.text = kind, arguments, text
@@ -1892,7 +1891,7 @@ _COUNTS = _Source(None, 'the counts of the arguments', '', '')
 def _refused(
         refusal:  _Refusal,
         who:      str,                                  # the name the message starts with
-        notes:    typ.Optional[typ.Mapping[str, str]],  # argument, or equation 'C=()' -> a sentence for its refusals
+        notes:    typ.Optional[typ.Mapping[str, str]],  # argument -> a sentence for its refusals
         hint:     typ.Optional[str] = None,             # a last line, on the order of the arguments
 ) -> Exception:                                         # the exception match_types raises
     """A refusal as the exception a user sees: the caller's name, the text, the notes of its arguments, the hint."""
@@ -2252,20 +2251,6 @@ def _blame(rows: typ.List, kinds: typ.Dict[str, str]) -> _Refusal:
                     'number of axes' % ', '.join(JET_BLOCKS))
 
 
-def _equations_at_fault(rows: typ.List, empty: typ.Mapping[str, _Source]) -> typ.Tuple[str, ...]:
-    """The system is inconsistent: the equations, ``'C=()'``, without which its first row that does not fit would."""
-    def fits(some):
-        try:
-            _solution(some)
-            return True
-        except ValueError:
-            return False
-
-    rows = next(rows[:k] for k in range(1, len(rows) + 1) if not fits(rows[:k]))
-    return tuple('%s=()' % name for name, source in empty.items()          # too few axes (< 0) is no stack's doing
-                 if rows[-1][1] >= 0 and fits([row for row in rows if row[2] is not source]))
-
-
 def _unsplit_blocks(occurrences, solved: typ.Dict[str, typ.Optional[int]]) -> typ.Optional[typ.List[typ.Tuple[str, ...]]]:
     """The runs of adjacent groups whose split is not determined, if each such group is always in the same run (all
     marked ~ or none): the blocks to carry whole. None if they are not such runs. A group known to be empty does not end a run."""
@@ -2331,9 +2316,7 @@ def _numbers_of_axes(occurrences, counts, static, kinds, beyond_d, empty) -> typ
             rows = [({block_of.get(name, name): c for name, c in row[0].items()},) + row[1:] for row in rows]
             solved = _solution(rows)
     except ValueError:
-        refusal = _blame(rows, kinds)
-        refusal.arguments += _equations_at_fault(rows, empty)
-        raise refusal from None
+        raise _blame(rows, kinds) from None
     for name, block in list(block_of.items()):       # a block of no axes: each of its groups is (), and determined
         if solved[block] == 0:
             solved[name] = 0
@@ -2912,7 +2895,7 @@ def match_types(
         /,
         *,
         given:        typ.Optional[typ.Mapping[str, typ.Any]] = None,       # name -> a value known beforehand
-        notes:        typ.Optional[typ.Mapping[str, str]] = None,           # argument, or equation 'C=()' -> a sentence for its refusals
+        notes:        typ.Optional[typ.Mapping[str, str]] = None,           # argument -> a sentence for its refusals
         who:          typ.Optional[str] = None,                             # a name for messages, if not function's
         first:        typ.Sequence[str] = (),                               # arguments read before the others
         **arguments:  typ.Tuple[typ.Any, typ.Union[str, TypePattern]],      # name=(value, pattern)
@@ -2939,8 +2922,7 @@ def match_types(
       the tag ``left_open`` or ``right_open``: the end is open if and only if the value is ``'open'``. A bracketed leg,
       ``[(r[0],)]``, is present at an open end.
     - ``who``: the name that messages start with, where a function speaks for its caller. ``None``: its own name.
-    - ``notes``: a sentence to add to the refusals of one argument, for a way out that only the caller knows. Under an equation of the
-      signature, ``notes={'C=()': ...}``, it is added only to a refusal that comes from the equation: without it, the arrays would fit.
+    - ``notes``: a sentence to add to the refusals of one argument, for a way out that only the caller knows.
     - ``first``: the names of arguments to read before the others (the rest in their order). Where arguments
       contradict each other in their numbers of axes, the refusal names the one read later, so a reference that others
       are checked against (a sample, before the data on it) is named here.

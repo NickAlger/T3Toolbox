@@ -58,7 +58,7 @@ __all__ = [
 #####################################################################
 #########    The frontend's checks of a sampling call    ############
 #####################################################################
-_NO_TOLERANCE_ON_A_STACK = {'C=()': linalg._NO_TOLERANCE_ON_A_STACK}      # the way out, where rtol or atol meets a stack
+_NO_TOLERANCE_ON_A_STACK = {'self': linalg._NO_TOLERANCE_ON_A_STACK}      # the way out, where rtol or atol meets a stack
 
 
 # Each sampling method parses its arguments under its own name; the form of a direction is guarded here.
@@ -5540,7 +5540,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(Xs.continuation_ranks(tau=1.0, max_grow=1, sharing=(0, 0, 1)))
         ((3, 3, 2), (1, 2, 2, 1))
         '''
-        match_types(TuckerTensorTrain.continuation_ranks, locals(), notes={'C=()': 'The elements of a stack could continue to different ranks. '
+        match_types(TuckerTensorTrain.continuation_ranks, locals(), notes={'self': 'The elements of a stack could continue to different ranks. '
                                                                                    'Unstack first, and take them one at a time.'})
         sharing = None if sharing is None else tuple(sharing)
         safety.check_numerical_properties(TuckerTensorTrain.continuation_ranks, locals())
@@ -5722,7 +5722,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(rel_err <= math.sqrt(2 * 3 - 1) * 1e-3))
         True
         '''
-        match_types(TuckerTensorTrain.t3svd_dense, locals(), notes=_NO_TOLERANCE_ON_A_STACK)
+        match_types(TuckerTensorTrain.t3svd_dense, locals(), notes={'stack_shape': _NO_TOLERANCE_ON_A_STACK['self']})
 
         result = ragged_t3svd.dense_t3svd(
             T,
