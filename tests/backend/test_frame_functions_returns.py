@@ -79,7 +79,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
         for frame, _ in self._points(stacks=((),)):
             self._check(fvo.fv_zero_point_frame, bvf.T3Frame(*fvo.fv_zero_point_frame(frame)))
             data = uniform_frame(frame, N=8, nD=6, nU=6, rL=7, rR=8)
-            self._check(ufvo.ufv_zero_point_frame, ubv._frame_of((*ufvo.ufv_zero_point_frame(data[:4], *data[4:]), *data[4:])))
+            self._check(ufvo.ufv_zero_point_frame, ubv._frame_of((*ufvo.ufv_zero_point_frame(data[4], data[0].shape[-1], data[5]), *data[4:])))
 
     def test_the_point_as_coordinates_is_gauged(self):
         self.assertEqual([['gauged']] * 2, [_stated(f) for f in (fvo.fv_point_coordinates, ufvo.ufv_point_coordinates)])

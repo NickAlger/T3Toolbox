@@ -4,7 +4,7 @@
 """The backend's random coordinates at a uniform frame, and the fixed frame at the zero tensor.
 
 - ``ufv_coordinates_randn`` draws independent standard normal numbers for ``(V, H)``. It takes no masks: every slot is real to it.
-- ``ufv_zero_point_frame`` makes an orthonormal frame with the ranks of a template. At the zero tensor every orthonormal frame of those ranks is a frame
+- ``ufv_zero_point_frame`` makes an orthonormal frame with the ranks of its masks. At the zero tensor every orthonormal frame of those ranks is a frame
   of the point, and the function fixes the choice: one frame for given ranks and mode sizes. Its down cores come from a fixed random stream for each
   mode, or each group of tied modes, so that their spaces are uniformly distributed over the seeds.
 """
@@ -77,7 +77,7 @@ def template(rng, shape=(5, 6, 5), down=(2, 3, 2), up=(2, 3, 1), left=(2, 3, 2, 
 
 def zero_point_blocks(frame, masks, *args, **kwargs):
     """The function's frame, as the cores ``D, U, L, R`` without their padding."""
-    cores = ufv_zero_point_frame(frame.supercores, frame.shape, masks.data, *args, **kwargs)
+    cores = ufv_zero_point_frame(frame.shape, frame.N, masks.data, *args, **kwargs)
     for A, B in zip(cores, frame.supercores):
         assert A.shape == B.shape, (A.shape, B.shape)
     return ref.frame_blocks(ut3.UT3FrameSupercores(*cores, frame.shape), masks)
@@ -114,7 +114,7 @@ class TestUfvZeroPointFrame(unittest.TestCase):
         np.random.seed(3)
         expected = np.random.rand()
         np.random.seed(3)
-        ufv_zero_point_frame(frame.supercores, frame.shape, masks.data)
+        ufv_zero_point_frame(frame.shape, frame.N, masks.data)
         assert_close(np.random.rand(), expected)
 
     def test_down_cores_are_nested(self):
@@ -156,14 +156,14 @@ class TestUfvZeroPointFrame(unittest.TestCase):
                               ('left', dict(left=(1, 3, 2, 2))), ('right', dict(right=(1, 3, 5, 2)))]:
             frame, masks = template(self.rng, **options)
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'zero_point_frame'):
-                ufv_zero_point_frame(frame.supercores, frame.shape, masks.data)
+                ufv_zero_point_frame(frame.shape, frame.N, masks.data)
 
     def test_refuses_a_group_that_does_not_fit(self):
         """Modes of different sizes, or of different ranks."""
         for name, options in [('sizes', dict(shape=(5, 6, 6))), ('ranks', dict(down=(2, 3, 3)))]:
             frame, masks = template(self.rng, **options)
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'group'):
-                ufv_zero_point_frame(frame.supercores, frame.shape, masks.data, ((0, 2), (1,)))
+                ufv_zero_point_frame(frame.shape, frame.N, masks.data, ((0, 2), (1,)))
 
     def test_real_slots_anywhere(self):
         """The frame depends on the ranks, not on where the real slots of an edge are: with a gap before them the real blocks are the same."""
@@ -178,11 +178,14 @@ class TestUfvZeroPointFrame(unittest.TestCase):
                     for A, B in zip(cores, expected_cores):
                         assert_close(A, B, scale=1.0)
 
-    def test_limitation_no_stack(self):
-        """A template with a stack is refused. The mathematics has no such restriction."""
-        stacked, stacked_masks = ref.random_frame(self.rng, stack=(2,), orthonormal=True)
-        with self.assertRaisesRegex(ValueError, 'ufv_zero_point_frame'):
-            ufv_zero_point_frame(stacked.supercores, stacked.shape, stacked_masks.data)
+    def test_a_stack(self):
+        """With masks of a stack, each element has the frame of its own ranks."""
+        stacked, masks = ref.random_frame(self.rng, stack=(2,), orthonormal=True)
+        cores = ufv_zero_point_frame(stacked.shape, stacked.N, masks.data)
+        for c in range(2):
+            alone = ufv_zero_point_frame(stacked.shape, stacked.N, tuple(m[:, c] for m in masks.data))
+            for A, B in zip(cores, alone):
+                assert_close(A[:, c], B, scale=1.0)
 
 
 if __name__ == '__main__':

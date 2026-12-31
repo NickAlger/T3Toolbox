@@ -177,8 +177,8 @@ class TestZeroPointFrame(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,)))
         uframe = orthogonal_representations(ux.data)[0]
-        with self.assertRaisesRegex(ValueError, 'axes'):
-            ufo.ufv_zero_point_frame(uframe[:4], *uframe[4:])
+        stacked_zero = ufo.ufv_zero_point_frame(uframe[4], uframe[0].shape[-1], uframe[5])         # the uniform function takes a stack
+        self.assertEqual(tuple(A.shape for A in stacked_zero), tuple(A.shape for A in uframe[:4]))
         with self.assertRaises(ValueError):                                 # modes 0 and 1: ranks 2 vs 3
             fvo.fv_zero_point_frame(_template((6, 6, 5), (2, 3, 2), (1, 3, 2, 1)), ((0, 1), (2,)))
 

@@ -998,68 +998,6 @@ def ufv_point_coordinates(
 
 
 def ufv_zero_point_frame(
-        frame: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-        ],  # no stack: a limitation
-        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
-        frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+(rR,)', value='mrR')],
-        ],  # with the ranks of an orthonormal frame; the real slots may be anywhere
-        groups:  Tuple[Tuple[int, ...], ...] = (),              # sharing partition (canonical_groups); () = unshared
-        seed:    int = fv_operations.ZERO_FRAME_SEED,           # the Haar stream seed: a fixed convention
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-    ],
-    Spec(properties='orthonormal frame')
-]:  # at the zero tensor
-    """The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_zero_point_frame`: the canonical
-    orthonormal frame at the zero tensor, with the widths and the masks of ``frame``, which is a template.
-
-    Its real blocks are those of the ragged function, up to rounding, wherever the real slots are, so the zero-tensor reference built on it is the same
-    number on both layers.
-
-    It is the one frame that fitting takes at the zero tensor: the reference of the optimizers (once per ``newton_cg`` / ``gradient_descent`` run), and
-    the start of the alignment when a rank continuation begins at zero
-    (:py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame`). It compares the ranks, so under a jit the masks are
-    static (host numpy); the draws are then constants of the program. A stacked template raises ``ValueError``, as the ragged function does.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform as ut3
-    >>> import t3toolbox.backend.algebra.fv_conversions as fvc
-    >>> import t3toolbox.backend.algebra.fv_operations as fvo
-    >>> import t3toolbox.backend.algebra.ufv_conversions as ufc
-    >>> import t3toolbox.backend.algebra.ufv_operations as ufo
-    >>> x = t3.TuckerTensorTrain.zeros((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> ux, masks = ut3.from_t3(x)
-    >>> frame, frame_masks, _ = ufc.ut3_orthogonal_representations(ux.supercores, ux.shape, masks.data)
-    >>> zframe = ufo.ufv_zero_point_frame(frame, ux.shape, frame_masks)
-    >>> ragged = fvo.fv_zero_point_frame(fvc.t3_orthogonal_representations(x.data)[0])
-    >>> all(np.allclose(a, b) for fa, fb in zip(ufc.ut3frame_to_t3frame(zframe, ux.shape, frame_masks), ragged)
-    ...     for a, b in zip(fa, fb))                     # the same real blocks as the ragged construction
-    True
-    """
-    match_types(ufv_zero_point_frame, locals())
-    frame_masks = host_masks(frame_masks, 'ufv_zero_point_frame', 'frame_masks')
-    ranks_by_mask = [[int(k) for k in m.sum(axis=-1)] for m in frame_masks]
-    fv_operations._zero_point_stream_keys(shape, *ranks_by_mask, groups, 'ufv_zero_point_frame')
-    xnp, _, _ = get_backend(True, tree_contains_jax(frame))
-    return tuple(xnp.asarray(sc) for sc in _zero_point_supercores(shape, frame[0].shape[-1], frame_masks, groups, seed, frame[0].dtype))
-
-
-def _zero_point_supercores(
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         N:     int,  # the padded mode size
         frame_masks: Tuple[
@@ -1068,9 +1006,10 @@ def _zero_point_supercores(
             Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
             Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],  # with the ranks of an orthonormal frame; one down mask in a group
-        groups:  Tuple[Tuple[int, ...], ...],
-        seed:    int,
-        dtype:   Any,
+        groups:  Tuple[Tuple[int, ...], ...] = (),              # sharing partition (canonical_groups); () = unshared
+        seed:    int = fv_operations.ZERO_FRAME_SEED,           # the Haar stream seed: a fixed convention
+        dtype:   np.dtype = np.float64,                         # of the supercores
+        use_jax: bool = False,                                  # constructor: chooses the supercores' type; they are on jax too if the masks are
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -1079,14 +1018,45 @@ def _zero_point_supercores(
         Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
     ],
     Spec(properties='orthonormal frame')
-]:  # on jax if the masks are
-    """The canonical frame at the zero tensor, from the masks: of any stack, with gaps or not, on the host or as data.
+]:
+    """The canonical orthonormal frame at the zero tensor, from the masks: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_zero_point_frame`. At the zero tensor every orthonormal frame of the ranks is valid; this is
+    the one that fitting takes there, for the reference of the optimizers and for a start at zero.
 
-    The Haar factor of a mode is drawn once, on the host, as wide as the store. It is nested, so its first rows are the factor of every
-    lower rank, and the masks say how many are used. The TT cores are identity prefixes, a one where the number of the real slot of one leg is that of the pair
-    of real slots of the other two."""
+    - **Tucker factors**: Haar-distributed orthonormal rows, from a stream keyed by the mode (by the first mode of its group, so modes that share
+      a factor get one). A factor is drawn once, on the host, as wide as the store. It is nested: its first rows are the factor of every lower rank, and
+      the masks say how many are used.
+    - **TT cores**: identity prefixes, a one where the number of the real slot of one leg is that of the pair of real slots of the other two.
+
+    The real slots of an edge may be anywhere, and the masks may have a stack: each element has the frame of its ranks. The real blocks are those of
+    the ragged function, up to rounding. Ranks that no orthonormal frame has, or down ranks that differ within a group, raise ``ValueError``; with
+    masks that are traced their values are not known and are not checked.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+    >>> import t3toolbox.backend.algebra.ufv_operations as ufo
+    >>> masks = ufv_masking.ufv_make_frame_masks([2, 3, 2], [2, 3, 2], [1, 2, 2, 1], [1, 2, 2, 1], 3, 3, 2, 2)
+    >>> D, U, L, R = ufo.ufv_zero_point_frame((5, 6, 7), 7, masks)
+    >>> print(D.shape, U.shape, L.shape, R.shape)
+    (3, 3, 7) (3, 2, 3, 2) (3, 2, 3, 2) (3, 2, 3, 2)
+    >>> print(bool(np.allclose(D[0, :2, :5] @ D[0, :2, :5].T, np.eye(2))))        # mode 0: two orthonormal rows on its 5 entries
+    True
+    """
+    match_types(ufv_zero_point_frame, locals())
     mnp = mask_numpy(frame_masks)
     down, up, left, right = frame_masks
+    if not is_traced(frame_masks):
+        nD, nU, rL, rR = (np.asarray(m).sum(axis=-1) for m in frame_masks)
+        sizes = np.asarray(shape).reshape((-1,) + (1,) * (nD.ndim - 1))
+        for group in groups:
+            if len({(tuple(nD[i].ravel().tolist()), shape[i]) for i in group}) != 1:
+                raise ValueError('ufv_zero_point_frame: sharing group %r has unequal Tucker-factor shapes; a shared factor needs one (rank, size) '
+                                 'per group' % (tuple(group),))
+        if not np.all((nD <= sizes) & (nU <= rL[:-1] * rR[1:]) & (rL[1:] <= rL[:-1] * nD) & (rR[:-1] <= nD * rR[1:])):
+            raise ValueError('ufv_zero_point_frame: the ranks of frame_masks admit no orthonormal frame (down %s, up %s, left %s, right %s)'
+                             % (nD.tolist(), nU.tolist(), rL.tolist(), rR.tolist()))
     first = {i: min(group) for group in groups for i in group}
     haar = np.zeros((len(shape), down.shape[-1], N))
     for i, N_i in enumerate(shape):
@@ -1101,7 +1071,8 @@ def _zero_point_supercores(
     U = a_(l[:-1]) * count(right[1:]) + c_(r[1:]) == b_(u)
     L = a_(l[:-1]) * count(down) + b_(n) == c_(l[1:])
     R = b_(n) * count(right[1:]) + c_(r[1:]) == a_(r[:-1])
-    return ufv_masking.ufv_apply_frame_masks(tuple(mnp.asarray(core, dtype=dtype) for core in (D, U, L, R)), shape, frame_masks)
+    xnp, _, _ = get_backend(True, use_jax or tree_contains_jax(frame_masks))
+    return ufv_masking.ufv_apply_frame_masks(tuple(xnp.asarray(core, dtype=dtype) for core in (D, U, L, R)), shape, frame_masks)
 
 
 def _real_rcond(

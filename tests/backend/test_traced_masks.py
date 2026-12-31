@@ -38,7 +38,7 @@ NOT_TRACED = {
     't3_to_ut3': 'takes no masks', 't3frame_to_ut3frame': 'takes no masks', 't3tangent_to_ut3tangent': 'takes no masks',
     'ut3_save': 'a file', 'ufv_save': 'a file', 'ufv_frame_save': 'a file', 'ufv_base_point_save': 'a file', 'ufv_coordinates_save': 'a file',
     'ut3_corewise_save': 'a file', 'ufv_coordinates_unit': 'the index is compared with the masks',
-    'ufv_zero_point_frame': 'draws its frame on the host, by the ranks',
+    'ufv_zero_point_frame': 'a constructor: sizes and masks, no array',
 }
 
 

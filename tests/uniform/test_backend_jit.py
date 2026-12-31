@@ -252,6 +252,8 @@ CONSTRUCTORS = {
     'ut3_ones': lambda **use_jax: ut3_constructors.ut3_ones(SHAPE, C, **use_jax),
     'ut3_corewise_randn': lambda **use_jax: ut3_constructors.ut3_corewise_randn(SHAPE, (2, 3, 2), (1, 2, 2, 1), C, **use_jax),
     'ufv_empty_frame': lambda **use_jax: uniform_augmented_frames.ufv_empty_frame(SHAPE, 6, C, **use_jax),
+    'ufv_zero_point_frame': lambda **use_jax: ufv_operations.ufv_zero_point_frame(
+        SHAPE, 6, ufv_masking.ufv_make_frame_masks([2, 2, 2], [2, 2, 2], [1, 2, 2, 1], [1, 2, 2, 1], 3, 3, 2, 2), GROUPS, **use_jax),
 }
 
 
@@ -291,8 +293,6 @@ NEEDS_THE_MASKS = {
     **at(ufv_conversions, 'frame v fm', 'ut3tangent_to_t3tangent'),
     # an index is compared with them, and a completion is drawn on the host by the ranks
     'ufv_coordinates_unit': ('frame fm', lambda frame, fm: ufv_operations.ufv_coordinates_unit(frame, SHAPE, fm, (False, 0, (0, 0)))),
-    **at(ufv_operations, 'frame1 fm1', 'ufv_zero_point_frame'),
-    **option('shared', at(ufv_operations, 'frame1 fm1', 'ufv_zero_point_frame', GROUPS)),
     'ufv_augmented_frame': ('old old_m', lambda old, m: uniform_augmented_frames.ufv_augmented_frame(old, SHAPE, m, (4, 4, 3), (1, 4, 4, 1))[:2]),
     'ufv_augmented_frame, shared': ('old old_m', lambda old, m: uniform_augmented_frames.ufv_augmented_frame(
         old, SHAPE, m, (4, 4, 3), (1, 4, 4, 1), sharing=SHARING)[:2]),

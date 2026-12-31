@@ -3584,8 +3584,8 @@ class TestDispatch(unittest.TestCase):
         self.assert_eager_jax(geom.zero_base_point, self.frame.data)
         ugeom = bgeo.UniformManifoldGeometryOps.from_point(self.ux.data)
         uframe = ugeom.base_point((self.ux.data[0], self.ux.data[1]))[0]
-        uzero = ufv_operations.ufv_zero_point_frame(uframe[:4], *uframe[4:])
-        self._leaves_all_jax(uzero)
+        uzero = ufv_operations.ufv_zero_point_frame(uframe[4], uframe[0].shape[-1], uframe[5])       # from the sizes and the masks: on the host, as the masks are
+        self.assertEqual(tuple(A.shape for A in uzero), tuple(A.shape for A in uframe[:4]))
         self._leaves_all_jax(ugeom.zero_base_point(uframe)[0][:4])
         ww = [np.random.randn(30, N) for N in STRUCT[0]]
         data = np.asarray(self.x_np.apply(ww))

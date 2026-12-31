@@ -81,7 +81,7 @@ class TestAugmentedStart(unittest.TestCase):
         asked for, the frame at which the optimizers measure their reference gradient."""
         it = fit(**FROM_ZERO)
         (p, masks), _ = start_of(it, max_passes=0)
-        expected = ufv_zero_point_frame(p.frame.supercores, p.shape, masks.data)
+        expected = ufv_zero_point_frame(p.shape, p.frame.N, masks.data)
         for A, B in zip(ref.frame_blocks(ut3.UT3FrameSupercores(*expected, p.shape), masks), ref.frame_blocks(p.frame, masks)):
             for a, b in zip(A, B):
                 assert_close(b, a, scale=1.0)

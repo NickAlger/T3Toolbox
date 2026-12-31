@@ -1159,7 +1159,7 @@ class TestAFitLeavesTheSlotOfALeg(unittest.TestCase):
         for x in points:
             with self.subTest(ranks=str(x.tt_ranks), d=x.d):
                 frame = t3m.MANIFOLD.base_point(x).frame
-                z = ubv._frame_of((*ufv_operations.ufv_zero_point_frame(frame.supercores, frame.shape, frame.masks.data), *frame.data[4:]))
+                z = ubv._frame_of((*ufv_operations.ufv_zero_point_frame(frame.shape, frame.supercores[0].shape[-1], frame.masks.data), *frame.data[4:]))
                 for a, b in zip(z.masks.data, frame.masks.data):
                     np.testing.assert_array_equal(a, b)
                 self.assertTrue(np.all(z.is_orthogonal()))

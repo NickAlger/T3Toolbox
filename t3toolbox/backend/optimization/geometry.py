@@ -1509,7 +1509,9 @@ class _UniformManifoldMembers(GeometryOps):
         the reference is layer-independent: :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_zero_point_frame`.
         Host-side and eager."""
         match_types(_UniformManifoldMembers.zero_base_point, locals(), who=self._who('zero_base_point'))
-        frame0 = (*ufv_operations.ufv_zero_point_frame(frame_data[:4], *frame_data[4:], self.groups), *frame_data[4:])
+        D = frame_data[0]
+        frame0 = (*ufv_operations.ufv_zero_point_frame(frame_data[4], D.shape[-1], frame_data[5], self.groups, dtype=D.dtype,
+                                                       use_jax=tree_contains_jax(frame_data[:4])), *frame_data[4:])
         return frame0, uniform_augmented_frames.ufv_augmented_centers(None, frame0[:4], frame0[4], None, frame0[5])
 
     def curvature_precompute(
