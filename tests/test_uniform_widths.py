@@ -171,17 +171,17 @@ class TestWidths(unittest.TestCase):
                         y = geometry.retract(p, v)
                         ragged = [geometry.retract(a.to_t3basepoint(), b.unstack_tangents()[k].to_t3tangent()).data
                                   for k in range(2) for a, b in zip(points, tangents)]
-                    self.assert_widths(y.data, K + C, min(n, N), r)    # the frame's: nD = min(n, N), and rL = rR = r
+                    self.assert_widths(y.data, K + C, n, r)            # the frame's, which are the point's: nD = n, and rL = rR = r
                     self.assert_same_tensor(y.data, [_dense(cores) for cores in ragged], tol=1e-9)
 
     def test_retract_in_an_optimizer(self):
-        """The optimizers' retraction returns a point at the widths of the point, also when the frame is narrower."""
+        """The optimizers' retraction returns a point at the widths of the point, which are those of its frame, also where a mode is narrower."""
         for name in ('plain', 'uneven', 'stack'):
             with self.subTest(pattern=name):
                 x = bfit.uniform_minimal(_point(name, squashed=True))
                 geometry = bgeo.UniformManifoldGeometryOps.from_point(x)
                 frame, centers = orthogonal_representations(x)
-                self.assertLess(frame[0].shape[-2], x[0].shape[-2])
+                self.assertEqual(frame[0].shape[-2], x[0].shape[-2])
                 v = (0.1 * centers[0], 0.1 * centers[1])
                 tucker, tt = geometry.retract(frame, centers, v)
                 self.assertEqual((tucker.shape, tt.shape), (x[0].shape, x[1].shape))
