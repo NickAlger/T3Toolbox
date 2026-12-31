@@ -186,9 +186,11 @@ the other.
   small, kept or cleaned on the way into a function or out of it. The wish for such a rule keeps coming back, and every
   attempt has been a trap: new rules or guards for padding are a decision for the maintainer, and are left out of a change
   made for another purpose.
-- **A width is storage.** Ranks live in the masks and widths in the arrays, so ranks can change while shapes stay. Masks on
-  the host are constants of a compiled program; masks on jax are data, and one program then serves every rank pattern at
-  those widths.
+- **A width is part of the type**, as a shape is of an array. Ranks and real slots, which can have gaps, live in the masks,
+  and widths in the arrays, so ranks can change while shapes stay. A function gives back the widths it was given, whatever
+  the numbers and the ranks, and objects that are joined or stacked are stored at one set of widths. Only functions whose
+  purpose it is change a width (`widened`, `narrowed`, the constructors and converters). Masks on the host are constants
+  of a compiled program; masks on jax are data, and one program then serves every rank pattern at those widths.
 
 ### Batch axes
 
@@ -241,8 +243,7 @@ network may be joined.
   `->L-><-R<-` and `<-R<-->L->` do not. The sampling engine declares its arrows, and a test checks its contractions
   against them (`docs/sampling_variables.md`, "Types"). A plain T3 has no arrows.
 - *Real slots must match.* When masks are involved, two legs fit together when their real slots line up exactly:
-  `[1,0,0,1,0]` does not fit `[1,1,0,0,0]`, though both have two real slots. A slot that is not stored is not
-  real, so `[1,0,1]` fits `[1,0,1,0,0]`.
+  `[1,0,0,1,0]` does not fit `[1,1,0,0,0]`, though both have two real slots.
 
 **What should an operation do at the end of a chain?** If you get stuck trying to decide what to do at a boundary,
 imagine cutting the chain in two, taking one segment as the environment, and performing the operation on the other.
