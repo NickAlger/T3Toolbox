@@ -212,7 +212,8 @@ def tangent_align_augmented(
     is orthonormal. The space of the old
     blocks, which are a frame of their own, is contained in the space of the new frame, and an orthonormal old block stays as it is, up to rounding.
 
-    Neither the frame nor its old blocks need have the ranks of the frame of a T3. Limitation: the boundary legs have size 1.
+    Neither the frame nor its old blocks need have the ranks of the frame of a T3. Limitation: the boundary legs have size 1. Under it the two end cores, ``left[d-1]`` and
+    ``right[0]``, come out as those of the old blocks, as unit vectors, and what they had in the new slots is not kept: they enter no tangent, so ``v`` has no better direction for them.
 
     Lower output ranks change the masks only. What a step does is explained at
     :py:meth:`T3Tangent.align_augmented <t3toolbox.tangent_vectors.T3Tangent.align_augmented>`. The masks must not be traced.

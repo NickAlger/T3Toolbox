@@ -766,7 +766,8 @@ def ufv_orthonormalized(
     along: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_orthonormalized`, which explains it, on supercores.
 
     A vector stays at its slot. Where a store has more vectors than fit, its last real slots become padding; otherwise the masks are those given.
-    ``split`` is for a frame in block layout, as ``old_ranks`` of the ragged function: the old vectors stay in the old slots.
+    ``split`` is for a frame in block layout, as ``old_ranks`` of the ragged function: the old vectors stay in the old slots, and of the two end cores
+    ``L[d-1]`` and ``R[0]``, what they have in the new slots is dropped.
 
     Examples
     --------
@@ -794,6 +795,9 @@ def ufv_orthonormalized(
     on_leg = lambda mask: xnp.eye(mask.shape[-1], dtype=D.dtype) * mask[..., None, :]
 
     Na, Rb = (D.shape[-2], max(L.shape[-1], R.shape[-1])) if split is None else split
+    if split is not None:
+        L = xnp.concatenate([L[:-1], fv_operations._end_core_in_old_slots(L[-1:], (Rb, Na, Rb))])
+        R = xnp.concatenate([turned(fv_operations._end_core_in_old_slots(turned(R[:1]), (Rb, Na, Rb))), R[1:]])
     sD, sL, sR = (mnp.where(k, np.arange(k.shape[-1]) >= old, 2) for k, old in ((kD, Na), (kL, Rb), (kR, Rb)))     # 0 old, 1 new, 2 not real
     in_mode = np.broadcast_to(prefix_mask(shape, N).reshape((d,) + (1,) * len(C) + (N,)), (d,) + C + (N,))
     D, A = _orthonormal_columns(D.swapaxes(-2, -1), 2 * ~in_mode, mD, kD)

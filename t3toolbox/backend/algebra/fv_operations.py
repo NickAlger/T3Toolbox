@@ -400,6 +400,15 @@ def _orthonormal_core(
     return Q.reshape(M.shape[:-1] + Q.shape[-1:]), F
 
 
+def _end_core_in_old_slots(
+        G:    Annotated[NDArray, Spec(shape='C+(a, j, b)')],                         # an end core, its outer leg last
+        old:  Annotated[Tuple[int, int, int], Spec(value='(old_a, old_j, old_b)')],  # how many first slots of each leg are old
+) -> Annotated[NDArray, Spec(shape='C+(a, j, b)')]:
+    """The end core of an augmented frame, with zeros where an old vector has a part in the new slots."""
+    a, j, b = (np.arange(size) < k for size, k in zip(G.shape[-3:], old))
+    return G * (a[:, None, None] & j[:, None] | ~b)
+
+
 def fv_orthonormalized(
         frame: Tuple[
             Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
@@ -445,7 +454,8 @@ def fv_orthonormalized(
     store span what its first ``k`` spanned, also as tensors, if these are independent. An orthonormal frame comes back as it is, up to rounding.
 
     An augmented frame has an old frame in the first slots of every store, whose vectors have no part in the new slots beside them. Given its ranks as ``old_ranks``, that is
-    so of the result as well, also where old vectors depend on each other: the vectors in their place are made of old slots.
+    so of the result as well, also where old vectors depend on each other: the vectors in their place are made of old slots. Of the two end cores ``L[d-1]`` and ``R[0]``,
+    which enter no tangent, it need not be so of the frame given: what their old vectors have in the new slots is dropped.
 
     Examples
     --------
@@ -469,11 +479,15 @@ def fv_orthonormalized(
     turned = lambda G: G.swapaxes(-3, -1)                                 # a right core read from its right end is a left core
     D, A = zip(*(_orthonormal_columns(D_i.swapaxes(-2, -1)) for D_i in frame[0]))
     old = lambda *legs: None if old_ranks is None else tuple(old_ranks[store][k] for store, k in legs)       # stores 0 and 2, 3: down, left and right
+    left, right = frame[2:]
+    if old_ranks is not None:
+        left = (*left[:-1], _end_core_in_old_slots(left[-1], old((2, d - 1), (0, d - 1), (2, d))))
+        right = (turned(_end_core_in_old_slots(turned(right[0]), old((3, 1), (0, 0), (3, 0)))), *right[1:])
     L, R, B, E = [None] * d, [None] * d, [eye(s['rL'][0])] + [None] * d, [None] * d + [eye(s['rR'][d])]
     for i in range(d):
-        L[i], B[i + 1] = _orthonormal_core(frame[2][i], (B[i], A[i]), old((2, i), (0, i)))
+        L[i], B[i + 1] = _orthonormal_core(left[i], (B[i], A[i]), old((2, i), (0, i)))
     for i in reversed(range(d)):
-        R[i], E[i] = _orthonormal_core(turned(frame[3][i]), (E[i + 1], A[i]), old((3, i + 1), (0, i)))
+        R[i], E[i] = _orthonormal_core(turned(right[i]), (E[i + 1], A[i]), old((3, i + 1), (0, i)))
     U, F = zip(*(_orthonormal_core(frame[1][i].swapaxes(-2, -1), (B[i], E[i + 1]), old((2, i), (3, i + 1))) for i in range(d)))
     new_frame = tuple(D_i.swapaxes(-2, -1) for D_i in D), tuple(U_i.swapaxes(-2, -1) for U_i in U), tuple(L), tuple(turned(R_i) for R_i in R)
     if coordinates is None:

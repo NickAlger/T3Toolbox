@@ -282,15 +282,41 @@ class TestTangentAlignAugmented(unittest.TestCase):
                 ut3.tangent_align_augmented(w, ut3.UT3FrameMasks(*m), (5, 4))
 
     def test_a_frame_that_is_not_orthonormal(self):
-        """It is refused, or the result is an orthonormal frame that holds the old one all the same."""
+        """The result is an orthonormal frame of the same ranks that holds the old one all the same."""
         frame, masks = augmented_frame(self.rng, OLD, NEW)
         D, U, L, R = frame.supercores
         frame = ut3.UT3FrameSupercores(D, U, 1.5 * L, R, SHAPE)
-        try:
-            after, new_masks, _ = ut3.tangent_align_augmented(random_tangent(self.rng, frame, masks), masks, (5, 4))
-        except ValueError:
-            return
+        after, new_masks, _ = ut3.tangent_align_augmented(random_tangent(self.rng, frame, masks), masks, (5, 4))
+        for mask, ranks in zip(new_masks.data, NEW):
+            np.testing.assert_array_equal(mask.sum(axis=-1), ranks)
         assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), OLD)
+
+    def test_numbers_in_the_new_slots_of_the_end_cores(self):
+        """They are not kept, whatever they are: with them the frame is not orthonormal, and the result is an orthonormal frame of the same ranks, whose end cores are unit
+        vectors along those of the old frame. So it is with boundary legs of size 1, a limitation."""
+        for name, old, new, options in [('plain', OLD, NEW, dict()),
+                                        ('sharing', OLD_TIED, NEW_TIED, dict(shape=(5, 6, 5), sharing='aba')),
+                                        ('a stack', stacked(OLD, OLD_ZERO, OLD_TIED), stacked(NEW, NEW_ZERO, NEW_TIED), dict(stack=(2, 3)))]:
+            frame, masks = augmented_frame(self.rng, old, new, **options)
+            D, U, L, R = frame.supercores
+            U, L, R = (S * self.rng.uniform(0.5, 2.0, S.shape) for S in (U, L, R))                    # zeros stay: the old vectors are a frame
+            frame = ut3.UT3FrameSupercores(D, U, L, R, frame.shape)                                   # with no part of an old vector in the new slots
+            v = random_tangent(self.rng, frame, masks)
+            seen = []
+            for size in (0.0, 1.0, 100.0):
+                L1, R1 = L.copy(), R.copy()
+                for part in (L1[-1, ..., 4:, :, :4], L1[-1, ..., 5:, :4], R1[0, ..., :4, 5:, :], R1[0, ..., :4, :, 4:]):      # views: an old vector, a new slot
+                    part[:] = size * self.rng.standard_normal(part.shape)
+                given = ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(D, U, L1, R1, frame.shape), v.coordinates)
+                after, new_masks, _ = ut3.tangent_align_augmented(given, masks, (5, 4), sharing=options.get('sharing'))
+                seen.append({c: bases(frame_blocks(after, new_masks, c)) for c in np.ndindex(*options.get('stack', ()))})
+                for mask, ranks in zip(new_masks.data, new):
+                    np.testing.assert_array_equal(mask.sum(axis=-1), ranks)
+                for c, G in seen[-1].items():
+                    with self.subTest(name, size=size, element=str(c)):
+                        assert_holds_the_span(frame_blocks(after, new_masks, c), frame_blocks(frame, masks, c), [np.asarray(o)[(slice(None),) + c] for o in old])
+                        for key, F in seen[0][c].items():                                             # the same spaces as with zeros there
+                            assert_close(G[key] @ G[key].T, F @ F.T, scale=1.0)
 
     def test_shared_modes_that_are_not_tied(self):
         """They are refused, or the result is an orthonormal frame that holds the old one all the same."""
@@ -515,14 +541,13 @@ class TestAlignedAugmentedFrame(unittest.TestCase):
                 self.run_loop(frame, ut3.UT3FrameMasks(*m), None, max_passes=0)
 
     def test_a_frame_that_is_not_orthonormal(self):
-        """It is refused, or the result is an orthonormal frame that holds the old one all the same."""
+        """The result is an orthonormal frame of the target's ranks that holds the old one all the same."""
         frame, masks = old_frame(self.rng, self.OLD)
         D, U, L, R = frame.supercores
         frame = ut3.UT3FrameSupercores(1.5 * D, U, L, R, SHAPE)
-        try:
-            after, new_masks, _, _ = self.run_loop(frame, masks, self.rng.standard_normal(SHAPE))
-        except ValueError:
-            return
+        after, new_masks, _, _ = self.run_loop(frame, masks, self.rng.standard_normal(SHAPE))
+        for mask, ranks in zip(new_masks.data, self.TARGET):
+            np.testing.assert_array_equal(mask.sum(axis=-1), ranks)
         assert_holds_the_span(frame_blocks(after, new_masks), frame_blocks(frame, masks), self.OLD)
 
     def test_shared_modes_that_are_not_tied(self):

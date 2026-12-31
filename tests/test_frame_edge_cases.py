@@ -247,6 +247,35 @@ class TestAPointAtHigherRanks(unittest.TestCase):
         q = p.orthonormalized()
         np.testing.assert_allclose(q.at_augmented_frame(f).to_t3().to_dense(), p.to_t3().to_dense(), atol=1e-9)
 
+    def test_numbers_in_the_new_slots_of_the_end_cores(self):
+        """They are not kept, whatever they are: with them the augmented frame is not orthonormal, and the result of a step is, and has the same space for all of them, with that of
+        the old frame in it. Its chain of left cores is a unit tensor along that of the old frame, and so is the one of right cores. So it is with boundary legs of size 1, a limitation."""
+        target = (3, 4, 3), (1, 3, 3, 1)
+        for sharing in (None, (0, 1, 0)):
+            A, B = np.random.randn(2, 6), np.random.randn(3, 7)
+            x = T3((A, B, A), T3.randn((6, 7, 6), (2, 3, 2), (1, 2, 2, 1)).tt_cores)
+            p = bvf.T3BasePoint.augmented(x, *target, sharing=sharing)
+            D = p.frame.data[0]
+            U, L, R = (tuple(c * np.random.uniform(0.5, 2.0, c.shape) for c in cores) for cores in p.frame.data[1:])      # the zeros of the augmented frame stay
+            coordinates = tuple(tuple(np.random.randn(*c.shape) for c in cores) for cores in p.centers)
+            old_ones = tuple(tuple(c * (z != 0.0) for c, z in zip(*families)) for families in zip(coordinates, p.centers))
+            u = bvf.T3Tangent(bvf.T3Frame(D, U, L, R), old_ones).to_dense()                                               # a tangent at the old frame
+            hint, seen = np.random.randn(6, 7, 6), []
+            for size in (0.0, 1.0, 100.0):
+                last, first = (size * np.random.randn(*c.shape) for c in (L[2], R[0]))
+                last[:2, :2], first[:, :2, :2] = L[2][:2, :2], R[0][:, :2, :2]                                            # the old blocks
+                given = bvf.T3Frame(D, U, L[:2] + (last,), (first,) + R[1:])
+                new, _ = bvf.T3Tangent(given, coordinates).align_augmented(*x.ranks, sharing=sharing)
+                with self.subTest(sharing=str(sharing), size=size):
+                    self.assertTrue(new.is_orthogonal())
+                    self.assertEqual((new.down_ranks, new.up_ranks, new.left_ranks, new.right_ranks), (target[0], target[0], target[1], target[1]))
+                    np.testing.assert_allclose(M.project_ambient(new, u).to_dense(), u, atol=1e-9 * np.abs(u).max())
+                    for cores, old_cores in ((new.data[2], L), (new.data[3], R)):
+                        chain, old_chain = T3(new.data[0], cores).to_dense(), T3(D, old_cores).to_dense()
+                        np.testing.assert_allclose(abs(np.sum(chain * old_chain)), np.linalg.norm(old_chain))            # chain is a unit vector: they are parallel
+                    seen.append(M.project_ambient(new, hint).to_dense())
+                    np.testing.assert_allclose(seen[-1], seen[0], atol=1e-9)
+
     def test_old_vectors_that_depend_on_each_other(self):
         """Old vectors of a core of mode 1 of the augmented frame are zero, or parallel. The result of a step is orthonormal, and has the space of the old block in it."""
         x, target = T3.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))

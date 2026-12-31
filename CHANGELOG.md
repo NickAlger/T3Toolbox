@@ -899,6 +899,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **An alignment step returns an orthonormal frame also where the end cores of the augmented frame given have numbers in their new slots** (`T3Tangent.align_augmented`,
+  `tangent_align_augmented` of `t3toolbox.uniform`); the end cores came back shorter than unit vectors. Under the limitation that the boundary legs have size 1, they are the old
+  frame's, as unit vectors, and what stood in the new slots is not kept. In the backend, `fv_orthonormalized(old_ranks=)` and `ufv_orthonormalized(split=)` drop it.
 - **A local model of `t3toolbox.uniform` with a regularizer**: `objective_value`, `evaluate`, and the backend's `objective` and `regularization` raised `TypeError`.
 - **A sharing in which every label is different** (`shared(MANIFOLD, 'abc')`) is the unshared case in a local model too. `gn_hessian`, `hessian`, `quadratic`, `gn_quadratic` and `evaluate` raised `TypeError`.
 - **`t3_entries_ambient_transpose` of one sample on jax is in double precision** where its `c` was made from a Python number; it came out in single precision.

@@ -2441,7 +2441,9 @@ class T3Tangent(_CoordinatesAtFrame):
 
         The old blocks are taken to have the ranks of the frame of a T3 of the old ranks. For those of another frame ``f``, give all
         four: ``f.down_ranks`` and ``f.left_ranks`` as the old Tucker and TT ranks, ``old_up_ranks=f.up_ranks`` and
-        ``old_right_ranks=f.right_ranks``. Limitation: the boundary legs have size 1.
+        ``old_right_ranks=f.right_ranks``. Limitation: the boundary legs have size 1. Under it the two end cores, ``left[d-1]``
+        and ``right[0]``, come out as those of the old blocks, as unit vectors, and what they had in the new slots is not kept:
+        they enter no tangent, so this one has no better direction for them.
 
         :py:func:`fv_aligned_augmented_frame` loops this step. The coordinates may be gauged or not:
         every representative of a tangent gives the same subspaces. The movement measures how far the new slots turned (0 at a

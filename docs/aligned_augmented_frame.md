@@ -25,7 +25,9 @@ edges that its cores occupy and each one rank axis per mode or bond (see
 increase every store gains slots. An **augmented frame** keeps `x_old`'s own orthonormal frame in the leading slots of every
 store and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`.
 The end cores `left[d-1]` and `right[0]` gain no slot on their outer legs, except from the zero tensor, whose frame
-has none there.
+has none there. An alignment pass has no information about them, since they enter no tangent. So, under the limitation
+that the boundary legs have size 1, they come out as the old frame's, as unit vectors, and what an end core of a given
+augmented frame has in its new slots is not kept.
 
 **The hint-free start** (`T3BasePoint.augmented`, `augmented_start(..., max_passes=0)`) fills the new slots by a
 data-independent convention. In every store, new slot `s` is seeded by row `s` of a keyed Gaussian stream, and the
