@@ -33,8 +33,11 @@ def _tt_left_step(
     '''One core of the left-orthogonalizing sweep of :py:func:`tt_left_orthogonalize`. Closure-free
     scan body -- ``docs/contributor/scan_body_principles.md``.'''
     G1 = x[0]
-    L0, H1, _ = linalg.left_svd_pair(H0, G1)
-    return H1, (L0, H0)
+    xnp, _, _ = get_backend(False, tree_contains_jax((H0, G1)))
+    a, n, b = H0.shape[-3:]
+    U, R = linalg._orthonormal_and_remainder(H0.reshape(H0.shape[:-3] + (a * n, b)))
+    H1 = xnp.einsum('...xj,...jbk->...xbk', R, G1)
+    return H1, (U.reshape(H0.shape[:-1] + U.shape[-1:]), H0)
 
 
 def _tt_left_step_pad_safe(
@@ -64,9 +67,9 @@ def _tt_left_step_pad_safe(
     xnp, _, _ = get_backend(True, use_jax)
     lead = H0.shape[:-3]
     rL, n, rR = H0.shape[-3:]
-    U, ss, Vt = linalg.pad_safe_svd(H0.reshape(lead + (rL * n, rR)), row_mask, col_mask)
+    U, R = linalg._orthonormal_and_remainder(H0.reshape(lead + (rL * n, rR)), row_mask, col_mask)
     L0 = (U * out_mask[..., None, :]).reshape(lead + (rL, n, rR))    # K = rR statically (rL*n >= rR)
-    H1 = xnp.einsum('...x,...xj,...jbk->...xbk', ss, Vt, G1)
+    H1 = xnp.einsum('...xj,...jbk->...xbk', R, G1)
     return H1, (L0, H0)
 
 
@@ -90,6 +93,10 @@ def tt_left_orthogonalize(
     each left unfolding: ``L[i]`` has shape ``C+(q[i], n[i], q[i+1])`` and ``H[i]`` has ``C+(q[i], n[i], r[i+1])``,
     so the last core has the right leg ``r[d]`` of ``tt_cores``, whatever its size. A uniform chain keeps its padded
     shape.
+
+    ``L[i]`` holds the left singular vectors of the left unfolding of ``H[i]``, the largest singular value first. The rounding
+    error in each column of that unfolding is relative to the column, so the result is accurate also where the columns differ
+    much in size, as in the chain ``[[L, H], [0, R]]`` of a tangent vector.
 
     ``pad_masks`` (uniform only): run each step's SVD through
     :py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd` with the given per-step masks, so sigma~0

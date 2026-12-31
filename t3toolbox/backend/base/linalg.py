@@ -22,6 +22,9 @@ from t3toolbox.backend.base.common import *
 import t3toolbox.backend.base.contractions as contractions
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
+if jax_available:          # stop_gradient needs jax itself, not only jnp
+    import jax
+
 __all__ = [
     'pad_or_truncate',
     'truncated_svd',
@@ -765,6 +768,42 @@ def pad_safe_svd(
     d_k = xnp.sign(xnp.diagonal(R_kk, axis1=-2, axis2=-1))
     V_mk = V_mk * xnp.where(d_k == 0.0, 1.0, d_k)[..., None, :]
     return U_nk, ss_k, V_mk.swapaxes(-2, -1)
+
+
+def _orthonormal_and_remainder(
+        A:         Annotated[NDArray, Spec(shape='stack+(N, M)')],
+        row_mask:  Optional[NDArray] = None,  # as in pad_safe_svd, with col_mask: the SVD is then the pad-safe one
+        col_mask:  Optional[NDArray] = None,
+) -> Tuple[
+    Annotated[NDArray, Spec(name='U', shape='stack+(N, k)')],  # orthonormal columns
+    Annotated[NDArray, Spec(name='R', shape='stack+(k, M)')],
+]:  # k = min(N, M)
+    """``A = U R``, the step of a sweep that orthogonalizes: ``U`` stays, and ``R`` goes on to the next core. ``U`` holds the left singular vectors of
+    ``A``, the largest singular value first, and the rounding error in each column of ``U R`` is relative to that column of ``A``.
+
+    ``U S V^T`` from one SVD of ``A`` is accurate to rounding of the largest column only. So:
+
+    1. with ``c`` the largest entry of each column, ``A / c``, whose columns have one size, is factored as ``Q S W^T``, and ``A = Q (S W^T c)``;
+    2. with ``P`` the left singular vectors of the small matrix ``S W^T c``, ``U = Q P`` and ``R = P^T (S W^T c)``. ``P`` is orthogonal, so its own errors
+       do not reach the product.
+
+    A column of zeros, for which ``c`` is 1, is exactly zero in ``R``, without the rounding errors that the SVD leaves there; its derivative is kept.
+    """
+    xnp, _, _ = get_backend(False, tree_contains_jax((A, row_mask, col_mask)))
+    c_1m = _largest_magnitude(A.swapaxes(-2, -1), 1).swapaxes(-2, -1)
+    if row_mask is None:
+        Q_nk, ss_k, Wt_km = _svd(xnp, A / c_1m)
+    else:
+        Q_nk, ss_k, Wt_km = pad_safe_svd(A / c_1m, row_mask, col_mask)
+    B_km = ss_k[..., :, None] * Wt_km * c_1m
+    rounding = jax.lax.stop_gradient(B_km) if is_jax_ndarray(B_km) else B_km
+    B_km = xnp.where(xnp.any(A != 0, axis=-2, keepdims=True), B_km, B_km - rounding)
+    if row_mask is None:
+        P_kk, _, _ = _svd(xnp, B_km)
+    else:
+        q = mask_numpy(row_mask, col_mask).minimum(row_mask.sum(axis=-1), col_mask.sum(axis=-1))      # the rows of B past q are zero
+        P_kk, _, _ = pad_safe_svd(B_km, prefix_mask(q, B_km.shape[-2]), col_mask)
+    return xnp.einsum('...nk,...kx->...nx', Q_nk, P_kk), xnp.einsum('...kx,...km->...xm', P_kk, B_km)
 
 
 def filtered_reciprocal(

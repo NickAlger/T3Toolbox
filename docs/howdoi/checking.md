@@ -425,9 +425,7 @@ Complete program: [checking_jax.py](../../examples/howdoi/checking_jax.py)
 
 jax computes in float32 unless [64-bit mode](numpy_jax.md#float32-and-float64) is enabled. Its results agree with a float64 oracle to
 a relative error of about `1e-7` to `1e-5`, and `allclose` with its default `rtol=1e-5` tells whether they do. For the size of the
-error, `(z - s).norm()` is accurate: a subtraction first spreads the scale of each operand evenly over its cores. On raw data call
-[`t3_even_out`](#t3toolbox.backend.algebra.t3_linalg.t3_even_out) on both before `t3_add`: two forms of one tensor may hold its scale in
-different cores, and the roundoff of the difference then grows with the number of modes, in float32 to `1e-1` of the norm at seven:
+error, `(z - s).norm()` is accurate, also where the two hold the scale of the tensor in different cores:
 
 ```python
 import numpy as np

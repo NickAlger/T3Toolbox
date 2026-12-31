@@ -2,8 +2,8 @@
 
 A manifold is a cone: the retraction of ``c x`` along ``c p`` is ``c`` times that of ``x`` along ``p``. The embedding
 ``tv_to_t3`` puts blocks of the frame (entries of size 1) beside blocks of the coordinates (entries of the size of the
-tensor); if their sizes differ much, a truncation loses the smaller ones to rounding, so the retraction brings them to
-comparable sizes first. So the sizes here are 1e-17, 1 and 1e17.
+tensor). An SVD loses what is small beside its largest column, so the sweeps of the truncation factor each core with an error
+relative to each of its columns, and the retraction does nothing for it itself. So the sizes here are 1e-17, 1 and 1e17.
 The ground truth of the embedding is the sum of the tangent's networks, by ``np.einsum``.
 """
 import unittest
@@ -169,9 +169,8 @@ class TestScale(unittest.TestCase):
         y, Y = t3m.MANIFOLD.retract(point, p).to_dense(), t3m.MANIFOLD.retract(far, step).to_dense()
         self.assertLess(np.linalg.norm(Y - 1e17 * y), 1e-9 * np.linalg.norm(Y))
 
-    @unittest.expectedFailure
     def test_norm_of_the_embedding(self):
-        """The orthogonalized ``norm`` of a T3 loses the smaller blocks of a core whose blocks differ much in size, for ``to_t3`` as for ``pushforward``."""
+        """The ``norm`` of the T3 of a tangent, whose cores have blocks of size 1 beside blocks of size 1e17, is that of the tangent."""
         np.random.seed(0)
         p = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)).frame)
         ends = p.to_t3_boundaries()

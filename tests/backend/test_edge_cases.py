@@ -398,6 +398,22 @@ class TestTheFrontend(unittest.TestCase):
         for B in (0 * x.tucker_cores[0], x.tucker_cores[0]):
             np.testing.assert_allclose(jax.grad(f)(B), jax.grad(dense)(B), rtol=1e-3, atol=1e-3)
 
+    def test_the_gradient_of_the_norm_at_a_column_of_zeros(self):
+        """The gradient of the orthogonalized norm, where a column of one core is zero, is that of the dense tensor's norm."""
+        try:
+            import jax
+            import jax.numpy as jnp
+        except ImportError:
+            self.skipTest('jax')
+        x = T3.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
+        x.tt_cores[0][:, :, 1] = 0.0
+        x.tucker_cores[1][0] = 0.0
+        x = x.to_jax()
+        value = jax.grad(lambda data: T3(*data).norm())(x.data)
+        expected = jax.grad(lambda data: jnp.sqrt((T3(*data).to_dense() ** 2).sum()))(x.data)
+        for a, b in zip(jax.tree_util.tree_leaves(value), jax.tree_util.tree_leaves(expected)):
+            np.testing.assert_allclose(a, b, rtol=1e-3, atol=1e-3)
+
     def test_allclose_of_two_forms_of_a_large_tensor(self):
         """A left- and a right-orthogonal form of one tensor; an element of the stack that is zero."""
         for C in ((), (3,)):

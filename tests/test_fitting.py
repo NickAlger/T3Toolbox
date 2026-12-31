@@ -489,7 +489,7 @@ class TestLocalModel(unittest.TestCase):
         ref_g = frame.apply_transpose(ww, c=r)
         gd = _raw(model.gradient)
         for a, b in zip(gd[0] + gd[1], _raw(ref_g)[0] + _raw(ref_g)[1]):
-            self.assertTrue(np.allclose(a, b, rtol=0, atol=1e-11))
+            self.assertTrue(np.allclose(a, b, rtol=0, atol=1e-12 * np.abs(b).max()))
         V = t3m.MANIFOLD.randn(frame)
         ref_HV = frame.apply_transpose(ww, c=V.apply(ww))
         Hv = model.gn_hessian(V)

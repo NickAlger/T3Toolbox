@@ -1087,7 +1087,11 @@ class TestExactLocalModel(unittest.TestCase):
         for name, (struct, order, weight) in cases.items():
             for cd in (0.0, None):
                 with self.subTest(case=name, curvature_damping=cd):
-                    prob, x = _pd_fit(struct, order, (12,), rng, block_weight=weight)
+                    for _ in range(20):                              # away from a singular lift, where the difference is all rounding
+                        prob, x = _pd_fit(struct, order, (12,), rng, block_weight=weight)
+                        data = prob.local_model(x, hessian='exact', curvature_damping=cd).curvature.geometry_data
+                        if float(np.min(data.sigma_min)) > 5e-3:
+                            break
                     self._check_retraction_fd(prob, x, cd)
         # the apply kind (block-sum two-hole, patched in): the model's machinery is kind-generic
         for cd in (0.0, None):

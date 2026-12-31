@@ -11,6 +11,7 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.algebra import t3_orthogonalization as O, t3_conversions as C
+from t3toolbox.backend.algebra.tt_orthogonalization import tt_left_orthogonalize
 
 STRUCTS = [((4,), (3,), (1, 1)),
            ((4, 5), (3, 2), (1, 3, 1)),
@@ -55,6 +56,40 @@ class TestRightOrthogonalize(unittest.TestCase):
                     y = O.t3_right_orthogonalize(x)
                     self.assertLess(_relerr(_dense(y), _dense(x)), 1e-12)
                     self.assertLess(float(np.max(O.t3_orthogonality_residual(y, 'right'))), 1e-12)
+
+
+class TestColumnsOfDifferentSizes(unittest.TestCase):
+    def test_each_column_is_accurate(self):
+        """The error in each column of the core that is factored is relative to that column. The cores beside it are the identity, so the tensor is that
+        core, with its columns along one axis."""
+        rng = np.random.default_rng(0)
+        sizes = np.array([1.0, 1e17, 1e-17, 0.0, 1e-300])
+        A, B = rng.standard_normal((2, 4, 5)) * sizes, rng.standard_normal((5, 6)) * sizes[:, None]
+        I4, I5 = np.eye(4), np.eye(5)
+        for name, f, x, T, axis in [      # the T3 x, its tensor with both legs open, the axis that numbers the columns
+                ('left', O.t3_left_orthogonalize, ((I4, I5), (A, I5[:, :, None])), A[..., None], 2),
+                ('right', O.t3_right_orthogonalize, ((I5, I4), (I5[None], A.transpose(2, 1, 0))), A.transpose(2, 1, 0)[None], 1),
+                ('down', O.t3_down_orthogonalize_tucker_cores, ((B,), (I5[None],)), B.T[None], 2)]:
+            with self.subTest(name):
+                error = np.moveaxis(C.t3_to_dense(f(x), 'open', 'open') - T, axis, -1).reshape(-1, 5)
+                self.assertTrue(np.all(np.abs(error).max(axis=0) <= 1e-12 * sizes), np.abs(error).max(axis=0))
+
+
+class TestSingularBasis(unittest.TestCase):
+    def test_each_bond_of_a_right_orthogonal_chain(self):
+        """On a right-orthogonal T3 the left cores up to a bond hold the left singular vectors ``Q`` of the tensor there: with ``A`` its unfolding,
+        ``Q^T A A^T Q = diag(s^2)``, the largest first."""
+        np.random.seed(0)
+        x = O.t3_right_orthogonalize(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 4, 3, 2)).data)
+        T = C.t3_to_dense(x, 'open', 'open')
+        tucker_cores, left_cores = x[0], tt_left_orthogonalize(x[1])
+        Q = np.einsum('anb,nN->aNb', left_cores[0], tucker_cores[0])
+        for k, A in [(1, T.reshape(8, -1)), (2, T.reshape(40, -1))]:
+            with self.subTest(bond=k):
+                if k == 2:
+                    Q = np.einsum('aNb,bmc,mM->aNMc', Q, left_cores[1], tucker_cores[1])
+                Q_k, s = Q.reshape(len(A), -1), np.linalg.svd(A, compute_uv=False)
+                np.testing.assert_allclose(Q_k.T @ A @ A.T @ Q_k, np.diag(s[:Q_k.shape[1]] ** 2), rtol=0, atol=1e-10 * s[0] ** 2)
 
 
 class TestOrthogonalityResidual(unittest.TestCase):

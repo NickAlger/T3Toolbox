@@ -20,7 +20,9 @@ can make masks gappy, [`../uniform_masks_vs_ranks.md`](../uniform_masks_vs_ranks
 ## Why an SVD delivers it and a QR does not
 
 Each orthogonalization step factors a core `B = U·(S Vᵀ)`, keeps the orthonormal `U` as the frame
-core, and pushes `S Vᵀ` into the neighbour.
+core, and pushes `S Vᵀ` into the neighbour. It does so in two SVDs: one of `B` with its columns brought to one size,
+whose remainder is then accurate column by column, and one of that small remainder, which turns the basis into the
+singular basis of `B` (`linalg._orthonormal_and_remainder`).
 
 - **An SVD sorts the singular values in decreasing order**, so the real content lands in the
   leading columns of `U` however the rank deficiency is arranged inside `B`. The zero-σ columns go
@@ -79,7 +81,8 @@ pattern.
 ## Where it is in the code
 
 The SVDs are in `backend/algebra/ut3_orthogonalization.py` and `backend/algebra/t3_orthogonalization.py`.
-The step functions are `t3_{down,up,left,right}_svd_*`, over `linalg.*_svd_pair`. The uniform sites
+The step functions are `t3_{down,up,left,right}_svd_*`, over `linalg.*_svd_pair`. The steps of the sweeps that
+only orthogonalize go through `linalg._orthonormal_and_remainder`. The uniform sites
 that know the masks call `pad_safe_svd`; the rest call `xnp.linalg.svd`. The derivation of the
 pad-safe SVD is [`../pad_safe_svd.tex`](../pad_safe_svd.tex) (and its pdf).
 

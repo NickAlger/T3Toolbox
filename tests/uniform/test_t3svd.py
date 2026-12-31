@@ -16,7 +16,7 @@ import numpy as np
 
 import t3toolbox.safety as safety
 import t3toolbox.uniform as ut3
-from _uniform_reference import assert_close, dense_element, random_t3, real_blocks, real_slots
+from _uniform_reference import assert_close, chain_of_vectors, dense_element, dense_tangent_element, random_t3, real_blocks, real_slots
 
 
 def singular_values(T, group=()):
@@ -173,6 +173,45 @@ class TestT3svd(unittest.TestCase):
                         assert_close(dense_element(y, y_masks, (e,), 'open', 'open') / c, T)
                         s = singular_values(T)[1][1]
                         assert_close(ss_tt[1, e][y_masks.tt_edge_mask[1, e]] / c, s[:rank(s)])
+
+    def test_vector_of_any_size(self):
+        """The T3 of a tangent vector ``c v`` and of a pushforward have blocks of size 1 beside blocks of size ``c``. Without caps the tensor and its
+        singular values are ``c`` times those of ``v``, to all digits. With caps the error is within the bounds of ``test_truncation_bounds``."""
+        sizes = np.array([1e-17, 1e-8, 1.0, 1e8, 1e17])
+        for kind in ('tangent', 'pushforward'):
+            x, masks, v, v_masks = chain_of_vectors(self.rng, sizes, kind)
+            y, y_masks, ss_tucker, ss_tt = ut3.t3svd(x, masks)
+            z, z_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=2, max_tt_ranks=2)
+            for k, c in np.ndindex(len(sizes), 2):
+                with self.subTest(kind, size=float(sizes[k]), element=c):
+                    T = dense_tangent_element(v, v_masks, (c,), 'open', 'open')
+                    s_tucker, s_tt = singular_values(T)
+                    assert_close(dense_element(y, y_masks, (k, c), 'open', 'open') / sizes[k], T)
+                    assert_left_orthogonal(y, y_masks, (k, c))
+                    for ss, mask, expected in zip((ss_tucker, ss_tt), y_masks.data, (s_tucker, s_tt)):
+                        for i, s in enumerate(expected):
+                            m = min(len(s), int(mask[i, k, c].sum()))
+                            assert_close(ss[i, k, c][mask[i, k, c]][:m] / sizes[k], s[:m], scale=s[0])
+                    self.assertTrue(np.all(z_masks.tucker_ranks[:, k, c] <= 2) and np.all(z_masks.tt_ranks[1:-1, k, c] <= 2))
+                    tails = [tail(s, 2) for s in s_tucker + s_tt[1:-1]]
+                    error, room = np.linalg.norm(dense_element(z, z_masks, (k, c), 'open', 'open') / sizes[k] - T), 1e-9 * np.linalg.norm(T)
+                    self.assertGreaterEqual(error, max(tails) - room)
+                    self.assertLessEqual(error, np.linalg.norm(tails) + room)
+
+    def test_a_negligible_slot_takes_no_rank(self):
+        """A bond and a Tucker edge of rank 3 with one slot that holds zeros, or numbers far below rounding of the others: capped at 2, the tensor stays."""
+        x, masks = random_t3(self.rng, tucker_ranks=np.array([4, 3, 4]), tt_ranks=np.array([2, 3, 4, 3]), n=5)
+        k, j = np.flatnonzero(masks.tt_edge_mask[1])[0], np.flatnonzero(masks.tucker_edge_mask[1])[0]
+        for size in (0.0, 1e-300, 1e-17):
+            with self.subTest(size=size):
+                B, G = x.tucker_supercore.copy(), x.tt_supercore.copy()
+                G[0][:, :, k] *= size
+                B[1][j] *= size
+                z = dataclasses.replace(x, tucker_supercore=B, tt_supercore=G)
+                y, y_masks, _, _ = ut3.t3svd(z, masks, max_tt_ranks=(None, 2, None, None), max_tucker_ranks=(None, 2, None))
+                self.assertEqual((int(y_masks.tt_ranks[1]), int(y_masks.tucker_ranks[1])), (2, 2))
+                assert_close(dense_element(y, y_masks, (), 'open', 'open'), dense_element(z, masks, (), 'open', 'open'))
+                assert_left_orthogonal(y, y_masks)
 
     # ---- the representation
     def test_masks(self):

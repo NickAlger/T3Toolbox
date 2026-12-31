@@ -12,7 +12,7 @@ import numpy as np
 
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.uniform as ut3
-from _uniform_reference import assert_close, dense_element, orthogonal_t3, random_t3, real_blocks
+from _uniform_reference import assert_close, chain_of_vectors, dense_element, dense_tangent_element, orthogonal_t3, random_t3, real_blocks
 
 SHAPE = (4, 5, 6)
 
@@ -126,6 +126,18 @@ class TestUt3svd(unittest.TestCase):
                     self.assertGreater(max(tails), 0.01 * np.linalg.norm(T))         # the caps do truncate
                     self.assertGreaterEqual(error, max(tails) - room)
                     self.assertLessEqual(error, np.linalg.norm(tails) + room)
+
+    def test_vector_of_any_size(self):
+        """The tensor of the T3 of ``c v`` is kept to all digits, for a tangent vector and a pushforward, whose cores have blocks of size 1 beside blocks of
+        size ``c``."""
+        sizes = np.array([1e-17, 1e-8, 1.0, 1e8, 1e17])
+        for kind in ('tangent', 'pushforward'):
+            x, masks, v, v_masks = chain_of_vectors(self.rng, sizes, kind)
+            y, y_masks, _, _ = ut3_svd.ut3svd(x.supercores, SHAPE, masks.data)
+            for k, c in np.ndindex(len(sizes), 2):
+                with self.subTest(kind, size=float(sizes[k]), element=c):
+                    assert_close(open_dense(y, y_masks, (k, c)) / sizes[k], dense_tangent_element(v, v_masks, (c,), 'open', 'open'))
+                    assert_left_orthogonal(y, y_masks, (k, c))
 
     def test_sharing(self):
         """Modes 0 and 2 share one Tucker factor. It stays shared, and its singular values are those of ``[T_(0) | T_(2)]``, the two unfoldings side by

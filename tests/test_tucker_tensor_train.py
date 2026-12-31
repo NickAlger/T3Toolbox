@@ -9,6 +9,9 @@ import itertools
 import math
 
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.corewise_vectors as cv
+import t3toolbox.manifold as t3m
+import t3toolbox.tangent_vectors as bv
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.sampling.apply as apply
@@ -3348,6 +3351,66 @@ class TestReviewC13Tucker(unittest.TestCase):
         self.assertEqual(np.shape(out), (2, 2))
         self.assertTrue(bool(np.all(out)))
 
+
+
+class TestVectorOfAnySize(unittest.TestCase):
+    """The T3 of a tangent vector ``c v`` and of a pushforward have blocks of size 1 beside blocks of size ``c``. What ``norm``, ``inner`` and ``t3svd``
+    compute of it is that of ``v`` times ``c``, to all digits. The legs are wide, and the elements of one stack have different sizes ``c``. In the second
+    element of ``C`` the vector moves neither the first nor the last pair of cores, so there whole blocks of the T3 are zero."""
+    SIZES = np.array([1e-17, 1e-8, 1.0, 1e8, 1e17])
+
+    def setUp(self):
+        np.random.seed(0)
+
+    def cases(self):  # (the kind of vector, the T3s of c v, a stack K + C with c along K; the dense v, a stack C; both with their legs open)
+        x = t3.TuckerTensorTrain.randn((5, 4, 6), (3, 2, 3), (2, 3, 2, 3), stack_shape=(2,))
+        v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame, entrywise=True)
+        w = cv.T3CorewiseTangent(tuple(tuple(randn(*A.shape) for A in part) for part in x.data))
+        for part in v.coordinates + w.coordinates:
+            part[0][1], part[-1][1] = 0.0, 0.0
+        sized = lambda pair: tuple(tuple(np.multiply.outer(self.SIZES, A) for A in part) for part in pair)
+        yield 'tangent', bv.T3Tangent(v.frame, sized(v.coordinates)).to_t3_fixed_environment(), v.to_dense('open', 'open')
+        yield ('pushforward', x.pushforward_fixed_environment(cv.T3CorewiseTangent(sized(w.coordinates))),
+               x.pushforward_fixed_environment(w).to_dense('open', 'open'))
+
+    def test_norm_and_inner(self):
+        for kind, y, V in self.cases():
+            z = t3.TuckerTensorTrain.randn(y.shape, (2, 3, 2), (2, 2, 3, 3), stack_shape=y.stack_shape)
+            Z = z.to_dense('open', 'open')
+            n, with_z, with_itself = y.norm('open', 'open'), y.inner(z, 'open', 'open'), y.inner(y, 'open', 'open')
+            for k, c in np.ndindex(len(self.SIZES), 2):
+                with self.subTest(kind, size=float(self.SIZES[k]), element=c):
+                    size = self.SIZES[k]
+                    self.assertLess(abs(n[k, c] / size - norm(V[c])), tol * norm(V[c]))
+                    self.assertLess(abs(with_z[k, c] / size - np.sum(V[c] * Z[k, c])), tol * norm(V[c]) * norm(Z[k, c]))
+                    self.assertLess(abs(with_itself[k, c] / size ** 2 - norm(V[c]) ** 2), tol * norm(V[c]) ** 2)
+
+    def test_t3svd(self):
+        """Without caps the tensor. With caps the error is at most the root of the sum of the squared tails of singular values that they force
+        (docs/contributor/t3svd_verification.md)."""
+        for kind, y, V in self.cases():
+            Y = y.t3svd()[0].to_dense('open', 'open')
+            capped = y.t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0]
+            self.assertTrue(max(capped.tucker_ranks + capped.tt_ranks[1:-1]) <= 2)
+            Y_capped = capped.to_dense('open', 'open')
+            for k, c in np.ndindex(len(self.SIZES), 2):
+                with self.subTest(kind, size=float(self.SIZES[k]), element=c):
+                    self.assertLess(norm(Y[k, c] / self.SIZES[k] - V[c]), tol * norm(V[c]))
+                    s_tucker, s_tt = edge_singular_values(V[c])
+                    bound = norm([norm(s[2:]) for s in s_tucker + s_tt[1:-1]])
+                    self.assertLessEqual(norm(Y_capped[k, c] / self.SIZES[k] - V[c]), bound + tol * norm(V[c]))
+
+    def test_a_negligible_slot_takes_no_rank(self):
+        """One slot of a bond and of a Tucker edge holds zeros, or numbers far below rounding of the others: a tolerance drops it."""
+        x = t3.TuckerTensorTrain.randn((5, 4, 6), (3, 3, 3), (2, 3, 3, 3))
+        for size in (0.0, 1e-300, 1e-17):
+            with self.subTest(size=size):
+                slot = np.array([1.0, size, 1.0])
+                z = t3.TuckerTensorTrain((x.tucker_cores[0], slot[:, None] * x.tucker_cores[1], x.tucker_cores[2]),
+                                         (x.tt_cores[0] * slot, x.tt_cores[1], x.tt_cores[2]))
+                y, _, _ = z.t3svd(rtol=1e-10)
+                self.assertEqual((y.tucker_ranks, y.tt_ranks), ((3, 2, 3), (2, 2, 3, 3)))
+                self.assertLess(norm(y.to_dense('open', 'open') - z.to_dense('open', 'open')), tol * norm(z.to_dense('open', 'open')))
 
 
 class TestRankAdjustmentSweepTuckerAboveModeSize(unittest.TestCase):

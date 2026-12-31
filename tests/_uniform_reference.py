@@ -17,7 +17,7 @@ What is here::
     inputs that can fail             random_t3, random_vectors,     random_frame, random_tangent
                                      random_corewise_vector
     inputs with a property           orthogonal_t3, tied,           orthonormal_frame
-                                     with_legs_of
+                                     with_legs_of, chain_of_vectors
 
 ``matricization`` and ``unfolding`` are the matrices of a dense tensor at its edges, and ``assert_close`` is the one comparison of numbers. With them
 the test of a function is its definition: ``assert_close(ut3.norm(x, masks), np.linalg.norm(dense(x, masks)))``.
@@ -402,6 +402,37 @@ def random_tangent(rng, frame, masks, K=(), junk=1e3, cls=ut3.UT3TangentSupercor
     numbers: they do not describe one tensor, which is the ordinary input of a function that does not ask for a consistent point."""
     dtype = frame.supercores[0].dtype
     return cls(frame, tuple(_drawn(rng, real, junk, dtype) for real in coordinate_real_slots(frame.shape, frame.N, masks, K)))
+
+
+def chain_of_vectors(rng, sizes, kind='tangent', junk=1e3):
+    """``(x, masks, v, v_masks)``: a vector ``v``, or two of them, a stack ``C = (2,)``, and the T3s of ``sizes[k] * v``, a stack ``K + C`` with
+    ``K = (len(sizes),)``. The dense tensor of ``v`` is that of :py:func:`dense_tangent`; that of ``x`` at place ``(k, c)`` is ``sizes[k]`` times it.
+
+    With the Tucker cores ``[D; V]`` the TT cores of ``x`` are ``[[L, H], [0, R]]`` on the slots of ``D`` and ``[[0, U], [0, 0]]`` on those of ``V``, so
+    blocks of size 1 stand beside blocks ``V`` and ``H`` of size ``sizes[k]``. ``kind`` is ``'tangent'``, a vector at an orthonormal frame, or
+    ``'pushforward'``, the derivative of a T3 of cores ``B, G`` as they move along ``V, H``: its ``D`` is ``B``, and its ``U``, ``L`` and ``R`` are ``G``.
+    In the second element of ``C`` the vector moves neither the first nor the last pair of cores, so there whole blocks of the chain are zero."""
+    if kind == 'tangent':
+        frame, v_masks = random_frame(rng, stack=(2,), legs=(2, 3), junk=junk, orthonormal=True)
+    else:
+        p, m = random_t3(rng, stack=(2,), junk=junk)
+        frame = ut3.UT3FrameSupercores(p.tucker_supercore, p.tt_supercore, p.tt_supercore, p.tt_supercore, p.shape)
+        v_masks = ut3.UT3FrameMasks(m.tucker_edge_mask, m.tucker_edge_mask, m.tt_edge_mask, m.tt_edge_mask)
+    v = random_tangent(rng, frame, v_masks, junk=junk)
+    for A in v.coordinates:
+        A[[0, -1], 1] = 0.0
+    K = (len(sizes),)
+    D, U, L, R = (_over_K(A, K) for A in frame.supercores)
+    V, H = (_over_K(A, K) * np.reshape(sizes, K + (1,) * (A.ndim - 1)) for A in v.coordinates)
+    mD, mU, mL, mR = (_over_K(m, K) for m in v_masks.data)
+    nD, nU, rL, rR = (m.shape[-1] for m in (mD, mU, mL, mR))
+    G = np.zeros(D.shape[:-2] + (rL + rR, nD + nU, rL + rR))
+    G[..., :rL, :nD, :rL], G[..., :rL, :nD, rL:], G[..., rL:, :nD, rL:], G[..., :rL, nD:, rL:] = L, H, R, U
+    mr = np.concatenate([mL, mR], axis=-1)
+    mr[0, ..., rL:], mr[-1, ..., :rL] = False, False                            # the legs of the vector: L's on the left, R's on the right
+    masks, B = ut3.UT3Masks(np.concatenate([mD, mU], axis=-1), mr), np.concatenate([D, V], axis=-2)
+    B, G = (np.where(real, A, junk * rng.standard_normal(A.shape)) for A, real in zip((B, G), real_slots(frame.shape, frame.N, masks)))
+    return ut3.UT3Supercores(B, G, frame.shape), masks, v, v_masks
 
 
 # --------------------------------------------------------------------------------------------------

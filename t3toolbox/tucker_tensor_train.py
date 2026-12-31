@@ -2759,7 +2759,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Other tensor to take the inner product with: a TuckerTensorTrain of the same shape, or a dense tensor
             laid out as ``self.to_dense(left_boundary, right_boundary)``.
         use_orthogonalization: bool, optional
-            If True, orthogonalize tensors before computing inner product (more stable).
+            If True, orthogonalize tensors before computing inner product (more stable, as for :py:meth:`norm`).
             If False, use simple zippering without orthogonalization (faster, better for automatic differentiation).
             Default: ``use_orthogonalization=True``.
 
@@ -2895,17 +2895,13 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``x.norm(left_boundary=a, right_boundary=b) = np.linalg.norm(x.to_dense(a, b))``, over the non-stack axes: a closed leg is
         contracted with its vector, an open leg (``'open'``) is an axis of the tensor. See :doc:`/boundary_legs`.
 
-        For the distance between two forms of nearly one tensor, ``(x - y).norm()`` can lose digits when the norm is large
-        and the two hold their scale in different cores, as a left- and a right-orthogonal T3 do: rounding errors then grow
-        like ``eps ||x||**2``. :py:meth:`allclose` does not;
-        :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_even_out` on both first is the remedy.
-
         For corewise norm, see :func:`t3toolbox.backend.base.corewise.corewise_norm`
 
         Parameters
         ----------
         use_orthogonalization: bool, optional
-            If True, compute norm by orthogonalizing (more stable).
+            If True, compute norm by orthogonalizing (more stable). No digits are lost where the blocks of a core differ much
+            in size, as in the T3 of a very small or very large tangent vector.
             If False, compute norm with conventional zippering (faster, more suited for automatic differentiation):
             the root of ``<x, x>``, so it is right only where the square of the norm is representable in the dtype
             (in float32, a norm between about 1e-19 and 1e19).
@@ -5178,6 +5174,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
             ||x - x2||  <=  sqrt( sum of per-step truncation errors^2 )  <=  sqrt(2d-1) * (per-step tol).
 
         See ``docs/contributor/t3svd_verification.md`` for the bound and its proof.
+
+        The rounding error is relative to the norm of the tensor, also where the blocks of a core differ much in size, as in
+        the T3 of a very small or very large tangent vector.
 
         This is the basic algorithm: it does **not** guarantee minimal ranks. The result is always
         **left-orthogonal**, but under a hard rank cap it can leave a Tucker rank / bond above its

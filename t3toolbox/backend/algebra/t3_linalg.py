@@ -253,9 +253,9 @@ def t3_even_out(
     """The same tensor with the scale spread evenly: every core multiplied by a power of 2, so that their norms agree
     within a factor of 2 or so. Tucker factors tied between modes stay tied. An element of the stack with a zero core is left as it is.
 
-    For the difference of two T3s of nearly the same tensor; ``x - y`` of the frontend does it. A left-orthogonal T3 holds its scale in the last core and
-    a right-orthogonal one in the first, and in the difference of the two the rounding errors grow like
-    ``eps ||x||**2``; evened out first, like ``eps ||x||``.
+    For a plain contraction along the chain, whose partial products then lie between 1 and the size of the result, up to the sizes
+    of the cores: ``t3_inner_product`` and ``t3_norm`` with ``use_orthogonalization=False`` do it, and ``x - y`` of the frontend. An
+    orthogonalization does not need it.
 
     Examples
     --------
@@ -263,13 +263,15 @@ def t3_even_out(
     >>> import t3toolbox as t3t
     >>> import t3toolbox.backend.algebra.t3_linalg as t3_linalg
     >>> np.random.seed(0)
-    >>> x = 1e8 * t3t.TuckerTensorTrain.randn((8, 9, 10), (4, 5, 4), (1, 4, 4, 1))
-    >>> left, right = x.t3svd()[0], x.reverse().t3svd()[0].reverse()          # one tensor
-    >>> def norm_of_difference(x, y):
-    ...     return t3_linalg.t3_norm(t3_linalg.t3_add(x, t3_linalg.t3_scale(y, -1.0)))
-    >>> evened = norm_of_difference(t3_linalg.t3_even_out(left.data), t3_linalg.t3_even_out(right.data))
-    >>> print(bool(norm_of_difference(left.data, right.data) < 1e-12 * x.norm()), bool(evened < 1e-12 * x.norm()))
-    False True
+    >>> x = 1e8 * t3t.TuckerTensorTrain.randn((8, 9, 10), (4, 5, 4), (1, 4, 4, 1))      # the scale is in the last core
+    >>> y = t3t.TuckerTensorTrain(*t3_linalg.t3_even_out(x.data))
+    >>> for z in (x, y):
+    ...     norms = [np.linalg.norm(A) for A in z.tucker_cores + z.tt_cores]
+    ...     print(bool(max(norms) / min(norms) < 4.0))
+    False
+    True
+    >>> print(bool(np.allclose(y.to_dense(), x.to_dense())))
+    True
     """
     s = match_types(t3_even_out, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax(x))

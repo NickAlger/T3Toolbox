@@ -553,10 +553,7 @@ def utv_retract(
         _add_point_coordinates(centers, coordinates), shape,
         ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, s['C'], s['K'] + s['C']))
     doubled_masks = utv_to_ut3_masks(frame_masks, s['K'], None if shared_data is None else shared_data.groups, 'utv_retract')     # refuses tied modes at different slots
-    # As in tv_retract: truncate (x + v) / size, so that the blocks of the chain are about as large as the frame's, and multiply the last core by size.
-    size = tv_operations._power_of_2_scale((*shifted[0], *shifted[1]), s['K'] + s['C'])[..., None, None]
-    shifted = shifted[0] / size, shifted[1] / size[..., None]
-    doubled = utv_to_ut3(masked_frame, shifted, tv_operations._companion_of_size_one(shared_data, s['C']))
+    doubled = utv_to_ut3(masked_frame, shifted, shared_data)
     D, _U, L, R = frame
     rL, rR = L.shape[-1], R.shape[-1]
     # [I, 0] M[0] ... M[d-1] [0; I] = x + v, on the legs of x: closed by what closes x.
@@ -575,10 +572,9 @@ def utv_retract(
 
     sharing_labels = (None if shared_data is None
                       else sharing_module.groups_to_labels(shared_data.groups))
-    (tucker_supercore, tt_supercore), masks, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
+    cores, masks, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
         doubled, shape, doubled_masks, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
         sharing=sharing_labels)
-    cores = tucker_supercore, with_entry(tt_supercore, -1, tt_supercore[-1] * size[..., None])
     return ut3_operations.ut3_narrowed(cores, masks, n=D.shape[-2], r=max(rL, rR))      # from the doubled widths back to the frame's
 
 

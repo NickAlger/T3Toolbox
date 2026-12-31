@@ -201,8 +201,7 @@ def _down_orthogonalize_tucker_cores_step(
 
     Boi = Bio.swapaxes(-1,-2)
 
-    Uox, ssx, WTxi = xnp.linalg.svd(Boi, full_matrices=False)
-    Rxi = xnp.einsum('...x,...xi->...xi', ssx, WTxi)
+    Uox, Rxi = linalg._orthonormal_and_remainder(Boi)
 
     new_Gaxb = xnp.einsum('...aib,...xi->...axb', Gaib, Rxi)
     new_Bxo = Uox.swapaxes(-1,-2)
@@ -220,7 +219,8 @@ def t3_down_orthogonalize_tucker_cores(
 ]:
     """Down-orthogonalize the Tucker cores, pushing the remainders up onto the TT cores above.
 
-    Each mode is done on its own, so the TT cores need not form a chain.
+    Each mode is done on its own, so the TT cores need not form a chain. The rounding error in each row of a
+    Tucker core is relative to that row, so rows of very different sizes lose no digits.
     """
     match_types(t3_down_orthogonalize_tucker_cores, locals())
     _, xmap, _ = get_backend(False, tree_contains_jax(x))

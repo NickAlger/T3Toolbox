@@ -58,8 +58,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   - **The T3 of a tangent is the plain chain of its blocks**, `[[L, H], [0, R]]` over `[D; V]`, on both layers (`to_t3`, `to_ut3`, `tangent_to_ut3`, their forms on the legs of the point, `tv_to_t3`,
     `utv_to_ut3`; with `shared_data`, `[D; Ddot]` and the centers). It held powers of 2 that brought the blocks to comparable sizes, so a piece cut from it could not be joined to the T3 of a piece
     of the tangent: `concatenate([v.to_t3().segment(0, 2), v.segment(2, 4).to_t3()])` was a wrong tensor, with no error. Now they are the same chain. The closed values are the same. The retraction,
-    which needs comparable sizes for its truncation, brings them about itself, and its results are the same. **A T3-SVD or an orthogonalized `norm` or `inner` of the T3 of a vector whose
-    size is far from 1 loses digits now**, about `eps |v|` for a large one and `eps / |v|` for a small one, as it did and does for a pushforward: take `MANIFOLD.norm(v)`, or divide `v` by its size first.
+    which truncates this chain, does not need comparable sizes, since the T3-SVD is now accurate without them ("Fixed", below), and its results are the same.
   - **New: the T3 of a tangent and of a pushforward on the legs of the point**, the T3 to add to `x`: `T3Tangent.to_t3_fixed_environment`, `TuckerTensorTrain.pushforward_fixed_environment`, and on the
     uniform layer `ut3.tangent_to_ut3_fixed_environment`, `ut3.pushforward_fixed_environment`; in the backend `t3_fixed_environment`, `ut3_fixed_environment` and `ut3_fixed_environment_masks`, which take the two-block chain.
   - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths; only the masks say what the ranks are. So do the
@@ -948,8 +947,12 @@ All notable changes to T3Toolbox are documented here. The format follows
   entries were large ("its boundary legs have sizes 70 and 40"), and raised `TracerArrayConversionError` under `jit`. Other `d` were not affected.
 - **The manifold retraction is accurate at any norm.** Its relative error grew like `eps * |x|` (and like `eps / |x|` for a small tensor), on both layers, shared or not:
   2e-8 at a norm of 1e8, and at 1e17 no digit was right, so a fit of a tensor of norm 3e17 took rounding noise for its trial points. The T3 of doubled ranks that represents
-  a tangent (`T3Tangent.to_t3`, `UT3Tangent.to_ut3`, backend `tv_to_t3`, `utv_to_ut3`) put blocks of size 1 beside blocks of the size of the tensor in one core. That size, a
-  power of 2, is now divided out inside the retraction, before it truncates that T3, and multiplied into the last TT core of the result.
+  a tangent (`T3Tangent.to_t3`, `UT3Tangent.to_ut3`, backend `tv_to_t3`, `utv_to_ut3`) put blocks of size 1 beside blocks of the size of the tensor in one core. The T3-SVD that
+  truncates it is now accurate for such cores: the next entry.
+- **`norm`, `inner` and `t3svd` keep their digits where the blocks of a core differ much in size**, on both layers, as in the T3 of a pushforward along a very small or very large vector, or of such a
+  tangent: for a vector of size `c` the relative error was about `eps c` or `eps / c`, and no digit was right at `1e17` and `1e-17`. It is at rounding now. The orthogonalizing sweeps they stand on
+  (`tt_left_orthogonalize`, `tt_right_orthogonalize`, the down-orthogonalizations of the Tucker cores) now factor each core with an error that is relative to each of its columns, and not to the largest.
+  The cores they return are what they were, up to rounding and the signs of the basis vectors.
 - **The T3-SVD works at norms whose square is not representable**, above about `1e19` in float32 and `1e154` in float64. The uniform `t3svd` and `retract` returned nan
   there under jax, and raised `LinAlgError` in numpy; the ragged `t3svd` with `rtol` or `atol` kept the wrong ranks, also for small tensors, of norm
   below about `1e-20` in float32 and `1e-155` in float64. The norms inside `truncated_svd` and `pad_safe_svd` are now taken of the matrix divided by its largest entry.

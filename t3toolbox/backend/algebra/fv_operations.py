@@ -600,8 +600,8 @@ def _tucker_down_factors(
     xnp, _, _ = get_backend(False, tree_contains_jax(tucker_cores))
     factors = []
     for B_io in tucker_cores:
-        _U_ox, ss_x, WT_xi = xnp.linalg.svd(B_io.swapaxes(-1, -2), full_matrices=False)
-        factors.append(ss_x[..., :, None] * WT_xi)
+        _U_ox, R_xi = linalg._orthonormal_and_remainder(B_io.swapaxes(-1, -2))
+        factors.append(R_xi)
     return tuple(factors)
 
 
@@ -634,7 +634,10 @@ def _tt_left_orthogonal_form(
     for ii in range(len(tt_cores) - 1):
         finite_here_C, ((G_axb,),) = _zero_stack_elements_that_are_not_finite(((tt_cores[ii],),), n_stack)
         finite_C = finite_C & finite_here_C
-        tt_cores[ii], tt_cores[ii + 1], _ = linalg.left_svd_pair(G_axb, tt_cores[ii + 1])
+        a, x, b = G_axb.shape[-3:]
+        U, R = linalg._orthonormal_and_remainder(G_axb.reshape(G_axb.shape[:-3] + (a * x, b)))
+        tt_cores[ii] = U.reshape(G_axb.shape[:-1] + U.shape[-1:])
+        tt_cores[ii + 1] = xnp.einsum('...xj,...jbk->...xbk', R, tt_cores[ii + 1])
     tt_cores[-1] = xnp.where(finite_C[..., None, None, None], tt_cores[-1], xnp.full_like(tt_cores[-1], xnp.nan))
     return tuple(tt_cores)
 
@@ -692,11 +695,8 @@ def _tt_difference_norm(
     read off its last core after one more left orthogonalization.
 
     Accurate to rounding level of ``||x|| + ||y||``, where ``<x,x> - 2<x,y> + <y,y>`` would keep half the
-    digits. The two terms must come in the SAME gauge for that: an orthogonalization step is backward stable in
-    the norm of the matrix it factors, and that matrix holds a block of each term. With one term left-orthogonal
-    and the other right-orthogonal (the ``L`` and ``R`` stores of a frame as they stand) one block has unit
-    scale and the other the scale of the tensor, and the error of the difference grows like ``eps ||T||^2``
-    (measured: a relative residual of ``2e-9`` on a consistent frame of norm ``4e6``)."""
+    digits. This holds whatever the gauges of the two terms: an orthogonalization step is accurate relative to each
+    column of the matrix it factors, and each column holds one of the terms."""
     difference = tuple(_tt_core_direct_sum(x_tt[ii], -y_tt[ii] if ii == 0 else y_tt[ii]) for ii in range(len(x_tt)))
     return _tt_left_orthogonal_norm(_tt_left_orthogonal_form(difference))
 

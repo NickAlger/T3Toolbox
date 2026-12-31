@@ -35,6 +35,9 @@ INPUTS = {
 }
 
 
+SIZES = np.array([1e-17, 1e-8, 1.0, 1e8, 1e17])      # of a vector, whose T3 has blocks of this size beside blocks of size 1
+
+
 def random_t3(rng, **options):
     """A uniform T3 on which every rank slot is real. The entries past the mode sizes are as large as the others."""
     x, _ = ref.random_t3(rng, junk=1.0, **options)
@@ -197,6 +200,14 @@ class TestUt3Norm(unittest.TestCase):
                 value = ut3_norm(scaled(x, (1e200, 1e-200, 1.0)), x.shape, use_orthogonalization=orthogonalize)
                 assert_close(value, dense_norm(ref.dense(x, None), ()))
 
+    def test_vector_of_any_size(self):
+        """|c v| = |c| |v|, to all digits, for the T3 of a tangent vector and of a pushforward. Slots that are not real hold zeros."""
+        for kind in ('tangent', 'pushforward'):
+            x, _, v, v_masks = ref.chain_of_vectors(self.rng, SIZES, kind, junk=0.0)
+            with self.subTest(kind):
+                expected = dense_norm(ref.dense_tangent(v, v_masks), (2,))
+                assert_close(ut3_norm(x.supercores, x.shape) / SIZES[:, None], np.broadcast_to(expected, (len(SIZES), 2)))
+
     @unittest.expectedFailure   # returns 0: the product of the first two cores underflows in the orthogonalization. use_orthogonalization=False is right
     def test_partial_products_underflow(self):
         """|s x| = |s| |x| for a norm whose square can be represented, where the product of the first two cores underflows."""
@@ -318,6 +329,17 @@ class TestUt3Inner(unittest.TestCase):
             with self.subTest(use_orthogonalization=orthogonalize):
                 value = ut3_inner(scaled(x, (1e200, 1e-200, 1.0)), scaled(y, (1e200, 1e-200, 1.0)), x.shape, use_orthogonalization=orthogonalize)
                 assert_close(value, expected)
+
+    def test_vector_of_any_size(self):
+        """<c v, y> = c <v, y> and <c v, c v> = c^2 |v|^2, to all digits, for the T3 of a tangent vector and of a pushforward."""
+        for kind in ('tangent', 'pushforward'):
+            x, _, v, v_masks = ref.chain_of_vectors(self.rng, SIZES, kind, junk=0.0)
+            y = random_t3(self.rng, shape=x.shape, stack=x.stack_shape, N=x.N)
+            V, Y = np.broadcast_to(ref.dense_tangent(v, v_masks), x.stack_shape + x.shape), ref.dense(y, None)
+            with self.subTest(kind):
+                scale = np.max(dense_norm(V, x.stack_shape) * dense_norm(Y, x.stack_shape))
+                assert_close(ut3_inner(x.supercores, y.supercores, x.shape) / SIZES[:, None], np.sum(V * Y, axis=(2, 3, 4)), scale=scale)
+                assert_close(ut3_inner(x.supercores, x.supercores, x.shape) / SIZES[:, None] ** 2, np.sum(V ** 2, axis=(2, 3, 4)))
 
     @unittest.expectedFailure   # returns 0, for the reason given at the test of ut3_norm. use_orthogonalization=False is right
     def test_partial_products_underflow(self):

@@ -32,6 +32,9 @@ LEGS = {                                    # each stack with the ranks of the t
 }
 
 
+SIZES = np.array([1e-17, 1e-8, 1.0, 1e8, 1e17])      # of a vector, whose T3 has blocks of this size beside blocks of size 1
+
+
 def at(boundary, c):
     """What closes the leg of stack element ``c``: a word or one vector for all, or that element's own vector."""
     return boundary if isinstance(boundary, str) or boundary.ndim == 1 else boundary[c]
@@ -131,6 +134,16 @@ class TestNorm(unittest.TestCase):
         G[1] *= s[:, None, None, None]
         assert_close(ut3.norm(ut3.UT3Supercores(x.tucker_supercore, G, x.shape), masks) / s, dense_norm(ref.dense(x, masks), (2,)))
 
+    def test_vector_of_any_size(self):
+        """|c v| = |c| |v|, to all digits, for the T3 of a tangent vector and of a pushforward. The elements of one stack have different sizes c."""
+        for kind in ('tangent', 'pushforward'):
+            x, masks, v, v_masks = ref.chain_of_vectors(self.rng, SIZES, kind)
+            value, value_open = ut3.norm(x, masks), ut3.norm(x, masks, 'open', 'open')
+            for k, c in np.ndindex(len(SIZES), 2):
+                with self.subTest(kind, size=float(SIZES[k]), element=c):
+                    assert_close(value[k, c] / SIZES[k], np.linalg.norm(ref.dense_tangent_element(v, v_masks, (c,))))
+                    assert_close(value_open[k, c] / SIZES[k], np.linalg.norm(ref.dense_tangent_element(v, v_masks, (c,), 'open', 'open')))
+
     def test_refuses_a_vector_of_another_width(self):
         """A closing vector has an entry for each of the r slots, real or not."""
         x, masks = ref.random_t3(self.rng, legs=(2, 3))
@@ -202,6 +215,18 @@ class TestInner(unittest.TestCase):
         G[0, 0, 0], G[1, :, 0, 0] = [1, -1], [1 + 1e-10, 1]
         x = ut3.UT3Supercores(B, G, (1, 1))
         assert_close(ut3.inner(x, x, None, None), 1e-20, rtol=1e-4)    # eps |A| / |x| is 1e-6
+
+    def test_vector_of_any_size(self):
+        """<c v, y> = c <v, y> and <c v, c v> = c^2 |v|^2, to all digits, for the T3 of a tangent vector and of a pushforward."""
+        for kind in ('tangent', 'pushforward'):
+            x, masks, v, v_masks = ref.chain_of_vectors(self.rng, SIZES, kind)
+            y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape)
+            V, Y = ref.dense_tangent(v, v_masks), ref.dense(y, y_masks)
+            with_y, with_itself = ut3.inner(x, y, masks, y_masks), ut3.inner(x, x, masks, masks)
+            for k, c in np.ndindex(len(SIZES), 2):
+                with self.subTest(kind, size=float(SIZES[k]), element=c):
+                    assert_close(with_y[k, c] / SIZES[k], np.sum(V[c] * Y[k, c]), scale=np.linalg.norm(V[c]) * np.linalg.norm(Y[k, c]))
+                    assert_close(with_itself[k, c] / SIZES[k] ** 2, np.sum(V[c] ** 2))
 
     def test_refuses_open_legs_with_different_real_slots(self):
         """An open leg joins slot k with slot k, so two legs do not fit if as many slots are real but others, or if a slot past the width of x is real:

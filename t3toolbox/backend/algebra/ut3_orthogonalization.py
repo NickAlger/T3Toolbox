@@ -165,7 +165,8 @@ def down_orthogonalize_tucker_supercores(
 ]:
     """Bare batched Tucker SVD on supercores: rows orthonormal over the mode
     index, remainder pushed into the TT cores. The SVD core of :py:func:`ut3_down_orthogonalize_tucker_cores`;
-    also reused by the T3-SVD sweep (which manages its own truncation masks).
+    also reused by the T3-SVD sweep (which manages its own truncation masks). The rounding error in each row of a
+    Tucker core is relative to that row, so rows of very different sizes lose no digits.
 
     The cores are read through the masks: what they hold in a slot that is not real does not reach the real slots of
     the result. Each mask left out (``None``) says that every slot is real. The bonds have no mask here, since each
@@ -179,15 +180,12 @@ def down_orthogonalize_tucker_supercores(
     xnp, _, _ = get_backend(True, use_jax)
     M_o_i = tucker_supercore.swapaxes(-2, -1)
     _require_width(out_mask, min(M_o_i.shape[-2:]), 'down_orthogonalize_tucker_supercores: the width of out_mask is min(N, n)')
-    if row_mask is None and col_mask is None:
-        U_o_x, ss, WT_x_i = xnp.linalg.svd(M_o_i, full_matrices=False)
-    else:
+    if not (row_mask is None and col_mask is None):
         row_mask, col_mask = (np.ones(size, dtype=bool) if m is None else m for m, size in zip((row_mask, col_mask), M_o_i.shape[-2:]))
         M_o_i = M_o_i * (row_mask[..., :, None] & col_mask[..., None, :])
-        U_o_x, ss, WT_x_i = linalg.pad_safe_svd(M_o_i, row_mask, col_mask)
+    U_o_x, R_x_i = linalg._orthonormal_and_remainder(M_o_i, row_mask, col_mask)      # R exactly 0 where i is not real, so tt_supercore needs no masking
     if out_mask is not None:
         U_o_x = U_o_x * out_mask[..., None, :]
-    R_x_i = xnp.einsum('...x,...xi->...xi', ss, WT_x_i)     # exactly 0 where i is not real, so tt_supercore needs no masking
     new_tt = xnp.einsum('...aib,...xi->...axb', tt_supercore, R_x_i)
     new_tk = U_o_x.swapaxes(-1, -2)
     return new_tk, new_tt

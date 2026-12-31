@@ -714,7 +714,8 @@ def norm(
 
     The boundary arguments are those of :py:func:`to_dense`; an open leg counts as one more axis.
 
-    By default a copy is orthogonalized first, which is accurate at any scale. ``use_orthogonalization=False`` is faster, the root of ``<x, x>``, and right
+    By default a copy is orthogonalized first, which is accurate at any scale, also where the blocks of a core differ much in size, as in the T3 of a very
+    small or very large tangent vector. ``use_orthogonalization=False`` is faster, the root of ``<x, x>``, and right
     only where the square of the norm can be represented: in single precision, for norms between about 1e-19 and 1e19. It also loses digits where
     the tensor is a small difference of large terms, as ``x.direct_sum(-y)`` is for ``y`` near ``x``. ``jax.grad`` through either is finite where the
     tensor is not zero; padding does not disturb it.
@@ -1136,6 +1137,9 @@ def t3svd(
     After a truncation the singular values at an edge are those of the tensor as truncated so far in the sweep: the input's at the left leg, the result's at the
     right one. So they are not the spectra of one tensor, and condition numbers taken from them depend on the direction of the sweep. Rank continuation
     (:py:func:`continuation_ranks`) reads the spectra of the full tensor instead.
+
+    The rounding error is relative to the norm of the tensor, also where the blocks of a core differ much in size, as in the T3 of a very small or very
+    large tangent vector.
 
     Capped ranks can be more than the tensor needs; :py:func:`rank_adjustment_sweep` removes the surplus (:doc:`/t3svd_minimal_ranks`). A boundary leg is
     never truncated, and what is approximated is the tensor with its legs. To approximate the closed tensor, call :py:func:`squash_tails` first
