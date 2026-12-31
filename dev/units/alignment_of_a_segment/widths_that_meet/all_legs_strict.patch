@@ -1,0 +1,203 @@
+diff --git a/t3toolbox/backend/algebra/uniform_augmented_frames.py b/t3toolbox/backend/algebra/uniform_augmented_frames.py
+index af5f9623c..f9066cc94 100644
+--- a/t3toolbox/backend/algebra/uniform_augmented_frames.py
++++ b/t3toolbox/backend/algebra/uniform_augmented_frames.py
+@@ -468,8 +468,10 @@ def ufv_augmented_centers(
+             raise ValueError("ufv_augmented_centers: old_masks.%s has more real slots than the frame's %s store. A padded "
+                              "frame holds the old one, so each of its ranks is at least the old centers'." % (name, name))
+     for leg, k, end in (('left[0]', 2, 0), ('right[d]', 3, -1)):                       # a leg's slots are not moved
+-        ut3_masking.ut3_require_same_slots(old_masks[k][end], new_masks[k][end], '%s of the old frame' % leg, '%s of the frame' % leg,
+-                                           'ufv_augmented_centers')
++        old_leg, new_leg = old_masks[k][end], new_masks[k][end]
++        more = max(0, new_leg.shape[-1] - old_leg.shape[-1])                           # the frame is wider by its new block: the old slots come first
++        old_leg = mask_numpy(old_leg).concatenate([old_leg, mask_numpy(old_leg).zeros(old_leg.shape[:-1] + (more,), dtype=bool)], axis=-1)
++        ut3_masking.ut3_require_same_slots(old_leg, new_leg, '%s of the old frame' % leg, '%s of the frame' % leg, 'ufv_augmented_centers')
+     first = real_slots_first_order
+     place = lambda m: mask_numpy(m).argsort(first(m), axis=-1)                         # and back, at m's real slots
+     take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
+diff --git a/t3toolbox/backend/algebra/ut3_masking.py b/t3toolbox/backend/algebra/ut3_masking.py
+index d0174cf68..afbd91bda 100644
+--- a/t3toolbox/backend/algebra/ut3_masking.py
++++ b/t3toolbox/backend/algebra/ut3_masking.py
+@@ -168,15 +168,15 @@ def ut3_boundary_vector(
+ 
+ def ut3_require_same_slots(
+         mask_x:  Annotated[NDArray, Spec(tags='bool', shape='K+~C+(rx,)')],  # the end mask of one leg
+-        mask_y:  Annotated[NDArray, Spec(tags='bool', shape='C+(ry,)')],     # and of the leg that it meets
++        mask_y:  Annotated[NDArray, Spec(tags='bool', shape='C+(ry,)')],     # and of the leg that it meets; rx = ry, or it is refused
+         leg_x:   str,                                                             # what an error calls them
+         leg_y:   str,
+         who:     str,                                                             # the caller named in an error
+         hint:    str = '',                                                        # a last sentence for the error
+-) -> None:  # raises ValueError unless the same slots are real in both
+-    """Where two legs meet, slot ``k`` of one is joined to slot ``k`` of the other, so the same slots must be real in both: equal
+-    numbers of real slots are not enough. The widths may differ: a width is how many slots an object stores, and a slot that is not stored is
+-    not real. So a real slot past the other's width is a mismatch. See :doc:`/boundary_legs`.
++) -> None:  # raises ValueError unless the two legs have one width and the same slots are real in both
++    """Where two legs meet, slot ``k`` of one is joined to slot ``k`` of the other. So the two are stored at one width, and the same slots must be
++    real in both: equal numbers of real slots are not enough. Legs of different widths are refused, whichever slots are real; ``widened`` brings an
++    object to the other's width. See :doc:`/boundary_legs`.
+ 
+     The functions that join two legs take supercores and no masks (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner` with an
+     ``'open'`` leg), so there it is for the caller to compare: legs that do not fit are otherwise summed over the slots real in
+@@ -188,19 +188,20 @@ def ut3_require_same_slots(
+     >>> import numpy as np
+     >>> from t3toolbox.backend.algebra.ut3_masking import ut3_require_same_slots
+     >>> mask = np.array([True, False, True])
+-    >>> ut3_require_same_slots(mask, np.append(mask, False), 'the left leg of x', 'the left leg of y', 'my_function')    # at two widths
++    >>> ut3_require_same_slots(mask, np.array([True, False, True]), 'the left leg of x', 'the left leg of y', 'my_function')
+     >>> ut3_require_same_slots(mask, np.array([False, True, True]), 'the left leg of x', 'the left leg of y', 'my_function')
+     Traceback (most recent call last):
+     ...
+     ValueError: my_function: the left leg of x and the left leg of y do not fit: their real slots differ at slots [0, 1] ([1, 0, 1] and [0, 1, 1]). Slot k of one leg is joined to slot k of the other, so the same slots must be real in both.
+     """
+     match_types(ut3_require_same_slots, locals(), who=who)
++    if mask_x.shape[-1] != mask_y.shape[-1]:
++        raise ValueError('%s: %s and %s are stored at different widths, %d and %d slots. Slot k of one leg is joined to slot k of the other, so the '
++                         'two need one width: widen the narrower object first, with widened.%s'
++                         % (who, leg_x, leg_y, mask_x.shape[-1], mask_y.shape[-1], hint and ' ' + hint))
+     if is_traced((mask_x, mask_y)):
+         return
+-    mask_x, mask_y = np.asarray(mask_x), np.asarray(mask_y)
+-    r = max(mask_x.shape[-1], mask_y.shape[-1])
+-    x, y = (np.concatenate([m, np.zeros(m.shape[:-1] + (r - m.shape[-1],), dtype=bool)], axis=-1) for m in (mask_x, mask_y))
+-    differ = x != y
++    differ = np.asarray(mask_x) != np.asarray(mask_y)
+     differ = differ.any(axis=tuple(range(differ.ndim - 1)))         # in any stack element
+     if differ.any():
+         raise ValueError('%s: %s and %s do not fit: their real slots differ at slots %s (%s and %s). Slot k of one leg is joined to slot k '
+diff --git a/t3toolbox/backend/algebra/utv_operations.py b/t3toolbox/backend/algebra/utv_operations.py
+index d29d00cec..aaa120b8f 100644
+--- a/t3toolbox/backend/algebra/utv_operations.py
++++ b/t3toolbox/backend/algebra/utv_operations.py
+@@ -1004,22 +1004,22 @@ def utv_project_ut3_onto_tangent_space(
+     environment is slot ``k`` of the frame's. The chain of a tangent, :py:func:`utv_to_ut3`, is attached by ``(I, 0)`` and ``(0, I)``,
+     which :py:func:`utv_to_ut3_boundaries` gives. The projection is orthogonal for the tensors with their legs as axes (:doc:`/boundary_legs`).
+ 
+-    ``x`` has the frame's mode sizes, ``shape``; its padded widths, the mode axis included, may be other than the
+-    frame's: the narrower one reads as widened."""
++    ``x`` has the frame's mode sizes, ``shape``, and is stored at the frame's mode width ``N``; a leg that is ``'open'`` is as wide as the frame's leg
++    that it meets, ``left[0]`` or ``right[d]``. Otherwise it is refused, ``ValueError``: widen the narrower first. The Tucker width of ``x``, and a leg
++    closed by a matrix, may be any."""
+     s = match_types(utv_project_ut3_onto_tangent_space, locals(), who=who)
+     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
+     # an axis of size 1 in x's stack: one tensor for that axis of the frames
+     over = lambda a, n: tv_operations._over_stack(a, a.shape[:1] + s['K'] + s['C'], n)
+     x, x_masks = (over(x[0], 2), over(x[1], 3)), tuple(over(m, 1) for m in x_masks)
+     other_tk, other_tt = ut3_masking.ut3_apply_masks(x, shape, x_masks)
+-    # x may be padded to another mode width than the frame: its real entries are the first N[i] slots of each mode,
+-    # as the frame's are, so its mode axis is brought to the frame's width (zeros added, or zero padding dropped)
++    who = 'utv_project_ut3_onto_tangent_space' if who is None else who
+     N_frame, N_x = down_sc.shape[-1], other_tk.shape[-1]
+     if N_x != N_frame:
+-        other_tk = linalg.pad_or_truncate(other_tk, [(0, 0)] * (other_tk.ndim - 1) + [(0, N_frame - N_x)])
++        raise ValueError('%s: the T3 and the frame are stored at different mode widths, N = %d and %d. Widen the narrower first, with widened(N=)'
++                         % (who, N_x, N_frame))
+     _down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_masks
+     left_leg, right_leg = x_masks[1][0], x_masks[1][-1]
+-    who = 'utv_project_ut3_onto_tangent_space' if who is None else who
+     for boundary, side, frame_leg, width in ((left_boundary, 'left', 'left[0]', left_sc.shape[-1]), (right_boundary, 'right', 'right[d]', right_sc.shape[-1])):
+         if not isinstance(boundary, str) and boundary.shape[-2:] != (width, other_tt.shape[-1]):
+             raise ValueError('%s: %s_boundary has shape %s; it is the matrix from %s of the frame, %d slots wide, to the %s leg of the T3, %d slots '
+@@ -1029,9 +1029,8 @@ def utv_project_ut3_onto_tangent_space(
+         if isinstance(boundary, str):
+             ut3_masking.ut3_require_same_slots(
+                 leg, frame_leg, 'the %s leg of the T3' % side, '%s of the frame' % of_frame, who,
+-                hint='' if is_traced(leg) or not leg[..., frame_leg.shape[-1]:].any() else
+-                'The T3 has real slots past the frame\'s width. That is so for the T3 of a tangent, ut3.tangent_to_ut3, and for ut3.pushforward, '
+-                'whose legs have two blocks. Say how it is attached, with the boundary arguments: '
++                hint='' if leg.shape[-1] <= frame_leg.shape[-1] else
++                'The T3 of a tangent, ut3.tangent_to_ut3, and ut3.pushforward have legs of two blocks, wider than the frame\'s. Say how such a chain is attached, with the boundary arguments: '
+                 'ut3.tangent_to_ut3_boundaries(v, \'open\', \'open\') or ut3.pushforward_boundaries(x, v, \'open\', \'open\').')
+     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, other_tk, other_tt)))
+ 
+@@ -1045,7 +1044,7 @@ def utv_project_ut3_onto_tangent_space(
+         if not isinstance(boundary, str):
+             M = xnp.swapaxes(xnp.asarray(boundary, dtype=other_tt2.dtype), -1, -2)
+             return xnp.broadcast_to(M, stack + M.shape[-2:])
+-        M = np.eye(mask_x.shape[-1], mask.shape[-1], dtype=bool) & mask[..., None, :]
++        M = np.eye(mask.shape[-1], dtype=bool) & mask[..., None, :]
+         return xnp.asarray(mask_numpy(M).broadcast_to(M, stack + M.shape[-2:]), dtype=other_tt2.dtype)
+     first, last = start(left_boundary, left_leg, frame_left_mask[0]), start(right_boundary, right_leg, frame_right_mask[-1])
+     if len(other_tt2) == 1:                                                    # no bond between modes: the ends alone
+@@ -1116,8 +1115,8 @@ def utv_transport(
+     """Projective transport: the tensor of the tangent vector at the old frame, projected onto the tangent space at the new one
+     (:py:func:`utv_project_ut3_onto_tangent_space` of :py:func:`utv_to_ut3`).
+ 
+-    The two frames stand in one environment, so the same slots must be real in their ``left[0]``, and in their ``right[d]`` (``ValueError`` otherwise);
+-    the widths may differ.
++    The two frames stand in one environment, so their ``left[0]`` have one width and the same real slots, and so their ``right[d]``, and they are stored at
++    one mode width ``N`` (``ValueError`` otherwise: widen the narrower first). The other widths may differ.
+ 
+     The stack of the old frame must end with the stack ``C`` of the new one (``ValueError`` otherwise), a limitation: vectors from a stack ``E`` of old
+     frames can go to one new frame, and vectors at one old frame cannot each go to a new frame of their own."""
+diff --git a/t3toolbox/uniform/tucker_tensor_train.py b/t3toolbox/uniform/tucker_tensor_train.py
+index 2fb80edd8..7e96292ba 100644
+--- a/t3toolbox/uniform/tucker_tensor_train.py
++++ b/t3toolbox/uniform/tucker_tensor_train.py
+@@ -760,8 +760,8 @@ def inner(
+         *,
+         use_orthogonalization: bool = True,  # for numerical stability
+ ) -> Annotated[NDArray, Spec(shape='C')]:
+-    """The Hilbert-Schmidt inner product of two tensors of one shape, for each element of the stack, without forming the dense tensors. The ranks and the
+-    padded widths may differ.
++    """The Hilbert-Schmidt inner product of two tensors of one shape, for each element of the stack, without forming the dense tensors. The ranks may
++    differ, and so may the padded widths ``n`` and ``r``; the two are stored at one mode width ``N``, and at one ``r`` where a leg is ``'open'``.
+ 
+     What stands between the two left legs, and between the two right legs:
+ 
+@@ -789,11 +789,23 @@ def inner(
+ 
+ 
+ def _to_meet(x, y, x_masks, y_masks, left_boundary, right_boundary, who):
+-    """The masked supercores of two T3s of one shape, at one mode width, and the boundary arguments for them."""
++    """The masked supercores of two T3s of one shape, and the boundary arguments for them. The two are stored at one mode width ``N``, and at one TT
++    width where a leg is ``'open'``, or it is refused."""
++    _require_widths_that_meet(x, y, left_boundary, right_boundary, who)
+     return ut3_linalg._masked_to_meet(*((*z.supercores, z.shape, _given(z, m).data) for z, m in ((x, x_masks), (y, y_masks))),
+                                       left_boundary, right_boundary, who)
+ 
+ 
++def _require_widths_that_meet(x, y, left_boundary, right_boundary, who):
++    """``ValueError`` unless two T3s that are paired are stored at one mode width ``N``, and at one TT width where a leg is ``'open'``: the mode axes
++    of the two meet slot by slot, and so do legs that are open. The Tucker widths never meet, and neither do legs that are closed."""
++    if x.N != y.N:
++        raise ValueError('%s: x and y are stored at different mode widths, N = %d and %d. Widen the narrower first: x.widened(N=)' % (who, x.N, y.N))
++    if x.r != y.r and any(isinstance(b, str) and b == 'open' for b in (left_boundary, right_boundary)):
++        raise ValueError("%s: an 'open' leg joins the legs of x and y slot by slot, and they are stored at different widths, r = %d and %d. Widen the "
++                         "narrower first: x.widened(r=), with masks.widened(r=)" % (who, x.r, y.r))
++
++
+ def allclose(
+         x: UT3Supercores,
+         y: Annotated[
+@@ -822,9 +834,9 @@ def allclose(
+     widths and cores may differ. Reduce it with ``.all()``.
+ 
+     By default ``atol`` is zero and ``rtol`` is that of :py:func:`~t3toolbox.safety.comparison_rtol`: 1e-9, or 1e-5 in single precision. The boundary
+-    arguments are those of :py:func:`to_dense`, one for both tensors; with ``'open'`` the same slots of the leg must be real in both. Limitation: a
+-    closing vector is as wide as the legs of both, so ``x`` and ``y`` need one padded TT width; :py:meth:`UT3Supercores.widened` brings the narrower to
+-    that of the other. For equality of the cores themselves, :py:func:`corewise_equal`.
++    arguments are those of :py:func:`to_dense`, one for both tensors; with ``'open'`` the same slots of the leg must be real in both. ``x`` and ``y`` are
++    stored at one mode width ``N``; and at one TT width where a leg is ``'open'`` or closed with a vector, which is as wide as the legs of both.
++    :py:meth:`UT3Supercores.widened` brings the narrower to the width of the other. For equality of the cores themselves, :py:func:`corewise_equal`.
+ 
+     At the zero tensor a relative comparison has nothing to be relative to: two forms of zero, in different cores, compare equal only with an ``atol``.
+ 
+@@ -837,13 +849,15 @@ def allclose(
+     True False
+     """
+     match_types(allclose, locals())
++    _require_widths_that_meet(x, y, left_boundary, right_boundary, 'ut3.allclose')
+     for z in (x, y):
+         ut3_masking._require_leg_widths('ut3.allclose', z.stack_shape, left=(left_boundary, z.r), right=(right_boundary, z.r))
+     rtol = safety.comparison_rtol(x.supercores + y.supercores) if rtol is None else rtol
+     atol = 0.0 if atol is None else atol
+     (x, x_masks), (y, y_masks) = (squash_tails(z, m, left_boundary, right_boundary) for z, m in ((x, x_masks), (y, y_masks)))
+     xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
+-    x_cores, y_cores, *_ = _to_meet(x, y, x_masks, y_masks, 'open', 'open', 'ut3.allclose')
++    x_cores, y_cores, *_ = ut3_linalg._masked_to_meet(*((*z.supercores, z.shape, _given(z, m).data) for z, m in ((x, x_masks), (y, y_masks))),
++                                                      'open', 'open', 'ut3.allclose')      # a leg closed above has one real slot, and its width is of no account
+     difference = ut3_linalg._ut3_difference_norm(x_cores, y_cores, x.shape)
+     return difference <= atol + rtol * xnp.maximum(norm(x, x_masks, 'open', 'open'), norm(y, y_masks, 'open', 'open'))
+ 

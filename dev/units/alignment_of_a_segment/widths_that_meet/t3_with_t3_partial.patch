@@ -1,0 +1,218 @@
+diff --git a/t3toolbox/backend/algebra/utv_operations.py b/t3toolbox/backend/algebra/utv_operations.py
+index d29d00cec..c03884308 100644
+--- a/t3toolbox/backend/algebra/utv_operations.py
++++ b/t3toolbox/backend/algebra/utv_operations.py
+@@ -1004,22 +1004,21 @@ def utv_project_ut3_onto_tangent_space(
+     environment is slot ``k`` of the frame's. The chain of a tangent, :py:func:`utv_to_ut3`, is attached by ``(I, 0)`` and ``(0, I)``,
+     which :py:func:`utv_to_ut3_boundaries` gives. The projection is orthogonal for the tensors with their legs as axes (:doc:`/boundary_legs`).
+ 
+-    ``x`` has the frame's mode sizes, ``shape``; its padded widths, the mode axis included, may be other than the
+-    frame's: the narrower one reads as widened."""
++    ``x`` has the frame's mode sizes, ``shape``, and is stored at the frame's mode width ``N``, where the two meet (``ValueError`` otherwise: widen the
++    narrower first). Its Tucker and TT widths may be other than the frame's."""
+     s = match_types(utv_project_ut3_onto_tangent_space, locals(), who=who)
+     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
+     # an axis of size 1 in x's stack: one tensor for that axis of the frames
+     over = lambda a, n: tv_operations._over_stack(a, a.shape[:1] + s['K'] + s['C'], n)
+     x, x_masks = (over(x[0], 2), over(x[1], 3)), tuple(over(m, 1) for m in x_masks)
+     other_tk, other_tt = ut3_masking.ut3_apply_masks(x, shape, x_masks)
+-    # x may be padded to another mode width than the frame: its real entries are the first N[i] slots of each mode,
+-    # as the frame's are, so its mode axis is brought to the frame's width (zeros added, or zero padding dropped)
++    who = 'utv_project_ut3_onto_tangent_space' if who is None else who
+     N_frame, N_x = down_sc.shape[-1], other_tk.shape[-1]
+     if N_x != N_frame:
+-        other_tk = linalg.pad_or_truncate(other_tk, [(0, 0)] * (other_tk.ndim - 1) + [(0, N_frame - N_x)])
++        raise ValueError('%s: the T3 and the frame meet on the mode axis and are stored at different mode widths, N = %d and %d. Widen the narrower '
++                         'first, with widened(N=)' % (who, N_x, N_frame))
+     _down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_masks
+     left_leg, right_leg = x_masks[1][0], x_masks[1][-1]
+-    who = 'utv_project_ut3_onto_tangent_space' if who is None else who
+     for boundary, side, frame_leg, width in ((left_boundary, 'left', 'left[0]', left_sc.shape[-1]), (right_boundary, 'right', 'right[d]', right_sc.shape[-1])):
+         if not isinstance(boundary, str) and boundary.shape[-2:] != (width, other_tt.shape[-1]):
+             raise ValueError('%s: %s_boundary has shape %s; it is the matrix from %s of the frame, %d slots wide, to the %s leg of the T3, %d slots '
+diff --git a/t3toolbox/uniform/tucker_tensor_train.py b/t3toolbox/uniform/tucker_tensor_train.py
+index 2fb80edd8..7e96292ba 100644
+--- a/t3toolbox/uniform/tucker_tensor_train.py
++++ b/t3toolbox/uniform/tucker_tensor_train.py
+@@ -760,8 +760,8 @@ def inner(
+         *,
+         use_orthogonalization: bool = True,  # for numerical stability
+ ) -> Annotated[NDArray, Spec(shape='C')]:
+-    """The Hilbert-Schmidt inner product of two tensors of one shape, for each element of the stack, without forming the dense tensors. The ranks and the
+-    padded widths may differ.
++    """The Hilbert-Schmidt inner product of two tensors of one shape, for each element of the stack, without forming the dense tensors. The ranks may
++    differ, and so may the padded widths ``n`` and ``r``; the two are stored at one mode width ``N``, and at one ``r`` where a leg is ``'open'``.
+ 
+     What stands between the two left legs, and between the two right legs:
+ 
+@@ -789,11 +789,23 @@ def inner(
+ 
+ 
+ def _to_meet(x, y, x_masks, y_masks, left_boundary, right_boundary, who):
+-    """The masked supercores of two T3s of one shape, at one mode width, and the boundary arguments for them."""
++    """The masked supercores of two T3s of one shape, and the boundary arguments for them. The two are stored at one mode width ``N``, and at one TT
++    width where a leg is ``'open'``, or it is refused."""
++    _require_widths_that_meet(x, y, left_boundary, right_boundary, who)
+     return ut3_linalg._masked_to_meet(*((*z.supercores, z.shape, _given(z, m).data) for z, m in ((x, x_masks), (y, y_masks))),
+                                       left_boundary, right_boundary, who)
+ 
+ 
++def _require_widths_that_meet(x, y, left_boundary, right_boundary, who):
++    """``ValueError`` unless two T3s that are paired are stored at one mode width ``N``, and at one TT width where a leg is ``'open'``: the mode axes
++    of the two meet slot by slot, and so do legs that are open. The Tucker widths never meet, and neither do legs that are closed."""
++    if x.N != y.N:
++        raise ValueError('%s: x and y are stored at different mode widths, N = %d and %d. Widen the narrower first: x.widened(N=)' % (who, x.N, y.N))
++    if x.r != y.r and any(isinstance(b, str) and b == 'open' for b in (left_boundary, right_boundary)):
++        raise ValueError("%s: an 'open' leg joins the legs of x and y slot by slot, and they are stored at different widths, r = %d and %d. Widen the "
++                         "narrower first: x.widened(r=), with masks.widened(r=)" % (who, x.r, y.r))
++
++
+ def allclose(
+         x: UT3Supercores,
+         y: Annotated[
+@@ -822,9 +834,9 @@ def allclose(
+     widths and cores may differ. Reduce it with ``.all()``.
+ 
+     By default ``atol`` is zero and ``rtol`` is that of :py:func:`~t3toolbox.safety.comparison_rtol`: 1e-9, or 1e-5 in single precision. The boundary
+-    arguments are those of :py:func:`to_dense`, one for both tensors; with ``'open'`` the same slots of the leg must be real in both. Limitation: a
+-    closing vector is as wide as the legs of both, so ``x`` and ``y`` need one padded TT width; :py:meth:`UT3Supercores.widened` brings the narrower to
+-    that of the other. For equality of the cores themselves, :py:func:`corewise_equal`.
++    arguments are those of :py:func:`to_dense`, one for both tensors; with ``'open'`` the same slots of the leg must be real in both. ``x`` and ``y`` are
++    stored at one mode width ``N``; and at one TT width where a leg is ``'open'`` or closed with a vector, which is as wide as the legs of both.
++    :py:meth:`UT3Supercores.widened` brings the narrower to the width of the other. For equality of the cores themselves, :py:func:`corewise_equal`.
+ 
+     At the zero tensor a relative comparison has nothing to be relative to: two forms of zero, in different cores, compare equal only with an ``atol``.
+ 
+@@ -837,13 +849,15 @@ def allclose(
+     True False
+     """
+     match_types(allclose, locals())
++    _require_widths_that_meet(x, y, left_boundary, right_boundary, 'ut3.allclose')
+     for z in (x, y):
+         ut3_masking._require_leg_widths('ut3.allclose', z.stack_shape, left=(left_boundary, z.r), right=(right_boundary, z.r))
+     rtol = safety.comparison_rtol(x.supercores + y.supercores) if rtol is None else rtol
+     atol = 0.0 if atol is None else atol
+     (x, x_masks), (y, y_masks) = (squash_tails(z, m, left_boundary, right_boundary) for z, m in ((x, x_masks), (y, y_masks)))
+     xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
+-    x_cores, y_cores, *_ = _to_meet(x, y, x_masks, y_masks, 'open', 'open', 'ut3.allclose')
++    x_cores, y_cores, *_ = ut3_linalg._masked_to_meet(*((*z.supercores, z.shape, _given(z, m).data) for z, m in ((x, x_masks), (y, y_masks))),
++                                                      'open', 'open', 'ut3.allclose')      # a leg closed above has one real slot, and its width is of no account
+     difference = ut3_linalg._ut3_difference_norm(x_cores, y_cores, x.shape)
+     return difference <= atol + rtol * xnp.maximum(norm(x, x_masks, 'open', 'open'), norm(y, y_masks, 'open', 'open'))
+ 
+diff --git a/tests/uniform/test_allclose.py b/tests/uniform/test_allclose.py
+index f957d5308..273439e31 100644
+--- a/tests/uniform/test_allclose.py
++++ b/tests/uniform/test_allclose.py
+@@ -59,10 +59,11 @@ class TestAllclose(unittest.TestCase):
+                 np.testing.assert_array_equal(ut3.allclose(x, y, x_masks, y_masks, rtol, 0.0, *boundaries), distance <= rtol * size)
+ 
+     def test_definition(self):
+-        """|X - Y| <= rtol max(|X|, |Y|) for each element of the stack; the ranks and all padded widths of x and y differ."""
++        """|X - Y| <= rtol max(|X|, |Y|) for each element of the stack; the ranks and the padded widths n and r of x and y differ. The two meet on
++        the mode axis, so they are stored at one mode width N."""
+         for name, options in INPUTS.items():
+             x, x_masks = ref.random_t3(self.rng, **options)
+-            y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=9, legs=(3, 1))
++            y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=x.N, legs=(3, 1))
+             with self.subTest(name):
+                 self.assert_turns_at(x, y, x_masks, y_masks)
+                 self.assert_turns_at(y, x, y_masks, x_masks)          # the larger of the two now on the other side
+@@ -126,13 +127,20 @@ class TestAllclose(unittest.TestCase):
+                 with self.subTest(name, modes=len(shape), C=C):
+                     self.assert_turns_at(x, y, x_masks, y_masks, left, right)
+ 
+-    def test_open_legs_of_different_widths(self):
+-        """An open leg fits one stored wider if the same slots are real, whichever of the two is the wider one."""
++    def test_widths_that_meet_are_equal(self):
++        """The two tensors meet on the mode axis, and on a leg that is open: stored at different widths there they are refused, whichever is the wider,
++        and widened first they are taken."""
+         x, x_masks = ref.random_t3(self.rng, stack=(2, 3), legs=UNEVEN_LEGS)
+-        y, y_masks = ref.random_t3(self.rng, stack=(2, 3), n=3, r=6, N=9, junk=1.0)
+-        y_masks = ref.with_legs_of(y_masks, x_masks)
+-        self.assert_turns_at(x, y, x_masks, y_masks, 'open', 'open')
+-        self.assert_turns_at(y, x, y_masks, x_masks, 'open', 'open')
++        for name, sizes, widths in [('mode axis', dict(N=x.N + 2), dict(N=x.N + 2)), ('open legs', dict(N=x.N, r=x.r + 1), dict(r=x.r + 1))]:
++            y, y_masks = ref.random_t3(self.rng, stack=(2, 3), n=3, junk=1.0, **sizes)
++            y_masks = ref.with_legs_of(y_masks, x_masks)
++            with self.subTest(name):
++                for a, b in (((x, x_masks), (y, y_masks)), ((y, y_masks), (x, x_masks))):
++                    with self.assertRaisesRegex(ValueError, 'ut3.allclose.*different'):
++                        ut3.allclose(a[0], b[0], a[1], b[1], 'open', 'open')
++                wide, wide_masks = x.widened(**widths), x_masks.widened(**{k: v for k, v in widths.items() if k != 'N'})
++                self.assert_turns_at(wide, y, wide_masks, y_masks, 'open', 'open')
++                self.assert_turns_at(y, wide, y_masks, wide_masks, 'open', 'open')
+ 
+     def test_a_closed_leg_need_not_fit(self):
+         """Only at an open leg must the same slots be real: at the other end, closed with ones, they differ."""
+diff --git a/tests/uniform/test_to_dense_norm_inner.py b/tests/uniform/test_to_dense_norm_inner.py
+index 9ad4807e7..8f4b55326 100644
+--- a/tests/uniform/test_to_dense_norm_inner.py
++++ b/tests/uniform/test_to_dense_norm_inner.py
+@@ -158,10 +158,11 @@ class TestInner(unittest.TestCase):
+         self.rng = np.random.default_rng(2)
+ 
+     def test_definition(self):
+-        """inner(x, y) = sum(X * Y) for each element of the stack, by either algorithm; the ranks and all padded widths of x and y differ."""
++        """inner(x, y) = sum(X * Y) for each element of the stack, by either algorithm; the ranks and the padded widths n and r of x and y differ. The two meet on the mode
++        axis, so they are stored at one mode width N."""
+         for name, options in INPUTS.items():
+             x, x_masks = ref.random_t3(self.rng, **options)
+-            y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=9, legs=(3, 1))
++            y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=x.N, legs=(3, 1))
+             X, Y = ref.dense(x, x_masks), ref.dense(y, y_masks)
+             stack = x.stack_shape
+             expected = np.sum(X * Y, axis=tuple(range(len(stack), X.ndim)))
+@@ -172,16 +173,17 @@ class TestInner(unittest.TestCase):
+                     assert_close(value, expected, scale=scale)
+ 
+     def test_boundary_legs(self):
+-        """inner = sum_abpq L_ap R_bq <X_ab, Y_pq>: a matrix as given, 'ones' the matrix of ones, 'open' the identity, slot k with slot k."""
+-        for C, legs in LEGS.items():
++        """inner = sum_abpq L_ap R_bq <X_ab, Y_pq>: a matrix as given, 'ones' the matrix of ones, 'open' the identity, slot k with slot k. A matrix stands
++        between legs of any two widths; legs that are open meet, and have one width."""
++        for (C, legs), y_r in itertools.product(LEGS.items(), (6, None)):
+             x, x_masks = ref.random_t3(self.rng, stack=C, legs=legs)
+-            y, y_masks = ref.random_t3(self.rng, stack=C, n=3, r=6, N=9, junk=1.0)
++            y, y_masks = ref.random_t3(self.rng, stack=C, n=3, r=x.r if y_r is None else y_r, N=x.N, junk=1.0)
+             y_masks = ref.with_legs_of(y_masks, x_masks)
+             matrix = {'ones': np.ones((x.r, y.r)), 'open': np.eye(x.r, y.r)}
+             M, M_C, P_C = (self.rng.standard_normal(stack + (x.r, y.r)) for stack in ((), C, C))
+-            for name, left, right in [('left matrix', M, 'ones'), ('right matrix', 'ones', M), ('a matrix for each element', M_C, P_C),
+-                                      ('left open', 'open', 'ones'), ('right open', 'ones', 'open'), ('both open', 'open', 'open'),
+-                                      ('open and a matrix', 'open', M)]:
++            closed = [('left matrix', M, 'ones'), ('right matrix', 'ones', M), ('a matrix for each element', M_C, P_C)]
++            for name, left, right in closed if y_r else closed + [('left open', 'open', 'ones'), ('right open', 'ones', 'open'), ('both open', 'open', 'open'),
++                                                                  ('open and a matrix', 'open', M)]:
+                 L, R = (np.broadcast_to(matrix[b] if isinstance(b, str) else b, C + (x.r, y.r)) for b in (left, right))
+                 expected, scale = np.zeros(C), 0.0                             # an inner product can be small by cancellation
+                 for c in np.ndindex(*C):
+@@ -193,10 +195,26 @@ class TestInner(unittest.TestCase):
+                     with self.subTest(name, C=C, use_orthogonalization=orthogonalize):
+                         assert_close(ut3.inner(x, y, x_masks, y_masks, left, right, use_orthogonalization=orthogonalize), expected, scale=scale)
+ 
++    def test_widths_that_meet_are_equal(self):
++        """The two tensors meet on the mode axis, and on a leg that is open: stored at different widths there they are refused, and widened first they
++        are taken. Other widths may differ."""
++        x, x_masks = ref.random_t3(self.rng)
++        for name, sizes, boundaries, widths in [('mode axis', dict(N=x.N + 2), ('ones', 'ones'), dict(N=x.N + 2)),
++                                                ('an open leg', dict(N=x.N, r=x.r + 1), ('open', 'ones'), dict(r=x.r + 1))]:
++            y, y_masks = ref.random_t3(self.rng, n=3, junk=1.0, **sizes)
++            y_masks = ref.with_legs_of(y_masks, x_masks)
++            with self.subTest(name):
++                with self.assertRaisesRegex(ValueError, 'ut3.inner.*different'):
++                    ut3.inner(x, y, x_masks, y_masks, *boundaries)
++                wide, wide_masks = x.widened(**widths), x_masks.widened(**{k: v for k, v in widths.items() if k != 'N'})
++                X, Y = (ref.dense(z, m, *boundaries) for z, m in ((x, x_masks), (y, y_masks)))
++                expected = np.sum(X * Y) if boundaries == ('ones', 'ones') else np.einsum('aijk,aijk->', X, Y)
++                assert_close(ut3.inner(wide, y, wide_masks, y_masks, *boundaries), expected, scale=np.linalg.norm(X) * np.linalg.norm(Y))
++
+     def test_symmetric(self):
+-        """inner(y, x) = inner(x, y) with the boundary matrices transposed, where one of the two has the wider arrays."""
++        """inner(y, x) = inner(x, y) with the boundary matrices transposed, where the two have different Tucker widths."""
+         x, x_masks = ref.random_t3(self.rng)
+-        y, y_masks = ref.random_t3(self.rng, n=3, r=6, N=9, junk=1.0)
++        y, y_masks = ref.random_t3(self.rng, n=3, r=x.r, N=x.N, junk=1.0)
+         y_masks = ref.with_legs_of(y_masks, x_masks)
+         M = self.rng.standard_normal((x.r, y.r))
+         assert_close(ut3.inner(y, x, y_masks, x_masks, 'open', M.T), ut3.inner(x, y, x_masks, y_masks, 'open', M))
