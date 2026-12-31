@@ -67,7 +67,7 @@ import _signature_comments
 import t3toolbox.manifold as t3m
 from t3toolbox import safety
 from t3toolbox.backend.base.type_patterns import (Alternatives, BOUNDARY_ARGUMENTS, Parts, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
-                                                  _terms, empty_groups, is_asked_for, match_types, signature_statements, type_pattern)
+                                                  _terms, empty_groups, is_asked_for, match_types, signature_statements, signature_ties, tied_members, type_pattern)
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
 MAX_COMBINATIONS = 64
@@ -229,6 +229,7 @@ def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) ->
             _GROUPS.update((name, group, case, from_tests) for group, case in _after(spec, state, result=result))
         if stated:
             _ask_properties(func, checks[0][0] if checks else spec_of(None), stated, args, kwargs, result)
+        _ask_ties(func, checks[0][0] if checks else spec_of(None), args, kwargs, result)
         return result
 
     wrapper.__t3toolbox_type_test_mode__ = True
@@ -246,6 +247,26 @@ def _stated_of_returns(func) -> typ.Dict[str, typ.Tuple]:
         return {target: found for target, found in signature_statements(func).items() if target.startswith('return')}
     except (SyntaxError, NameError, AttributeError):
         return {}
+
+
+def _ask_ties(function, spec: _Spec, args, kwargs, result) -> None:
+    """That the members of a return that its signature says are tied, ``tied_by=``, have equal numbers. Not asked where :py:func:`_ask_properties` is not."""
+    try:
+        ties = [tie for tie in signature_ties(function) if tie.argument == 'return']
+        if not ties or safety.current_safety() is None:
+            return
+        bound = spec.signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        for tie in ties:
+            for i, j, a, b in tied_members(result, tie, bound.arguments[tie.labels]):
+                if safety.is_tracing(a, b):
+                    return
+                a, b = np.asarray(a), np.asarray(b)
+                scale = max(1.0, float(np.max(np.abs(a), initial=0.0))) if a.dtype.kind == 'f' else 1.0
+                if a.shape != b.shape or not np.allclose(a, b, rtol=0.0, atol=scale * (1e-3 if a.dtype.itemsize < 8 else 1e-7), equal_nan=True):
+                    _record(spec, 'returns refused', '%s: members %d and %d of %s are not equal, and are tied by %s' % (spec.who, i, j, tie.text, tie.labels), None)
+    except Exception as e:                           # noqa: BLE001 (the tool never raises)
+        _record(spec, 'returns not checkable', 'the tool cannot ask what is tied: %s: %s' % (type(e).__name__, e), None)
 
 
 def _leaves_of(value):

@@ -328,6 +328,23 @@ class TestTestMode(unittest.TestCase):
                 mode.wrap(names['piece'], reader.read_source('toys/%s.py' % name, PIECE % said))(x.data, result.data)
                 self.assertEqual(_records(name, 'piece'), outcome)
 
+    def test_the_tied_members_of_a_return_have_equal_numbers(self):
+        source = ("def tied(x: Annotated[NDArray, Spec(shape='(m,)')], result, sharing: Optional[Annotated[Sequence, Spec(name='g', len='d')]] = None,\n"
+                  ") -> Tuple[Annotated[Sequence[NDArray], Spec(name='down', len='d', elm_shape='(n[i], N[i])', tied_by='g')],\n"
+                  "           Annotated[NDArray, Spec(name='up', shape='(m,)')]]:\n"
+                  "    return result\n")
+        x, A, B = np.zeros(2), np.ones((2, 3)), np.zeros((2, 3))
+        for name, down, sharing, outcome in (
+                ('equal',      (A, B, A),         ('a', 'b', 'a'), {'fit': 1}),
+                ('rounding',   (A, B, A + 1e-12), ('a', 'b', 'a'), {'fit': 1}),
+                ('not_equal',  (A, B, B),         ('a', 'b', 'a'), {'fit': 1, 'returns refused': 1}),
+                ('not_shared', (A, B, B),         None,            {'fit': 1})):
+            with self.subTest(name):
+                names = dict(Annotated=typing.Annotated, NDArray=np.ndarray, Optional=typing.Optional, Sequence=typing.Sequence, Spec=Spec, Tuple=typing.Tuple)
+                exec(source, names)
+                mode.wrap(names['tied'], reader.read_source('toys/%s.py' % name, source))(x, (down, x), sharing)
+                self.assertEqual(_records(name, 'tied'), outcome)
+
     def test_a_return_that_cannot_be_checked_is_a_finding_where_it_writes_a_sum(self):
         source = ("def unchecked(\n"
                   "        a: Annotated[NDArray, Spec(shape='C+(n,)')],\n"

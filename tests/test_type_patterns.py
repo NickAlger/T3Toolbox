@@ -8,7 +8,7 @@ What is covered: reading a pattern (each part, each body, the canonical text, ev
 accepted and refused; tags and guards; alternatives; the numbers of axes (an extra leading stack, an unsplit
 block, ``~``); the uniform form and its pads; the result record; the messages (the function's and the argument's
 names, not the sentences); the cache; the patterns in a signature's annotations (``Spec``, ``signature_patterns``,
-``match_types(f, locals())``), the groups that they say are empty, the bounds on sizes, and the integers they ask for, with ``jit`` and ``vmap``. The named patterns of the library's objects are in
+``match_types(f, locals())``), the groups that they say are empty, the bounds on sizes, the members that are tied, and the integers they ask for, with ``jit`` and ``vmap``. The named patterns of the library's objects are in
 ``tests/test_type_patterns_named.py``; ``jit`` and ``vmap`` of a call that states them in ``tests/test_dispatch.py``.
 """
 import copy
@@ -1892,6 +1892,11 @@ class Row:
 
 
 @dataclasses.dataclass(frozen=True)
+class Rows:
+    rows:  Annotated[typ.Tuple[np.ndarray, ...], Spec(len='d', elm_shape='(n[i],)')]
+
+
+@dataclasses.dataclass(frozen=True)
 class PackedRow:
     a:  Annotated[np.ndarray, Spec(shape='C+(n,)')]
 
@@ -2084,6 +2089,110 @@ class TestBounds(unittest.TestCase):
                      (of_the_return, zeros(3, 2))):
             with self.subTest(f.__name__), self.assertRaises(SyntaxError):
                 f(x)
+
+
+def with_ties(
+        pair: typ.Tuple[
+            Annotated[typ.Sequence[np.ndarray], Spec(name='down', len='d', elm_shape='C+(n[i], N[i])', tied_by='g')],
+            Annotated[typ.Sequence[np.ndarray], Spec(name='other', len='d', elm_shape='C+(m[i],)')],
+        ],
+        ranks:   Union[None, int, Annotated[typ.Sequence[int], Spec(value='(q[0],...,q[d-1])', tied_by='g')]] = None,
+        labels:  typ.Optional[Annotated[typ.Sequence, Spec(name='g', len='d')]] = None,
+):
+    return match_types(with_ties, locals())
+
+
+def with_tied_masks(
+        masks:   Annotated[np.ndarray, Spec(tags='bool', shape='(d,)+C+(n,)', value='mn', tied_by='g')],
+        labels:  typ.Optional[Annotated[typ.Sequence, Spec(name='g', len='d')]] = None,
+):
+    match_types(with_tied_masks, locals())
+    return masks
+
+
+class TestTiedMembers(unittest.TestCase):
+    """``tied_by='g'``: ``x[i] = x[j]`` whenever ``g[i] = g[j]``."""
+    G = ('a', 'b', 'a')
+
+    @staticmethod
+    def pair(*shapes):
+        return [zeros(7, *shape) for shape in shapes], [zeros(7, m) for m in (1, 2, 3)]          # the second is not tied
+
+    def test_tied_arrays_have_equal_shapes(self):
+        for labels in (self.G, (0, 1, 0), [0, 1, 0], np.array([5, 2, 5])):
+            with_ties(self.pair((2, 5), (3, 6), (2, 5)), labels=labels)
+            for shape in ((3, 5), (2, 6)):                                                      # another rank, another mode size
+                with self.subTest(labels=repr(labels), shape=shape), self.assertRaisesRegex(ValueError, r'with_ties: pair\.down: members 0 and 2'):
+                    with_ties(self.pair((2, 5), (3, 6), shape), labels=labels)
+
+    def test_tied_integers_are_equal(self):
+        good = self.pair((2, 5), (3, 6), (2, 5))
+        self.assertEqual(with_ties(good, (4, 1, 4), self.G)['q'], (4, 1, 4))
+        with self.assertRaisesRegex(ValueError, 'with_ties: ranks: members 0 and 2'):
+            with_ties(good, (4, 1, 3), self.G)
+        with_ties(good, 4, self.G)                                                              # another alternative of the Union
+
+    def test_no_labels_and_labels_that_all_differ_say_nothing(self):
+        for labels in (None, (0, 1, 2)):
+            with_ties(self.pair((2, 5), (3, 6), (4, 7)), (1, 2, 3), labels)
+
+    def test_every_member_of_a_group_is_compared(self):
+        with self.assertRaisesRegex(ValueError, 'members 0 and 2'):
+            with_ties(self.pair((2, 5), (2, 5), (3, 5)), labels=(0, 0, 0))
+
+    def test_tied_masks_are_equal(self):
+        masks = np.array([[[1, 0, 1], [1, 1, 0]], [[1, 0, 0], [0, 0, 0]], [[1, 0, 1], [1, 1, 0]]], dtype=bool)       # d = 3, C = (2,)
+        with_tied_masks(masks, self.G)
+        moved = masks.copy()
+        moved[2, 0] = [1, 1, 0]                                                                 # as many real slots, in other places
+        with_tied_masks(moved)
+        with self.assertRaisesRegex(ValueError, 'members 0 and 2'):
+            with_tied_masks(moved, self.G)
+
+    @unittest.skipUnless(common.jax_available, 'needs jax')
+    def test_traced_masks_are_not_compared(self):
+        import jax
+        moved = np.array([[1, 0, 1], [1, 0, 0], [1, 1, 0]], dtype=bool)
+        jax.jit(lambda masks: with_tied_masks(masks, self.G))(moved)
+        with self.assertRaises(ValueError):
+            with_tied_masks(jax.numpy.asarray(moved), self.G)
+
+    def test_the_fields_of_an_object(self):
+        def of_an_object(x: Annotated[Rows, Spec(name='rows', len='d', elm_shape='(n[i],)', tied_by='g')],
+                         labels: Annotated[typ.Sequence, Spec(name='g', len='d')]):
+            match_types(of_an_object, locals())
+
+        of_an_object(Rows((zeros(2), zeros(3), zeros(2))), self.G)
+        with self.assertRaisesRegex(ValueError, r'x\.rows: members 0 and 2'):
+            of_an_object(Rows((zeros(2), zeros(3), zeros(3))), self.G)
+
+    def test_what_cannot_be_read(self):
+        for fields in (dict(tied_by='g'), dict(name='x', tied_by='g'), dict(len='d', tied_by=''), dict(len='d', tied_by='g h'), dict(properties='tied', tied_by='g')):
+            with self.subTest(fields), self.assertRaises(SyntaxError):
+                Spec(**fields)
+
+    def test_mistakes_in_the_signature(self):
+        x, labels = [zeros(2), zeros(2)], (0, 0)
+
+        def no_such_name(x: Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='(n[i],)', tied_by='sharing')],
+                         sharing: Annotated[typ.Sequence, Spec(name='g', len='d')]):
+            match_types(no_such_name, locals())
+
+        def two_of_the_name(x: Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='(n[i],)', tied_by='g')],
+                            sharing: Annotated[typ.Sequence, Spec(name='g', len='d')], other: Annotated[typ.Sequence, Spec(name='g', len='d')] = (0, 0)):
+            match_types(two_of_the_name, locals())
+
+        def of_another_length(x: Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='(n[i],)')],
+                              ranks: Annotated[typ.Sequence[int], Spec(len='d+1', tied_by='g')], sharing: Annotated[typ.Sequence, Spec(name='g', len='d')]):
+            match_types(of_another_length, locals())
+
+        def of_the_return(x: Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='(n[i],)')],
+                          sharing) -> Annotated[typ.Sequence[np.ndarray], Spec(len='d', elm_shape='(n[i],)', tied_by='g')]:
+            match_types(of_the_return, locals())
+
+        for f, arguments in ((no_such_name, (x, labels)), (two_of_the_name, (x, labels)), (of_another_length, (x, (1, 1, 1), labels)), (of_the_return, (x, labels))):
+            with self.subTest(f.__name__), self.assertRaises(SyntaxError):
+                f(*arguments)
 
 
 class TestAPropertyOfTheReturnGivenAnotherOfAnArgument(unittest.TestCase):

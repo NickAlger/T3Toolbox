@@ -950,6 +950,8 @@ class Spec:
     - ``name``: what to call it. A part of an object needs one, ``'down'``: refusals name it, ``frame.down[1]``;
     - ``space``: the space it lives in, ``'X'``, ``'P⊗V_i*'``. Not used by the parser;
     - ``bounds``: ``'nD >= old_nD'``, of an argument: two sizes that the signature names, families entry by entry;
+    - ``tied_by``: ``'g'``, of a sequence ``x`` (or an array whose first axis is one): ``x[i] = x[j]`` whenever ``g[i] = g[j]``, where ``g`` is the ``name`` of
+      an argument, ``sharing: Optional[Annotated[Sequence, Spec(name='g', len='d')]]``. It says nothing where that is ``None``;
     - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax; or both.
 
     A ``Spec`` of the fields below says what holds of an object as a whole, and stands beside its class, or beside the
@@ -992,6 +994,7 @@ class Spec:
     elm_value:  typ.Optional[str] = None
     real:       typ.Optional[str] = None
     bounds:     typ.Optional[str] = None
+    tied_by:    typ.Optional[str] = None
     frame:       typ.Optional[str] = None
     point:       typ.Optional[str] = None
     properties:  typ.Optional[str] = None
@@ -1450,6 +1453,8 @@ def _spec_members(
     stated = [field for field in _BODIES if getattr(spec, field) is not None]
     if spec.bounds is not None and (not stated or not _BOUND.fullmatch(spec.bounds)):
         refuse("bounds= stands beside a shape or a value, and says that one named size is at least another: bounds='nD >= old_nD'")
+    if spec.tied_by is not None and not (spec.tied_by.isidentifier() and (stated or spec.len)):
+        refuse("tied_by= stands beside the type of a sequence, and is the name of the argument with a label for each member: tied_by='g', and Spec(name='g', len='d') there")
     mask = spec.value if stated == ['shape', 'value'] else None        # beside a shape, value= names a mask
     stated = ['shape'] if mask is not None else stated
     if spec.real is not None and (stated != ['shape'] or mask is not None):
@@ -1532,6 +1537,98 @@ def _check_bounds(function, sizes: typ.Mapping[str, typ.Any]) -> None:
             if x is not None and y is not None and x < y:
                 raise _Refusal(ValueError, (name,), '%s: %s%s = %d is less than %s%s = %d   [bounds=%s >= %s]'
                                % (name, large, at, x, small, at, y, large, small))
+
+
+class Tie(typ.NamedTuple):
+    """One ``tied_by=`` of a signature: a sequence, and the labels that say which of its members are equal."""
+    argument:  str                                      # that the sequence is in, or 'return'
+    path:      typ.Tuple[typ.Union[int, str], ...]      # from its value to the sequence: positions in a tuple, fields of an object
+    text:      str                                      # the sequence in a message, 'old_frame.down'
+    labels:    str                                      # the argument with the labels
+
+
+_TIES: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()      # function -> what signature_ties returns
+
+
+def signature_ties(
+        function: typ.Callable,                         # a function, or a wrapper of one that has __wrapped__
+) -> typ.Tuple[Tie, ...]:
+    """What a signature says is tied, ``Spec(tied_by='g')``, of its arguments and its return. Read once per function. Raises ``SyntaxError`` where not exactly
+    one argument is a sequence of the name ``g``."""
+    if function not in _TIES:
+        inner = inspect.unwrap(function)
+
+        def name_of(annotation):                        # that a part of a tuple gives itself
+            return next((s.name for s in getattr(annotation, '__metadata__', ()) if isinstance(s, Spec) and s.name), None)
+
+        def stated(annotation, path, text):             # (path, text, letter) in every part
+            annotation = _evaluated(annotation, inner.__globals__)
+            origin, parts = typ.get_origin(annotation), typ.get_args(annotation)
+            if origin is typ.Annotated:
+                fields = _object_class(annotation, inner.__globals__) is not None                      # a Spec of an object is of its field
+                for spec in (s for s in annotation.__metadata__ if isinstance(s, Spec) and s.tied_by):
+                    yield (path + tuple(spec.name.split('.')), '%s.%s' % (text, spec.name), spec.tied_by) if fields else (path, text, spec.tied_by)
+                yield from stated(parts[0], path, text)
+            elif origin is typ.Union:
+                for part in parts:
+                    yield from stated(part, path, text)
+            elif origin is tuple and Ellipsis not in parts:
+                for k, part in enumerate(parts):
+                    name = name_of(part)
+                    yield from stated(part, path + (k,), '%s.%s' % (text, name) if name else '%s[%d]' % (text, k))
+
+        def named(annotation):                          # the names of the sequences that an argument is
+            for spec in _specs(_evaluated(annotation, inner.__globals__)):
+                if spec.name and spec.len:
+                    yield spec.name
+
+        found = [(name, *tie) for name, annotation in inner.__annotations__.items() for tie in stated(annotation, (), name)]
+        ties = []
+        for argument, path, text, letter in dict.fromkeys(found):
+            labels = [name for name, annotation in inner.__annotations__.items() if name != 'return' and letter in named(annotation)
+                      and typ.get_origin(_evaluated(annotation, inner.__globals__)) is not tuple]
+            if len(labels) != 1:
+                raise SyntaxError("%s, the annotation of %s: tied_by='%s', and %s of the arguments is a sequence of that name, Spec(name='%s', len='d')"
+                                  % (inner.__qualname__, argument, letter, 'more than one' if labels else 'none', letter))
+            ties.append(Tie(argument, path, text, labels[0]))
+        _TIES[function] = tuple(ties)
+    return _TIES[function]
+
+
+def tied_members(
+        value:   typ.Any,                               # what an argument or a return is
+        tie:     Tie,
+        labels:  typ.Optional[typ.Sequence],            # what the argument with the labels is
+) -> typ.Iterator[typ.Tuple[int, int, typ.Any, typ.Any]]:
+    """``(i, j, x[i], x[j])`` for each member ``j`` of the sequence with the label of an earlier one, ``i`` the first of them. None where there are no
+    labels, or the value is not the sequence but another alternative of a ``Union``."""
+    for key in tie.path:
+        value = getattr(value, key, None) if isinstance(key, str) else value[key] if isinstance(value, (tuple, list)) and key < len(value) else None
+    if labels is None or not (isinstance(value, (tuple, list)) or getattr(value, 'shape', ())):
+        return
+    labels = list(labels)
+    if len(labels) != len(value):
+        raise _Refusal(SyntaxError, (tie.argument,), '%s has %d members, and %s, which says which are tied, has %d' % (tie.text, len(value), tie.labels, len(labels)))
+    for j, label in enumerate(labels):
+        i = labels.index(label)
+        if i < j:
+            yield i, j, value[i], value[j]
+
+
+def _check_ties(function, values: typ.Mapping[str, typ.Any]) -> None:
+    """What can be read without the numbers of an array: tied arrays have equal shapes, and tied integers and masks are equal."""
+    for tie in signature_ties(function):
+        if tie.argument == 'return':
+            continue
+        for i, j, a, b in tied_members(values.get(tie.argument), tie, values.get(tie.labels)):
+            array = hasattr(a, 'shape') and hasattr(b, 'shape')
+            if array and a.shape != b.shape:
+                what = 'have shapes %s and %s' % (tuple(a.shape), tuple(b.shape))
+            elif array and (_dtype_kind(a) not in ('b', 'i', 'u') or _traced(a) or _traced(b) or np.array_equal(a, b)) or not array and a == b:
+                continue
+            else:
+                what = 'are %s and %s' % ((np.asarray(a).astype(int).tolist(), np.asarray(b).astype(int).tolist()) if array else (a, b))
+            raise _Refusal(ValueError, (tie.argument,), '%s: members %d and %d are tied by %s, and %s' % (tie.text, i, j, tie.labels, what))
 
 
 _SIGNATURES: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> (patterns, objects)
@@ -3075,6 +3172,7 @@ def match_types(
     if values is not None:
         try:
             _check_bounds(function, result.sizes)
+            _check_ties(function, values)
         except _Refusal as refusal:                  # the arguments fit their patterns: no hint about their order
             raise _refused(refusal, who, notes) from None
     if hit is not None:

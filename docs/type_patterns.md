@@ -9,7 +9,7 @@ that names the argument.
 
 ```python
 >>> import numpy as np
->>> from typing import Annotated, Sequence
+>>> from typing import Annotated, Optional, Sequence
 >>> from t3toolbox.backend.base.common import NDArray
 >>> from t3toolbox.backend.base.type_patterns import Spec, match_types
 >>> def number_of_entries(
@@ -328,6 +328,7 @@ library's.
 | `len`, `elm_value` | a sequence of tuples of integers | `Spec(len='d', elm_value='(rL[i], nD[i], rR[i+1])')` |
 | `len` alone | an ordered collection of which only the length is stated | `Spec(len='d+1')` |
 | `bounds` | on an argument, beside any of these: one named size is at least another (below) | `Spec(value='(nD[0],...,nD[d-1])', bounds='nD >= old_nD')` |
+| `tied_by` | beside the type of a sequence: which of its members are equal, by the labels in another argument (below) | `Spec(len='d', elm_shape='C+(n[i], N[i])', tied_by='g')` |
 | `name` | what to call it; each part of a tuple needs one, and refusals use it (`frame.down[1]`) | `Spec(name='down', ...)` |
 | `name` alone | beside a tuple of parts: the name of a part that is itself a tuple (a uniform T3's masks) | `Annotated[Tuple[...], Spec(name='masks')]` |
 | `space` | the space it lives in; not used by the parser | `Spec(space='P⊗V_i', ...)` |
@@ -358,6 +359,29 @@ ValueError: added_ranks: ranks: n[1] = 2 is less than old_n[1] = 3   [bounds=n >
 
 There is no other form: no number, no arithmetic, no `<=` (write it the other way around), and none on a return. A size that no argument given has
 is not compared. The ranks of a uniform object are in its masks and are not sizes of the signature, so a bound does not reach them.
+
+**Tied members**, `tied_by='g'` on a sequence `x`, says that `x[i] = x[j]` whenever `g[i] = g[j]`. `g` is the `name=` of the one argument that holds the labels, a
+sequence as long as `x`. Where that argument is `None`, it says nothing:
+
+```python
+>>> def scaled(
+...         factors:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(n[i], N[i])', tied_by='g')],
+...         sharing:  Optional[Annotated[Sequence, Spec(name='g', len='d')]] = None,
+... ) -> Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(n[i], N[i])', tied_by='g')]:
+...     match_types(scaled, locals())
+...     return [2.0 * B for B in factors]
+>>> A, B = np.ones((2, 5)), np.ones((3, 5))
+>>> len(scaled([A, B, A], ('a', 'b', 'a'))), len(scaled([A, B, B]))
+(3, 3)
+>>> scaled([A, B, B], ('a', 'b', 'a'))
+Traceback (most recent call last):
+    ...
+ValueError: scaled: factors: members 0 and 2 are tied by sharing, and have shapes (2, 5) and (3, 5)
+
+```
+
+`x` is a tuple or a list, or one array whose first axis is the sequence, as on the uniform layer. `match_types` checks what it can read: tied integers are equal, tied arrays have equal
+shapes, tied masks have equal real slots, unless they are traced. It does not read the numbers of an array, so arrays of one shape are taken to be tied as stated. On a return, test mode compares the numbers too.
 
 **The Python type** says the rest:
 

@@ -907,6 +907,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   named a function of the backend.
 - **A signature can say that one size is at least another**: `Spec(value='(nD[0],...,nD[d-1])', bounds='nD >= old_nD')`, on an argument; `match_types` checks it,
   families entry by entry. The language: `docs/type_patterns.md`, section 7.
+- **A signature can say which members of a sequence are tied**: `Spec(..., tied_by='g')`, where `g` is the `name=` of the argument with a label for each member. `match_types` checks
+  that tied ranks and masks are equal and that tied arrays have equal shapes.
 - **A signature can say that a return has one property if an argument has another**: `Spec(properties='orthogonal(tt[0]) if x is orthogonal(tt[d-1])')`
   (`docs/type_patterns.md`, section 7). `reverse` and `segment` of a T3 state so what they do to left- and right-orthogonal form.
 
