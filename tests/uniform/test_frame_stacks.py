@@ -31,6 +31,7 @@ CASES = [  # mode sizes, K (a point has none), C
     ((4, 5, 6), (4, 2), (1, 2, 3)),
     ((4, 5), (2,), (2,)),
     ((4,), (4,), (3,)),
+    ((1, 2, 6), (2,), (2, 3)),      # down ranks above the modes
 ]
 OTHER_FRAMES = {  # a frame that does not fit beside one of the mode sizes (4, 5, 6), N = 7, nD = 4, nU = 3, rL = 5, rR = 6, and no stack
     'mode sizes': dict(shape=(5, 4, 6)), 'modes': dict(shape=(4, 5, 6, 3)), 'N': dict(N=8), 'nD': dict(nD=5), 'nU': dict(nU=4), 'rL': dict(rL=6),
@@ -495,11 +496,11 @@ class TestSumTangents(unittest.TestCase):
     def test_vectors(self):
         """The tensor of the sum is the sum of the tensors, at each frame, and the frame stays."""
         for K, axes in self.AXES:
-            for C in [(), (3,)]:
-                v, masks = draw(self.rng, VECTOR, K, stack=C, legs=(2, 3))
+            for shape, C in [((4, 5, 6), ()), ((4, 5, 6), (3,)), ((1, 2, 6), (2, 3))]:             # the last: down ranks above the modes
+                v, masks = draw(self.rng, VECTOR, K, shape=shape, stack=C, legs=(2, 3))
                 tensors = dense_tangent(v, masks)
                 for axis, summed in axes:
-                    with self.subTest(K=K, C=C, axis=str(axis)):
+                    with self.subTest(shape=shape, K=K, C=C, axis=str(axis)):
                         y = v.sum_tangents(axis=axis)
                         assert_same_frame(y.frame, v.frame, masks)
                         assert_close(dense_tangent(y, masks), tensors.sum(axis=summed))
@@ -507,10 +508,10 @@ class TestSumTangents(unittest.TestCase):
     def test_covectors(self):
         """The coordinates of the sum are the sums of the coordinates, since the dot with any vector is linear; and the frame stays."""
         for K, axes in self.AXES:
-            for C in [(), (3,)]:
-                w, masks = draw(self.rng, COVECTOR, K, stack=C)
+            for shape, C in [((4, 5, 6), ()), ((4, 5, 6), (3,)), ((1, 2, 6), (2, 3))]:             # the last: down ranks above the modes
+                w, masks = draw(self.rng, COVECTOR, K, shape=shape, stack=C)
                 for axis, summed in axes:
-                    with self.subTest(K=K, C=C, axis=str(axis)):
+                    with self.subTest(shape=shape, K=K, C=C, axis=str(axis)):
                         expected = tuple(A.sum(axis=tuple(1 + k for k in summed)) for A in w.coordinates)
                         assert_same(w.sum_tangents(axis=axis), COVECTOR(w.frame, expected), masks)
 

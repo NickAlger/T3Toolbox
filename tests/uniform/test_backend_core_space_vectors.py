@@ -38,7 +38,8 @@ class TestUtvCorewiseInner(unittest.TestCase):
         """The sum of the products of the real entries, for each index of the first ``n_stack`` axes of the stack, summed over the others."""
         for name, options in [('no stack', dict()), ('masks that vary over two axes', dict(stack=(2, 3))),
                               ('three axes', dict(stack=(2, 3), K=(4,))), ('one mode', dict(shape=(4,), stack=(2,))),
-                              ('up as wide as down, with other real slots', dict(stack=(2, 3), nU=4))]:
+                              ('up as wide as down, with other real slots', dict(stack=(2, 3), nU=4)),
+                              ('down ranks above the modes', dict(shape=(1, 2, 6), stack=(2, 3)))]:
             a, b, frame_masks, masks = random_coordinates(self.rng, **options)
             dots = np.zeros(a.stack_shape)
             for s in np.ndindex(*a.stack_shape):

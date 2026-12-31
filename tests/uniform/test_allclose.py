@@ -20,6 +20,7 @@ INPUTS = {
     'two stack axes':                dict(stack=(2, 3)),
     'one mode':                      dict(shape=(4,), stack=(2,)),
     'a bond of rank 0 in element 0': dict(stack=(2,), tt_ranks=np.array([[2, 2], [0, 3], [3, 2], [3, 1]])),
+    'Tucker ranks above the modes':  dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3)),
 }
 
 UNEVEN_LEGS = (np.array([[2, 3, 1], [4, 2, 3]]), np.array([[3, 1, 2], [2, 4, 1]]))      # the ranks of the two legs, for each element of a stack (2, 3)
@@ -214,8 +215,10 @@ class TestCorewiseEqual(unittest.TestCase):
         self.x, self.masks = ref.random_t3(self.rng, (2, 3), stack=(2, 3), n=3, r=3, legs=(2, 1))
 
     def test_numbers(self):
-        """A change of any one stored number is seen if its slot is real, and only then: without a stack and in one with two axes."""
-        for x, masks in [ref.random_t3(self.rng, (2, 3), n=3, r=3, legs=(2, 1)), (self.x, self.masks)]:
+        """A change of any one stored number is seen if its slot is real, and only then: without a stack, in one with two axes, and with Tucker ranks above
+        the mode sizes."""
+        for x, masks in [ref.random_t3(self.rng, (2, 3), n=3, r=3, legs=(2, 1)), (self.x, self.masks),
+                         ref.random_t3(self.rng, (2, 3), n=5, r=3, legs=(2, 1), tucker_ranks=(3, 4))]:
             for k, real in enumerate(ref.real_slots(x.shape, x.N, masks)):
                 for index in np.ndindex(*real.shape):
                     cores = [S.copy() for S in x.supercores]

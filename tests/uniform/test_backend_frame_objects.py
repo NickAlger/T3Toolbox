@@ -27,6 +27,7 @@ FRAMES = {
     'the largest mode as wide as the axis':  dict(N=6),
     'a wide mode axis':                      dict(shape=(4, 5), N=10),
     'legs of rank 0, and of the width':      dict(stack=(2,), legs=(np.array([0, 5]), np.array([6, 0]))),
+    'down ranks above the modes':            dict(shape=(2, 3, 6), stack=(2, 3), nD=7),
 }
 
 VECTORS = {                                       # the frame, and the stack K of vectors there
@@ -35,6 +36,7 @@ VECTORS = {                                       # the frame, and the stack K o
     'a vector at each frame of two axes':     (dict(stack=(2, 3)), ()),
     'vectors at each frame':                  (dict(stack=(2, 3)), (4,)),
     'as many vectors as frames, one mode':    (dict(shape=(4,), stack=(2,)), (2,)),
+    'down ranks above the modes':             (dict(shape=(2, 3, 6), stack=(2, 3), nD=7), (4,)),
 }
 
 
@@ -205,7 +207,8 @@ class TestUfvApplyCoordinatesMasks(unittest.TestCase):
     def test_definition(self):
         """The entries whose legs are all real, and within the mode sizes, as they are, and zero elsewhere. The masks differ over the whole stack S. The
         input stays as it was."""
-        for shape, N, S in [((7, 8, 9), 10, ()), ((7, 8, 9), 9, (2, 3)), ((7,), 8, (2,)), ((8, 8), 8, (4, 2, 3))]:
+        for shape, N, S in [((7, 8, 9), 10, ()), ((7, 8, 9), 9, (2, 3)), ((7,), 8, (2,)), ((8, 8), 8, (4, 2, 3)),
+                            ((1, 2, 9), 9, (2, 3))]:                                    # Tucker ranks above the modes
             with self.subTest(shape=shape, N=N, S=S):
                 d = len(shape)
                 V, H = self.rng.standard_normal((d,) + S + (5, N)), self.rng.standard_normal((d,) + S + (6, 4, 7))
@@ -234,15 +237,15 @@ class TestUfvApplyCoordinatesMasks(unittest.TestCase):
 
 
 class TestUfvCoordinateShapes(unittest.TestCase):
-    def frame(self, C):
-        """Four arrays that fit together, with d = 3, nD = 4, N = 9, nU = 5, rL = 6 and rR = 7."""
-        return tuple(np.zeros((3,) + C + core) for core in ((4, 9), (6, 5, 7), (6, 4, 6), (7, 4, 7)))
+    def frame(self, C, N=9):
+        """Four arrays that fit together, with d = 3, nD = 4, nU = 5, rL = 6 and rR = 7."""
+        return tuple(np.zeros((3,) + C + core) for core in ((4, N), (6, 5, 7), (6, 4, 6), (7, 4, 7)))
 
     def test_definition(self):
         """V has the up edge and a mode, and H the left, the down and the right edge, each with the frame's d and stack."""
-        for C in [(), (2,), (2, 8)]:
-            with self.subTest(C=C):
-                self.assertEqual(ufv_coordinate_shapes(self.frame(C)), ((3,) + C + (5, 9), (3,) + C + (6, 4, 7)))
+        for C, N in [((), 9), ((2,), 9), ((2, 8), 9), ((2,), 3)]:                       # N = 3: Tucker ranks above the modes
+            with self.subTest(C=C, N=N):
+                self.assertEqual(ufv_coordinate_shapes(self.frame(C, N)), ((3,) + C + (5, N), (3,) + C + (6, 4, 7)))
 
     def test_refuses_what_is_not_a_frame(self):
         """Cores whose widths differ, and a T3's two supercores."""

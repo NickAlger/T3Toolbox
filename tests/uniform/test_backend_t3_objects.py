@@ -78,7 +78,8 @@ class TestUt3ApplyMasks(unittest.TestCase):
         for name, options in [('no stack', dict()), ('two stack axes', dict(stack=(2, 3))), ('one mode', dict(shape=(4,), stack=(2,))),
                               ('every mode as wide as the axis', dict(shape=(5, 5), N=5)), ('the largest mode as wide as the axis', dict(N=6)),
                               ('a wide mode axis', dict(shape=(4, 5), N=10)),
-                              ('an edge of rank 0', dict(tucker_ranks=[2, 0, 4])), ('a bond of rank 0', dict(tt_ranks=[2, 0, 5, 3]))]:
+                              ('an edge of rank 0', dict(tucker_ranks=[2, 0, 4])), ('a bond of rank 0', dict(tt_ranks=[2, 0, 5, 3])),
+                              ('Tucker ranks above the modes', dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3)))]:
             with self.subTest(name):
                 x, masks = ref.random_t3(self.rng, **options)
                 B, G = (A.copy() for A in x.supercores)

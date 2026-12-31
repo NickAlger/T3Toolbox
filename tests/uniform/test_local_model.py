@@ -52,6 +52,7 @@ MANIFOLD_FITS = {
     'shared, a stack':    dict(kind='entries', W=(70,), C=(2,), K=(3,), sharing=(0, 1, 0), weights=('full',), one_data=True, own_frame=True, size=50.0, shape=(5, 4, 5),
                                tucker_ranks=np.array([[3, 2], [2, 2], [3, 2]]), tt_ranks=np.array([[1, 1], [2, 2], [2, 3], [1, 1]])),      # point 1: not minimal
     'groups of one':      dict(kind='apply', W=(50,), K=(3,), sharing=(0, 1, 2), ridge=2.0, size=100.0),
+    'Tucker ranks above the modes': dict(kind='probe', W=(6,), K=(2,), own_frame=True, ridge=2.0, size=30.0, shape=(3, 4, 5), tucker_ranks=(4, 2, 2)),
 }
 COREWISE_FITS = {
     'entries, a stack':   dict(kind='entries', W=(30,), C=(2,), K=(3,), weights=('block', 'full'),
@@ -61,6 +62,7 @@ COREWISE_FITS = {
     'shared':             dict(kind='probe', W=(5,), order=(1,), K=(2,), sharing=AAB, ridge=2.0, **NOT_ALONE),
     'one mode':           dict(kind='apply', W=(9,), shape=(5,), tucker_ranks=(2,), tt_ranks=(1, 1)),
     'groups of one':      dict(kind='entries', W=(30,), sharing=(0, 1, 2), ridge=2.0),
+    'Tucker ranks above the modes': dict(kind='probe', W=(6,), K=(2,), ridge=2.0, shape=(3, 4, 5), tucker_ranks=(4, 2, 2)),
 }
 
 

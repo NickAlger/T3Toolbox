@@ -35,6 +35,7 @@ INPUTS = {                                        # the point, and the stack K o
     'one mode':                                   (dict(shape=(4,), N=6, stack=(2,)), (3,)),
     'an edge of rank 0, and one of rank n':       (dict(stack=(2,), tucker_ranks=np.array([[0, 4], [2, 3], [4, 1]])), ()),
     'a bond of rank 0, and legs of rank r':       (dict(stack=(2,), tt_ranks=np.array([[5, 1], [0, 3], [3, 2], [2, 5]])), ()),
+    'Tucker ranks above the modes':               (dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3)), (3,)),
 }
 
 

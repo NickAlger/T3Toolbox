@@ -28,6 +28,7 @@ INPUTS = {                                                                      
     'two modes, a wide mode axis':   ((), dict(shape=(4, 5), N=10)),
     'a bond of rank 0 in element 0': ((3,), dict(stack=(2,), tt_ranks=np.array([[2, 2], [0, 3], [3, 2], [3, 1]]))),
     'a Tucker rank 0 in element 0':  ((3,), dict(stack=(2,), tucker_ranks=np.array([[2, 3], [0, 2], [3, 1]]))),
+    'Tucker ranks above the modes':  ((3,), dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3))),
 }
 
 
@@ -166,12 +167,13 @@ class TestPushforwardBoundaries(unittest.TestCase):
 
     def test_definition(self):
         """(a, 0) and (0, b), for each vector at each point; for an open leg (I, 0) and (0, I). Each side has its own form."""
-        for K, C in [((), ()), ((3,), ()), ((), (2, 3)), ((3, 2), (2, 4))]:
-            x, masks = ref.random_t3(self.rng, stack=C)
+        for shape, K, C in [((4, 5, 6), (), ()), ((4, 5, 6), (3,), ()), ((4, 5, 6), (), (2, 3)), ((4, 5, 6), (3, 2), (2, 4)),
+                            ((1, 2, 6), (), (2, 3))]:                                   # Tucker ranks above the modes
+            x, masks = ref.random_t3(self.rng, shape, C)
             v = random_vector(self.rng, x, masks, K)
             for left_name, (left, a) in self.closings(x.r, C).items():
                 for right_name, (right, b) in self.closings(x.r, C).items():
-                    with self.subTest(K=K, C=C, left=left_name, right=right_name):
+                    with self.subTest(shape=shape, K=K, C=C, left=left_name, right=right_name):
                         got_left, got_right = ut3.pushforward_boundaries(x, v, left, right)
                         self.assertEqual((got_left.shape[:len(K + C)], got_right.shape[:len(K + C)]), (K + C, K + C))
                         for k in np.ndindex(*K):

@@ -28,15 +28,15 @@ class TestUt3CorewiseAdd(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(0)
 
-    def random_arrays(self, stack, d=3):
-        """A pair of arrays with the layout of supercores, ``n = 4, N = 6, r = 5``."""
-        return self.rng.standard_normal((d,) + stack + (4, 6)), self.rng.standard_normal((d,) + stack + (5, 4, 5))
+    def random_arrays(self, stack, d=3, N=6):
+        """A pair of arrays with the layout of supercores, ``n = 4, r = 5``."""
+        return self.rng.standard_normal((d,) + stack + (4, N)), self.rng.standard_normal((d,) + stack + (5, 4, 5))
 
     def test_definition(self):
         """Element k + c is the point c plus the vector k + c."""
-        for d, C, K in [(3, C, K) for C, K in STACKS] + [(1, (2,), (3,))]:
-            with self.subTest(d=d, C=C, K=K):
-                cores, directions = self.random_arrays(C, d), self.random_arrays(K + C, d)
+        for d, C, K, N in [(3, C, K, 6) for C, K in STACKS] + [(1, (2,), (3,), 6), (3, (2,), (3,), 2)]:       # N = 2: a Tucker rank above the modes
+            with self.subTest(d=d, C=C, K=K, N=N):
+                cores, directions = self.random_arrays(C, d, N), self.random_arrays(K + C, d, N)
                 result = ut3_corewise_add(cores, directions)
                 self.assertEqual([A.shape for A in result], [dA.shape for dA in directions])
                 for i, k, c in np.ndindex(d, int(np.prod(K)), int(np.prod(C))):
@@ -104,7 +104,8 @@ class TestUfvShareTuckerCoordinatesCorewise(unittest.TestCase):
         for name, shape, sharing, groups, S in [('modes that are apart',        (4, 5, 4), 'aba', ((0, 2), (1,)), ()),
                                                 ('two groups, one of three',    (4, 4, 5, 4, 5), 'aabab', ((0, 1, 3), (2, 4)), (2, 3)),
                                                 ('no two modes in one group',   (4, 5, 4), 'abc', ((0,), (1,), (2,)), (2,)),
-                                                ('one mode',                    (4,), 'a', ((0,),), (2,))]:
+                                                ('one mode',                    (4,), 'a', ((0,),), (2,)),
+                                                ('Tucker ranks above the modes', (1, 2, 1), 'aba', ((0, 2), (1,)), (2, 3))]:
             with self.subTest(name):
                 (dB, dG), masks, (real_B, real_G) = self.random_input(shape, sharing, S)
                 new_dB, new_dG = ufv_share_tucker_coordinates_corewise((dB, dG), shape, masks, groups)

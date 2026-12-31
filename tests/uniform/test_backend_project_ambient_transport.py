@@ -123,11 +123,12 @@ class TestUtvProjectUt3OntoTangentSpace(unittest.TestCase):
     def test_definition(self):
         """``<Z - P Z, V> = 0`` for ``V`` in the tangent space, and ``P Z`` is gauged, over a stack ``K + C``; the paddings of ``z`` are narrower and wider
         than the frame's."""
-        for C, K, r, N in [((), (), 7, 9), ((), (3, 2), 6, 7), ((2,), (3,), 6, 6), ((2, 3), (), 4, 7)]:
-            with self.subTest(C=C, K=K, r=r, N=N):
+        for C, K, options in [((), (), dict(r=7, N=9)), ((), (3, 2), dict(r=6, N=7)), ((2,), (3,), dict(r=6, N=6)), ((2, 3), (), dict(r=4, N=7)),
+                              ((2,), (3,), dict(n=8, tucker_ranks=(5, 3, 7)))]:         # Tucker ranks of z above modes 0 and 2
+            with self.subTest(C=C, K=K, **options):
                 legs = two_legs(self.rng, C)
                 frame, masks = frame_with_legs(self.rng, legs, C)                        # rR = 5, N = 7
-                z, z_masks = t3_with_legs(self.rng, legs, K + C, r=r, N=N)
+                z, z_masks = t3_with_legs(self.rng, legs, K + C, **options)
                 w = utv_project_ut3_onto_tangent_space(frame.supercores, z.supercores, SHAPE, masks.data, z_masks.data)
                 assert_is_projection(w, frame, masks, lambda s: ref.dense_element(z, z_masks, s, 'open', 'open'), K + C,
                                      ref.random_tangent(self.rng, frame, masks, K))
@@ -193,11 +194,12 @@ class TestUtvTransport(unittest.TestCase):
     def test_definition(self):
         """``<Z - W, U> = 0`` for ``U`` in the new tangent space, where ``Z`` is the tensor of ``v``. The old frame is not orthonormal and ``v`` not gauged,
         all widths differ, and the stack ``K_G + C_G`` of ``v`` may split at the new frame into another ``K + C``. The result is gauged."""
-        for K_G, C_G, C in [((), (), ()), ((2, 3), (), ()), ((), (2,), (2,)), ((3,), (2,), (2,)),          # as many frames as there were
-                            ((), (2, 3), ()), ((3,), (2,), ()), ((), (2, 3), (3,)), ((4,), (2, 3), (3,))]:         # many old frames to each new one
-            with self.subTest(K_G=K_G, C_G=C_G, C=C):
+        for K_G, C_G, C, nD in [((), (), (), 4), ((2, 3), (), (), 4), ((), (2,), (2,), 4), ((3,), (2,), (2,), 4),              # as many frames as there were
+                                ((), (2, 3), (), 4), ((3,), (2,), (), 4), ((), (2, 3), (3,), 4), ((4,), (2, 3), (3,), 4),      # many old frames to each new one
+                                ((), (2, 3), (3,), 9)]:                                 # old down ranks above the modes
+            with self.subTest(K_G=K_G, C_G=C_G, C=C, nD=nD):
                 legs = two_legs(self.rng, C)
-                old, old_masks = frame_with_legs(self.rng, legs, C_G, orthonormal=False, junk=1.0, nD=4, nU=4, rL=6, rR=4, N=8)
+                old, old_masks = frame_with_legs(self.rng, legs, C_G, orthonormal=False, junk=1.0, nD=nD, nU=4, rL=6, rR=4, N=8)
                 v = ref.random_tangent(self.rng, old, old_masks, K_G)
                 frame, masks = frame_with_legs(self.rng, legs, C)
                 w = utv_transport(v.coordinates, old.supercores, frame.supercores, SHAPE, old_masks.data, masks.data)

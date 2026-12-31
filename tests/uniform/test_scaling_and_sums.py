@@ -27,6 +27,7 @@ INPUTS = {
     'one mode':                      dict(shape=(4,), stack=(2,)),
     'two modes, a wide mode axis':   dict(shape=(4, 5), N=10),
     'a bond of rank 0 in element 0': dict(stack=(2,), tt_ranks=np.array([[2, 2], [0, 3], [3, 2], [3, 1]])),
+    'Tucker ranks above the modes':  dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3)),
 }
 
 WRONG_SHAPE = (TypeError, ValueError)      # an array of numbers of another shape than the stack: ``x * s`` raises the one today and ``x / s`` the other

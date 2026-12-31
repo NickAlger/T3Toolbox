@@ -26,6 +26,7 @@ INPUTS = {
     'two stack axes': dict(stack=(2, 3)),
     'one mode':       dict(shape=(4,), stack=(2,)),
     'a leg of rank 0 in one element': dict(stack=(2,), legs=(np.array([0, 2]), 3)),
+    'down ranks above the modes':     dict(shape=(2, 3, 6), stack=(2, 3), nD=7),
 }
 
 COLUMNS = {  # two columns, and the largest entry of |Q^T Q - I|

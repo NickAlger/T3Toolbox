@@ -62,6 +62,7 @@ class TestFromT3(unittest.TestCase):
             ('one mode',         (4,), (3,), (2, 5), ()),
             ('some ranks zero',  SHAPE, (2, 0, 1), (2, 1, 0, 3), (2,)),
             ('every rank zero',  SHAPE, (0, 0, 0), (0, 0, 0, 0), ()),
+            ('Tucker ranks above the modes', SHAPE, (5, 3, 7), TT_RANKS, (2,)),
         ]:
             cores = random_cores(self.rng, shape, tucker_ranks, tt_ranks, stack)
             with self.subTest(name):
@@ -108,6 +109,7 @@ class TestToT3(unittest.TestCase):
             ('two stack axes',   dict(stack=(2, 3))),
             ('one mode',         dict(shape=(4,), stack=(2,))),
             ('some ranks zero',  dict(tucker_ranks=[2, 0, 1], tt_ranks=[2, 1, 0, 3])),
+            ('Tucker ranks above the modes', dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3))),
         ]:
             x, masks = random_t3(self.rng, **options)
             with self.subTest(name):
@@ -148,7 +150,8 @@ class _FromRagged:
         slots of its own, with gaps. The result has the widths of the point."""
         for K, C, options in [((), (), {}), ((3,), (), {}), ((), (2, 3), {}), ((4,), (2, 3), {}), ((3, 2), (2,), {}),
                             ((3,), (2,), dict(tucker_ranks=(2, 0, 1), tt_ranks=(2, 1, 0, 3))),
-                            ((3,), (2, 3), dict(shape=(4,), tucker_ranks=(3,), tt_ranks=(2, 3)))]:
+                            ((3,), (2, 3), dict(shape=(4,), tucker_ranks=(3,), tt_ranks=(2, 3))),
+                            ((3,), (2,), dict(shape=(2, 6, 5), tucker_ranks=(3, 2, 4)))]:                # a Tucker rank above mode 0
             v = self.ragged(stack=K + C, **options)
             x, masks = self.point(C, **options)
             self.assertTrue(np.any(masks.tucker_edge_mask[..., 1:] & ~masks.tucker_edge_mask[..., :-1]))
@@ -219,7 +222,8 @@ class _ToRagged:
 
     def test_definition(self):
         """The arrays are the entries at the real slots of the point. A stack gives nested tuples of its shape K + C, since the points can differ in rank."""
-        for K, C, shape in [((), (), SHAPE), ((3,), (), SHAPE), ((), (2, 3), SHAPE), ((4,), (2, 3), SHAPE), ((3, 2), (2,), SHAPE), ((3,), (2,), (4,))]:
+        for K, C, shape in [((), (), SHAPE), ((3,), (), SHAPE), ((), (2, 3), SHAPE), ((4,), (2, 3), SHAPE), ((3, 2), (2,), SHAPE), ((3,), (2,), (4,)),
+                            ((3,), (2, 3), (1, 2, 5))]:                                 # Tucker ranks above the modes
             _, masks = random_t3(self.rng, shape, C)
             u = self.uniform(self.uniform_class, K + C, shape)
             with self.subTest(K=K, C=C, shape=shape):

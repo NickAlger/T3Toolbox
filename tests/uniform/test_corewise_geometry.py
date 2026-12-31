@@ -35,14 +35,16 @@ def inputs(rng):
                              ('vectors at each point',                 dict(stack=(2, 3)), (4,)),
                              ('as many vectors as points, one mode',   dict(stack=(2,), shape=(4,), N=6), (2,)),
                              ('a Tucker edge and a bond of rank 0',    dict(stack=(2,), tucker_ranks=np.array([[0, 4], [2, 3], [4, 1]]),
-                                                                            tt_ranks=np.array([[2, 1], [2, 3], [3, 0], [3, 5]])), ())]:
+                                                                            tt_ranks=np.array([[2, 1], [2, 3], [3, 0], [3, 5]])), ()),
+                             ('Tucker ranks above the modes',          dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3)), (3,))]:
         yield (name, *ref.random_t3(rng, **options), K)
 
 
 def shared_inputs(rng):
     """``sharing, x, masks, K``: the masks are equal within each group of modes, and the Tucker cores of ``x`` are not."""
     for sharing, shape, stack, K in [('aba', (4, 5, 4), (), ()), ('aba', (4, 5, 4), (2, 3), ()), ('aabab', (4, 4, 5, 4, 5), (2,), (3, 2)),
-                                     ('abc', (4, 5, 6), (2,), ())]:                         # the last shares nothing
+                                     ('abc', (4, 5, 6), (2,), ()),                          # shares nothing
+                                     ('aba', (1, 2, 1), (2, 3), (3,))]:                     # Tucker ranks above the modes
         x, masks = ref.random_t3(rng, shape, stack, junk=1.0)
         yield sharing, x, ref.tied(x, masks, sharing)[1], K
 

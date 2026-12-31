@@ -59,6 +59,7 @@ class TestT3ToUt3(unittest.TestCase):
             ('one mode',         (4,), (3,), (2, 5), ()),
             ('some ranks zero',  SHAPE, (2, 0, 1), (2, 1, 0, 3), (2,)),
             ('every rank zero',  SHAPE, (0, 0, 0), (0, 0, 0, 0), ()),
+            ('Tucker ranks above the modes', SHAPE, (5, 3, 7), TT_RANKS, (2,)),
         ]:
             x = random_cores(self.rng, shape, tucker_ranks, tt_ranks, stack)
             N, n, r = max(shape), max(1, *tucker_ranks), max(1, *tt_ranks)
@@ -102,6 +103,7 @@ class TestUt3ToT3(unittest.TestCase):
             ('two stack axes',   dict(stack=(2, 3))),
             ('one mode',         dict(shape=(4,), stack=(2,))),
             ('some ranks zero',  dict(tucker_ranks=[2, 0, 1], tt_ranks=[2, 1, 0, 3])),
+            ('Tucker ranks above the modes', dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3))),
         ]:
             x, masks = random_t3(self.rng, **options)
             with self.subTest(name):
@@ -137,7 +139,8 @@ class TestUt3CorewiseFromT3(unittest.TestCase):
         at slots of its own, with gaps. The result has the widths of the point."""
         for K, C, options in [((), (), {}), ((3,), (), {}), ((), (2, 3), {}), ((4,), (2, 3), {}), ((3, 2), (2,), {}),
                             ((3,), (2,), dict(tucker_ranks=(2, 0, 1), tt_ranks=(2, 1, 0, 3))),
-                            ((3,), (2, 3), dict(shape=(4,), tucker_ranks=(3,), tt_ranks=(2, 3)))]:
+                            ((3,), (2, 3), dict(shape=(4,), tucker_ranks=(3,), tt_ranks=(2, 3))),
+                            ((3,), (2,), dict(shape=(2, 6, 5), tucker_ranks=(3, 2, 4)))]:                # a Tucker rank above mode 0
             v = self.directions(stack=K + C, **options)
             x, masks = self.point(C, **options)
             self.assertTrue(np.any(masks.tucker_edge_mask[..., 1:] & ~masks.tucker_edge_mask[..., :-1]))

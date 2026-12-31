@@ -19,9 +19,9 @@ from t3toolbox.backend.algebra.ufv_operations import ufv_coordinates_unit, ufv_p
 from t3toolbox.backend.algebra.utv_operations import utv_scale
 
 
-def random_pair(rng, d=3, stack=()):
-    """``(V, H)`` of shapes ``(d,) + stack + (nU, N)`` and ``(d,) + stack + (rL, nD, rR)``, with nU = 5, N = 9, rL = 6, nD = 4, rR = 7."""
-    return rng.standard_normal((d,) + stack + (5, 9)), rng.standard_normal((d,) + stack + (6, 4, 7))
+def random_pair(rng, d=3, stack=(), N=9):
+    """``(V, H)`` of shapes ``(d,) + stack + (nU, N)`` and ``(d,) + stack + (rL, nD, rR)``, with nU = 5, rL = 6, nD = 4, rR = 7."""
+    return rng.standard_normal((d,) + stack + (5, N)), rng.standard_normal((d,) + stack + (6, 4, 7))
 
 
 class TestUtvScale(unittest.TestCase):
@@ -30,9 +30,10 @@ class TestUtvScale(unittest.TestCase):
 
     def test_definition(self):
         """``s[c] V_i[c]`` and ``s[c] H_i[c]`` for each mode ``i`` and each element ``c`` of the stack."""
-        for d, stack in [(3, ()), (3, (2,)), (3, (2, 3)), (3, (3, 3)), (1, (2,))]:                     # (3, 3): as long as the mode axis
-            with self.subTest(d=d, stack=stack):
-                V, H = random_pair(self.rng, d, stack)
+        for d, stack, N in [(3, (), 9), (3, (2,), 9), (3, (2, 3), 9), (3, (3, 3), 9), (1, (2,), 9),     # (3, 3): as long as the mode axis
+                            (3, (2,), 2)]:                                                             # Tucker ranks above the modes
+            with self.subTest(d=d, stack=stack, N=N):
+                V, H = random_pair(self.rng, d, stack, N)
                 s = np.array(self.rng.standard_normal(stack))
                 scaled = utv_scale((V, H), s)
                 assert_close(scaled[0], np.einsum('...,i...jo->i...jo', s, V))
@@ -59,9 +60,9 @@ class TestUfvPointCoordinates(unittest.TestCase):
     def test_definition(self):
         """``Hc[d-1]`` in the last TT slot, and zero in the others."""
         rng = np.random.default_rng(1)
-        for d, stack in [(3, ()), (3, (2, 4)), (1, (2,))]:
-            with self.subTest(d=d, stack=stack):
-                Vc, Hc = random_pair(rng, d, stack)
+        for d, stack, N in [(3, (), 9), (3, (2, 4), 9), (1, (2,), 9), (3, (2,), 2)]:                    # the last: Tucker ranks above the modes
+            with self.subTest(d=d, stack=stack, N=N):
+                Vc, Hc = random_pair(rng, d, stack, N)
                 V, H = ufv_point_coordinates((Vc, Hc))
                 assert_close(V, np.zeros(Vc.shape), scale=1.0)
                 assert_close(H[:-1], np.zeros(Hc[:-1].shape), scale=1.0)
@@ -75,7 +76,8 @@ class TestUfvCoordinatesUnit(unittest.TestCase):
     def entries(self):
         """Frames, their masks, and every entry of the padded ``V`` and ``H`` with whether it is real, for each element of the stack. Slot 1 of every edge is
         real in the whole stack, the others at random."""
-        for options in (dict(shape=(2, 3)), dict(shape=(2, 3), stack=(2, 3)), dict(shape=(2,), stack=(2,))):
+        for options in (dict(shape=(2, 3)), dict(shape=(2, 3), stack=(2, 3)), dict(shape=(2,), stack=(2,)),
+                        dict(shape=(1, 3), stack=(2, 3))):                              # down ranks up to 2 at a mode of size 1
             frame, masks = ref.random_frame(self.rng, nD=2, nU=3, rL=3, rR=4, N=4, **options)
             masks = type(masks)(*(m | (np.arange(m.shape[-1]) == 1) for m in masks.data))
             for use_tt, real in zip((False, True), ref.coordinate_real_slots(frame.shape, frame.N, masks)):

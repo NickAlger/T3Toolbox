@@ -248,7 +248,8 @@ class TestUfvAugmentedCenters(unittest.TestCase):
 
     def test_definition(self):
         """The old centers in the first real slots of every rank axis, and zeros in the others."""
-        for shape, stack, widths in [(SHAPE, (), (5, 6, 6, 7)), (SHAPE, (2, 3), (6, 5, 7, 5)), ((4,), (2,), (5, 5, 6, 7))]:
+        for shape, stack, widths in [(SHAPE, (), (5, 6, 6, 7)), (SHAPE, (2, 3), (6, 5, 7, 5)), ((4,), (2,), (5, 5, 6, 7)),
+                                     ((1, 2, 6), (2, 3), (6, 5, 7, 5))]:                                # down ranks above the modes
             with self.subTest(shape=shape, stack=stack):
                 p, old_masks, frame, masks = self.old_and_new(shape, stack, widths)
                 centers = ufv_augmented_centers(p.centers, frame.supercores, shape, ufv_coordinate_masks(old_masks.data), masks.data)

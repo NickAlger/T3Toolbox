@@ -418,9 +418,11 @@ class TestNewtonCG(unittest.TestCase):
         """A bond of rank 2 allows the first and the last Tucker rank to be 2 at most. On the manifold a start of ranks 3 and 4 there is reduced, and the fit finds
         the target; on the corewise geometry it keeps them. The Tucker cores are stored at a width ``n`` above the stored mode size ``N``, and both fits return
         the widths of their start."""
-        for name, ranks, options in (('manifold', [2, 2, 2], dict(max_newton=100, gtol_rel=1e-6)), ('corewise', [3, 2, 4], dict(max_newton=1))):
-            with self.subTest(name):
-                x, masks, batch, A, y, X = fit_from_far(self.rng, name, 'probe', 12, tucker_ranks=(3, 2, 4), n=8)
+        cases = [('manifold', (3, 2, 4), [2, 2, 2], dict(max_newton=100, gtol_rel=1e-6)), ('corewise', (3, 2, 4), [3, 2, 4], dict(max_newton=1)),
+                 ('manifold', (4, 2, 6), [2, 2, 2], dict(max_newton=100, gtol_rel=1e-6)), ('corewise', (4, 2, 6), [4, 2, 6], dict(max_newton=1))]
+        for name, start_ranks, ranks, options in cases:                                  # the last two: above the sizes of modes 0 and 2, which are 3 and 5
+            with self.subTest(name, start_ranks=start_ranks):
+                x, masks, batch, A, y, X = fit_from_far(self.rng, name, 'probe', 12, tucker_ranks=start_ranks, n=8)
                 (found, found_masks), _ = optimizers.newton_cg(GEOMETRIES[name][0], batch, (x, masks), **options)
                 self.assertEqual((list(found_masks.tucker_ranks), list(found_masks.tt_ranks)), (ranks, [1, 2, 2, 1]))
                 self.assertEqual((found.N, found.n, found.r), (x.N, x.n, x.r))
@@ -572,9 +574,9 @@ class TestGradientDescent(unittest.TestCase):
     def test_misfit_falls(self):
         """From far, 10 steps bring the misfit below a third."""
         rng = np.random.default_rng(1)
-        for name in ('shared manifold', 'corewise'):
-            with self.subTest(name):
-                x, masks, batch, A, y, _ = fit_from_far(rng, name, 'apply', 45)
+        for name, start in (('shared manifold', dict()), ('corewise', dict()), ('corewise', dict(tucker_ranks=(4, 2, 4)))):      # 4 > 3, the size of mode 0
+            with self.subTest(name, **start):
+                x, masks, batch, A, y, _ = fit_from_far(rng, name, 'apply', 45, **start)
                 found, stats = optimizers.gradient_descent(GEOMETRIES[name][0], batch, (x, masks), n_iter=10)
                 assert_result(name, masks, *found)
                 cores = cores_of(x, masks)
@@ -616,10 +618,12 @@ class TestMCSGD(unittest.TestCase):
     def test_misfit_falls(self):
         """From far, 25 steps on 20 of 45 samples bring the misfit below a third."""
         rng = np.random.default_rng(2)
-        x, masks, batch, A, y, _ = fit_from_far(rng, 'manifold', 'apply', 45)
-        found, _ = optimizers.mc_sgd(ut3.MANIFOLD, batch, (x, masks), rng, 20, max_iter=25)
-        assert_result('manifold', masks, *found)
-        self.assertLess(misfit(*found, A, y), misfit(x, masks, A, y) / 3)
+        for name, start in (('manifold', dict()), ('corewise', dict(tucker_ranks=(4, 2, 4)))):       # 4 > 3, the size of mode 0
+            with self.subTest(name, **start):
+                x, masks, batch, A, y, _ = fit_from_far(rng, name, 'apply', 45, **start)
+                found, _ = optimizers.mc_sgd(GEOMETRIES[name][0], batch, (x, masks), rng, 20, max_iter=25)
+                assert_result(name, masks, *found)
+                self.assertLess(misfit(*found, A, y), misfit(x, masks, A, y) / 3)
 
 
 class TestAdam(unittest.TestCase):
@@ -631,10 +635,12 @@ class TestAdam(unittest.TestCase):
     def test_misfit_falls(self):
         """From far, 60 steps on 15 of 45 samples bring the misfit below a third."""
         rng = np.random.default_rng(3)
-        x, masks, batch, A, y, _ = fit_from_far(rng, 'shared corewise', 'apply', 45)
-        found, _ = optimizers.adam(GEOMETRIES['shared corewise'][0], batch, (x, masks), rng, 15, lr=0.03, max_iter=60)
-        assert_result('shared corewise', masks, *found)
-        self.assertLess(misfit(*found, A, y), misfit(x, masks, A, y) / 3)
+        for start in (dict(), dict(tucker_ranks=(5, 3, 5), n=6)):                    # the second: above the size of modes 0 and 2, which is 4
+            with self.subTest(**start):
+                x, masks, batch, A, y, _ = fit_from_far(rng, 'shared corewise', 'apply', 45, **start)
+                found, _ = optimizers.adam(GEOMETRIES['shared corewise'][0], batch, (x, masks), rng, 15, lr=0.03, max_iter=60)
+                assert_result('shared corewise', masks, *found)
+                self.assertLess(misfit(*found, A, y), misfit(x, masks, A, y) / 3)
 
     def test_warns_on_a_manifold_geometry(self):
         """Adam's averages are of the entries of the coordinates, which have no meaning on the manifold: it runs there with a warning."""

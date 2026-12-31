@@ -74,7 +74,8 @@ class TestSaveAndLoad(SaveLoadCase):
     def test_round_trip(self):
         """load(save(x, masks)) = (x, masks), for each class of object and each kind of stack."""
         for name, options in {'no stack': dict(), 'one mode': dict(shape=(4,), C=(2,)), 'a stack C of two axes': dict(C=(2, 3)),
-                              'a stack K at one point': dict(K=(3, 2)), 'stacks K and C': dict(C=(2, 3), K=(4,))}.items():
+                              'a stack K at one point': dict(K=(3, 2)), 'stacks K and C': dict(C=(2, 3), K=(4,)),
+                              'Tucker ranks above the modes': dict(shape=(1, 2, 6), C=(2, 3))}.items():
             for cls in VECTORS if 'K' in options else CLASSES:
                 with self.subTest(name, cls=cls.__name__):
                     x, masks = random_object(self.rng, cls, **options)

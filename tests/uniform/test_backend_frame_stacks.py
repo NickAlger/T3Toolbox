@@ -29,6 +29,7 @@ CASES = [  # mode sizes, K, C
     ((4, 5, 6), (4, 2), (1, 2, 3)),
     ((4, 5), (2,), (2,)),
     ((4,), (4,), (3,)),
+    ((1, 2, 6), (2,), (2, 3)),      # down ranks above the modes
 ]
 CORES = ((4, 7), (5, 3, 6), (5, 4, 5), (6, 4, 6))       # of D, U, L, R as drawn here: nD = 4, nU = 3, rL = 5, rR = 6, N = 7
 SLOTS = ((3, 7), (5, 4, 6))                             # of V, H
@@ -482,16 +483,18 @@ class TestUtvSumTangentStack(unittest.TestCase):
 
     def test_definition(self):
         """The sums of the coordinates over axes of K, the first ``n_tangent`` of the stack. The stack C stays."""
-        for K, C, axes in [((4, 2), (3,), [(None, (0, 1)), (0, (0,)), (1, (1,)), (-1, (1,)), (-2, (0,)), ((0, 1), (0, 1)), ([1], (1,)),
-                                       (range(2), (0, 1)), ((-1, 0), (0, 1)), ((), ())]),
-                           ((4,), (2, 3), [(None, (0,)), (0, (0,)), (-1, (0,))]),
-                           ((4, 2), (), [(None, (0, 1)), (-1, (1,))]),
-                           ((), (2, 3), [(None, ())]),
-                           ((), (), [(None, ()), ((), ())])]:
-            frame, masks, shape = draw(self.rng, stack=C)
+        for sizes, K, C, axes in [
+                ((4, 5, 6), (4, 2), (3,), [(None, (0, 1)), (0, (0,)), (1, (1,)), (-1, (1,)), (-2, (0,)), ((0, 1), (0, 1)), ([1], (1,)),
+                                           (range(2), (0, 1)), ((-1, 0), (0, 1)), ((), ())]),
+                ((4, 5, 6), (4,), (2, 3), [(None, (0,)), (0, (0,)), (-1, (0,))]),
+                ((4, 5, 6), (4, 2), (), [(None, (0, 1)), (-1, (1,))]),
+                ((4, 5, 6), (), (2, 3), [(None, ())]),
+                ((4, 5, 6), (), (), [(None, ()), ((), ())]),
+                ((1, 2, 6), (4,), (2, 3), [(None, (0,))])]:                             # down ranks above the modes
+            frame, masks, shape = draw(self.rng, shape=sizes, stack=C)
             pair = draw_pair(self.rng, frame, masks, shape, K)
             for axis, summed in axes:
-                with self.subTest(K=K, C=C, axis=str(axis)):
+                with self.subTest(shape=shape, K=K, C=C, axis=str(axis)):
                     expected = tuple(A.sum(axis=tuple(1 + k for k in summed)) for A in pair)
                     assert_same_pair(utv_sum_tangent_stack(pair, len(K), axis), expected, masks, shape)
 
@@ -538,7 +541,8 @@ class TestUfvCoordinatesSumStack(unittest.TestCase):
         """The sum of the elements, each zero where it is not real; a slot of a leg is real where it is in one of them."""
         for sizes, stack, axes in [((4, 5, 6), (4, 2), [(None, (1, 2)), (0, (1,)), (1, (2,)), (-1, (2,)), (-2, (1,))]),
                                    ((4,), (3,), [(None, (1,)), (0, (1,))]),
-                                   ((4, 5), (), [(None, ())])]:
+                                   ((4, 5), (), [(None, ())]),
+                                   ((1, 2, 6), (3, 2), [(None, (1, 2))])]:                              # down ranks above the modes
             pair, masks, shape, real = self.draw_summands(stack, shape=sizes)
             for axis, summed in axes:
                 with self.subTest(shape=shape, stack=stack, axis=str(axis)):

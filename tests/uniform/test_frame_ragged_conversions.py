@@ -22,6 +22,7 @@ ONE_MODE = dict(shape=(4,), nD=(3,), nU=(2,), rL=(2, 4), rR=(5, 3))
 SOME_ZERO = dict(nD=(2, 0, 1), nU=(0, 2, 1), rL=(0, 1, 2, 3), rR=(4, 2, 0, 1))
 ALL_ZERO = dict(nD=(0,) * 3, nU=(0,) * 3, rL=(0,) * 4, rR=(0,) * 4)
 WIDE_RIGHT_LEG = dict(rR=(1, 2, 1, 6))                                           # wider than every left bond
+ABOVE_THE_MODES = dict(nD=(5, 3, 7))                                             # down ranks above the sizes of modes 0 and 2
 
 
 def ragged_frame(rng, C=(), shape=SHAPE, nD=RANKS['nD'], nU=RANKS['nU'], rL=RANKS['rL'], rR=RANKS['rR']):
@@ -82,9 +83,9 @@ def masks_with_rank_0():
 
 
 def frames_to_convert(rng):
-    """Uniform frames with their masks: one, a stack with two axes, one mode in a stack of size one, and edges of rank 0."""
+    """Uniform frames with their masks: one, a stack with two axes, one mode in a stack of size one, edges of rank 0, and down ranks above the modes."""
     return [ref.random_frame(rng), ref.random_frame(rng, stack=(2, 3)), ref.random_frame(rng, shape=(4,), stack=(1,)),
-            ref.random_frame(rng, masks=masks_with_rank_0())]
+            ref.random_frame(rng, masks=masks_with_rank_0()), ref.random_frame(rng, shape=(2, 3, 6), stack=(2, 3), nD=7)]
 
 
 def elements(tree, stack):
@@ -98,7 +99,8 @@ def elements(tree, stack):
 DEFAULT_WIDTHS = dict(N=6, nD=3, nU=2, rL=4, rR=5)                               # the largest sizes of SHAPE and RANKS
 GIVEN_WIDTHS = [({}, dict(N=8)), ({}, dict(nD=5)), ({}, dict(nU=4)), ({}, dict(rL=6)), ({}, dict(rR=7)), ({}, dict(N=7, nD=4, nU=5, rL=8, rR=6)),
                 (WIDE_RIGHT_LEG, dict(rL=4, rR=6))]                              # rL holds every left bond, and is less than the right leg
-FRAMES = [((), {}), ((2, 3), {}), ((2,), ONE_MODE), ((2,), SOME_ZERO), ((), ALL_ZERO), ((), WIDE_RIGHT_LEG)]            # the stack C, and the sizes
+FRAMES = [((), {}), ((2, 3), {}), ((2,), ONE_MODE), ((2,), SOME_ZERO), ((), ALL_ZERO), ((), WIDE_RIGHT_LEG),
+          ((2,), ABOVE_THE_MODES)]            # the stack C, and the sizes
 
 
 class TestFromT3Frame(unittest.TestCase):

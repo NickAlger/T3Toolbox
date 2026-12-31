@@ -22,6 +22,7 @@ CASES = [  # mode sizes, stack
     ((4, 5, 6), (1, 2, 3)),
     ((4, 5), (2, 3)),
     ((4,), (3,)),
+    ((1, 2, 6), (2, 3)),            # Tucker ranks above the modes
 ]
 
 

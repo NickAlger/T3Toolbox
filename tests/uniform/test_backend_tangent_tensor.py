@@ -31,6 +31,7 @@ INPUTS = {                                                                      
     'two axes of each':            ((3, 2), dict(stack=(2, 4))),
     'one mode':                    ((3,), dict(shape=(4,), stack=(2,))),
     'a wide mode axis':            ((), dict(shape=(4, 5), N=10)),
+    'down ranks above the modes':  ((3,), dict(shape=(2, 3, 6), stack=(2,))),
 }
 TIED_SHAPE, GROUPS = (4, 5, 4, 5, 4, 3), ((0, 2, 4), (1, 3), (5,))              # modes 0, 2 and 4 have one factor, and modes 1 and 3 another
 FIRST = [0, 1, 0, 1, 0, 5]                                                      # for each mode, the first of its group

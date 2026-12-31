@@ -35,6 +35,7 @@ FRAMES = {
     'the largest mode as wide as the axis':  dict(N=6),
     'a mode axis much wider than any mode':  dict(shape=(4, 5), N=10),
     'legs of rank 0, and of the width':      dict(stack=(2,), legs=(np.array([0, 5]), np.array([6, 0]))),
+    'down ranks above the modes':            dict(shape=(2, 3, 6), stack=(2, 3), nD=7),
 }
 
 VECTORS = {                                       # the frame, and the stack K of vectors there
@@ -43,6 +44,7 @@ VECTORS = {                                       # the frame, and the stack K o
     'a vector at each frame of two axes':     (dict(stack=(2, 3)), ()),
     'vectors at each frame':                  (dict(stack=(2, 3)), (4,)),
     'as many vectors as frames, one mode':    (dict(shape=(4,), stack=(2,)), (2,)),
+    'down ranks above the modes':             (dict(shape=(2, 3, 6), stack=(2, 3), nD=7), (4,)),
 }
 
 

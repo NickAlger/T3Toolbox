@@ -45,6 +45,7 @@ CASES = {
 # x has bond 1 of rank 3 beside a mode of Tucker rank 1 and a bond of 2: its tensor needs n = (2, 1, 2), r = (1, 2, 2, 1)
 NOT_MINIMAL = dict(kind='probe', W=(8,), old=((3, 1, 2), (1, 3, 2, 1)), new=((3, 2, 2), (1, 3, 2, 1)), new_ranks=((3, 2, 2), (3, 2, 2), (1, 3, 2, 1), (1, 3, 2, 1)))
 FROM_ZERO = dict(kind='entries', W=(60,), old=ZERO, old_ranks=ZERO_RANKS)
+ABOVE_THE_MODES = dict(kind='entries', W=(60,), old=((5, 3, 2), (1, 2, 2, 1)))         # mode 0 has size 4; its Tucker rank is reduced to 2
 
 
 def random_x(rng, shape=(4, 5, 6), ranks=OLD, sharing=None, **options):
@@ -111,7 +112,8 @@ class TestAugmentedStart(unittest.TestCase):
         """The tensor of ``x``, at an orthonormal frame of the ranks asked for."""
         one_mode = dict(kind='apply', W=(9,), shape=(5,), old=((1,), (1, 1)), new=((1,), (1, 1)), new_ranks=((1,), (1,), (1, 1), (1, 1)))
         same = dict(kind='entries', W=(60,), new=OLD, new_ranks=OLD_RANKS)
-        for name, case in {**CASES, 'ranks that are not minimal': NOT_MINIMAL, 'no rank grows': same, 'one mode': one_mode}.items():
+        for name, case in {**CASES, 'ranks that are not minimal': NOT_MINIMAL, 'Tucker ranks above the modes': ABOVE_THE_MODES, 'no rank grows': same,
+                           'one mode': one_mode}.items():
             with self.subTest(name):
                 it = fit(**case)
                 cap = 10 if name == 'entries' else 3                                                    # 10 is the default

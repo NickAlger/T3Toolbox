@@ -43,6 +43,7 @@ POINTS = {                                                              # name: 
     'rL = rR, two axes of C':          ((), dict(extra=(1, 0, 3, 3), stack=(2, 3))),
     'one mode':                        ((3,), dict(shape=(5,), extra=(0, 1, 3, 1), stack=(2,), tucker_ranks=3)),
     'a bond of rank 0 in one element': ((), dict(stack=(2,), tt_ranks=np.array([[2, 2], [3, 3], [0, 3], [3, 3]]))),
+    'from Tucker ranks above the modes': ((3,), dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3))),
 }
 # Modes 0 and 2 have one factor. In the first stack element up edge 0 has rank 2, and the group has 3 levels.
 PAIR = dict(shape=(5, 4, 5), stack=(2,), tucker_ranks=np.array([[3, 3], [2, 3], [3, 3]]), tt_ranks=np.array([[1, 2], [2, 3], [3, 3], [2, 3]]))
@@ -53,6 +54,7 @@ SHARED = {                                                              # name: 
     'no K':                            ((), ((0, 2), (1,)), PAIR),
     'a mode alone, K and C':           ((3,), ((0, 2), (1,)), PAIR),
     'two groups, two axes of C':       ((2,), ((0, 2, 4), (1, 3)), dict(shape=(3, 2, 3, 2, 3), stack=(2, 3), n=3, r=4)),
+    'from Tucker ranks above the modes': ((3,), ((0, 2), (1,)), dict(shape=(2, 5, 2), tucker_ranks=(3, 2, 3), tt_ranks=(2, 3, 3, 2))),
 }
 
 
@@ -536,7 +538,8 @@ class TestUt3CorewiseFrame(LiftCase):
     def test_definition(self):
         """At the frame ``(B, G, G, G)`` with its masks, the tangent vector with the coordinates ``(dB, dG)`` has the tensor of the derivative along the change
         ``(dB, dG)`` of the cores. The last left core and the first right core, which are in no tangent vector, are ``G`` too."""
-        for shape, C, K in [((4, 5, 6), (), ()), ((4, 5, 6), (2, 3), (3,)), ((4,), (2,), ())]:
+        for shape, C, K in [((4, 5, 6), (), ()), ((4, 5, 6), (2, 3), (3,)), ((4,), (2,), ()), ((1, 2, 6), (2, 3), ())]:
+            # the last: Tucker ranks above the modes
             with self.subTest(shape=shape, C=C, K=K):
                 x, masks = ref.random_t3(self.rng, shape, C)
                 frame = ut3.UT3FrameSupercores(*ut3_corewise_frame(x.supercores), shape)

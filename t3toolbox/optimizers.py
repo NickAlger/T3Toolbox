@@ -712,7 +712,7 @@ def newton_cg(
     For a **ragged** fit pass a ``TuckerTensorTrain`` ``x0`` instead; the call is otherwise identical.
 
     **A uniform T3 with its masks apart** (:py:mod:`t3toolbox.uniform`) goes in and comes out as the pair ``(x, masks)``, with a geometry of that
-    package. The padded widths stay, on a manifold geometry also where ``x0`` is reduced to minimal ranks, but a Tucker width above the padded mode size drops to it. With
+    package. The padded widths stay, on a manifold geometry also where ``x0`` is reduced to minimal ranks. With
     ``use_jit=True`` the masks are data of the compiled programs, so a second fit at other ranks in arrays of the same widths compiles nothing. The result is then on jax, the
     masks too: ``x.to_numpy(), masks.to_numpy()`` to go on in numpy's float64.
 

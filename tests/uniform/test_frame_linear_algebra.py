@@ -33,6 +33,7 @@ INPUTS = {                                        # the frame, and the stack K o
     'vectors at each frame':                  (dict(stack=(2, 3)), (4,)),
     'as many vectors as frames, one mode':    (dict(shape=(4,), N=6, stack=(2,)), (2,)),
     'legs of rank 0, and of the width':       (dict(stack=(2,), legs=(np.array([0, 5]), np.array([0, 6]))), ()),
+    'down ranks above the modes':             (dict(shape=(2, 3, 6), stack=(2, 3), nD=7), (4,)),
 }
 
 
@@ -256,7 +257,8 @@ class TestTangentUnit(unittest.TestCase):
 
     def inputs(self):
         """Frames with the masks to give and those that they mean. Slot 1 of every edge is real in the whole stack, the others at random."""
-        for options in (dict(shape=(2, 3)), dict(shape=(2, 3), stack=(2, 3)), dict(shape=(2,), stack=(2,))):
+        for options in (dict(shape=(2, 3)), dict(shape=(2, 3), stack=(2, 3)), dict(shape=(2,), stack=(2,)),
+                        dict(shape=(1, 3), stack=(2, 3))):                              # down ranks up to 2 at a mode of size 1
             frame, masks = ref.random_frame(self.rng, nD=2, nU=3, rL=3, rR=4, N=4, **options)
             masks = ut3.UT3FrameMasks(*(m | (np.arange(m.shape[-1]) == 1) for m in masks.data))
             yield frame, masks, masks

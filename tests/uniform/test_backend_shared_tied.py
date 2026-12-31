@@ -52,6 +52,7 @@ def t3s_that_cannot_share(rng):
 class T3Case(unittest.TestCase):
     """T3s whose groups are (0, 2, 4) and (1, 3), over a stack."""
     sharing, groups = ('a', 'b', 'a', 'b', 'a'), ((0, 2, 4), (1, 3))
+    inputs = [dict(), dict(stack=(2, 3)), dict(stack=(2,), n=6, tucker_ranks=(5, 4, 5, 4, 5))]              # the last: Tucker ranks above the modes
 
     def setUp(self):
         self.rng = np.random.default_rng(0)
@@ -70,15 +71,15 @@ class T3Case(unittest.TestCase):
 class TestUt3TieTuckerFactors(T3Case):
     def test_definition(self):
         """Each factor is the mean over its group, and the TT cores are those of the input."""
-        for stack in [(), (2, 3)]:
-            x, masks = self.random_t3(stack=stack)
+        for options in self.inputs:
+            x, masks = self.random_t3(**options)
             B, G = ut3_tie_tucker_factors(x.supercores, x.shape, masks.data, self.sharing)
             y = ut3.UT3Supercores(B, G, x.shape)
-            for c in np.ndindex(*stack):
+            for c in np.ndindex(*x.stack_shape):
                 (old_B, old_G), (new_B, new_G) = (ref.real_blocks(z, masks, c) for z in (x, y))
                 for group in self.groups:
                     for i in group:
-                        with self.subTest(element=str(c), mode=i):
+                        with self.subTest(element=str(c), mode=i, **options):
                             assert_close(new_B[i], sum(old_B[j] for j in group) / len(group))
                             assert_close(new_G[i], old_G[i])
 
@@ -96,13 +97,13 @@ class TestUt3TieTuckerFactors(T3Case):
 class TestUt3SharingResidual(T3Case):
     def test_definition(self):
         """The largest ``|B[i] - B[first]| / |B[first]|`` over the groups and their modes, for each element of the stack."""
-        for stack in [(), (2, 3)]:
-            x, masks = self.random_t3(stack=stack)
-            expected = np.zeros(stack)
-            for c in np.ndindex(*stack):
+        for options in self.inputs:
+            x, masks = self.random_t3(**options)
+            expected = np.zeros(x.stack_shape)
+            for c in np.ndindex(*x.stack_shape):
                 B, _ = ref.real_blocks(x, masks, c)
                 expected[c] = max(np.linalg.norm(B[i] - B[group[0]]) / np.linalg.norm(B[group[0]]) for group in self.groups for i in group)
-            with self.subTest(stack=str(stack)):
+            with self.subTest(**options):
                 assert_close(ut3_sharing_residual(x.supercores, x.shape, masks.data, self.sharing), expected)
 
     def test_each_mode_counts(self):
@@ -148,13 +149,14 @@ class TestUt3SharingResidual(T3Case):
 class TestUt3TuckerFactorsShared(T3Case):
     def test_definition(self):
         """The residual is at most ``rtol``, by default 1e-9: in element 0 the factors are tied, and in the others the last is larger by 1 + t."""
-        x, masks = ref.tied(*ref.random_t3(self.rng, (4, 3, 4, 3, 4), (4,)), self.sharing)
-        B = x.tucker_supercore.copy()
-        B[4] *= np.reshape([1.0, 1 + 1e-11, 1 + 1e-7, 1 + 1e-3], (4, 1, 1))
-        for options, expected in [(dict(), [True, True, False, False]), (dict(rtol=1e-5), [True, True, True, False])]:
-            with self.subTest(**options):
-                np.testing.assert_array_equal(ut3_tucker_factors_shared((B, x.tt_supercore), x.shape, masks.data, self.sharing, **options), expected)
-        self.assertFalse(ut3_tucker_factors_shared((B, x.tt_supercore), x.shape, masks.data, self.sharing, rtol=0.0)[1])
+        for ranks in [dict(), dict(n=6, tucker_ranks=(5, 4, 5, 4, 5))]:                 # the second: Tucker ranks above the modes
+            x, masks = ref.tied(*ref.random_t3(self.rng, (4, 3, 4, 3, 4), (4,), **ranks), self.sharing)
+            B = x.tucker_supercore.copy()
+            B[4] *= np.reshape([1.0, 1 + 1e-11, 1 + 1e-7, 1 + 1e-3], (4, 1, 1))
+            for options, expected in [(dict(), [True, True, False, False]), (dict(rtol=1e-5), [True, True, True, False])]:
+                with self.subTest(**ranks, **options):
+                    np.testing.assert_array_equal(ut3_tucker_factors_shared((B, x.tt_supercore), x.shape, masks.data, self.sharing, **options), expected)
+            self.assertFalse(ut3_tucker_factors_shared((B, x.tt_supercore), x.shape, masks.data, self.sharing, rtol=0.0)[1])
 
     def test_refuses_groups_that_cannot_share(self):
         self.assert_refuses_groups_that_cannot_share(ut3_tucker_factors_shared)

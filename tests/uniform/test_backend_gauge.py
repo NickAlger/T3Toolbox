@@ -42,13 +42,14 @@ def masks_over_two_axes(rng):
 
 
 def inputs(rng, orthonormal):
-    """``name, v, masks``: vectors with any coordinates."""
+    """``name, v, masks``: vectors with any coordinates. An orthonormal frame has no down rank above its mode size."""
     two_axes = masks_over_two_axes(rng)
     for name, options, K in [('no stack',                            dict(), ()),
                              ('two axes of vectors at one frame',    dict(), (4, 2)),
                              ('a vector at each frame of two axes',  dict(masks=two_axes), ()),
                              ('vectors at each frame',               dict(masks=two_axes), (4,)),
-                             ('as many vectors as frames, one mode', dict(shape=(4,), N=6, stack=(2,)), (2,))]:
+                             ('as many vectors as frames, one mode', dict(shape=(4,), N=6, stack=(2,)), (2,)),
+                             *([] if orthonormal else [('down ranks above the modes', dict(shape=(2, 3, 6), stack=(2, 3), nD=7), (4,))])]:
         frame, masks = ref.random_frame(rng, orthonormal=orthonormal, **options)
         yield name, ref.random_tangent(rng, frame, masks, K), masks
 

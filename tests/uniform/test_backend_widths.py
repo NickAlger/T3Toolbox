@@ -24,6 +24,7 @@ INPUTS = {
     'no stack':       dict(),
     'two stack axes': dict(stack=(2, 3)),
     'one mode':       dict(shape=(4,), stack=(2,)),
+    'Tucker ranks above the modes': dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3)),
 }
 
 
@@ -139,8 +140,8 @@ class TestUfvWidened(unittest.TestCase):
 
     def test_definition(self):
         """The arrays of the widths asked for, with every entry in its place and zeros in the new slots. A width not given stays."""
-        for stack in ((), (2, 3)):
-            frame, _ = random_frame(self.rng, stack=stack, **FRAME_WIDTHS)
+        for shape, stack in [((4, 5, 6), ()), ((4, 5, 6), (2, 3)), ((1, 2, 6), (2, 3))]:         # the last: down ranks above the modes
+            frame, _ = random_frame(self.rng, shape, stack, **FRAME_WIDTHS)
             for widths in WIDER:
                 with self.subTest(stack=stack, **widths):
                     assert_arrays_close(ufv_widened(frame.supercores, **widths), wide_frame(frame, **{**FRAME_WIDTHS, **widths}))
@@ -159,11 +160,12 @@ class TestUtvWidened(unittest.TestCase):
 
     def test_definition(self):
         """The frame widened, and V and H on the same edges and modes, with every entry in its place and zeros in the new slots."""
-        for C, K in [((), ()), ((), (4, 2)), ((2, 3), ()), ((2, 3), (4, 2))]:
-            frame, masks = random_frame(self.rng, stack=C, **FRAME_WIDTHS)
+        for shape, C, K in [((4, 5, 6), (), ()), ((4, 5, 6), (), (4, 2)), ((4, 5, 6), (2, 3), ()), ((4, 5, 6), (2, 3), (4, 2)),
+                            ((1, 2, 6), (2, 3), ())]:                                   # down ranks above the modes
+            frame, masks = random_frame(self.rng, shape, C, **FRAME_WIDTHS)
             v = random_tangent(self.rng, frame, masks, K)
             for widths in WIDER:
-                with self.subTest(C=C, K=K, **widths):
+                with self.subTest(shape=shape, C=C, K=K, **widths):
                     new = {**FRAME_WIDTHS, **widths}
                     V, H = (np.zeros((frame.d,) + K + C + core) for core in ((new['nU'], new['N']), (new['rL'], new['nD'], new['rR'])))
                     V[..., :3, :7] = v.tucker_coordinates
@@ -268,12 +270,14 @@ class TestUt3Resized(unittest.TestCase):
         z, z_masks = random_t3(self.rng, stack=(2, 3))
         w, w_masks = random_t3(self.rng, (4,), stack=(2,))
         o, o_masks = random_t3(self.rng, tucker_ranks=[2, 0, 1], tt_ranks=[2, 3, 0, 2])
+        a, a_masks = random_t3(self.rng, (2, 5, 6), tucker_ranks=[3, 2, 3])
         for name, (x, masks), new_ranks in [
             ('no stack',              (x, masks),   ((4, 2, 3), (3, 5, 2, 1))),
             ('from rank 0 and to it', (o, o_masks), ((2, 3, 0), (1, 2, 3, 0))),
             ('one for all elements',  (z, z_masks), ((4, 2, 1), (3, 2, 5, 1))),
             ('one for each element',  (z, z_masks), (self.rng.integers(0, 5, (3, 2, 3)), self.rng.integers(0, 6, (4, 2, 3)))),
             ('one mode',              (w, w_masks), ((2,), (4, 1))),
+            ('Tucker ranks above the modes, old and new', (a, a_masks), ((4, 3, 2), (3, 5, 2, 1))),
         ]:
             with self.subTest(name):
                 new_cores, new_masks = ut3_resized(x.supercores, x.shape, masks.data, *new_ranks)

@@ -28,6 +28,7 @@ INPUTS = {
     'two stack axes': dict(stack=(2, 3)),
     'one mode':       dict(shape=(4,), stack=(2,)),
     'a leg of rank 0 in one element': dict(stack=(2,), legs=(np.array([0, 2]), 3)),
+    'down ranks above the modes':     dict(shape=(2, 3, 6), stack=(2, 3), nD=7),
 }
 
 BELOW_AND_ABOVE = (1 - 1e-6, 1 + 1e-6)
@@ -161,12 +162,12 @@ class TestFrameIsOrthogonal(unittest.TestCase):
 
     def test_definition(self):
         """The residual is at most atol: the answer turns there, for each element of the stack. With masks, and with None."""
-        for stack in ((), (2, 3)):
-            frame, masks = ref.random_frame(self.rng, stack=stack, junk=1.0)
+        for shape, stack in [((4, 5, 6), ()), ((4, 5, 6), (2, 3)), ((1, 2, 6), (2, 3))]:                   # the last: down ranks above the modes
+            frame, masks = ref.random_frame(self.rng, shape, stack, junk=1.0)
             for name, given, real in [('masks', masks, masks), ('None', None, every_slot(frame))]:
                 residual = over_stack(largest_deviation, frame, real)
                 for atol in np.outer(residual, BELOW_AND_ABOVE).ravel():
-                    with self.subTest(name, stack=stack, atol=float(atol)):
+                    with self.subTest(name, shape=shape, stack=stack, atol=float(atol)):
                         np.testing.assert_array_equal(ut3.frame_is_orthogonal(frame, given, atol=atol), residual <= atol)
 
     def test_a_frame_of_rank_zero(self):
@@ -226,15 +227,15 @@ class TestBasePointIsConsistent(unittest.TestCase):
 
     def test_definition(self):
         """|T - x| <= atol + rtol |x| for every center: the answer turns there, for each element of the stack. With masks, and with None."""
-        for stack in ((), (2, 3)):
-            frame, masks = ref.random_frame(self.rng, stack=stack, junk=1.0)
+        for shape, stack in [((4, 5, 6), ()), ((4, 5, 6), (2, 3)), ((1, 2, 6), (2, 3))]:                   # the last: down ranks above the modes
+            frame, masks = ref.random_frame(self.rng, shape, stack, junk=1.0)
             p = ref.random_tangent(self.rng, frame, masks, junk=1.0, cls=POINT)
             for name, given, real in [('masks', masks, masks), ('None', None, every_slot(frame))]:
                 error, norm = over_stack(distance_and_norm, p, real)
                 for c in np.ndindex(*stack):
                     for near in BELOW_AND_ABOVE:
                         atol, rtol = near * error[c], near * error[c] / norm[c]
-                        with self.subTest(name, stack=stack, c=c, near=near):
+                        with self.subTest(name, shape=shape, stack=stack, c=c, near=near):
                             np.testing.assert_array_equal(ut3.base_point_is_consistent(p, given, rtol=rtol), error <= rtol * norm)
                             np.testing.assert_array_equal(ut3.base_point_is_consistent(p, given, rtol=0.0, atol=atol), error <= atol)
                             np.testing.assert_array_equal(ut3.base_point_is_consistent(p, given, rtol / 2, atol / 2), error <= atol / 2 + rtol / 2 * norm)

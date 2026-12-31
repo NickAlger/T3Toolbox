@@ -49,12 +49,13 @@ class TestUfvOrthonormalized(unittest.TestCase):
 
     def test_definition(self):
         """The same tensors at an orthonormal frame, for a stack ``K`` of vectors at each frame of a stack ``C``."""
-        for C, K in [((), ()), ((), (3, 2)), ((2, 3), ()), ((2, 3), (4,))]:
-            with self.subTest(C=C, K=K):
-                frame, masks = random_frame(self.rng, SHAPE, C)
+        for shape, C, K in [(SHAPE, (), ()), (SHAPE, (), (3, 2)), (SHAPE, (2, 3), ()), (SHAPE, (2, 3), (4,)),
+                            ((1, 2, 6), (2, 3), (4,))]:                                 # down ranks above the modes
+            with self.subTest(shape=shape, C=C, K=K):
+                frame, masks = random_frame(self.rng, shape, C)
                 v = random_tangent(self.rng, frame, masks, K)
-                cores, new_masks, coordinates = ufv_orthonormalized(frame.supercores, SHAPE, masks.data, v.coordinates)
-                w, new_masks = ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*cores, SHAPE), coordinates), ut3.UT3FrameMasks(*new_masks)
+                cores, new_masks, coordinates = ufv_orthonormalized(frame.supercores, shape, masks.data, v.coordinates)
+                w, new_masks = ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(*cores, shape), coordinates), ut3.UT3FrameMasks(*new_masks)
                 self.assertEqual((w.frame.stack_shape, w.tangent_stack_shape), (C, K))
                 assert_orthonormal(w.frame, new_masks)
                 for s in np.ndindex(*K + C):

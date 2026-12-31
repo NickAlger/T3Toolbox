@@ -24,6 +24,7 @@ T3S = {
     'two stack axes, legs that differ':      dict(stack=(2, 3), legs=(np.array([[2, 3, 1], [4, 2, 3]]), np.array([[3, 1, 2], [2, 4, 1]]))),
     'one mode':                              dict(shape=(4,), stack=(2,)),
     'a leg of rank 0 in element 0':          dict(stack=(2,), legs=(np.array([0, 3]), 2)),
+    'Tucker ranks above the modes':          dict(shape=(2, 5, 6), tucker_ranks=(3, 2, 3)),
 }
 
 FRAMES = {
@@ -31,6 +32,7 @@ FRAMES = {
     'two stack axes, legs that differ':      dict(stack=(2, 3), legs=(np.array([[2, 3, 1], [4, 2, 3]]), np.array([[3, 1, 2], [2, 4, 1]]))),
     'one mode':                              dict(shape=(4,), stack=(2,), legs=(2, 3)),
     'legs of rank 0':                        dict(stack=(2,), legs=(np.array([0, 3]), np.array([2, 0]))),
+    'down ranks above the modes':            dict(shape=(2, 3, 6), stack=(2, 3), nD=7, legs=(2, 3)),
 }
 
 
@@ -314,7 +316,7 @@ class TestTangentSquashTails(unittest.TestCase):
     def test_definition(self):
         """The tensor of each vector is closed with the a and b of its frame, and it stands at the closed frame."""
         for name, K in [('no stack', ()), ('no stack', (2,)), ('two stack axes, legs that differ', ()), ('two stack axes, legs that differ', (4, 2)),
-                        ('one mode', (3,))]:
+                        ('one mode', (3,)), ('down ranks above the modes', (3,))]:
             frame, masks = ref.random_frame(self.rng, **FRAMES[name])
             v = ref.random_tangent(self.rng, frame, masks, K)
             for left, right in closings(self.rng, frame.stack_shape, frame.rL, frame.rR):

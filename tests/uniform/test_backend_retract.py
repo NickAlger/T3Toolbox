@@ -126,7 +126,8 @@ class TestUtvRetract(unittest.TestCase):
                                     ('an orthonormal frame', ut3.orthogonal_representations(*ref.random_t3(self.rng, stack=(2,))), (3,)),
                                     ('zero, where the ranks right and up exceed left and down', (zero_point(frame), frame_masks), (2,)),
                                     ('bonds wider than the Tucker edges', random_point(self.rng, n=2, tucker_ranks=2, tt_ranks=[2, 4, 4, 3]), ()),
-                                    ('one mode', random_point(self.rng, shape=(5,), tucker_ranks=2), ())]:
+                                    ('one mode', random_point(self.rng, shape=(5,), tucker_ranks=2), ()),
+                                    ('Tucker ranks above the modes', random_point(self.rng, (2,), (2, 5, 6), tucker_ranks=(3, 2, 3)), (3,))]:
             with self.subTest(name):
                 v = ref.random_tangent(self.rng, p.frame, masks, K)
                 assert_truncation(*retracted(p, v, masks), p, v, masks)

@@ -63,8 +63,9 @@ class TestPointNormSq(unittest.TestCase):
         """``|X|^2``, or ``|c|^2`` over the real entries of the cores, at a point with no special property."""
         rng = np.random.default_rng(9)
         for geometry, entries in ((UT3ManifoldGeometryOps((3, 4, 5)), tensor), (UT3CorewiseGeometryOps((3, 4, 5)), vec)):
-            x, masks = random_start(rng, 'manifold', tucker_ranks=(3, 2, 4))
-            assert_close(geometry.point_norm_sq((x.supercores, masks.data)), np.sum(entries(cores_of(x, masks)) ** 2))
+            for tucker_ranks in ((3, 2, 4), (4, 2, 4)):                              # the second: above the size of mode 0, which is 3
+                x, masks = random_start(rng, 'manifold', tucker_ranks=tucker_ranks)
+                assert_close(geometry.point_norm_sq((x.supercores, masks.data)), np.sum(entries(cores_of(x, masks)) ** 2))
 
 
 class TestUniformMinimal(unittest.TestCase):
@@ -74,6 +75,7 @@ class TestUniformMinimal(unittest.TestCase):
         rng = np.random.default_rng(5)
         for name, sharing, tucker_ranks, tt_ranks, needed in (('manifold', None, (3, 2, 4), (1, 2, 2, 1), ((2, 2, 2), (1, 2, 2, 1))),
                                                               ('manifold', None, (2, 1, 4), (1, 3, 4, 1), ((2, 1, 2), (1, 2, 2, 1))),
+                                                              ('manifold', None, (4, 2, 4), (1, 2, 2, 1), ((2, 2, 2), (1, 2, 2, 1))),      # 4 > 3, the size of mode 0
                                                               ('shared manifold', ('a', 'b', 'a'), (4, 3, 4), (1, 2, 2, 1), ((4, 3, 4), (1, 2, 2, 1))),
                                                               ('shared manifold', ('a', 'b', 'a'), (4, 3, 4), (1, 1, 2, 1), ((3, 2, 3), (1, 1, 2, 1)))):
             with self.subTest(sharing=sharing, tucker_ranks=tucker_ranks, tt_ranks=tt_ranks):
@@ -226,11 +228,13 @@ class TestNewtonCG(unittest.TestCase):
 
     def test_ranks_that_are_not_minimal(self):
         """The geometry takes a start of ranks that are not minimal: here the backend does not reduce it. The target is found, at no larger ranks."""
-        x, masks, batch, A, y, X = fit_from_far(self.rng, 'manifold', 'apply', 50, tucker_ranks=(3, 2, 4))
-        (cores, new_masks), _ = optimizers.newton_cg(UT3ManifoldGeometryOps(x.shape), raw_batch(batch), (x.supercores, masks.data), max_newton=100, gtol_rel=1e-6)
-        new_masks = ut3.UT3Masks(*new_masks)
-        assert_close(tensor(cores_of(ut3.UT3Supercores(*cores, x.shape), new_masks)), X, rtol=1e-3)
-        self.assertTrue(np.all(new_masks.tucker_ranks <= masks.tucker_ranks) and np.all(new_masks.tt_ranks <= masks.tt_ranks))
+        for tucker_ranks in ((3, 2, 4), (4, 2, 4)):                                  # the second: above the size of mode 0, which is 3
+            with self.subTest(tucker_ranks=tucker_ranks):
+                x, masks, batch, A, y, X = fit_from_far(self.rng, 'manifold', 'apply', 50, tucker_ranks=tucker_ranks)
+                (cores, new_masks), _ = optimizers.newton_cg(UT3ManifoldGeometryOps(x.shape), raw_batch(batch), (x.supercores, masks.data), max_newton=100, gtol_rel=1e-6)
+                new_masks = ut3.UT3Masks(*new_masks)
+                assert_close(tensor(cores_of(ut3.UT3Supercores(*cores, x.shape), new_masks)), X, rtol=1e-3)
+                self.assertTrue(np.all(new_masks.tucker_ranks <= masks.tucker_ranks) and np.all(new_masks.tt_ranks <= masks.tt_ranks))
 
     def test_what_is_refused(self):
         """A wide leg at either end, a limitation; and options that are not one of their values, or that would do nothing beside the others."""

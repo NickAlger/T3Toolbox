@@ -94,7 +94,8 @@ class TestEachPair(SaveLoadCase):
     def test_round_trip(self):
         """load(save(arguments)) = arguments, for each kind of stack."""
         for name, shape, C, K in [('no stack', (4, 5, 6), (), ()), ('one mode', (4,), (2,), ()), ('a stack C of two axes', (4, 5, 6), (2, 3), ()),
-                                  ('a stack K at one point', (4, 5, 6), (), (3, 2)), ('stacks K and C', (4, 5, 6), (2, 3), (4,))]:
+                                  ('a stack K at one point', (4, 5, 6), (), (3, 2)), ('stacks K and C', (4, 5, 6), (2, 3), (4,)),
+                                  ('Tucker ranks above the modes', (1, 2, 6), (2, 3), ())]:
             for pair in HAVE_K if K else PAIRS:
                 with self.subTest(name, pair=pair):
                     save, load, draw = PAIRS[pair]
@@ -168,9 +169,9 @@ class TestUfvSaveAndLoad(SaveLoadCase):
 
     def test_round_trip(self):
         """load(save(arguments)) = arguments: a frame alone, and with coordinates at it."""
-        for name, draw in [('a frame', frame), ('with coordinates', tangent)]:
+        for name, draw, sizes in [('a frame', frame, (4, 5, 6)), ('with coordinates', tangent, (4, 5, 6)), ('down ranks above the modes', tangent, (1, 2, 6))]:
             with self.subTest(name):
-                *parts, shape, masks = draw(self.rng, (4, 5, 6), (2, 3), (4,))
+                *parts, shape, masks = draw(self.rng, sizes, (2, 3), (4,))
                 arguments = sum(parts, ()), shape, masks
                 ufv_save(self.file, *arguments)
                 assert_same(self, ufv_load(self.file), arguments)

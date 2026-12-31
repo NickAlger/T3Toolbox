@@ -31,6 +31,7 @@ INPUTS = {                                                                      
     'one mode':                      ((3,), dict(shape=(4,), stack=(2,))),
     'two modes, a wide mode axis':   ((), dict(shape=(4, 5), N=10)),
     'a left leg of rank 0 at one':   ((3,), dict(stack=(2,), legs=(np.array([0, 3]), 2))),
+    'down ranks above the modes':    ((3,), dict(shape=(2, 3, 6), stack=(2, 3), nD=7)),
 }
 
 

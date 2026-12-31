@@ -3,7 +3,7 @@
 # https://github.com/NickAlger/T3Toolbox
 """The start of a fit that continues at higher ranks, on raw arrays: ``backend.optimization.fitting.augmented_start`` from a uniform point.
 
-What it computes is said in ``test_augmented_start.py``, the tests of the frontend, and the fits and the dense definition of a pass are taken from there. The backend
+What it computes is said in ``test_augmented_start_of_a_fit.py``, the tests of the frontend, and the fits and the dense definition of a pass are taken from there. The backend
 differs in this:
 
 - the point is ``(B, G, shape, masks)``, and the start ``((D, U, L, R, shape, masks), (Vc, Hc))``. The sharing is an argument;
@@ -19,13 +19,17 @@ import t3toolbox.uniform as ut3
 from _uniform_reference import assert_close
 from t3toolbox.backend.optimization.fitting import Plan, augmented_start
 from test_alignment import STORES, bases
-from test_augmented_start import CASES, FROM_ZERO, assert_pass, assert_start, fit, random_x
+from test_augmented_start_of_a_fit import CASES, FROM_ZERO, assert_pass, assert_start, fit, random_x
 
 # Bond 1 has rank 3 beside a mode of Tucker rank 1 and a bond of 2: the left chain has 3 vectors there and the right one 2, so the up edge of mode 0 has 2.
 NOT_MINIMAL = dict(kind='probe', W=(8,), old=((3, 1, 2), (1, 3, 2, 1)), old_ranks=((3, 1, 2), (2, 1, 2), (1, 3, 2, 1), (1, 2, 2, 1)),
                    new=((3, 2, 3), (1, 3, 3, 1)), new_ranks=((3, 2, 3), (3, 2, 3), (1, 3, 3, 1), (1, 3, 3, 1)))
 FROM_RANKS_WITH_A_ZERO = dict(FROM_ZERO, old=((2, 0, 2), (1, 2, 2, 1)))
-ALL_CASES = {**CASES, 'ranks that are not minimal': NOT_MINIMAL, 'from the zero tensor': FROM_ZERO, 'from ranks with a zero': FROM_RANKS_WITH_A_ZERO}
+# Mode 0 has size 4, so of its 5 Tucker slots an orthonormal down core keeps 4. Between bonds of 1 and 3 its new up edge has 3.
+ABOVE_THE_MODES = dict(kind='entries', W=(60,), old=((5, 3, 2), (1, 2, 2, 1)), old_ranks=((4, 3, 2), (2, 3, 2), (1, 2, 2, 1), (1, 2, 2, 1)),
+                       new=((4, 4, 3), (1, 3, 3, 1)), new_ranks=((4, 4, 3), (3, 4, 3), (1, 3, 3, 1), (1, 3, 3, 1)))
+ALL_CASES = {**CASES, 'ranks that are not minimal': NOT_MINIMAL, 'from the zero tensor': FROM_ZERO, 'from ranks with a zero': FROM_RANKS_WITH_A_ZERO,
+             'Tucker ranks above the modes': ABOVE_THE_MODES}
 
 
 def data(it):
