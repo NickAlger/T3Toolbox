@@ -876,10 +876,7 @@ class _CompileSeconds:
     @classmethod
     def register(
             cls,
-            x0: Tuple[
-                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            ],  # the run's start point, after _prepare_jit_inputs
+            x0: Any,  # the run's start point, after _prepare_jit_inputs, in the form its geometry takes: the cores, or the cores with their masks
     ) -> Optional['_CompileSeconds']:  # registered, or None: a numpy run, or a jax that cannot unregister it
         """A registered listener on a jax run whose ``jax.monitoring`` can unregister it (jax 0.4.30 cannot), else
         ``None``. The caller unregisters it in a ``finally``."""

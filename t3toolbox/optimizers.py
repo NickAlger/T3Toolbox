@@ -386,7 +386,7 @@ def adam(
     :py:func:`t3toolbox.backend.optimization.optimizers.adam`."""
     match_types(adam, {**locals(), 'x0': _fitting._arrays_of(x0)}, given=bfit._jets_given(batch), first=('x0',),
                 notes={**_fitting._width_note(batch, x0), **bopt._NO_STACK})
-    if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
+    if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, ut3_apart.UT3ManifoldGeometry, ut3_apart.UT3SharedManifoldGeometry)):
         warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
                       "are taken over the entries of the core representation, which have no meaning on the "
                       "manifold: they depend on the gauge, and the moments are carried from one tangent space to the "
