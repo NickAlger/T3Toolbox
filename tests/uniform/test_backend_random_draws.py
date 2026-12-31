@@ -165,16 +165,23 @@ class TestUfvZeroPointFrame(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'group'):
                 ufv_zero_point_frame(frame.supercores, frame.shape, masks.data, ((0, 2), (1,)))
 
-    def test_limitations(self):
-        """A template with a stack, or with a gap in the real slots of an edge inside the chain, is refused. The mathematics has no such restriction."""
-        stacked, stacked_masks = ref.random_frame(self.rng, stack=(2,), orthonormal=True)
+    def test_real_slots_anywhere(self):
+        """The frame depends on the ranks, not on where the real slots of an edge are: with a gap before them the real blocks are the same."""
         frame, masks = template(self.rng)
+        expected = zero_point_blocks(frame, masks)
         for k, edge in [(0, 1), (1, 1), (2, 1), (3, 1)]:
             gap = [m.copy() for m in masks.data]
             gap[k][edge] = np.roll(gap[k][edge], 1)
-            with self.subTest(mask='DULR'[k]), self.assertRaisesRegex(ValueError, 'ufv_zero_point_frame'):
-                ufv_zero_point_frame(frame.supercores, frame.shape, tuple(gap))
-        with self.subTest('stack'), self.assertRaisesRegex(ValueError, 'ufv_zero_point_frame'):
+            self.assertFalse(np.array_equal(gap[k][edge], masks.data[k][edge]))
+            with self.subTest(mask='DULR'[k]):
+                for cores, expected_cores in zip(zero_point_blocks(frame, ut3.UT3FrameMasks(*gap)), expected):
+                    for A, B in zip(cores, expected_cores):
+                        assert_close(A, B, scale=1.0)
+
+    def test_limitation_no_stack(self):
+        """A template with a stack is refused. The mathematics has no such restriction."""
+        stacked, stacked_masks = ref.random_frame(self.rng, stack=(2,), orthonormal=True)
+        with self.assertRaisesRegex(ValueError, 'ufv_zero_point_frame'):
             ufv_zero_point_frame(stacked.supercores, stacked.shape, stacked_masks.data)
 
 

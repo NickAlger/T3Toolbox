@@ -15,7 +15,7 @@ It also holds the uniform twins of the frame-level constructions of
 import dataclasses as dc
 import os
 import numpy as np
-from typing import Annotated, BinaryIO, Callable, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, BinaryIO, Callable, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.stacking as stacking
@@ -1005,15 +1005,12 @@ def ufv_zero_point_frame(
             Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
         ],  # no stack: a limitation
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
-        frame_masks: Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+(nD,)',   value='mnD')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+(nU,)',   value='mnU')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+(rL,)', value='mrL')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+(rR,)', value='mrR')],
-            ],
-            Spec(limitations='prefix masks')
-        ],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+(rR,)', value='mrR')],
+        ],  # with the ranks of an orthonormal frame; the real slots may be anywhere
         groups:  Tuple[Tuple[int, ...], ...] = (),              # sharing partition (canonical_groups); () = unshared
         seed:    int = fv_operations.ZERO_FRAME_SEED,           # the Haar stream seed: a fixed convention
 ) -> Annotated[
@@ -1028,16 +1025,13 @@ def ufv_zero_point_frame(
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_zero_point_frame`: the canonical
     orthonormal frame at the zero tensor, with the widths and the masks of ``frame``, which is a template.
 
-    It unpacks the template's real blocks (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame`),
-    builds the ragged canonical frame from their shapes, and packs it back at the template's own padded
-    sizes (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame`), the two boundary legs on the template's
-    own slots. So its real blocks are the
-    ragged construction's exactly, and the zero-tensor reference built on it is the same number on both
-    layers.
+    Its real blocks are those of the ragged function, up to rounding, wherever the real slots are, so the zero-tensor reference built on it is the same
+    number on both layers.
 
-    It reads the masks to unpack, so under a jit they are static (host numpy), as everywhere on the uniform layer; the draws
-    are then constants of the program. The optimizers call it once per ``newton_cg`` / ``gradient_descent`` run. A stacked
-    template raises ``ValueError``, as the ragged function does.
+    It is the one frame that fitting takes at the zero tensor: the reference of the optimizers (once per ``newton_cg`` / ``gradient_descent`` run), and
+    the start of the alignment when a rank continuation begins at zero
+    (:py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame`). It compares the ranks, so under a jit the masks are
+    static (host numpy); the draws are then constants of the program. A stacked template raises ``ValueError``, as the ragged function does.
 
     Examples
     --------
@@ -1059,19 +1053,55 @@ def ufv_zero_point_frame(
     """
     match_types(ufv_zero_point_frame, locals())
     frame_masks = host_masks(frame_masks, 'ufv_zero_point_frame', 'frame_masks')
-    use_jax = tree_contains_jax(frame)
-    # On numpy, from the shapes alone, and converted at the end: the ragged cores have the ranks as shapes, and on jax each new set would compile again.
-    down_sc, up_sc, left_sc, right_sc = template = tuple(np.zeros(sc.shape, sc.dtype) for sc in frame)
-    ragged = fv_operations.fv_zero_point_frame(ufv_conversions.ut3frame_to_t3frame(template, shape, frame_masks), groups, seed)
-    (D, U, L, R), _, _ = ufv_conversions.t3frame_to_ut3frame(
-        ragged, N=down_sc.shape[-1], nD=down_sc.shape[-2], nU=up_sc.shape[-2], rL=left_sc.shape[-1], rR=right_sc.shape[-1])
-    # they have the real slots of every edge first; so has the template, but on its two legs, whose own slots are filled here
-    at_slots = lambda A, leg, axis: np.take(A, np.maximum(np.cumsum(leg) - 1, 0), axis=axis)
-    left, right = frame_masks[2][0], frame_masks[3][-1]
-    U, L = (np.concatenate([at_slots(A[:1], left, -3), A[1:]]) for A in (U, L))
-    U, R = (np.concatenate([A[:-1], at_slots(A[-1:], right, -1)]) for A in (U, R))
-    xnp, _, _ = get_backend(False, use_jax)
-    return tuple(xnp.asarray(sc) for sc in ufv_masking.ufv_apply_frame_masks((D, U, L, R), shape, frame_masks))
+    ranks_by_mask = [[int(k) for k in m.sum(axis=-1)] for m in frame_masks]
+    fv_operations._zero_point_stream_keys(shape, *ranks_by_mask, groups, 'ufv_zero_point_frame')
+    xnp, _, _ = get_backend(True, tree_contains_jax(frame))
+    return tuple(xnp.asarray(sc) for sc in _zero_point_supercores(shape, frame[0].shape[-1], frame_masks, groups, seed, frame[0].dtype))
+
+
+def _zero_point_supercores(
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        N:     int,  # the padded mode size
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],  # with the ranks of an orthonormal frame; one down mask in a group
+        groups:  Tuple[Tuple[int, ...], ...],
+        seed:    int,
+        dtype:   Any,
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+    ],
+    Spec(properties='orthonormal frame')
+]:  # on jax if the masks are
+    """The canonical frame at the zero tensor, from the masks: of any stack, with gaps or not, on the host or as data.
+
+    The Haar factor of a mode is drawn once, on the host, as wide as the store. It is nested, so its first rows are the factor of every
+    lower rank, and the masks say how many are used. The TT cores are identity prefixes, a one where the number of the real slot of one leg is that of the pair
+    of real slots of the other two."""
+    mnp = mask_numpy(frame_masks)
+    down, up, left, right = frame_masks
+    first = {i: min(group) for group in groups for i in group}
+    haar = np.zeros((len(shape), down.shape[-1], N))
+    for i, N_i in enumerate(shape):
+        n = min(down.shape[-1], N_i)
+        haar[i, :n, :N_i] = fv_operations._haar_rows(n, N_i, first.get(i, i), seed)
+
+    number = lambda mask: mnp.maximum(mnp.cumsum(mask, axis=-1) - 1, 0)                    # of each real slot among the real ones, from 0
+    count = lambda mask: mask.sum(axis=-1)[..., None, None, None]
+    a_, b_, c_ = (lambda x: x[..., :, None, None]), (lambda x: x[..., None, :, None]), (lambda x: x[..., None, None, :])
+    n, u, l, r = number(down), number(up), number(left), number(right)
+    D = mnp.asarray(haar)[np.arange(len(shape)).reshape((-1,) + (1,) * (down.ndim - 1)), n]
+    U = a_(l[:-1]) * count(right[1:]) + c_(r[1:]) == b_(u)
+    L = a_(l[:-1]) * count(down) + b_(n) == c_(l[1:])
+    R = b_(n) * count(right[1:]) + c_(r[1:]) == a_(r[:-1])
+    return ufv_masking.ufv_apply_frame_masks(tuple(mnp.asarray(core, dtype=dtype) for core in (D, U, L, R)), shape, frame_masks)
 
 
 def _real_rcond(

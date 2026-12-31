@@ -1413,6 +1413,8 @@ def ufv_aligned_augmented_frame(
     def start(ranks_):                                          # on the host under use_jit: its many small steps would each be compiled
         frame, frame_masks, split = ufv_augmented_frame(tree_to_numpy(tuple(old_frame)) if jitted else old_frame, shape, masks, *ranks_, sharing, seed, *blocks,
                                                         who='ufv_aligned_augmented_frame')
+        if not np.any(old[0]):                                  # no old vector: the zero tensor, whose frame in fitting is the canonical one
+            frame = ufv_operations.ufv_zero_point_frame(frame, shape, frame_masks, sharing_module.canonical_groups(sharing, shape), seed)
         return tree_to_jax(frame) if jitted else frame, frame_masks, split
 
     def compacted(frame, frame_masks):

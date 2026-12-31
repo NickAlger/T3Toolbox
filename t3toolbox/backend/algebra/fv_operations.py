@@ -925,6 +925,37 @@ def _haar_rows(
     return (Q * np.where(np.diag(R) >= 0, 1.0, -1.0)).T              # sign-fixed: unique given G
 
 
+def _zero_point_stream_keys(
+        N:       Annotated[Sequence[int], Spec(len='d')],
+        nD:      Annotated[Sequence[int], Spec(len='d')],
+        nU:      Annotated[Sequence[int], Spec(len='d')],
+        rL:      Annotated[Sequence[int], Spec(len='d+1')],
+        rR:      Annotated[Sequence[int], Spec(len='d+1')],
+        groups:  Tuple[Tuple[int, ...], ...],
+        who:     str,
+) -> Annotated[Tuple[int, ...], Spec(len='d')]:  # of each mode, the first mode of its group
+    """The keys of the Haar streams. Ranks that no orthonormal frame has, or that differ in a group, raise ``ValueError``."""
+    key = list(range(len(N)))
+    for group in groups:
+        if len({(nD[i], N[i]) for i in group}) != 1:
+            raise ValueError("%s: sharing group %r has unequal Tucker-factor shapes %r; a "
+                             "shared factor needs one (rank, size) per group"
+                             % (who, tuple(group), [(nD[i], N[i]) for i in group]))
+        for i in group:
+            key[i] = min(group)
+
+    for i in range(len(N)):                                # structural: the shapes must admit an orthonormal frame
+        admissible = (nD[i] <= N[i] and nU[i] <= rL[i] * rR[i + 1]
+                      and rL[i + 1] <= rL[i] * nD[i]
+                      and rR[i] <= nD[i] * rR[i + 1])
+        if not admissible:
+            raise ValueError("%s: the template's core shapes at mode %d admit no orthonormal "
+                             "frame (down %r, up %r, left %r, right %r)"
+                             % (who, i, (nD[i], N[i]), (rL[i], nU[i], rR[i + 1]), (rL[i], nD[i], rL[i + 1]),
+                                (rR[i], nD[i], rR[i + 1])))
+    return tuple(key)
+
+
 def fv_zero_point_frame(
         frame: Tuple[
             Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
@@ -957,7 +988,9 @@ def fv_zero_point_frame(
       ``k_g = min(g)``, draw ``G = RandomState([seed, k_g]).standard_normal((n_g, N_g))``, take the
       sign-fixed reduced QR of ``G.T``, and set ``D_g = Q.T``: Haar-distributed orthonormal rows, the same
       array for every mode of the group.
-    - **TT cores** (``up`` / ``left`` / ``right``): identity prefixes -- exactly orthonormal, no draw. The end
+    - **TT cores** (``up`` / ``left`` / ``right``): identity prefixes -- exactly orthonormal, no draw. The ``k``-th vector of
+      ``up`` is the ``k``-th unit vector of its ``(rL, rR)`` legs, that of ``left`` of its ``(rL, nD)`` legs and that of ``right`` of
+      its ``(nD, rR)`` legs, the last leg running fastest. The end
       cores ``left[d-1]`` and ``right[0]`` are the unit cores that the orthogonal representation gives the zero
       tensor. The point is the zero tensor through its centers, which are zero.
 
@@ -1023,25 +1056,7 @@ def fv_zero_point_frame(
     s = match_types(fv_zero_point_frame, locals())
     down = frame[0]
     d, N, nD, nU, rL, rR = s['d'], s['N'], s['nD'], s['nU'], s['rL'], s['rR']
-
-    key = list(range(d))                                   # the stream key of each mode: its group's first mode
-    for group in groups:
-        if len({(nD[i], N[i]) for i in group}) != 1:
-            raise ValueError("fv_zero_point_frame: sharing group %r has unequal Tucker-factor shapes %r; a "
-                             "shared factor needs one (rank, size) per group"
-                             % (tuple(group), [(nD[i], N[i]) for i in group]))
-        for i in group:
-            key[i] = min(group)
-
-    for i in range(d):                                     # structural: the shapes must admit an orthonormal frame
-        admissible = (nD[i] <= N[i] and nU[i] <= rL[i] * rR[i + 1]
-                      and rL[i + 1] <= rL[i] * nD[i]
-                      and rR[i] <= nD[i] * rR[i + 1])
-        if not admissible:
-            raise ValueError("fv_zero_point_frame: the template's core shapes at mode %d admit no orthonormal "
-                             "frame (down %r, up %r, left %r, right %r)"
-                             % (i, (nD[i], N[i]), (rL[i], nU[i], rR[i + 1]), (rL[i], nD[i], rL[i + 1]),
-                                (rR[i], nD[i], rR[i + 1])))
+    key = _zero_point_stream_keys(N, nD, nU, rL, rR, groups, 'fv_zero_point_frame')
 
     xnp, _, _ = get_backend(False, tree_contains_jax(frame))
     dtype = down[0].dtype

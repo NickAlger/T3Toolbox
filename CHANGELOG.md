@@ -83,6 +83,12 @@ All notable changes to T3Toolbox are documented here. The format follows
   not bool; a closing vector of another width in `ut3_squash_tails_masks` and `ufv_squash_tails_masks`; left masks of another width in `utv_corewise_lift_transpose`; and, on both layers, a
   negative `curvature_damping` in an array, or one of a shape that is neither `()` nor `C`. `ut3.stack_tangents(())` raises `ValueError`, where it raised `TypeError`. More of the errors name the function that
   was called. Accepted now: a `range` as the `axis` of `sum_tangents`, and a plain number in `utv_scale` where there is no stack.
+- **On the uniform layer, an augmented start from the zero tensor begins at the canonical zero-point frame.** Fitting takes one frame at the zero tensor: the
+  frame of `ufv_zero_point_frame` (Haar-random Tucker factors from the fixed seed, identity-prefix TT cores), on which the `'zero'` reference `‖g₀‖` is
+  measured. `ufv_aligned_augmented_frame`, and with it `augmented_start` and a rank continuation that begins at zero, started from another seeded frame;
+  the frames they return from zero, and the path of such a fit, are other than before. `ufv_zero_point_frame` no longer asks for prefix masks: it builds
+  its frame at whatever slots are real. The ragged layer is unchanged. Nothing changes at a tensor that is not zero, or in `base_point` and
+  `orthogonal_representations`.
 - **The joins of `t3toolbox.uniform` and of the uniform backend refuse pieces stored at different widths**, `ValueError`, where most of them padded the narrower ones: every `concatenate` method, of
   the arrays and of the masks, and `ufv_concatenate`, `ufv_concatenate_masks`, `utv_concatenate`. The arrays cannot tell whether the slots that only the wider piece stores are real. Widen the pieces
   first, for example `a.widened(n=5, r=4, N=7)` and `a_masks.widened(n=5, r=4)`. New for that: `widened` of a frame, a point, a tangent and a covector, with `nD=`, `nU=`, `rL=`, `rR=`, `N=`, and of

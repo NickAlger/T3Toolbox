@@ -709,11 +709,6 @@
     "orthonormal frame"
    ]
   },
-  "backend.algebra.ufv_operations:ufv_zero_point_frame": {
-   "frame_masks": [
-    "prefix masks"
-   ]
-  },
   "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
    "old_frame_masks": [
     "squashed"

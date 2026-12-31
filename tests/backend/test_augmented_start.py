@@ -488,8 +488,7 @@ class TestSeamNumerics(unittest.TestCase):
         ww = [np.random.RandomState(2).randn(7, n) for n in shape]
         batch = ProbeBatch((), ww, [np.zeros((7, n)) for n in shape])
         want = augmented_frames.fv_augmented_frame(augmented_frames.fv_empty_frame(shape), *target)
-        uwant = frames_as_data.ufv_compact_frame(frames_as_data.ufv_augmented_frame(
-            frames_as_data.ufv_empty_frame(shape, 6), *target, tucker_block=2, tt_block=2)[0], umasking.ufv_frame_widths(6, 2, 2))
+        uwant = fvo.fv_zero_point_frame(want)      # on the uniform layer the start from zero is the canonical zero-point frame
         ubatch = uf.pack_batch(batch, 6)
         for name, ranks_ in {'rank 0': ((0, 0, 0), (1, 0, 0, 1)), 'partially zero': ((0, 2, 2), (1, 0, 2, 1))}.items():
             with self.subTest(old=name):
@@ -499,8 +498,9 @@ class TestSeamNumerics(unittest.TestCase):
                     self.assertTrue(all(np.array_equal(x_, y_) for x_, y_ in zip(a, b)))
                 ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6, n=2, r=2)
                 (ugot, _), _, _ = bfit.augmented_start(ubatch, ux_old.data, *target, max_passes=0)
-                for a, b in zip(ugot[:4], uwant[:4]):
-                    self.assertLessEqual(float(np.max(np.abs(a - b), initial=0.0)), 1e-14)
+                for a, b in zip(ufc.ut3frame_to_t3frame(tuple(ugot[:4]), shape, ugot[5]), uwant):
+                    for x_, y_ in zip(a, b):
+                        self.assertLessEqual(float(np.max(np.abs(x_ - y_), initial=0.0)), 1e-14)
 
 
 def dense_probe_gradient(ww, residual):

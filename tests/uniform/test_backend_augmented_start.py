@@ -17,6 +17,7 @@ import numpy as np
 import _uniform_reference as ref
 import t3toolbox.uniform as ut3
 from _uniform_reference import assert_close
+from t3toolbox.backend.algebra.ufv_operations import ufv_zero_point_frame
 from t3toolbox.backend.optimization.fitting import Plan, augmented_start
 from test_alignment import STORES, bases
 from test_augmented_start_of_a_fit import CASES, FROM_ZERO, assert_pass, assert_start, fit, random_x
@@ -74,6 +75,16 @@ class TestAugmentedStart(unittest.TestCase):
                     self.assertEqual(len(movements), k + 1)
                     assert_pass(it, before, after, movements[k], tuple(update))
                     before = after
+
+    def test_from_the_zero_tensor_the_start_is_the_zero_point_frame(self):
+        """Fitting takes one frame at the zero tensor: before any pass of the alignment, the start from zero is ``ufv_zero_point_frame`` at the ranks
+        asked for, the frame at which the optimizers measure their reference gradient."""
+        it = fit(**FROM_ZERO)
+        (p, masks), _ = start_of(it, max_passes=0)
+        expected = ufv_zero_point_frame(p.frame.supercores, p.shape, masks.data)
+        for A, B in zip(ref.frame_blocks(ut3.UT3FrameSupercores(*expected, p.shape), masks), ref.frame_blocks(p.frame, masks)):
+            for a, b in zip(A, B):
+                assert_close(b, a, scale=1.0)
 
     def test_seed(self):
         """Without passes the same seed gives the same new directions, and another seed others."""

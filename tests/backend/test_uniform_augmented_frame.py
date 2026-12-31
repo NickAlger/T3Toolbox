@@ -31,7 +31,7 @@ T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.
   ``from_point``'s coordinate masks at the zero-padded point; a count above its width raises.
 - **T12, the loop** (eager; eager = jit is in the dispatch file). Against ``fv_aligned_augmented_frame`` with the
   library projections of one full-rank hint on both layers, the old frame scattered with gappy masks and garbage:
-  the defaults, tol 1e-10, the zero point, non-minimal and uneven, p = 0 at d = 2, simultaneous, sharing: the same
+  the defaults, tol 1e-10, non-minimal and uneven, p = 0 at d = 2, simultaneous, sharing: the same
   pass counts, movements to 1e-12 (NaN after the last pass), spans to 1e-9, the level's prefix masks. The
   no-op level (the old frame compacted, all-NaN movements), zero passes (the start compacted, no projection), the
   schedule recorded call by call and the pair stop rule on prescribed movements (as the ragged loop's), a stack
@@ -707,7 +707,6 @@ class TestLoopAgainstRagged(unittest.TestCase):
         'defaults':       ((5, 6, 5, 6), ((2, 3, 3, 2), (1, 2, 3, 2, 1)), ((3, 5, 5, 3), (1, 3, 5, 3, 1)), None, {}),
         'tol 1e-10':      ((5, 6, 5, 6), ((2, 3, 3, 2), (1, 2, 3, 2, 1)), ((3, 5, 5, 3), (1, 3, 5, 3, 1)), None,
                            {'tol': 1e-10, 'max_passes': 13}),
-        'the zero point': ((4, 5, 4, 5), None, ((3, 4, 4, 3), (1, 3, 4, 3, 1)), None, {}),
         'non-minimal, uneven': ((6, 6, 6, 6), ((3, 3, 3, 3), (1, 2, 3, 2, 1)), ((3, 4, 5, 3), (1, 3, 5, 3, 1)), None,
                                 {}),
         'p=0, d=2':       ((7, 8), ((2, 2), (1, 2, 1)), ((4, 4), (1, 4, 1)), None, {'oversampling': 0}),

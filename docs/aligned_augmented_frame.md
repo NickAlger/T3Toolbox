@@ -155,13 +155,17 @@ x, stats = optimizers.newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point
 
 On the uniform layer the zero tensor is `UniformTuckerTensorTrain.from_t3(zero, N=..., n=..., r=...)`, at the batch's `N`
 and padded widths `n`, `r` with room for the target ranks, and its point `start0.to_ut3()`. `max_passes=0` there gives
-the zero tensor's hint-free start, a different frame from `'zero'`'s, so the two references differ.
+the zero tensor's hint-free start, which on the uniform layer is the frame of the `'zero'` reference: fitting takes one
+frame at the zero tensor, the canonical zero-point frame. On the ragged layer the two are still different frames, so the
+two references differ there.
 
 ### The zero point
 
 A **structurally zero** `x_old` -- any Tucker rank or interior TT rank 0, e.g.
 `TuckerTensorTrain.zeros(shape, (0,)*d, (1,)+(0,)*(d-1)+(1,))` -- is the zero tensor. Its frame is empty (no old
-slots), and every completion is the convention's.
+slots), and every completion is the convention's. On the uniform layer the alignment starts from the canonical zero-point
+frame of the ranks it works at (Haar-random Tucker factors from the fixed seed, identity-prefix TT cores), the one that the
+`'zero'` reference is measured on; on the ragged layer it starts from the seeded completions of the empty frame.
 
 ## Representation dependence
 
