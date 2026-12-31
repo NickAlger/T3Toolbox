@@ -337,7 +337,7 @@ def utv_to_ut3(
 
     so every site, the two end sites included, has the one TT core ``[[L, H], [0, R]]`` at the slots of ``D`` and ``[[0, U], [0, 0]]`` at
     those of ``V``. The first block of a bond stands for "the varied core is not yet passed" and the second for "passed". A leg is a bond
-    like any other and has both, so a piece cut from the chain is a chain of the same form.
+    like any other and has both, so a piece cut from the chain is a chain of the same form: it is the chain of that piece of the vector.
 
     The chain is the coefficient of ``ε`` in ``(a + ε a')(X + ε dX)(b + ε b')``, with ``dX`` the vector's tensor. Closed with ``(a, a')`` on
     the left and ``(b', b)`` on the right, it is::
@@ -349,10 +349,6 @@ def utv_to_ut3(
     for one, give the matrices ``(I, 0)`` and ``(0, I)`` between the legs: the same function, with ``'open'``. **Every slot is real here**: for
     a frame with masks, mask the frame and the coordinates first.
 
-    So that the blocks of a core have comparable sizes, the inner bonds are in the basis ``diag(I, s I)``, with ``s`` a power of 2 near the largest
-    entry of the coordinates: the cores hold ``H / s`` at every site but the last, ``R[0] / s`` and ``s R[d-1]``. On a Tucker edge they hold ``V / s``,
-    against ``s U``. Changes of basis inside the chain: its tensor does not depend on ``s``, whatever closes the legs.
-
     The coordinates carry a stack ``K + C``, and the frame, with stack ``C``, is repeated over ``K``.
     For the point plus the tangent, add ``Hc[d-1]`` to the last TT slice of the coordinates first, slice by slice:
     ``ttv[-1] + Hc[-1]`` broadcasts over the tangent stack ``K``, where adding whole supercores would not.
@@ -360,8 +356,8 @@ def utv_to_ut3(
     With ``shared_data`` (the frame's uniform SF-T3 companion), the embedding is built TIED, mirroring
     the ragged branch: per nontrivial group the common gauged ambient direction ``Ddot``
     (:py:func:`~t3toolbox.backend.algebra.sharing.fv_tied_ambient_directions`) takes the coordinate slot at EVERY group mode, and the companion's
-    center core ``H_i`` replaces ``U_i`` (an exact rewrite of each Tucker term), the size of the group's ``H_i``
-    moved to ``Ddot``. ``Ddot`` has the DOWN width, so the coordinate block is as wide as the wider of the two, zeros appended to the other."""
+    center core ``H_i`` replaces ``U_i`` (an exact rewrite of each Tucker term). ``Ddot`` has the DOWN width, so the coordinate
+    block is as wide as the wider of the two, zeros appended to the other."""
     s = match_types(utv_to_ut3, locals())
     down_sc, up_sc, left_sc, right_sc = frame
     tkv, ttv = coordinates
@@ -373,17 +369,14 @@ def utv_to_ut3(
         rows = lambda a: xnp.concatenate([a, xnp.zeros(a.shape[:-2] + (width - a.shape[-2], a.shape[-1]), dtype=a.dtype)], axis=-2)
         tkv_slices, up_slices = [rows(V) for V in tkv], [rows(U) for U in up_sc]
         for gi, group in enumerate(sharing_module.nontrivial_groups(shared_data.groups)):
-            c = tv_operations._power_of_2_scale(shared_data.centers[gi], s['C'])       # the size of the group's H_i, moved to Ddot
             for jj, ii in enumerate(group):
-                tkv_slices[ii] = rows(ddots[gi] * c[..., None, None])                                # equal at the modes of the group
-                up_slices[ii] = rows(shared_data.centers[gi][jj] / c[..., None, None, None])         # H_i replaces U_i, C+(rL, nD, rR)
+                tkv_slices[ii] = rows(ddots[gi])                       # equal at the modes of the group
+                up_slices[ii] = rows(shared_data.centers[gi][jj])         # H_i replaces U_i, C+(rL, nD, rR)
         tkv = xnp.stack(tkv_slices, axis=0)                 # (d,)+K+C+(width, N)
         up_sc = xnp.stack(up_slices, axis=0)                # (d,)+C+(rL, width, rR)
 
     nD, nU, rL, rR = down_sc.shape[-2], up_sc.shape[-2], left_sc.shape[-1], right_sc.shape[-1]
     d, K, ss = s['d'], s['K'], s['K'] + s['C']
-
-    size = tv_operations._power_of_2_scale([xnp.moveaxis(a, 0, len(ss)) for a in (tkv, ttv)], ss)       # K+C: over the modes too
 
     def over_K(a):  # (d,)+C+core -> (d,)+K+C+core
         return xnp.broadcast_to(a.reshape(a.shape[:1] + (1,) * len(K) + a.shape[1:]), a.shape[:1] + K + a.shape[1:])
@@ -393,15 +386,9 @@ def utv_to_ut3(
     block = lambda a, b, c, e: xnp.concatenate([xnp.concatenate([a, b], axis=-1),
                                                 xnp.concatenate([c, e], axis=-1)], axis=-3)
 
-    # The change of basis diag(I, s_k I) at bond k, with s_k the size of the coordinates at an inner bond, and 1 at the two legs.
-    one, inner = xnp.ones_like(size)[None], xnp.broadcast_to(size, (d - 1,) + ss)
-    before, after = (xnp.concatenate(bonds)[..., None, None, None] for bonds in ((one, inner), (inner, one)))    # s_i and s_(i+1), (d,)+ss+(1, 1, 1)
-    H, R = ttv / after, R * (before / after)
-    V, U = tkv / size[..., None, None], U * (size[..., None, None, None] / after)      # and the size of V_i goes over its Tucker edge to U_i
-
     # One block form at every site.
-    tucker_supercore = xnp.concatenate([D, V], axis=-2)                        # (d,)+ss+(nD+nU, N)
-    at_D = block(L, H, Z(rR, nD, rL), R)                                       # (d,)+ss+(rL+rR, nD, rL+rR)
+    tucker_supercore = xnp.concatenate([D, tkv], axis=-2)                      # (d,)+ss+(nD+nU, N)
+    at_D = block(L, ttv, Z(rR, nD, rL), R)                                     # (d,)+ss+(rL+rR, nD, rL+rR)
     at_V = block(Z(rL, nU, rL), U, Z(rR, nU, rL), Z(rR, nU, rR))               # (d,)+ss+(rL+rR, nU, rL+rR)
     return tucker_supercore, xnp.concatenate([at_D, at_V], axis=-2)            # (d,)+ss+(rL+rR, nD+nU, rL+rR)
 
@@ -566,7 +553,10 @@ def utv_retract(
         _add_point_coordinates(centers, coordinates), shape,
         ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, s['C'], s['K'] + s['C']))
     doubled_masks = utv_to_ut3_masks(frame_masks, s['K'], None if shared_data is None else shared_data.groups, 'utv_retract')     # refuses tied modes at different slots
-    doubled = utv_to_ut3(masked_frame, shifted, shared_data)
+    # As in tv_retract: truncate (x + v) / size, so that the blocks of the chain are about as large as the frame's, and multiply the last core by size.
+    size = tv_operations._power_of_2_scale((*shifted[0], *shifted[1]), s['K'] + s['C'])[..., None, None]
+    shifted = shifted[0] / size, shifted[1] / size[..., None]
+    doubled = utv_to_ut3(masked_frame, shifted, tv_operations._companion_of_size_one(shared_data, s['C']))
     D, _U, L, R = frame
     rL, rR = L.shape[-1], R.shape[-1]
     # [I, 0] M[0] ... M[d-1] [0; I] = x + v, on the legs of x: closed by what closes x.
@@ -585,9 +575,10 @@ def utv_retract(
 
     sharing_labels = (None if shared_data is None
                       else sharing_module.groups_to_labels(shared_data.groups))
-    cores, masks, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
+    (tucker_supercore, tt_supercore), masks, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
         doubled, shape, doubled_masks, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
         sharing=sharing_labels)
+    cores = tucker_supercore, with_entry(tt_supercore, -1, tt_supercore[-1] * size[..., None])
     return ut3_operations.ut3_narrowed(cores, masks, n=D.shape[-2], r=max(rL, rR))      # from the doubled widths back to the frame's
 
 

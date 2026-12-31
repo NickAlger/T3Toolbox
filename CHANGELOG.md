@@ -45,8 +45,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   - **On the uniform layer, the boundary legs of the T3 of a tangent and of a pushforward have both blocks real, like every bond** (`tangent_to_ut3`, `pushforward`, `utv_to_ut3_masks`,
     `ut3_pushforward_masks`). The chain is the coefficient of `ε` in `(a + ε a')(X + ε dX)(b + ε b')`: closed with `(a, a')` and `(b', b)` it is `a dX b + a' X b + a X b'`, so a message with a part of
     order `ε` can be handed to it. Closed with ones by default, `ut3.to_dense(y, y_masks)`, it was the tensor of the vector; now ones would close both blocks. Write
-    `ut3.to_dense(y, y_masks, *ut3.tangent_to_ut3_boundaries(v))`, or `*ut3.pushforward_boundaries(x, v)`. The numerical scale of `utv_to_ut3` is now a change of basis of the inner bonds, and
-    multiplied the terms of order `ε` before. (`docs/boundary_legs.md`, "The T3 of a tangent")
+    `ut3.to_dense(y, y_masks, *ut3.tangent_to_ut3_boundaries(v))`, or `*ut3.pushforward_boundaries(x, v)`. `utv_to_ut3` no longer has a numerical scale, which
+    multiplied the terms of order `ε`. (`docs/boundary_legs.md`, "The T3 of a tangent")
   - **The ragged T3 of a tangent (`T3Tangent.to_t3`, `tv_to_t3`) orders its bond blocks as the uniform one and `pushforward` do**, `[[L, H], [0, R]]`, where it had `[[R, 0], [H, L]]`. The tensor
     is the same.
   - **The ragged T3 of a tangent and `TuckerTensorTrain.pushforward` have two blocks at every bond, the two boundary legs included** (`T3Tangent.to_t3`, `tv_to_t3`, `t3_pushforward`): the
@@ -55,6 +55,11 @@ All notable changes to T3Toolbox are documented here. The format follows
     `v`, also where the legs of the point have size 1, and nothing raises**: take `v.to_dense()`, or close it as `v.to_t3().to_dense(*v.to_t3_boundaries())`, or first `v.to_t3().squash_tails(*v.to_t3_boundaries())` to add
     it, compare it or project it. New: `T3Tangent.to_t3_boundaries`, `TuckerTensorTrain.pushforward_boundaries`, and in the backend `tv_to_t3_boundaries`, `t3_pushforward_boundaries`, which take the
     closing vectors of the point (default: ones). `v.to_dense`, the samplings, `retract` and `transport` give what they gave.
+  - **The T3 of a tangent is the plain chain of its blocks**, `[[L, H], [0, R]]` over `[D; V]`, on both layers (`to_t3`, `to_ut3`, `tangent_to_ut3`, their forms on the legs of the point, `tv_to_t3`,
+    `utv_to_ut3`; with `shared_data`, `[D; Ddot]` and the centers). It held powers of 2 that brought the blocks to comparable sizes, so a piece cut from it could not be joined to the T3 of a piece
+    of the tangent: `concatenate([v.to_t3().segment(0, 2), v.segment(2, 4).to_t3()])` was a wrong tensor, with no error. Now they are the same chain. The closed values are the same. The retraction,
+    which needs comparable sizes for its truncation, brings them about itself, and its results are the same. **A T3-SVD or an orthogonalized `norm` or `inner` of the T3 of a vector whose
+    size is far from 1 loses digits now**, about `eps |v|` for a large one and `eps / |v|` for a small one, as it did and does for a pushforward: take `MANIFOLD.norm(v)`, or divide `v` by its size first.
   - **New: the T3 of a tangent and of a pushforward on the legs of the point**, the T3 to add to `x`: `T3Tangent.to_t3_fixed_environment`, `TuckerTensorTrain.pushforward_fixed_environment`, and on the
     uniform layer `ut3.tangent_to_ut3_fixed_environment`, `ut3.pushforward_fixed_environment`; in the backend `t3_fixed_environment`, `ut3_fixed_environment` and `ut3_fixed_environment_masks`, which take the two-block chain.
   - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths; only the masks say what the ranks are. So do the
@@ -941,7 +946,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **The manifold retraction is accurate at any norm.** Its relative error grew like `eps * |x|` (and like `eps / |x|` for a small tensor), on both layers, shared or not:
   2e-8 at a norm of 1e8, and at 1e17 no digit was right, so a fit of a tensor of norm 3e17 took rounding noise for its trial points. The T3 of doubled ranks that represents
   a tangent (`T3Tangent.to_t3`, `UT3Tangent.to_ut3`, backend `tv_to_t3`, `utv_to_ut3`) put blocks of size 1 beside blocks of the size of the tensor in one core. That size, a
-  power of 2, is now held in the last TT core. The tensor is the same; the cores differ from before by powers of 2.
+  power of 2, is now divided out inside the retraction, before it truncates that T3, and multiplied into the last TT core of the result.
 - **The T3-SVD works at norms whose square is not representable**, above about `1e19` in float32 and `1e154` in float64. The uniform `t3svd` and `retract` returned nan
   there under jax, and raised `LinAlgError` in numpy; the ragged `t3svd` with `rtol` or `atol` kept the wrong ranks, also for small tensors, of norm
   below about `1e-20` in float32 and `1e-155` in float64. The norms inside `truncated_svd` and `pad_safe_svd` are now taken of the matrix divided by its largest entry.

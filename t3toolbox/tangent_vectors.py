@@ -1944,9 +1944,14 @@ class T3Tangent(_CoordinatesAtFrame):
         Ones on both blocks, the default of the T3's own ``to_dense``, is therefore not the vector's tensor; where that is all that is
         wanted, :py:meth:`to_dense` of the vector gives it. See :doc:`/boundary_legs`.
 
-        The cores hold blocks of comparable size, whatever the norm of the vector. The tensor ``x + v`` is
-        ``(x.as_tangent() + v).to_t3()``, with ``x`` the base point, closed the same way. For a T3 with the legs of ``x``:
-        :py:meth:`to_t3_fixed_environment`.
+        Cut at a bond, it leaves the T3s of the two pieces of the vector: ``v.to_t3().segment(i, j)`` is ``v.segment(i, j).to_t3()``.
+
+        The blocks are those of the frame and of the coordinates as they are. Where these differ much in size, a T3-SVD or an orthogonalized
+        ``norm`` of the result loses digits: about ``eps |v|`` for a large vector and ``eps / |v|`` for a small one, relative to the result.
+        ``MANIFOLD.norm`` and ``MANIFOLD.retract`` do not.
+
+        The tensor ``x + v`` is ``(x.as_tangent() + v).to_t3()``, with ``x`` the base point, closed the same way. For a T3 with the
+        legs of ``x``: :py:meth:`to_t3_fixed_environment`.
 
         Examples
         --------

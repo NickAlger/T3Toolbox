@@ -473,15 +473,19 @@ class TestTangentVectors(unittest.TestCase):
         return terms, terms[-1]
 
     def test_the_t3s_of_the_pieces_join_to_the_t3_of_the_whole(self):
-        """A piece of a tangent is a tangent, so its T3 has the form of the whole's, and the pieces' T3s join at both blocks of the cut bond."""
-        x = t3.TuckerTensorTrain.randn((4, 5, 6, 3), (3, 4, 3, 2), (2, 3, 4, 3, 5), stack_shape=(2,))
+        """The T3 of a piece of ``v`` is the piece of the T3 of ``v``: for each side of a cut either one joins to the other side, whatever the size of ``v``."""
+        x = t3.TuckerTensorTrain.randn((4, 5, 6, 3), (3, 4, 3, 2), (2, 3, 13, 3, 5), stack_shape=(2,))
         p = bvf.t3_orthogonal_representations(x)
         v = 1e3 * t3m.MANIFOLD.randn(p.frame, (3,), entrywise=True)
-        whole = v.to_t3().to_dense(left_boundary='open', right_boundary='open')
+        self.assertEqual((p.frame.left_ranks[2], p.frame.right_ranks[2]), (12, 9))
+        z = v.to_t3()
+        whole = z.to_dense(left_boundary='open', right_boundary='open')
         for bond in (1, 2, 3):
             with self.subTest(bond=bond):
-                joined = t3.TuckerTensorTrain.concatenate([v.segment(0, bond).to_t3(), v.segment(bond).to_t3()])
-                np.testing.assert_allclose(joined.to_dense(left_boundary='open', right_boundary='open'), whole, atol=1e-12 * np.linalg.norm(whole))
+                for first in (v.segment(0, bond).to_t3(), z.segment(0, bond)):
+                    for second in (v.segment(bond).to_t3(), z.segment(bond, 4)):
+                        joined = t3.TuckerTensorTrain.concatenate([first, second])
+                        np.testing.assert_allclose(joined.to_dense(left_boundary='open', right_boundary='open'), whole, atol=1e-12 * np.linalg.norm(whole))
 
     def test_the_t3_on_the_points_legs(self):
         """``v.to_t3_fixed_environment()`` is the tensor of ``v`` with its legs open, on the legs of ``x``, so ``x`` plus it is ``x + v``."""

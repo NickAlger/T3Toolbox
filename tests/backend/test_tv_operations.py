@@ -15,7 +15,7 @@ import t3toolbox.tangent_vectors as bvf
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.tv_operations as tv
-from t3toolbox.backend.algebra.t3_operations import t3_fixed_environment
+from t3toolbox.backend.algebra.t3_operations import t3_concatenate, t3_fixed_environment, t3_segment
 
 _STRUCT = ((5, 6, 7), (3, 2, 4), (1, 2, 3, 1))               # asymmetric everywhere
 _NONMIN = ((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))               # over-ranked Tucker: nD != nU slack
@@ -178,6 +178,29 @@ class TestTheT3OfATangent(unittest.TestCase):
             E_left, E_right = tv.tv_to_t3_boundaries(frame, coordinates, 'open', 'open')      # (I, 0) and (0, I)
             np.testing.assert_array_equal(np.einsum('...p,...pq->...q', a, E_left), left)
             np.testing.assert_array_equal(np.einsum('...p,...pq->...q', b, E_right), right)
+
+    def test_a_piece_of_the_chain_is_the_chain_of_the_piece(self):
+        """Cut at a bond: the piece of the chain joined to the chain of the other piece of the tangent is the tangent's tensor ``a dX b``, in both orders. And
+        the second piece of the chain, closed with ``(0, b)``, sends ``[v2 b; R2 b]`` across the cut."""
+        for K, C, frame, coordinates, (a, a_dot, b_dot, b) in self.cases():
+            chain = tv.tv_to_t3(frame, coordinates)
+            left, right = tv.tv_to_t3_boundaries(frame, coordinates, a, b)
+            d = len(frame[0])
+            for cut in range(1, d):
+                (frame1, v1), (frame2, v2) = tv.tv_segment(frame, coordinates, 0, cut), tv.tv_segment(frame, coordinates, cut, d)
+                for pieces in ((t3_segment(chain, 0, cut), tv.tv_to_t3(frame2, v2)), (tv.tv_to_t3(frame1, v1), t3_segment(chain, cut, d))):
+                    got = t3c.t3_to_dense(t3_concatenate(pieces), left, right)
+                    for index, want in self.three_terms(K, C, frame, coordinates, (a, 0 * a_dot, 0 * b_dot, b)):
+                        self.assertLess(np.linalg.norm(got[index] - want), 1e-12 * np.linalg.norm(want))
+
+                sent = t3c.t3_to_dense(t3_segment(chain, cut, d), 'open', right)
+                rL, rR = frame[2][cut].shape[-3], frame[3][cut].shape[-3]
+                self.assertNotEqual(rL, rR)
+                for j in range(rL + rR):                         # slot j of the cut leg: a unit vector on the left or on the right basis
+                    e = np.eye(rL + rR)[j]
+                    ends = [np.broadcast_to(u, C + u.shape) for u in (e[:rL], e[rL:])] + [0 * b_dot, b]
+                    for index, want in self.three_terms(K, C, frame2, v2, ends):
+                        self.assertLess(np.linalg.norm(sent[index][j] - want), 1e-12 * np.linalg.norm(want))
 
     def test_on_the_legs_of_the_point(self):
         """With ``[I, 0]`` and ``[0; I]`` contracted into its legs it has the legs of the point, and ``a``, ``b`` close it to ``a dX b``."""

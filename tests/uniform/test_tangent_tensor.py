@@ -211,16 +211,38 @@ class TestTangentToUt3(unittest.TestCase):
                 self.assertGreater(np.linalg.norm(other - T), 0.01 * np.linalg.norm(T))
 
     def test_pieces(self):
-        """The chains of the two pieces of a vector cut at an inner bond fit each other there, and joined they are the chain of the vector, whatever closes
-        the legs."""
+        """The chain of a piece of a vector is the piece of its chain: for each side of a cut at an inner bond either one joins to the other side, and
+        joined they are the chain of the vector, whatever closes the legs and whatever its size."""
         frame, masks = ref.random_frame(self.rng, stack=(2,), legs=(2, 3))
-        v = ref.random_tangent(self.rng, frame, masks, (3,))
+        v = 1e4 * ref.random_tangent(self.rng, frame, masks, (3,))
+        chain = ut3.tangent_to_ut3(v, masks)
         left, right = self.random_closing(v)
         for cut in (1, 2):
-            with self.subTest(cut=cut):
-                (y0, m0), (y1, m1) = (ut3.tangent_to_ut3(v.segment(*modes), masks.segment(*modes)) for modes in ((0, cut), (cut, 3)))
-                y, y_masks = ut3.UT3Supercores.concatenate([y0, y1]), ut3.UT3Masks.concatenate([m0, m1])
-                assert_close(ref.dense(y, y_masks, left, right), dense_with_messages(v, masks, left, right))
+            self.assertTrue(np.any(masks.frame_left_mask[cut].sum(axis=-1) != masks.frame_right_mask[cut].sum(axis=-1)))
+            firsts, seconds = ([ut3.tangent_to_ut3(v.segment(*modes), masks.segment(*modes)), tuple(part.segment(*modes) for part in chain)]
+                               for modes in ((0, cut), (cut, 3)))
+            for i, j in np.ndindex(2, 2):
+                with self.subTest(cut=cut, first=i, second=j):
+                    (y0, m0), (y1, m1) = firsts[i], seconds[j]
+                    y, y_masks = ut3.UT3Supercores.concatenate([y0, y1]), ut3.UT3Masks.concatenate([m0, m1])
+                    assert_close(ref.dense(y, y_masks, left, right), dense_with_messages(v, masks, left, right))
+
+    def test_what_a_piece_sends_across_a_cut(self):
+        """The second piece of the chain, closed with (0, b), sends [v2 b; R2 b] across the cut: first the slots where the varied core is still to come."""
+        frame, masks = ref.random_frame(self.rng, stack=(2,), legs=(2, 3))
+        v = 1e4 * ref.random_tangent(self.rng, frame, masks, (3,))
+        y, y_masks = ut3.tangent_to_ut3(v, masks)
+        b = self.rng.standard_normal(frame.rR)
+        for cut in (1, 2):
+            v2, masks2, piece, piece_masks = (part.segment(cut, 3) for part in (v, masks, y, y_masks))
+            for s in np.ndindex(3, 2):
+                with self.subTest(cut=cut, element=s):
+                    D, _, _, R = ref.frame_blocks(v2.frame, masks2, s[1:])
+                    v2_b = ref.dense_tangent_element(v2, masks2, s, 'open', b)
+                    R2_b = ref.chain(D, R) @ b[masks2.frame_right_mask[-1][s[1:]]]
+                    sent = ref.dense_element(piece, piece_masks, s, 'open', np.append(np.zeros(frame.rL), b))
+                    assert_close(sent[:len(v2_b)], v2_b)
+                    assert_close(sent[len(v2_b):], R2_b)
 
     def test_every_slot_real(self):
         """masks=None: the same, where every slot of the arrays is real."""

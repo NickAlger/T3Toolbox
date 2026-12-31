@@ -272,8 +272,8 @@ True
 Ones on both blocks, the default, close this chain to another tensor. How to close it, and the T3 that keeps the legs of the point:
 [Boundary legs](boundary_legs.md#the-t3-of-a-tangent).
 
-Cut first and convert, as here, or convert and cut, but do not join a piece of one kind to a piece of the other. `to_t3` rescales the
-second block on the interior bonds of the chain it makes, and not on its legs, so at the cut the two differ by a factor.
+Cutting and converting commute: `v.to_t3().segment(0, 2)` is `v.segment(0, 2).to_t3()`, and above `s` was computed from the T3 of a
+piece.
 
 ## The functions
 

@@ -12,6 +12,7 @@ tangent/frame stack converters.
 """
 import math
 from typing import Annotated, Any, Literal, Optional, Sequence, Tuple, Union
+import dataclasses as dc
 import numpy as np
 
 import t3toolbox.backend.algebra.t3_conversions as t3_conversions
@@ -264,7 +265,7 @@ def _power_of_2_scale(
         S:       Annotated[Sequence[int], Spec(value='S')],  # the stack
 ) -> Annotated[NDArray, Spec(shape='S')]:
     """The largest power of 2 that is at most the largest absolute entry of the blocks together, one for each stack element; 1
-    where they are all zero. A power of 2, so that dividing by it and multiplying back round nothing. The embeddings' tensor
+    where they are all zero. A power of 2, so that dividing by it and multiplying back round nothing. The result of the retraction
     does not depend on it, so jax does not differentiate it."""
     xnp, _, _ = get_backend(False, tree_contains_jax(tuple(blocks)))
     largest = [xnp.max(xnp.abs(b), axis=tuple(range(len(S), b.ndim)), initial=0.0) for b in blocks]   # a rank may be 0
@@ -274,6 +275,19 @@ def _power_of_2_scale(
     _, exponent = xnp.frexp(largest)                                 # largest = m 2^exponent, 1/2 <= m < 1
     one = xnp.ones((), dtype=largest.dtype)
     return xnp.where(largest == 0, one, xnp.ldexp(one, exponent - 1))
+
+
+def _companion_of_size_one(
+        shared_data:  Optional['sharing_module.SharedFrameData'],  # of a point x, of either layer
+        C:            Annotated[Tuple[int, ...], Spec(value='C')],  # the frame's stack
+) -> Optional['sharing_module.SharedFrameData']:                   # of x / c, with c the size of its centers, one for each group
+    """The companion with the centers ``H_i / c``, so that the direction ``Ddot`` of a tangent comes out as ``c Ddot``. Their product, which is what the
+    tied chain holds, stays the same; both blocks are then about as large as the coordinates and the frame."""
+    if shared_data is None:
+        return None
+    sizes = [_power_of_2_scale(HH, C) for HH in shared_data.centers]
+    return dc.replace(shared_data, centers=tuple(tuple(H / c[..., None, None, None] for H in HH) for HH, c in zip(shared_data.centers, sizes)),
+                      svd_s=tuple(s_g / c[..., None] for s_g, c in zip(shared_data.svd_s, sizes)))
 
 
 def tv_to_t3(
@@ -315,12 +329,8 @@ def tv_to_t3(
 
     where ``dX`` is the tangent's tensor with its legs open. So ``a`` and ``b`` close the tangent as ``(a, 0)`` and ``(0, b)``:
     :py:func:`tv_to_t3_boundaries` gives these, and ones in place of all of it gives another tensor (:doc:`/boundary_legs`).
-    A cut at a bond leaves two chains of this same form.
+    A cut at a bond leaves two chains of this same form: the chain of a piece of the tangent is the piece of its chain.
 
-    The blocks of a core are brought to comparable sizes, so that a truncation of the result is accurate whatever the norm of the
-    tensor. That is a change of basis on the inner bonds, ``M_i -> S_i M_i S_(i+1)^(-1)`` with ``S_k = diag(I, s I)``, and on the
-    Tucker edges ``V_i / s``; at the two legs it is the identity, so no closing sees it. ``s`` is the size of the coordinates (a power
-    of 2 near their largest entry, one for each tangent of the stack).
     Stack-aware. For the point plus the tangent, add ``Hc[d-1]`` to the last TT coordinate first.
 
     With ``shared_data`` (the frame's SF-T3 companion), the embedding is built TIED: per
@@ -331,8 +341,7 @@ def tv_to_t3(
     the companion's center core ``H_i`` (the identity ``S_i``-absorbed-``U_i == H_i`` makes this
     an exact rewrite of each Tucker term). The naive ``[D_g; V_i]`` embedding is NOT tied (the
     ``V_i = S_i^T Ddot`` differ across a group in value, and in shape when the ``nU_i``
-    differ). ``H_i`` has the size of the point, not 1: that size ``c``, one for each group, moves to the direction, so the
-    blocks are ``c Ddot`` and ``H_i / c``. Cf. the SF-ETT tangent representation, Molozhavenko & Rakhuba (2026) Sec. 5.2.
+    differ). Cf. the SF-ETT tangent representation, Molozhavenko & Rakhuba (2026) Sec. 5.2.
     """
     s = match_types(tv_to_t3, locals())
     num_cores, K, KC = s['d'], s['K'], s['K'] + s['C']
@@ -346,22 +355,15 @@ def tv_to_t3(
         tucker_coordinates = list(tucker_coordinates)
         up_tt_cores = list(up_tt_cores)
         for gi, group in enumerate(sharing_module.nontrivial_groups(shared_data.groups)):
-            c = _power_of_2_scale(shared_data.centers[gi], s['C'])   # the size of the group's H_i, moved to Ddot
-            ddot = ddots[gi] * c[..., None, None]
             for jj, ii in enumerate(group):
-                tucker_coordinates[ii] = ddot                        # ONE array per group
-                up_tt_cores[ii] = shared_data.centers[gi][jj] / c[..., None, None, None]   # H_i replaces U_i (exact)
+                tucker_coordinates[ii] = ddots[gi]                   # ONE array per group
+                up_tt_cores[ii] = shared_data.centers[gi][jj]        # H_i replaces U_i (exact)
                 nV[ii] = nD[ii]                                      # Ddot and H_i have the rank nD[i]
         tucker_coordinates = tuple(tucker_coordinates)
         up_tt_cores = tuple(up_tt_cores)
 
     use_jax = tree_contains_jax((frame, coordinates))
     xnp, _, _ = get_backend(False, use_jax)
-
-    # The basis diag(I, s I) on every edge but the two legs: H / s, U and R on an inner site, with V / s in the Tucker cores.
-    size = _power_of_2_scale(tuple(tucker_coordinates) + tuple(tt_coordinates), KC)
-    tucker_coordinates = [V / size[..., None, None] for V in tucker_coordinates]
-    size = size[..., None, None, None]
 
     # The output is a single uniformly-stacked doubled-rank T3 (one per (v, g) pair). Its full stack
     # K+C comes from the coordinates; the frame cores carry only C (the shared base point), so broadcast
@@ -389,12 +391,6 @@ def tv_to_t3(
     x_tt_cores = []
     for ii in range(num_cores):
         L, R, U, H = left_tt_cores[ii], right_tt_cores[ii], up_tt_cores[ii], tt_coordinates[ii]
-        if ii < num_cores - 1:
-            H = H / size                                             # U meets V / s: U s / s
-        else:
-            U, R = U * size, R * size                                # the right leg is in its own basis
-        if ii == 0:
-            R = R / size                                             # and so is the left one
         top    = [xnp.concatenate([L, zeros(ii, rL[ii], nV[ii], rL[ii + 1])], axis=-2), xnp.concatenate([H, U], axis=-2)]
         bottom = [zeros(ii, rR[ii], nD[ii] + nV[ii], rL[ii + 1]),
                   xnp.concatenate([R, zeros(ii, rR[ii], nV[ii], rR[ii + 1])], axis=-2)]
@@ -1110,7 +1106,8 @@ def tv_retract(
     ``x + v`` is the tangent whose coordinates are ``v``'s with ``Hc[d-1]`` added to the last TT slot (the point's
     coordinates, :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_coordinates`), as a doubled-rank T3
     (:py:func:`tv_to_t3`) whose boundary legs are reduced to the frame's own. The implicit T3-SVD truncates it to the Tucker ranks of ``D`` and the interior TT ranks
-    of the point's cores (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`). The boundary legs
+    of the point's cores (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`). It is divided by its size before
+    and multiplied by it after, so the result is accurate at any norm. The boundary legs
     are kept open: the result has the point's legs, and a leg wider than one is neither closed nor truncated.
 
     With ``shared_data`` (the frame's SF-T3 companion), the embedding is built TIED
@@ -1143,14 +1140,19 @@ def tv_retract(
     '''
     s = match_types(tv_retract, locals())
     d = s['d']
+    # The cores of the frame have size 1. Beside coordinates of a much larger or smaller size the T3-SVD would lose the smaller blocks to rounding.
+    # The set of T3s of given ranks is a cone, so truncate (x + v) / size, and multiply the last core, which holds the norm, by size.
+    V, H = _add_point_coordinates(centers, coordinates)
+    size = _power_of_2_scale(V + H, s['K'] + s['C'])[..., None, None]
+    x_plus_v = tuple(A / size for A in V), tuple(A / size[..., None] for A in H)
     doubled = t3_operations.t3_fixed_environment(
-        tv_to_t3(frame, _add_point_coordinates(centers, coordinates), shared_data=shared_data), s['rL'][0], s['rR'][d])
+        tv_to_t3(frame, x_plus_v, shared_data=_companion_of_size_one(shared_data, s['C'])), s['rL'][0], s['rR'][d])
     sharing_labels = (None if shared_data is None
                       else sharing_module.groups_to_labels(shared_data.groups))
-    retracted, _, _ = ragged_t3svd.t3svd(doubled, max_tucker_ranks=s['nD'],      # the point's ranks: rL, then rR at d
-                                         max_tt_ranks=s['rL'][:d] + (s['rR'][d],),
-                                         sharing=sharing_labels)
-    return retracted
+    (tucker_cores, tt_cores), _, _ = ragged_t3svd.t3svd(doubled, max_tucker_ranks=s['nD'],      # the point's ranks: rL, then rR at d
+                                                        max_tt_ranks=s['rL'][:d] + (s['rR'][d],),
+                                                        sharing=sharing_labels)
+    return tucker_cores, tt_cores[:-1] + (tt_cores[-1] * size[..., None],)
 
 
 def _add_point_coordinates(

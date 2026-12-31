@@ -21,6 +21,7 @@ import t3toolbox.uniform as ut3
 import _uniform_reference as ref
 from _uniform_reference import assert_close
 from t3toolbox.backend.algebra.sharing import ufv_shared_frame_data
+from t3toolbox.backend.algebra.ut3_operations import ut3_concatenate, ut3_segment
 from t3toolbox.backend.algebra.utv_operations import utv_to_dense, utv_to_ut3, utv_to_ut3_boundaries, utv_to_ut3_masks
 
 INPUTS = {                                                                      # the stack K of the vectors, and the frame with its stack C
@@ -146,6 +147,17 @@ class TestUtvToUt3(unittest.TestCase):
                     assert_close(ref.dense(chain, None, order_eps[0], order_1[1]), X_R)
                     assert_close(ref.dense(chain, None, order_1[0], order_eps[1]), X_L)
                     assert_close(ref.dense(chain, None, order_eps[0], order_eps[1]), 0 * X_R, scale=np.abs(X_R).max())
+
+    def test_a_piece_of_the_chain_is_the_chain_of_the_piece(self):
+        """Cut at a bond: the piece of the chain joined to the chain of the other piece of the vector has the tensor of the vector, in both orders."""
+        v, masks = random_vector(self.rng, (3,), stack=(2,))                    # rL = 5 and rR = 6 at every bond
+        v = 1e6 * v
+        chain_of = lambda u: utv_to_ut3(u.frame.supercores, u.coordinates)
+        for cut in (1, 2):
+            for name, pieces in [('first', (ut3_segment(chain_of(v), 0, cut), chain_of(v.segment(cut, 3)))),
+                                 ('second', (chain_of(v.segment(0, cut)), ut3_segment(chain_of(v), cut, 3)))]:
+                with self.subTest(cut=cut, cut_from_the_chain=name):
+                    self.assert_has_the_tensor_of(ut3_concatenate(pieces), v, masks)
 
     def test_tied(self):
         """With the companion, the same tensor, and Tucker cores that are equal within each group. An up edge is narrower and wider than a down one, which

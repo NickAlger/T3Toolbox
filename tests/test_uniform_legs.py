@@ -454,12 +454,6 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
             np.testing.assert_allclose(jax.jit(f)(jx, jw, a, b), f(x, pw, a, b), rtol=1e-4, atol=1e-3)
 
 
-def power_of_2_size(blocks):
-    """The largest power of 2 that is at most the largest absolute entry of the blocks; 1 where they are zero."""
-    largest = max((np.max(np.abs(b)) for b in blocks if b.size), default=0.0)
-    return 1.0 if largest == 0 else 2.0 ** np.floor(np.log2(largest))
-
-
 class TestTheChainOfATangent(unittest.TestCase):
     """``utv_to_ut3`` and ``pushforward``: a two-block chain, ``[[L, H], [0, R]]`` at every site, with both blocks on the two legs as well, closed by ``(a, 0)`` and ``(0, b)``, and joined to an object on the point's legs by ``(I, 0)`` and ``(0, I)``.
 
@@ -530,21 +524,19 @@ class TestTheChainOfATangent(unittest.TestCase):
             z = v.to_ut3()
             D, U, L, R, _, (mD, mU, mL, mR) = p.frame.data
             V, H = v.coordinates
-            for e, c, _, w in self.ragged(x, p, v):
-                size = power_of_2_size([np.asarray(a) for store in w.coordinates for a in store])
+            for e, c, _, _ in self.ragged(x, p, v):
                 for i in range(x.d):
                     at = lambda a, j=i: np.asarray(a)[(j,) + (e if a is V or a is H else c)].astype(float)
                     l, l1, r, r1, n, u = at(mL), at(mL, i + 1), at(mR), at(mR, i + 1), at(mD), at(mU)
                     core = lambda A, a, m, b: a[:, None, None] * A * m[:, None] * b
                     rL, rR, nD, nU = len(l), len(r), len(n), len(u)
                     want = np.zeros((rL + rR, nD + nU, rL + rR))
-                    s, s1 = (size if 0 < k < x.d else 1.0 for k in (i, i + 1))                  # bond k is in the basis diag(I, s_k I)
-                    want[:rL, :nD, :rL], want[:rL, :nD, rL:] = core(at(L), l, n, l1), core(at(H), l, n, r1) / s1
-                    want[rL:, :nD, rL:], want[:rL, nD:, rL:] = core(at(R), r, n, r1) * s / s1, core(at(U), l, u, r1) * size / s1
+                    want[:rL, :nD, :rL], want[:rL, :nD, rL:] = core(at(L), l, n, l1), core(at(H), l, n, r1)
+                    want[rL:, :nD, rL:], want[:rL, nD:, rL:] = core(at(R), r, n, r1), core(at(U), l, u, r1)
                     left, right = np.concatenate([l, r]), np.concatenate([l1, r1])
                     got = core(np.asarray(z.tt_supercore)[(i,) + e], left, np.concatenate([n, u]), right)
                     np.testing.assert_allclose(got, want, rtol=1e-14, atol=0)
-                    tucker = np.concatenate([n[:, None] * at(D), u[:, None] * at(V) / size])[:, :x.shape[i]]
+                    tucker = np.concatenate([n[:, None] * at(D), u[:, None] * at(V)])[:, :x.shape[i]]
                     got = np.concatenate([n, u])[:, None] * np.asarray(z.tucker_supercore)[(i,) + e][:, :x.shape[i]]
                     np.testing.assert_allclose(got, tucker, rtol=1e-14, atol=0)
 

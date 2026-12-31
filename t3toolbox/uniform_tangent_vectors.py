@@ -1873,7 +1873,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         real too, for a change of what closes the leg. So the chain is closed by the vectors of :py:meth:`to_ut3_boundaries`, and not by ones.
         :py:meth:`to_dense` takes and gives legs of the frame's widths.
 
-        The cores hold blocks of comparable size, whatever the norm of the vector. The tensor ``x + v`` is
+        The T3 of a piece of the vector is the piece of its T3. The tensor ``x + v`` is
         ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point, closed the same way
         (:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`)."""
         cores = utv_operations.utv_to_ut3(*self._masked_data())

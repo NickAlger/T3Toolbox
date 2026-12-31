@@ -1977,6 +1977,8 @@ def tangent_to_ut3(
 
         a dX b  +  a' (R[0] ... R[d-1]) b  +  a (L[0] ... L[d-1]) b'          the down cores under every L and R
 
+    The T3 of a piece of the vector is the piece of its T3.
+
     **To close it as the vector is closed, use the vectors** ``(a, 0)`` **and** ``(0, b)`` **of** :py:func:`tangent_to_ut3_boundaries`; without arguments they
     are those for ones. Ones on the whole leg, the default of :py:func:`~t3toolbox.uniform.tucker_tensor_train.to_dense`, would add the other two terms.
     For a T3 with the legs of the point: :py:func:`tangent_to_ut3_fixed_environment`. More: :doc:`/boundary_legs`.

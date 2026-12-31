@@ -404,8 +404,8 @@ move too. The chain is the coefficient of `ε` in `(a + ε a')(X + ε dX)(b + ε
 
 - **The tensor of the tangent, closed with `a` and `b`, is the chain closed with `(a, 0)` and `(0, b)`.** The zeros are entries of the closing vectors: `(a, a')` and `(a, 0)` give different tensors.
   With ones for `a` and `b` these are not ones on the whole leg. `'ones'`, the default of the functions that take a value of a T3, would add the two other terms, so give the two vectors.
-- **A piece cut from the chain is a chain of the same form**, and what its neighbour sends across the cut, a part of order 1 and a part of order `ε`, fits its leg slot for slot. A leg of one block would
-  be a chain that can only stand at the end of the network, in an environment that does not move.
+- **A piece cut from the chain is the chain of that piece of the tangent**, of the same form, and what its neighbour sends across the cut, a part of order 1 and a part of order `ε`, fits its leg slot
+  for slot. A leg of one block would be a chain that can only stand at the end of the network, in an environment that does not move.
 - **`R[0]` and `L[d-1]` enter no tangent whose environment does not move.** They are the cores through which the messages of order `ε` pass.
 
 The functions of a tangent that return a value (`to_dense`, `apply`, `entries`, ...) take `a` and `b` themselves, and add the zeros.
