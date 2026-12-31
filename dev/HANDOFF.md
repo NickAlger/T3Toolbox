@@ -57,12 +57,13 @@ right"), given by the dependencies; units with him run one at a time, the indepe
 Kinds of session: **with him** (interactive throughout); **plan, then build** (a planning session with him, then
 independent work); **a ruling / a decision, then a list**; **a list** (independent work through small items).
 
-**Open, 16:**
+**Open, 17:**
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
 | Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done, fitting and a rank continuation driver with it; what to move or drop is settled and built; its tests are written anew, all 46 families (2026-12-29), and the repairs their findings called for are built (2026-12-30); then the ledger, and the old modules go | the decisions and the wording in `units/uniform_masks/tests/report_2026-12-30.html`, and his word to start the ledger | in conversation with him | `units/uniform_masks/` |
 | After U25 | U31 The sampling engine: a closed end's vector goes into the end cores first | prototyped on a copy 2026-12-30: about 120 lines in the engine's driver, the same values to rounding, a Hessian product 2.25 times faster at three sites and 1.3 at six, compiling longer; nothing built in the library | U25; three questions for him (the setting's name, its default, the other callers) | build from the prototype | `units/closed_ends/` |
+| When he chooses | U32 Where the test suite's time goes | noted 2026-12-30: CI takes about an hour, the new uniform tests a few minutes; shares by theme from recorded durations, no clean timing yet | U25, whose jit tests are to be the model | three timed runs, then a list with him | `units/suite_time/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
