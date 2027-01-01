@@ -1593,7 +1593,7 @@ class TestOracleSeam(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         x_old = t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
         x_pad = x_old.resize(SHAPE, TUCKER, TT).data
-        (frame, centers), _, _ = fit.augmented_start(x_old.data, TUCKER, TT, max_passes=2)
+        (frame, centers), _, _ = fit.augmented_start(x_old.data, TUCKER, TT, oversampled_passes=1, max_passes=2)
         cases = [('corewise point', fit.with_(geom=bgeo.CorewiseGeometryOps()), x.data, {}),
                  ('base_point(x)', fit, x.data, {}),
                  ('a given base point', fit, x.data, dict(base_point=bgeo.ManifoldGeometryOps().base_point(x.data))),

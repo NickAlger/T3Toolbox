@@ -1818,7 +1818,7 @@ def augmented_start(
     At a zero-padded rank increase any completion of ``x_old``'s frame represents the same point, but the first Newton
     step depends on it. The alignment (:py:func:`~t3toolbox.tangent_vectors.fv_aligned_augmented_frame`, its uniform twin
     on the uniform layer) takes the misfit gradient as its hint, evaluated at each pass's own frame; the options are
-    the alignment's, and ``max_passes=0`` is the hint-free augmented start. ``x_old`` is reduced to minimal ranks first;
+    the alignment's (``alternate=False`` is for the uniform layer alone), and ``max_passes=0`` is the hint-free augmented start. ``x_old`` is reduced to minimal ranks first;
     a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. A uniform start keeps the
     padded widths of ``x_old``, and a target rank above them raises ``ValueError``: widen it first,
     ``x_old.widened(n=, r=)``. Of a pair ``(x_old, masks)`` the start is the pair of a

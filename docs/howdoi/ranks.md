@@ -33,9 +33,9 @@ A frame at the grown point, for tangent vectors there (`x_old` is the point befo
 
 | To do | [Frontend](#frames-for-a-grown-point) | [Ragged backend](#ragged-frame-data) | [Uniform backend](#uniform-frame-data) |
 |---|---|---|---|
-| A frame that keeps the old one | [`T3BasePoint.augmented(x_old, n, r)`](#t3toolbox.tangent_vectors.T3BasePoint.augmented); uniform: [`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented) | [`fv_augmented_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.augmented_frames.fv_augmented_frame) | [`ufv_augmented_frame(old_frame, shape, old_masks, n, r)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_frame) |
-| Its new directions aligned with a tensor | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame); uniform: [`ufv_aligned_augmented_frame`](#t3toolbox.uniform_tangent_vectors.ufv_aligned_augmented_frame), with `widths` | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame) | [`ufv_aligned_augmented_frame(old_frame, shape, old_masks, n, r, hint, project, widths)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) |
-| One alignment pass | [`u.align_augmented(*x_old.ranks)`](#t3toolbox.tangent_vectors.T3Tangent.align_augmented); uniform: [`u.align_augmented(split)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.align_augmented) | [`tv_align_augmented_frame(frame, coordinates, old_n, old_r)`](#t3toolbox.backend.algebra.augmented_frames.tv_align_augmented_frame), the old frame's ranks | [`utv_align_augmented_frame(frame, coordinates, split)`](#t3toolbox.backend.algebra.uniform_augmented_frames.utv_align_augmented_frame) |
+| A frame that keeps the old one | [`T3BasePoint.augmented(x_old, n, r)`](#t3toolbox.tangent_vectors.T3BasePoint.augmented); uniform: [`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented) | [`fv_augment_frame(old_frame, *target)`](#t3toolbox.backend.algebra.augmented_frames.fv_augment_frame), `target` the ranks of a frame: [`compute_orthogonal_representation_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks) | [`ufv_augmented_frame(old_frame, shape, old_masks, n, r)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_frame) |
+| Its new directions aligned with a tensor | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame); uniform: [`ufv_aligned_augmented_frame`](#t3toolbox.uniform_tangent_vectors.ufv_aligned_augmented_frame), with `widths` | [`fv_aligned_augmented_frame(old_frame, *target, hint, project)`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame) | [`ufv_aligned_augmented_frame(old_frame, shape, old_masks, n, r, hint, project, widths)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) |
+| One alignment pass | uniform only: [`u.align_augmented(split)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.align_augmented) | | [`utv_align_augmented_frame(frame, coordinates, split)`](#t3toolbox.backend.algebra.uniform_augmented_frames.utv_align_augmented_frame) |
 | Start from the zero tensor | `x_old = TuckerTensorTrain.zeros(shape, (0, 0, 0), (1, 0, 0, 1))`; its frame `MANIFOLD.base_point(x_old).frame` | [`fv_empty_frame(shape)`](#t3toolbox.backend.algebra.augmented_frames.fv_empty_frame) | [`ufv_empty_frame(shape)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_empty_frame) |
 
 ## Tucker tensor trains
@@ -345,28 +345,9 @@ True
 ```
 
 The alignment is a fixed-point iteration, and `movements` holds how far each pass turned the new
-directions. It stops after a pair of passes that both move less than `tol` (default 0.05),
-or after `max_passes` passes (default 10). [The aligned augmented frame](../aligned_augmented_frame.md) explains the
+directions. By default 8 passes look at the tensor at ranks larger by 5, and a last one cuts to the ranks asked for;
+`max_passes` above 9 goes on from there, until two passes in a row move less than `tol` (0.05). [The aligned augmented frame](../aligned_augmented_frame.md) explains the
 method, its schedule, and what the fixed point does and does not guarantee.
-
-One pass is [`align_augmented`](#t3toolbox.tangent_vectors.T3Tangent.align_augmented) on a tangent vector at an
-augmented frame, given the ranks of the old block, which are those of `x_old`. At a converged
-frame it no longer moves:
-
-```python
-v = t3m.MANIFOLD.project_ambient(F, hint)
-F1, movement = v.align_augmented(*x.ranks)
-print(F1.down_ranks, float(movement) > 0.1)
-
-Fc, _ = fv_aligned_augmented_frame(old, n, r, hint, t3m.MANIFOLD.project_ambient, tol=1e-10, max_passes=300)
-_, movement = t3m.MANIFOLD.project_ambient(Fc, hint).align_augmented(*x.ranks)
-print(float(movement) < 1e-8)
-```
-
-```text
-(4, 6, 3) True
-True
-```
 
 `x_old` may have more rank than its tensor needs: its frame is taken as it is, and the old block has its own ranks. The new ranks
 must be at least those, and ranks that a manifold has; reduce `x_old` with `t3svd` first if they are not. Asked for ranks that no
@@ -543,7 +524,7 @@ the coordinates of the hint's projection:
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import fv_conversions, fv_operations, augmented_frames, tv_operations
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, augmented_frames, ranks, tv_operations
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
@@ -554,20 +535,18 @@ x = x.data
 n, r = (4, 6, 3), (1, 4, 3, 1)
 
 old_frame, old_centers = fv_conversions.t3_orthogonal_representations(x)
-F = augmented_frames.fv_augmented_frame(old_frame, n, r)
+target = ranks.compute_orthogonal_representation_ranks((10, 11, 12), n, r)  # of a frame: down, up, left, right
+F, _, _ = augmented_frames.fv_augment_frame(old_frame, *target)
 print([D.shape for D in F[0]], fv_operations.fv_frame_orthogonality_residual(F) < 1e-12)
 centers = augmented_frames.fv_augmented_centers(old_centers, F)
 print(np.allclose(t3_to_dense(fv_operations.fv_point_cores(F, centers)), t3_to_dense(x)))  # the base point is x
 
 project = tv_operations.tv_project_t3_onto_tangent_space
-Fa, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, n, r, hint, project)
+Fa, _, _, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, *target, hint, project)
 print([D.shape for D in Fa[0]], fv_operations.fv_frame_orthogonality_residual(Fa) < 1e-12)
 
-F1, movement = augmented_frames.tv_align_augmented_frame(F, project(F, hint), (3, 5, 2), (1, 3, 2, 1))  # old frame's ranks
-print(float(movement) > 0.1)
-
 empty = augmented_frames.fv_empty_frame((10, 11, 12))  # the frame of the zero tensor
-Fz = augmented_frames.fv_augmented_frame(empty, n, r)
+Fz, _, _ = augmented_frames.fv_augment_frame(empty, *target)
 print([D.shape for D in Fz[0]])
 ```
 
@@ -575,7 +554,6 @@ print([D.shape for D in Fz[0]])
 [(4, 10), (6, 11), (3, 12)] True
 True
 [(4, 10), (6, 11), (3, 12)] True
-True
 [(4, 10), (6, 11), (3, 12)]
 ```
 
@@ -734,7 +712,6 @@ Frames and tangent vectors.
 [`T3BasePoint.augmented`](#t3toolbox.tangent_vectors.T3BasePoint.augmented),
 [`T3Frame.to_t3`](#t3toolbox.tangent_vectors.T3BasePoint.to_t3),
 [`fv_aligned_augmented_frame`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame),
-[`T3Tangent.align_augmented`](#t3toolbox.tangent_vectors.T3Tangent.align_augmented),
 [`manifold_dim`](#t3toolbox.manifold.manifold_dim).
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
@@ -770,9 +747,8 @@ Backend, ragged. [`ranks`](#t3toolbox.backend.algebra.ranks):
 [`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
 [`tv_project_t3_onto_tangent_space`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space).
 [`augmented_frames`](#t3toolbox.backend.algebra.augmented_frames):
-[`fv_augmented_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_augmented_frame),
+[`fv_augment_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_augment_frame),
 [`fv_aligned_augmented_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame),
-[`tv_align_augmented_frame`](#t3toolbox.backend.algebra.augmented_frames.tv_align_augmented_frame),
 [`fv_empty_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_empty_frame)
 
 Backend, uniform. [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):

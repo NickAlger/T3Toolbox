@@ -10,6 +10,7 @@ import numpy as np
 import _properties
 from _masking_caller import uniform_frame
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
+import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.tv_operations as tvo
@@ -85,15 +86,16 @@ class TestAugmentedFramesOfAnyRanks(unittest.TestCase):
                  ((2, 2, 2), (1, 2, 2, 1), (6, 6, 5), (1, 3, 6, 1)))                                            # slack target
         for n, r, *target in cases:
             old, _ = fvc.t3_orthogonal_representations(_tied_point(rng, n, r))
-            for name, new in (('start', augmented_frames.fv_augmented_frame(old, *target, sharing=SHARING)),
+            target = ranks.compute_orthogonal_representation_ranks(SHAPE, *target)
+            for name, new in (('start', augmented_frames.fv_augment_frame(old, *target, sharing=SHARING)[0]),
                               ('aligned', augmented_frames.fv_aligned_augmented_frame(
-                                  old, *target, hint, tvo.tv_project_dense_onto_tangent_space, sharing=SHARING, max_passes=4)[0])):
+                                  old, *target, hint, tvo.tv_project_dense_onto_tangent_space, sharing=SHARING, oversampled_passes=2, max_passes=4)[0])):
                 with self.subTest(n=n, target=target, frame=name):
                     for word in ('orthonormal frame', 'squashed'):
                         self.assertTrue(_properties.holds(word, new))
                     np.testing.assert_array_equal(new[0][0], new[0][1])
                     for a, b in zip(sum(old, ()), sum(new, ())):
-                        np.testing.assert_array_equal(b[tuple(slice(0, m) for m in a.shape)], a)
+                        np.testing.assert_allclose(b[tuple(slice(0, m) for m in a.shape)], a, atol=1e-12)
 
 
 if __name__ == '__main__':

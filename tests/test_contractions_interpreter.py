@@ -65,7 +65,7 @@ AXIS_SIZE = {'d': 2, 't': 3, 'r': 3, 's': 2, 'u': 3, 'k': 2, 'a': 2, 'i': 3, 'b'
 # fourth bond `l`; each new size differs from every other letter in the strings that use it, so a
 # transposed new axis is a shape error, not only a value mismatch.
 AXIS_SIZE.update({'l': 4, 'n': 6, 'x': 7, 'z': 5})
-AXIS_SIZE.update({'m': 5, 'q': 3, 'y': 3})        # a frame made orthonormal: a matrix and its QR factorization, the middle leg of a core
+AXIS_SIZE.update({'m': 5, 'q': 3, 'y': 3, 'p': 4})        # a frame made orthonormal: a matrix and its QR factorization, the middle leg of a core
 
 # (W_shape, K_shape, C_shape): empty / single / multi-axis blocks, where the bookkeeping bites
 SHAPE_MATRIX = [
@@ -402,7 +402,7 @@ HISTORICAL = {
     # counts, so C is solved from any operand ('').
     'Cia,Cib->Cab': '',
     'Cia,Cab->Cib': '',
-    # ... the alignment step (backend.algebra.augmented_frames.tv_align_augmented_frame, the plan's Appendix C, ragged forms c1-c31;
+    # ... the alignment step (backend.algebra.uniform_augmented_frames, the plan's Appendix C, ragged forms c1-c31;
     # c19 'Caxb,Caub->Cxu' and c22 / c23 above are reused). Far-side messages: up (c1, c2), left (c3-c8), right
     # (c9-c14), down (c15-c20); new completions: the content g_old Phi / g_old Xi (c21), D+ g_new (c24), a slot in the
     # new coordinates (c8 first axis, c25 Tucker axis, c14 last axis), the near terms of the left (c26, c27), right
@@ -436,6 +436,33 @@ HISTORICAL = {
     'Cxnk,Cbk->Cxnb': '',
     'Caxk,Cbk->Caxb': '',
     'Ckxb,Cak->Caxb': '',
+    # the ragged alignment step written anew (backend.algebra.augmented_frames, 2026-12-31): the same, one group C on every operand and fixed
+    # lowercase counts, so C is solved from any operand. The strings above are of the uniform module since.
+    'Cko,Cyo->Cky': '',
+    'Cky,Cyo->Cko': '',
+    'Ckub,Cun->Cknb': '',
+    'Cknc,Ccb->Cknb': '',
+    'Cknb,Cynb->Cky': '',
+    'Cky,Cynb->Cknb': '',
+    'Ckub,Cuz->Ckzb': '',
+    'Cknc,Ccz->Cknz': '',
+    'Cank,Cpa,Cqn->Cpqk': '',
+    'Cany,Cpa,Cqn->Cpqy': '',
+    'Cauy,Cpa,Cqu->Cpqy': '',
+    'Ccny,Cpc,Cqn->Cpqy': '',
+    'Cpqk,Cky->Cpqy': '',
+    'Cpqk,Ckz->Cpqz': '',
+    'Cpql,Cpqm->Clm': '',
+    'Cpql,Cpqy->Cly': '',
+    'Cpql,Clk->Cpqk': '',
+    'Cpql,Cpqk->Clk': '',
+    'Cko,Cky->Coy': '',
+    'Cko,Ckz->Coz': '',
+    'Clo,Cmo->Clm': '',
+    'Clo,Cyo->Cly': '',
+    'Clo,Clk->Cko': '',
+    'Clo,Cko->Clk': '',
+    'Cij,Cjk->Cik': '',
     # the uniform alignment step (2026-11): the d-twins of the map sites
     'dCkn,dCun->dCku': '',
     'dCun,dCku->dCnk': '',

@@ -171,7 +171,7 @@ class TestEveryQueryRunsUnderThePlan(Case):
         yield 'mc_sgd', lambda: optimizers.mc_sgd(t3m.MANIFOLD, batch, x, rng, 10, max_iter=2, check_every=1, plan=plan)
         yield 'adam', lambda: optimizers.adam(t3m.COREWISE, batch, x, rng, 10, max_iter=50, plan=plan)
         yield 'local_model', model
-        yield 'augmented_start', lambda: fitting.augmented_start(t3m.MANIFOLD, batch, old, *RANKS, max_passes=2, plan=plan)
+        yield 'augmented_start', lambda: fitting.augmented_start(t3m.MANIFOLD, batch, old, *RANKS, oversampled_passes=1, max_passes=2, plan=plan)
         yield 'point_objective', lambda: bfit.point_objective(
             fitting.backend_geometry(t3m.MANIFOLD, x), batch.data, x.data[:2], plan=plan)
 

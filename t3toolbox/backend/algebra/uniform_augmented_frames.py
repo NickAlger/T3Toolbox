@@ -38,10 +38,7 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
-                                             ALIGN_TOL, ALIGN_ALTERNATE, _seed_rows, _unfold, _fold, _root,
-                                             _new_coordinates, _edge_content, _left_message_step,
-                                             _right_message_step, _jitted, _STORE_LETTERS, _COLOURS, _update_stores,
-                                             _NO_STACK_NOTES)
+                                             ALIGN_TOL, ALIGN_ALTERNATE, _jitted)
 
 __all__ = [
     'ufv_empty_frame',
@@ -56,6 +53,177 @@ __all__ = [
 # to one width (docs/type_patterns.md, section 5). The old frame's families are old_nD and so on, an alignment step's
 # output's new_nD and so on. In a block layout the padded widths are nT = Na + Ka for nD and nU, and rT = Rb + Kb for
 # rL and rR. A step's output has the same widths; its slots are written nT1 = Na + Ka1 and rT1 = Rb + Kb1.
+
+
+_NO_STACK_NOTES = {'old_frame': 'The alignment loop takes no stack: it stops on a tolerance, so each element needs its own '
+                                'number of passes. Align the elements one at a time.'}   # the loops' refusal of a stack
+
+
+_STORE_LETTERS = ('D', 'U', 'L', 'R')                       # a frame's stores in physical order (T3Frame.data)
+_COLOURS = (('D', 'L'), ('U', 'R'))                         # the two-colour passes (alternate=True), in pass order
+_SEED_TAGS = {'down': 0, 'up': 1, 'left': 2, 'right': 3}    # the store-kind part of a seed stream's key
+
+
+def _update_stores(
+        update: Collection[str],  # single store letters, any order, e.g. ('D', 'L'): D down, U up, L left, R right
+) -> Tuple[str, ...]:  # the same letters in _STORE_LETTERS order: one jit static per set
+    """``update`` validated and canonicalized; ``ValueError`` otherwise, naming the letters."""
+    if (isinstance(update, str) or not update or len(set(update)) != len(update)
+            or not set(update) <= set(_STORE_LETTERS)):
+        raise ValueError("update must be a non-empty tuple of the store letters 'D', 'U', 'L', 'R' without repeats "
+                         "(D down, U up, L left, R right), e.g. ('D', 'L'); got %r" % (update,))
+    return tuple(c for c in _STORE_LETTERS if c in update)
+
+
+def _seed_rows(
+        store:  str,  # 'down' | 'up' | 'left' | 'right'
+        key:    int,  # the core's mode; for a Tucker factor, its sharing group's first mode
+        seed:   int,
+        w:      int,  # the old width: the slots already filled
+        k:      int,  # the number of new slots
+        p:      int,  # the seed length: the mode size (down) or the real rows of the core's matricization or unfolding
+) -> Annotated[NDArray, Spec(tags='HOST float', shape='(k, p)')]:  # float64; rows w .. w+k-1 of the keyed stream (slot s
+                                                                    #   seeded by row s)
+    """The hint-free convention's seeds: slot-indexed rows of the keyed stream ``RandomState([seed, store tag, key])``."""
+    return np.random.RandomState([seed, _SEED_TAGS[store], key]).standard_normal((w + k, p))[w:]
+
+
+def _unfold(
+        X:     Annotated[NDArray, Spec(shape='C+(a, n, b)')],
+        axis:  int,  # -3 | -2 | -1: the slot that becomes the columns
+) -> Annotated[NDArray, Spec(shape='C+(rows, cols)')]:  # the other two slots, row-major, as the rows
+    """A core reshaped with one slot as the columns: an unfolding for an end slot, a matricization for the middle
+    slot (core axes only)."""
+    xnp, _, _ = get_backend(False, tree_contains_jax(X))
+    Y = xnp.moveaxis(X, axis, -1)
+    return Y.reshape(Y.shape[:-3] + (Y.shape[-3] * Y.shape[-2], Y.shape[-1]))
+
+
+def _fold(
+        F:            Annotated[NDArray, Spec(shape='C+(rows, cols)')],  # a matricization or unfolding
+        core_widths:  Annotated[Sequence[int], Spec(len='3')],           # a core's widths: the two off `axis` multiply to
+                                                                         #   rows, the one at `axis` is not read
+        axis:         int,                                               # -3 | -2 | -1: the slot the columns become
+) -> Annotated[NDArray, Spec(shape='C+(a, n, b)')]:  # core_widths with cols at `axis`
+    """The inverse of :py:func:`_unfold`."""
+    xnp, _, _ = get_backend(False, tree_contains_jax(F))
+    rows = tuple(int(n) for j, n in enumerate(core_widths) if j != 3 + axis)
+    return xnp.moveaxis(F.reshape(F.shape[:-2] + rows + (F.shape[-1],)), -1, axis)
+
+
+def _root(
+        M: Annotated[NDArray, Spec(shape='C+(p, q)')],
+) -> Annotated[NDArray, Spec(name='Xi', shape='C+(q, z)')]:  # Xi Xi^T = M^T M, z = min(p, q)
+    """A square root of a Gram matrix, from the thin SVD (any factor will do; only Xi Xi^T is used)."""
+    xnp, _, _ = get_backend(False, tree_contains_jax(M))
+    _, ss, Vh = xnp.linalg.svd(M, full_matrices=False)
+    return Vh.swapaxes(-2, -1) * ss[..., None, :]
+
+
+def _new_coordinates(
+        X:     Annotated[NDArray, Spec(shape='C+(a, n, b)')],  # a core in its old slot coordinates
+        o:     Annotated[NDArray, Spec(shape='C+(k1, k)')],    # P+^T P of the frame indexing slot `axis`
+        axis:  int,                                            # -3 | -2 | -1
+) -> Annotated[NDArray, Spec(shape='C+(p, q, s)')]:  # X with slot `axis` in the new coordinates, of width X's - k + k1
+    """Slot ``axis`` re-expressed in the new coordinates: its old block kept, its completion mapped by ``o``."""
+    xnp, _, _ = get_backend(False, tree_contains_jax((X, o)))
+    r = X.shape[axis] - o.shape[-1]
+    if axis == -3:
+        head, tail = X[..., :r, :, :], contractions.contract('Cxa,Canb->Cxnb', o, X[..., r:, :, :])
+    elif axis == -2:
+        head, tail = X[..., :r, :], contractions.contract('Cxn,Canb->Caxb', o, X[..., r:, :])
+    else:
+        head, tail = X[..., :r], contractions.contract('Cxb,Canb->Canx', o, X[..., r:])
+    return xnp.concatenate([head, tail], axis=axis)
+
+
+def _edge_content(
+        g_old:   Annotated[NDArray, Spec(shape='C+(m, k)')],                                # the old completion in the
+                                                                                             #   new coordinates
+        g_news:  Annotated[Sequence[NDArray], Spec(len='members', elm_shape='C+(m, kf[i])')],  # near terms on the far
+                                                                                             #   completion
+        PhiPs:   Annotated[Sequence[NDArray], Spec(len='members', elm_shape='C+(k, kf[i])')],  # the far messages,
+                                                                                             #   completion part
+        Xis:     Annotated[Sequence[NDArray], Spec(len='members', elm_shape='C+(k, z[i])')],   # the far messages' Gram
+                                                                                             #   roots
+) -> Annotated[NDArray, Spec(name='Y', shape='C+(m, q)')]:  # the members side by side, q the sum of kf[i] + z[i]
+    """An edge's normal content ``Y = [g_old Phi_P + g_new | g_old Xi]``, one block pair per sharing-group member."""
+    xnp, _, _ = get_backend(False, tree_contains_jax((g_old, g_news, PhiPs, Xis)))
+    parts = []
+    for g_new, PhiP, Xi in zip(g_news, PhiPs, Xis):
+        parts.append(contractions.contract('Cik,Ckb->Cib', g_old, PhiP) + g_new)
+        parts.append(contractions.contract('Cik,Ckb->Cib', g_old, Xi))
+    return xnp.concatenate(parts, axis=-1)
+
+
+def _left_message_step(
+        carry:  Tuple[NDArray, NDArray],                                      # (PhiL, XiL) of the edge c_j -> c_(j+1);
+                                                                              #   shapes in the docstring
+        x:      Tuple[NDArray, NDArray, NDArray, NDArray, NDArray, NDArray],  # (H_P, bU, bL, R, PhiU, XiU) at core j;
+                                                                              #   shapes in the docstring
+) -> Tuple[
+    Tuple[NDArray, NDArray],  # (PhiL, XiL) of the edge c_(j-1) -> c_j
+    Tuple[NDArray, NDArray],  # the same, collected
+]:
+    """One core of the leftward message sweep (scan body; run on reversed inputs). At core j:
+
+        carry  PhiL  C+(kL[j+1], rR[j+1])        the message of the edge c_j -> c_(j+1)
+               XiL   C+(kL[j+1], zL[j+1])        (zeros past the right end, j = d-1, where zL[d] = 0)
+        x      H_P   C+(kL[j], nD[j], rR[j+1])   the TT coordinate's completion rows
+               bU    C+(kL[j], kU[j], rR[j+1])   the up core's completion block
+               bL    C+(kL[j], nD[j], kL[j+1])   the left core's completion block
+               R     C+(rR[j], nD[j], rR[j+1])   the right core
+               PhiU  C+(kU[j], nD[j])
+               XiU   C+(kU[j], zU[j])
+        out    PhiL  C+(kL[j], rR[j])            the message of the edge c_(j-1) -> c_j
+               XiL   C+(kL[j], zL[j])
+    """
+    xnp, _, _ = get_backend(False, tree_contains_jax((carry, x)))
+    PhiL, XiL = carry
+    H_P, bU, bL, R, PhiU, XiU = x
+    Vb = (H_P + contractions.contract('Cxkb,Ckn->Cxnb', bU, PhiU)
+          + contractions.contract('Cxnk,Ckb->Cxnb', bL, PhiL))
+    rows = [_unfold(contractions.contract('Cxkb,Ckz->Cxzb', bU, XiU), -3),
+            _unfold(contractions.contract('Cxnk,Ckz->Cxnz', bL, XiL), -3)]
+    PhiL_next = contractions.contract('Cxnb,Canb->Cxa', Vb, R)
+    W = _unfold(Vb - contractions.contract('Cxa,Canb->Cxnb', PhiL_next, R), -3)
+    out = (PhiL_next, _root(xnp.concatenate([W] + rows, axis=-2)))
+    return out, out
+
+
+def _right_message_step(
+        carry:  Tuple[NDArray, NDArray],                                      # (PhiR, XiR) of the edge c_j -> c_(j-1);
+                                                                              #   shapes in the docstring
+        x:      Tuple[NDArray, NDArray, NDArray, NDArray, NDArray, NDArray],  # (H_P, bU, bR, L, PhiU, XiU) at core j;
+                                                                              #   shapes in the docstring
+) -> Tuple[
+    Tuple[NDArray, NDArray],  # (PhiR, XiR) of the edge c_(j+1) -> c_j
+    Tuple[NDArray, NDArray],  # the same, collected
+]:
+    """One core of the rightward message sweep (scan body). At core j:
+
+        carry  PhiR  C+(kR[j], rL[j])            the message of the edge c_j -> c_(j-1)
+               XiR   C+(kR[j], zR[j])            (zeros past the left end, j = 0, where zR[0] = 0)
+        x      H_P   C+(rL[j], nD[j], kR[j+1])   the TT coordinate's completion columns
+               bU    C+(rL[j], kU[j], kR[j+1])   the up core's completion block
+               bR    C+(kR[j], nD[j], kR[j+1])   the right core's completion block
+               L     C+(rL[j], nD[j], rL[j+1])   the left core
+               PhiU  C+(kU[j], nD[j])
+               XiU   C+(kU[j], zU[j])
+        out    PhiR  C+(kR[j+1], rL[j+1])        the message of the edge c_(j+1) -> c_j
+               XiR   C+(kR[j+1], zR[j+1])
+    """
+    xnp, _, _ = get_backend(False, tree_contains_jax((carry, x)))
+    PhiR, XiR = carry
+    H_P, bU, bR, L, PhiU, XiU = x
+    Vb = (H_P + contractions.contract('Cakx,Ckn->Canx', bU, PhiU)
+          + contractions.contract('Cknx,Cka->Canx', bR, PhiR))
+    rows = [_unfold(contractions.contract('Cakx,Ckz->Cazx', bU, XiU), -1),
+            _unfold(contractions.contract('Cknx,Ckz->Cznx', bR, XiR), -1)]
+    PhiR_next = contractions.contract('Canx,Canb->Cxb', Vb, L)
+    W = _unfold(Vb - contractions.contract('Cxb,Canb->Canx', PhiR_next, L), -1)
+    out = (PhiR_next, _root(xnp.concatenate([W] + rows, axis=-2)))
+    return out, out
 
 
 def _rank_array(

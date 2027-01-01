@@ -2253,7 +2253,9 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             ] = None,  # output: one per bond, or HOST int (d+1,)+C; None = the frame's own
 
             sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
-            update:   Collection[str] = ('D', 'U', 'L', 'R'),               # as T3Tangent.align_augmented
+            update:   Collection[str] = ('D', 'U', 'L', 'R'),               # store letters, any order: 'D' down,
+                                                                            #   'U' up, 'L' left, 'R' right; the rest
+                                                                            #   transported
     ) -> Tuple[
         Annotated[
             'UT3Frame',
@@ -2270,8 +2272,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         ],  # the aligned frame, block layout, new blocks real-first, at the output ranks and the same padded widths
         Annotated[NDArray, Spec(name='movement', shape='C')],
     ]:
-        """One alignment step of this tangent's block-layout augmented frame: the uniform twin of
-        :py:meth:`T3Tangent.align_augmented <t3toolbox.tangent_vectors.T3Tangent.align_augmented>`. The old blocks
+        """One alignment step of this tangent's block-layout augmented frame: every new slot replaced by this tangent's leading new
+        directions, the old blocks held fixed (:doc:`/aligned_augmented_frame`). The old blocks
         are the leading ``split = (Na, Rb)`` slots (:py:meth:`UT3BasePoint.augmented` returns it); the new blocks come out
         real-first at the widths they had, and lower output ranks change their masks only. It works on block-layout
         frames only; a compacted frame (the loop twin's output) has no split. See :doc:`/aligned_augmented_frame`.
@@ -2637,10 +2639,9 @@ def ufv_aligned_augmented_frame(
     :py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame`: an augmented frame of the old
     point whose new directions are aligned with a hint, returned at a level's padded widths.
 
-    **Purpose, method, fixed point, properties** are those of the ragged twin, whose docstring explains them; the user
-    guide is :doc:`/aligned_augmented_frame`. In short, it biases the new directions of every rank store toward the hint's tangent
+    **Purpose, method, fixed point, properties** are explained in the user guide, :doc:`/aligned_augmented_frame`. In short, it biases the new directions of every rank store toward the hint's tangent
     projection. It does so by a fixed-point iteration (oversampled passes, a truncating pass, then two-colour
-    ``(('D', 'L'), ('U', 'R'))`` pairs).
+    ``(('D', 'L'), ('U', 'R'))`` pairs). Its schedule differs from that of the ragged twin.
 
     At a fixed point, every store's completion spans the leading new directions of its own content, given the other
     stores' completions, so one more pass moves nothing. The completions are then a stationary point of the captured

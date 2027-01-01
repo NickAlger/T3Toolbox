@@ -183,7 +183,7 @@ def tangent_align_augmented(
         tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # output: per bond, or (d+1,)+C; None: the present ones
 
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
-        update:   Collection[str] = ('D', 'U', 'L', 'R'),               # as T3Tangent.align_augmented
+        update:   Collection[str] = ('D', 'U', 'L', 'R'),               # the cores aligned, 'D' down, 'U' up, 'L' left, 'R' right; the others stay near
 ) -> Tuple[
     Annotated[
         UT3FrameSupercores,
@@ -215,8 +215,8 @@ def tangent_align_augmented(
     Neither the frame nor its old blocks need have the ranks of the frame of a T3. Limitation: the boundary legs have size 1. Under it the two end cores, ``left[d-1]`` and
     ``right[0]``, come out as those of the old blocks, as unit vectors, and what they had in the new slots is not kept: they enter no tangent, so ``v`` has no better direction for them.
 
-    Lower output ranks change the masks only. What a step does is explained at
-    :py:meth:`T3Tangent.align_augmented <t3toolbox.tangent_vectors.T3Tangent.align_augmented>`. The masks must not be traced.
+    Lower output ranks change the masks only. What a step does is explained in
+    :doc:`/aligned_augmented_frame`. The masks must not be traced.
 
     ``sharing`` gives a label for each mode, the same one for modes whose Tucker factors are tied (:doc:`/sharing`). The down cores of ``v.frame`` must then be equal within
     each group, which is checked in safe mode.
@@ -319,8 +319,8 @@ def aligned_augmented_frame(
 
     It starts from the random completion of :py:func:`augmented_base_point` and takes steps like :py:func:`tangent_align_augmented`, each with the projection of the hint onto the
     tangent space at its own frame, until a pass moves less than ``tol`` or ``max_passes`` are done. ``max_passes=0`` gives the random completion. The method, the
-    options and what can be said of the result are explained at :py:func:`t3toolbox.tangent_vectors.fv_aligned_augmented_frame`, the ragged function, and in the guide,
-    :doc:`/aligned_augmented_frame`.
+    options and what can be said of the result are explained in the guide, :doc:`/aligned_augmented_frame`. The ragged function,
+    :py:func:`t3toolbox.tangent_vectors.fv_aligned_augmented_frame`, has another schedule.
 
     ``old_frame`` may have any ranks, with the left and the right ones different, or the up and the down ones. The result has the ranks of the frame of a T3 of the target
     ranks ``n, r``, and each of them must be at least the old one there, after those above :py:func:`frame_orthonormal_ranks` are lowered; ``ValueError`` otherwise. So ``n[i]`` is at

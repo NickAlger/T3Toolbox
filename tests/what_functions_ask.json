@@ -1,20 +1,16 @@
 {
  "properties": {
-  "backend.algebra.augmented_frames:fv_aligned_augmented_frame": {
-   "old_frame": [
-    "orthonormal frame",
-    "tied if sharing"
-   ]
-  },
-  "backend.algebra.augmented_frames:fv_augmented_frame": {
-   "old_frame": [
-    "tied if sharing"
-   ]
-  },
-  "backend.algebra.augmented_frames:tv_align_augmented_frame": {
+  "backend.algebra.augmented_frames:_align_step": {
    "frame": [
-    "orthonormal frame",
-    "tied if sharing"
+    "orthonormal frame"
+   ],
+   "old_frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.augmented_frames:fv_augment_frame": {
+   "old_frame": [
+    "orthonormal frame"
    ]
   },
   "backend.algebra.fv_conversions:t3_orthogonal_representations": {
@@ -391,11 +387,6 @@
     "orthonormal frame"
    ]
   },
-  "tangent_vectors:T3Tangent.align_augmented": {
-   "self": [
-    "tied if sharing"
-   ]
-  },
   "tangent_vectors:T3Tangent.allclose": {
    "self": [
     "orthonormal frame"
@@ -648,21 +639,6 @@
   }
  },
  "limitations": {
-  "backend.algebra.augmented_frames:fv_aligned_augmented_frame": {
-   "old_frame": [
-    "squashed"
-   ]
-  },
-  "backend.algebra.augmented_frames:fv_augmented_frame": {
-   "old_frame": [
-    "squashed"
-   ]
-  },
-  "backend.algebra.augmented_frames:tv_align_augmented_frame": {
-   "frame": [
-    "squashed"
-   ]
-  },
   "backend.algebra.fv_operations:fv_lift_factors": {
    "frame": [
     "orthonormal frame"
@@ -913,12 +889,6 @@
   "tangent_vectors:T3BasePoint.augmented": {
    "x_old": [
     "squashed"
-   ]
-  },
-  "tangent_vectors:T3Tangent.align_augmented": {
-   "self": [
-    "squashed",
-    "K=()"
    ]
   },
   "tucker_tensor_train:TuckerTensorTrain.continuation_ranks": {

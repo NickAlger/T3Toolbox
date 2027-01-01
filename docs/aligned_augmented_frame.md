@@ -14,7 +14,7 @@ Two tools come out of it:
 
 The frame functions behind them are public: `T3BasePoint.augmented` / `UT3BasePoint.augmented` (the hint-free start),
 `fv_aligned_augmented_frame` / `ufv_aligned_augmented_frame` (the alignment with any hint, a frame in and a frame out),
-`T3Tangent.align_augmented` / `UT3Tangent.align_augmented` (one pass), and `T3BasePoint.at_augmented_frame` /
+`UT3Tangent.align_augmented` (one pass, on the uniform layer), and `T3BasePoint.at_augmented_frame` /
 `UT3BasePoint.at_augmented_frame` (a point at an augmented frame of its own, its centers zero-padded).
 
 ## The augmented frame
@@ -24,10 +24,10 @@ edges that its cores occupy and each one rank axis per mode or bond (see
 [Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)). At a rank
 increase every store gains slots. An **augmented frame** keeps `x_old`'s own orthonormal frame in the leading slots of every
 store and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`.
-The end cores `left[d-1]` and `right[0]` gain no slot on their outer legs, except from the zero tensor, whose frame
-has none there. An alignment pass has no information about them, since they enter no tangent. So, under the limitation
-that the boundary legs have size 1, they come out as the old frame's, as unit vectors, and what an end core of a given
-augmented frame has in its new slots is not kept.
+The end cores `left[d-1]` and `right[0]` gain no slot on their outer legs if the boundary legs have size 1, except from the zero tensor, whose frame
+has none there. These functions of the frontend have that as a limitation. The ragged functions of the backend do not: a frame can be a piece of a longer chain, and they
+return the matrices that connect the new frame to the rest of it
+([`fv_aligned_augmented_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame), "The environment").
 
 **The hint-free start** (`T3BasePoint.augmented`, `augmented_start(..., max_passes=0)`) fills the new slots by a
 data-independent convention. In every store, new slot `s` is seeded by row `s` of a keyed Gaussian stream, and the
@@ -45,16 +45,14 @@ least its ranks store by store: each rank of the frame of a T3 of the target ran
 limitation that its boundary legs have size 1. Target ranks that no manifold has are lowered to
 the nearest, with a warning, but not below the old point's. For `augmented_start` the hint is the misfit gradient.
 
-**The old frame need not be orthonormal.** The loop and the single pass first make it so
-(`T3Frame.orthonormalized`, `T3Tangent.orthonormalized`; in `t3toolbox.uniform`, `frame_orthonormalized` and
-`tangent_orthonormalized`). The frame they return is orthonormal, and **the space of the old frame is contained in its
+**The old frame need not be orthonormal.** The loop first makes it so
+(`T3Frame.orthonormalized`; in `t3toolbox.uniform`, `frame_orthonormalized`, and `tangent_orthonormalized` for the single pass). The frame they return is orthonormal, and **the space of the old frame is contained in its
 space**: every tangent at the old frame is a tangent at the new one ([the space of a frame](tangent_space_dimension.md)).
 If the old frame is orthonormal it stands in the leading slots as it is, up to rounding. Under `sharing`, its down cores
 must be equal within each group (checked in safe mode). `ufv_aligned_augmented_frame` and `UT3Tangent.align_augmented`,
-and the functions of the backend, do none of this: they need an orthonormal and tied old frame, and do not check it.
+and the uniform functions of the backend, do none of this: they need an orthonormal and tied old frame, and do not check it.
 
-The loop takes no stack. It stops on a tolerance, so each element of a stack would need its own number of passes:
-align the elements one at a time.
+The loop takes no stack: align the elements one at a time. The ragged loop of the backend takes one, and goes on until every element has settled.
 
 **The method is a fixed-point iteration on projections.** Each pass projects the hint onto the current frame's tangent
 space and, at every store, replaces the new slots by the leading new directions of that projection's content there,
@@ -65,7 +63,7 @@ own content, given the other stores' completions, so one more pass moves nothing
 point of the captured hint energy `‖Π_{T(F)} hint‖²` (proved for matrices, measured on T3s) but generally not a maximum
 of it: rotating one store's completion alone never lowers that energy and generically raises it at second order. In
 measurements on small trees, they are a strict local maximum of the cone merit, one of many. Updating any single store
-alone moves nothing either (the `fv_aligned_augmented_frame` docstring shows both). The cone merit is the share of the
+alone moves nothing either. The cone merit is the share of the
 hint's normal part that the new directions represent on one side of every edge; its best value does not depend on which
 side.
 
@@ -77,23 +75,38 @@ remaining directions there are an arbitrary valid completion.
 
 ### The schedule
 
-1. **Oversampled passes** (`oversampling`, default 5; `oversampled_passes`, default 2): passes at the target ranks
-   plus `oversampling`. They are skipped when those wider ranks give the target's stores.
+A pass updates the down and left stores, `('D', 'L')`, or the up and right ones, `('U', 'R')`, and the other colour is transported: it stays as near to what it was as the new
+vectors let it. The two take turns, because a simultaneous update of all stores can cycle with period 2. One pass, the cut, updates all. `tol` (default 0.05) bounds the
+movement below which a pass counts as settled. A NaN movement never does.
+
+**On the ragged layer** (`tangent_vectors.fv_aligned_augmented_frame`):
+
+1. **Oversampled passes**, by turns, at the target ranks plus `oversampling` (default 5), or as many as the mode sizes allow. They end after `oversampled_passes` (default 8), or when two in
+   a row have settled.
+2. **The cut**: one pass of all stores to the target ranks.
+3. **Passes at the target ranks**, by turns, until two in a row have settled, or there are `max_passes` in all (default 9, so none).
+
+On small random problems, aligning at the larger ranks throughout and cutting last captured more of the hint than cutting early, and passes after the cut captured less again. A `max_passes`
+that leaves no pass for the cut raises `ValueError`.
+
+**On the uniform layer** (`ufv_aligned_augmented_frame`, and `aligned_augmented_frame` of `t3toolbox.uniform`):
+
+1. **Oversampled passes** of all stores (`oversampling`, default 5; `oversampled_passes`, default 2). They are skipped when those wider ranks give the target's stores.
 2. **One truncating pass** to the target ranks.
-3. **Two-colour pairs** (`alternate=True`, the default): a `('D', 'L')` pass (down and left stores), then a
-   `('U', 'R')` pass (up and right), the other colour transported. A simultaneous update can cycle with period 2;
-   the pairs do not. `alternate=False` runs simultaneous passes.
-4. **The stop:** after a pair whose two movements are both below `tol` (default 0.05); the truncating pass does not
-   stop the loop then. With `alternate=False` the loop stops after any pass below `tol`, from the truncating one on. A
-   NaN movement never stops it. `max_passes` (default 10) caps all passes, the truncating one
+3. **Two-colour pairs** (`alternate=True`, the default): a `('D', 'L')` pass, then a `('U', 'R')` pass. `alternate=False` runs simultaneous passes.
+4. **The stop:** after a pair whose two movements are both below `tol`; the truncating pass does not
+   stop the loop then. With `alternate=False` the loop stops after any pass below `tol`, from the truncating one on.
+   `max_passes` (default 10) caps all passes, the truncating one
    included. An odd remainder runs one final `('D', 'L')` pass. With the defaults: 2 oversampled, 1 truncating, 3
    pairs and a final `('D', 'L')`.
+
+`fitting.augmented_start` has the options and defaults of the uniform layer (2 oversampled passes, 10 in all) on both. On the ragged layer they run the ragged schedule, where `alternate=False`
+raises `ValueError`.
 
 The **movement** of a pass is how far the new directions turned: the largest, over the stores, of
 `‖g_old − P⁺P⁺ᵀ g_old‖_F`. It is 0 at a fixed point.
 
-**Zero passes** (`max_passes=0`) return the hint-free start: no projection is computed, and the other schedule
-options are not read, except the seed, which the hint-free start uses.
+**Zero passes** (`max_passes=0`) return the hint-free start: no projection is computed, and of the options only the seed is used.
 
 When the target ranks add nothing to `x_old`'s structure, the frame is `x_old`'s and no pass runs.
 
@@ -214,8 +227,8 @@ Its movements are one per pass run, as on the ragged layer.
 
 Nothing jits unless asked. `use_jit=True` on the loops, or on `augmented_start`, selects it:
 
-- **ragged**: the host loop calls a memoized jitted step. A level compiles two to four step programs (the oversampled
-  `('D', 'U', 'L', 'R')`, the truncating `('D', 'U', 'L', 'R')`, `('D', 'L')` and `('U', 'R')`), about 2 s each at
+- **ragged**: the host loop calls a memoized jitted step. A level compiles at most five step programs (the two
+  colours at the larger ranks, the cut, and the two colours at the target ranks), a few seconds each at
   d = 4, and nothing recompiles across passes. The projection runs eagerly;
 - **uniform**: the WHOLE loop -- every pass with its projection -- is one program, compiled once
   per structure: about 9 s at d = 6 and at d = 24 (first call), then 0.02–0.08 s. `tol` and the hint's arrays are

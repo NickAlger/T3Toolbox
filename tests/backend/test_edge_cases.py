@@ -115,9 +115,9 @@ class TestIntegers(unittest.TestCase):
                 ('pinned_completion', 3, lambda k: linalg.pinned_completion(P, A, k)),
                 ('pinned_leading_columns', 3, lambda k: linalg.pinned_leading_columns(P, A, k)),
                 ('pack_vectors', 8, lambda k: packing.pack_vectors([np.ones(4), np.ones(5)], N=k)),
-                ('max_passes', 2, lambda k: movements(max_passes=k)),
+                ('max_passes', 2, lambda k: movements(oversampled_passes=1, max_passes=k)),
                 ('oversampled_passes', 1, lambda k: movements(oversampled_passes=k, max_passes=3)),
-                ('oversampling', 1, lambda k: movements(oversampling=k, max_passes=3))]:
+                ('oversampling', 1, lambda k: movements(oversampling=k, oversampled_passes=2, max_passes=3))]:
             with self.subTest(name):
                 self.assertLess(cw.corewise_err(f(np.array(k)), f(k)), 1e-10)
 
@@ -907,12 +907,7 @@ class TestSVDs(unittest.TestCase):
         x = T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
         ww = [np.random.randn(20, N) for N in x.shape]
         batch = t3t.ApplyBatch((), ww, x.apply(ww))
-        frame = t3t.T3BasePoint.augmented(x, (3, 3, 3), (1, 3, 3, 1)).frame
-        old = (2, 2, 2), (1, 2, 2, 1)
-        M.randn(frame).align_augmented(*old)
-        cases = [('gradient_descent: x0', lambda: t3o.gradient_descent(M, batch, x)), ('newton_cg: x0', lambda: t3o.newton_cg(M, batch, x)),
-                 ('T3Tangent.align_augmented: self.coordinates', lambda: M.randn(frame, (3,)).align_augmented(*old)),
-                 ('T3Tangent.align_augmented: self.coordinates', lambda: M.randn(frame, (1,)).align_augmented(*old))]
+        cases = [('gradient_descent: x0', lambda: t3o.gradient_descent(M, batch, x)), ('newton_cg: x0', lambda: t3o.newton_cg(M, batch, x))]
         cases += [('TuckerTensorTrain.%s: self' % name, lambda name=name: getattr(x, name)(1, rtol=0.1))
                   for name in ('down_svd_tucker_core', 'left_svd_tt_core', 'right_svd_tt_core', 'up_svd_tt_core')]
         for who, call in cases:

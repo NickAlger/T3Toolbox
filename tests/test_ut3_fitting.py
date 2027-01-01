@@ -315,10 +315,9 @@ class TestAugmentedStart(unittest.TestCase):
                 for use_jit in ((False, True) if common.jax_available else (False,)):
                     with self.subTest(which=which, options=options, use_jit=use_jit):
                         target = (3, 3, 4), (1, 3, 4, 1)
-                        start, moves, _ = fitting.augmented_start(ragged, batch, x_old, *target, **options)
-                        own, own_moves, _ = fitting.augmented_start(geom, batch.pack(), (x, masks), *target, use_jit=use_jit, **options)
+                        start, _, _ = fitting.augmented_start(ragged, batch, x_old, *target, **options)
+                        own, _, _ = fitting.augmented_start(geom, batch.pack(), (x, masks), *target, use_jit=use_jit, **options)
                         p, frame_masks = own
-                        self.assertEqual(len(own_moves), len(moves))
                         self.assertEqual(tuple(frame_masks.down_mask.sum(axis=-1)), target[0])
                         point = ut3.base_point_to_ut3(*own)
                         np.testing.assert_allclose(ut3.to_dense(*point), x_old.to_dense(), atol=1e-5 if use_jit else 1e-10)

@@ -287,7 +287,7 @@ class TestFrameStructure(unittest.TestCase):
                 problem, x = setup.problem, setup.x0_cores
                 frame, centers = problem.geom.base_point(x)
                 problem.local_model(x, base_point=(frame, centers))
-                start, _, _ = problem.augmented_start(old, *TARGET, max_passes=2)
+                start, _, _ = problem.augmented_start(old, *TARGET, oversampled_passes=1, max_passes=2)
                 problem.local_model(x, base_point=start)
 
     def test_ragged_rejections(self):
@@ -360,7 +360,7 @@ class TestAugmentedStart(unittest.TestCase):
                 (got, _), movements, _ = setup.problem.augmented_start(old, *TARGET, max_passes=0, seed=3)
                 self.assertEqual(movements, ())
                 if layer == 'ragged':
-                    want = augmented_frames.fv_augmented_frame(fvc.t3_orthogonal_representations(old)[0], *TARGET, seed=3)
+                    want = augmented_frames.fv_augment_frame(fvc.t3_orthogonal_representations(old)[0], *ranks.compute_orthogonal_representation_ranks(SHAPE, *TARGET), seed=3)[0]
                 else:
                     widths = tuple(m.shape[-1] for m in setup.problem.geom.coordinate_masks)
                     want = frames_as_data.ufv_compact_frame(frames_as_data.ufv_augmented_frame(
@@ -425,10 +425,10 @@ class TestSeamNumerics(unittest.TestCase):
         groups = sharing_module.validate_sharing(sharing, shape)
         stores = ranks.compute_orthogonal_representation_ranks(shape, *TARGET)
         setup, old, x_old, x0 = fit_case(layer, shape=shape, sharing=sharing, M=60)
-        (F, _), movements, _ = setup.problem.augmented_start(old, *TARGET, oversampling=0, max_passes=1)
+        (F, _), movements, _ = setup.problem.augmented_start(old, *TARGET, oversampling=0, oversampled_passes=0, max_passes=1)
         if layer == 'ragged':
             old_frame = fvc.t3_orthogonal_representations(old)[0]
-            start = augmented_frames.fv_augmented_frame(old_frame, *TARGET, sharing=sharing)
+            start = augmented_frames.fv_augment_frame(old_frame, *stores, sharing=sharing)[0]
         else:
             old_frame = ragged_view(layer, orthogonal_representations(old)[0])
             start = ragged_view(layer, setup.problem.augmented_start(old, *TARGET, max_passes=0)[0][0])
@@ -487,7 +487,7 @@ class TestSeamNumerics(unittest.TestCase):
         shape, target = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
         ww = [np.random.RandomState(2).randn(7, n) for n in shape]
         batch = ProbeBatch((), ww, [np.zeros((7, n)) for n in shape])
-        want = augmented_frames.fv_augmented_frame(augmented_frames.fv_empty_frame(shape), *target)
+        want = augmented_frames.fv_augment_frame(augmented_frames.fv_empty_frame(shape), *ranks.compute_orthogonal_representation_ranks(shape, *target))[0]
         uwant = fvo.fv_zero_point_frame(want)      # on the uniform layer the start from zero is the canonical zero-point frame
         ubatch = uf.pack_batch(batch, 6)
         for name, ranks_ in {'rank 0': ((0, 0, 0), (1, 0, 0, 1)), 'partially zero': ((0, 2, 2), (1, 0, 2, 1))}.items():
@@ -542,7 +542,7 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
     hole, against the base point), and against an independent dense construction: the probe ``z`` read through the
     centers equals ``dense_probe`` of ``x0``."""
 
-    PASSES = {'no pass': dict(max_passes=0), 'one pass': dict(max_passes=1), 'defaults': {}}
+    PASSES = {'no pass': dict(max_passes=0), 'one pass': dict(oversampled_passes=0, max_passes=1), 'defaults': {}}
 
     def assert_consistent(self, layer, frame, centers):
         error, norm = (fvo.fv_centers_consistency_residual(frame, centers) if layer == 'ragged' else

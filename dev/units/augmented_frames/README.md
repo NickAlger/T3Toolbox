@@ -12,6 +12,16 @@ Three operations, as the maintainer stated them:
 
 Behind them: the object is the span of a frame; the frame and its ranks are a representation of it, and gauge. So lowering target ranks to minimal ones in the augmented frame is intended.
 
+## Where the work is (2026-12-31)
+
+**The ragged layer is done**: `t3toolbox/backend/algebra/augmented_frames.py`, its docstrings and its tests (`tests/backend/test_augmented_frame.py`) say what it does. Scripts that compared ways to organize the loop are outside the repository, in
+`/media/nick/Expansion/t3toolbox_work/augmented/` (`measure_*.py`).
+
+**The uniform layer is not begun.** Its functions have the old schedule, which `fitting.augmented_start` keeps for both layers. Its tests use the old ragged code as their reference, kept for that alone in
+`tests/backend/_ragged_augmented_frames_before.py` and `_ragged_augmented_frame_cases_before.py`; both go when the uniform functions are rewritten.
+
+The table below is of before this work.
+
 ## What is there, against that (read from signatures, docstrings and `docs/aligned_augmented_frame.md` on 2026-12-31; not run)
 
 | Operation | Functions | Differences |

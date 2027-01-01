@@ -524,7 +524,6 @@ class TestWhatASignatureAdmitsForAGroupOfAxes(unittest.TestCase):
                 ('t3toolbox.backend.optimization.optimizers:newton_cg', 'C', empty),
                 ('t3toolbox.backend.optimization.optimizers:_resolve_g0_reference', 'C', empty),   # stated of a frame whose type has no shapes
                 ('t3toolbox.tucker_tensor_train:TuckerTensorTrain.t3svd', 'C', both),              # C=() if rtol
-                ('t3toolbox.tangent_vectors:T3Tangent.align_augmented', 'K', empty),
                 ('t3toolbox.backend.algebra.t3_svd:dense_ttsvd', 'C', None)):
             with self.subTest(function, letter=letter):
                 self.assertEqual(reader.admitted_groups(comments[function]).get(letter), cases)

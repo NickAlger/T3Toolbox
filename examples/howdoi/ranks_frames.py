@@ -38,14 +38,6 @@ print(Fa.down_ranks, Fa.is_orthogonal())
 captured = lambda frame, h: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(frame, h)))  # norm of the projection
 print(captured(Fa, hint) > 1.5 * captured(F, hint))
 
-v = t3m.MANIFOLD.project_ambient(F, hint)
-F1, movement = v.align_augmented(*x.ranks)
-print(F1.down_ranks, float(movement) > 0.1)
-
-Fc, _ = fv_aligned_augmented_frame(old, n, r, hint, t3m.MANIFOLD.project_ambient, tol=1e-10, max_passes=300)
-_, movement = t3m.MANIFOLD.project_ambient(Fc, hint).align_augmented(*x.ranks)
-print(float(movement) < 1e-8)
-
 # --- Start from the zero tensor ---
 
 zero = t3t.TuckerTensorTrain.zeros((10, 11, 12), (0, 0, 0), (1, 0, 0, 1))

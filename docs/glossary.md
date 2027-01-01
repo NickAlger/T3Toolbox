@@ -248,14 +248,14 @@ different pages are collected at the end, in [Symbols](#symbols).
   projects the hint onto the frame's tangent space and gives every store the leading new directions of its content. It is orthonormal,
   and its space contains that of the old frame, orthonormal or not.
   [The alignment](aligned_augmented_frame.md#the-alignment)
-- **alignment pass** (`T3Tangent.align_augmented`, `tv_align_augmented_frame`; also: pass, alignment step). One update of the
+- **alignment pass** (also: pass, alignment step; uniform: `UT3Tangent.align_augmented`, `utv_align_augmented_frame`). One update of the
   stores named in `update`, a tuple of the store letters `D`, `U`, `L`, `R` in any order; the others are transported.
   (2026.4.0: the letters `U`, `O`, `L`, `R`, with `U` the Tucker store, or a string of them.) Returns the new frame and
   its movement. [The alignment](aligned_augmented_frame.md#the-alignment)
 - **ambient projection** (`project_ambient`). Project an ambient tensor (a T3 or a dense array) onto the tangent
   space at a frame; applied to an ambient gradient it gives the Riemannian gradient.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
-- **augmented frame** (`fv_augmented_frame`). A frame of `x0` (= `x_old` zero-padded) that has `x_old`'s orthonormal frame in
+- **augmented frame** (`fv_augment_frame`, `ufv_augmented_frame`). A frame of `x0` (= `x_old` zero-padded) that has `x_old`'s orthonormal frame in
   the old block of every store and an orthonormal completion in the new block.
   [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **base point** (`T3BasePoint`, `UT3BasePoint`; also: point). The T3 at which a tangent space is attached, held as its
@@ -419,8 +419,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **same-mask precondition**. Uniform tangents combine at the same frame, whose structural part compares the frames'
   masks; weight absorption requires the weights' masks to equal the frame's. A host-side check, since padding would
   hide a mismatch. [Tangent masks](uniform_masks_vs_ranks.md#tangent-masks-the-frames)
-- **schedule** (`oversampling`, `oversampled_passes`, `max_passes`, `tol`, `alternate`). Oversampled passes, one
-  truncating pass, then two-colour pairs until both movements of a pair are below `tol` (0.05) or `max_passes` (10) is
+- **schedule** (`oversampling`, `oversampled_passes`, `max_passes`, `tol`; uniform also `alternate`). Oversampled passes, one
+  truncating pass (the cut), then two-colour passes until two movements in a row are below `tol` (0.05) or `max_passes` is
   reached. [The schedule](aligned_augmented_frame.md#the-schedule)
 - **seed rows** (`seed`, `ZERO_FRAME_SEED`; also: keyed Gaussian stream, slot-indexed seeds). New
   slot `s` of a store is seeded by row `s` of a Gaussian stream keyed by seed, store and mode (or a group's first mode).
@@ -461,7 +461,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   `project_tied`). The projection onto the tied tangent subspace in the geometry's own metric: a tilted post-pass on
   the manifold, the per-group mean on corewise.
   [Optimizing over shared factors](sharing.md#optimizing-over-shared-factors)
-- **two-colour pass** (`('D', 'L')`, `('U', 'R')`; `alternate=True`). A pass updating the down and left stores, then
+- **two-colour pass** (`('D', 'L')`, `('U', 'R')`). A pass updating the down and left stores, then
   one updating the up and right stores, the other colour transported; avoids the period-2 cycle of simultaneous updates.
   [The schedule](aligned_augmented_frame.md#the-schedule)
 - **vector transport** (`MANIFOLD.transport`). Move a tangent to the tangent space at another frame by projection.

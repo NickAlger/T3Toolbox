@@ -111,8 +111,6 @@ class TestTheReturns(unittest.TestCase):
         self.check(bvf.T3BasePoint.augmented, bvf.T3BasePoint.augmented(tied, (4, 4, 4), (1, 4, 4, 1), sharing=sharing), sharing=sharing, x_old=tied)
         self.check(ubv.UT3BasePoint.augmented, ubv.UT3BasePoint.augmented(UT3.from_t3(tied), (4, 4, 4), (1, 4, 4, 1), sharing=sharing)[0],
                    'return[0]', sharing=sharing)
-        frame, _ = t3t.MANIFOLD.project_ambient(p.frame, hint).align_augmented((2, 2, 1), (1, 2, 1, 1))
-        self.check(bvf.T3Tangent.align_augmented, frame, 'return[0]')
         frame, _ = t3t.MANIFOLD.project_ambient(q.frame, UT3.from_t3(hint)).align_augmented(split)
         self.check(ubv.UT3Tangent.align_augmented, frame, 'return[0]')
 

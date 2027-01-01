@@ -7,6 +7,23 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **The ragged augmented frames are rewritten**, with an alignment that runs at larger ranks until its last pass. The uniform ones are as they were.
+
+  | Before | Now |
+  |---|---|
+  | `fv_augmented_frame(old_frame, n, r)` | `fv_augment_frame(old_frame, down_ranks, up_ranks, left_ranks, right_ranks)` -> `frame, (X_L, X_R), (Y_L, Y_R)`; the ranks are `compute_orthogonal_representation_ranks(N, n, r)` |
+  | `fv_aligned_augmented_frame(old_frame, n, r, hint, project)` of the backend | the same with these four ranks -> `frame, (X_L, X_R), (Y_L, Y_R), movements` |
+  | `fv_empty_frame(shape, stack_shape, use_jax)` | `fv_empty_frame(shape, left_leg_size, right_leg_size, stack_shape, use_jax)` |
+  | `T3Tangent.align_augmented`, `tv_align_augmented_frame` | removed: one step alone, with no replacement |
+  | `alternate=False` on the ragged layer | removed (`augmented_start` raises `ValueError`): an update of every core at once can fall into a cycle |
+
+  - **The schedule.** By default 8 passes at the target ranks plus 5, then one that cuts to the target ranks (`oversampled_passes=8`, `max_passes=9`); it was 2, the cut, and up to 7 more. The passes before the
+    cut alternate between the two halves of the cores as well. On small random problems the new one held between 0 and 5 % more of the hint. `augmented_start` keeps its defaults (2 and 10), on both layers.
+  - A `max_passes` that leaves no pass for the cut raises `ValueError`, also in `augmented_start` of a ragged point; `max_passes=0` gives the random start as before.
+  - **The backend functions take any old frame, with boundary legs of any size, and stacks**, and return the matrices that connect the new frame to the environment of the old one. Two limitations stay in the
+    frontend: legs of size 1, and no stack for the alignment.
+  - The random vectors of a start differ from those before in a stack, whose elements have their own now. From a seed the others are the same.
+
 - **The uniform layer: a boundary leg is as wide as the bonds, and slot `k` of it is component `k` of what stands beyond it; the padded widths of a result do not depend on its
   ranks.** What closes a leg had the leg's number of real slots, several functions reordered those slots or cut the arrays to the new ranks, and `+` shared the legs of its operands.
   The rules and examples: `docs/boundary_legs.md`, "The uniform layer". What to write instead, for uniform `x` and `y`:

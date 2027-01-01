@@ -56,7 +56,6 @@ import _frames_as_data as frames_as_data
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.fv_conversions as fvc
-import t3toolbox.backend.algebra.augmented_frames as augmented_frames
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.ufv_conversions as ufc
@@ -67,7 +66,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _masking_caller import dense_of, orthogonal_representations, project_onto, retracted, uniform_frame
 import _augmented_frame_oracles as oracles
 import _uniform_augmented_frame_testing as testing
-import test_augmented_frame as ragged_tests                 # T1's cases and setup (as a module: no re-collection)
+import _ragged_augmented_frames_before as augmented_frames          # the schedule and the random stream that the uniform functions follow
+import _ragged_augmented_frame_cases_before as ragged_tests # T1's cases and setup
 
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.utv_operations as utvo

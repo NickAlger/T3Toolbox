@@ -6,11 +6,8 @@
   "t3toolbox/tucker_tensor_train.py (doctest of probe_ambient_transpose):<top>: pair(g=wrong)": "intended: the example defines a pair of its own, on dense arrays"
  },
  "seam": {
-  "t3toolbox.backend.algebra.augmented_frames:_aligning_pass": "intended: the output frame's stores new_nD and so on, as tv_align_augmented_frame",
-  "t3toolbox.backend.algebra.augmented_frames:_rank_stores": "intended: the four rank stores at the ranks n, r, as compute_orthogonal_representation_ranks",
-  "t3toolbox.backend.algebra.augmented_frames:fv_aligned_augmented_frame": "intended: the frame's four rank stores at the target ranks n, r, as compute_orthogonal_representation_ranks; the return comment says so",
-  "t3toolbox.backend.algebra.augmented_frames:fv_augmented_frame": "intended: the frame's four rank stores at the target ranks n, r, as compute_orthogonal_representation_ranks; the return comment says so",
-  "t3toolbox.backend.algebra.augmented_frames:tv_align_augmented_frame": "intended: the output frame's stores new_nD and so on, the frame's own or those of the output ranks n, r by compute_orthogonal_representation_ranks",
+  "t3toolbox.backend.algebra.augmented_frames:fv_aligned_augmented_frame": "intended: the ranks asked for, lowered by compute_orthonormal_frame_ranks; the return comment says so",
+  "t3toolbox.backend.algebra.augmented_frames:fv_augment_frame": "intended: the ranks asked for, lowered by compute_orthonormal_frame_ranks; the return comment says so",
   "t3toolbox.backend.algebra.fv_conversions:fv_to_t3": "intended: the term's ranks are the frame's at each site, nU[i] or nD[i], rL or rR, by the slot index names; the language indexes no family by an argument",
   "t3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations": "intended: the frame's four rank stores, as compute_orthogonal_representation_ranks; the docstring says what they are",
   "t3toolbox.backend.algebra.fv_operations:_tt_left_orthogonal_form": "intended: the bonds of the orthogonalization are new, q[i] <= r[i]; the note says which are 1",
@@ -153,7 +150,6 @@
   "t3toolbox.tangent_vectors:T3Frame.random_orthogonal_like": "intended: new ranks, as ranks.compute_orthonormal_frame_ranks; the language has no min, so the note says it",
   "t3toolbox.tangent_vectors:T3Frame.reverse": "intended: the input's sizes in reverse order; the language indexes no family from the end, so the note says it",
   "t3toolbox.tangent_vectors:T3Frame.squash_tails": "intended: a closed end has size 1; the language cannot say a size depends on a tag, so the note says it",
-  "t3toolbox.tangent_vectors:T3Tangent.align_augmented": "intended: the aligned frame is at the output ranks, which are tucker_ranks and tt_ranks or the frame's own; the note says it",
   "t3toolbox.tangent_vectors:T3Tangent.orthonormalized": "intended: new ranks, as ranks.compute_orthonormal_frame_ranks; the language has no min, so the note says it",
   "t3toolbox.tangent_vectors:T3Tangent.squash_tails": "intended: a closed end has size 1; the language cannot say a size depends on a tag, so the note says it",
   "t3toolbox.tangent_vectors:T3Tangent.to_t3_fixed_environment": "intended: each boundary leg is reduced to the point's block, so new end sizes; the note says which",

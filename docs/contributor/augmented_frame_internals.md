@@ -28,39 +28,48 @@ its name (the up store's edges point down, from chain to leaf;
 | `c_i → c_(i+1)` | `left[i]`, `i ≤ d-2` | bond `i+1` |
 | `c_i → c_(i-1)` | `right[i]`, `i ≥ 1` | bond `i` |
 
-The end cores `left[d-1]` and `right[0]` face no edge of the tree: their outer legs are the boundary bonds. From a
-nonzero old point they keep the old content, which spans those legs; from the zero tensor the augmented start seeds
-their one new slot like any other, and an alignment step sets them to the unit core with a one in the first entry. An augmented frame has the old frame in the leading slots of each store (the **old block**) and the
+The end cores `left[d-1]` and `right[0]` face no edge of the tree: their outer legs are boundary legs. An augmented frame has the old frame in the leading slots of each store (the **old block**) and the
 completion in the trailing ones (the **new block**).
 
-`tv_align_augmented_frame` replaces every completion by the leading new directions of a tangent vector's normal content
+An alignment step replaces every completion by the leading new directions of a tangent vector's normal content
 at that edge, with the old block pinned. It does this without ever forming the doubled-rank tangent, in two
-message-passing stages:
+message-passing stages. The two layers compute the same and are written differently. **On the ragged layer** (`augmented_frames._align_step`) the docstrings of the bodies have the tensor
+network diagram of every term, in the letters of their contraction strings:
 
-1. **Far-side messages, at the old frames** (`_up_message`, `_left_message_step`, `_right_message_step`,
-   `_down_message`). On each directed edge `a → b`, `Φ = Pᵀ Z_far F′` (what the far side sends through the old far
+1. **The far sides** (`_far_side_of_up`, `_far_side_of_left`, `_far_side_of_right`, `_far_side_of_down`): what the tangent has on the other side of each edge, as two small matrices.
+2. **The new vectors** (`_align_down_core`, `_align_left_core`, `_align_right_core`, `_align_up_core`).
+
+`_far_side_of_left` and `_align_left_core` are the bodies; those of the other edges out of a core call them with the legs of the cores exchanged. An edge whose far side is the environment alone,
+with a leg that did not grow, has no content, and its vectors are transported. So nothing is said of end cores apart from the others.
+
+**On the uniform layer** (`uniform_augmented_frames.utv_align_augmented_frame`; the bodies named here are in that module):
+
+1. **Far-side messages, at the old frames** (`_u_up_messages`, `_left_message_step`, `_right_message_step`,
+   `_u_down_messages`). On each directed edge `a → b`, `Φ = Pᵀ Z_far F′` (what the far side sends through the old far
    frame) and `Ξ`, a square root of the rest (`_root`, from a thin SVD; only `ΞΞᵀ` is used). The order is the up
    store's edges (`c_i → l_i`), the left messages from the far end, the right messages from the near end, then the
    down store's edges (`l_i → c_i`).
-2. **New completions, in message order** (`_down_edge`, `_left_edge_step`, `_right_edge_step`, `_up_edge`). At
+2. **New completions, in message order.** At
    `a → b`, `a`'s incoming slots are first re-expressed in their new coordinates (`_new_coordinates`: the old block
    kept, the completion block multiplied by `o = P⁺ᵀP`). Then
    `Y = [g_old Φ_P + g_new | g_old Ξ]` (`_edge_content`), and the new completion `P⁺` is the leading directions of
-   `(I − ĀĀᵀ)Y`, completed against `Ā` (`linalg.pinned_leading_columns`). The edge emits `o` and
+   `(I − ĀĀᵀ)Y`, completed against `Ā`. The edge emits `o` and
    `Ψ = [Ā | P⁺]ᵀ g_new` for the edges after it, and its movement `‖g_old − P⁺o‖_F`.
+
+   An end core is the old one there, zero-padded, or from the zero tensor the unit core with a one in the first entry (`_end_core`).
 
 `Y` is the edge's normal content exactly (the note's `Y = Q(LJ)Θᵀ` identity), so nothing wider than `old + 2k` is
 factorized. The messages past the chain's ends are zero-size arrays, so every core runs the same body, and the
 sweeps are scans with module-level bodies ([`scan_body_principles.md`](scan_body_principles.md)).
 
 **Sharing.** A sharing group has one Tucker factor. Its down store's edge (`l_i → c_i`) stacks the members' contents
-side by side in one `Y` (`_down_edge`), so the group gets one completion.
+side by side in one `Y`, so the group gets one completion.
 
 **Store transport.** A store not in `update` gets `Y = g_old`: its old completion re-expressed
 in the new candidate space (not vector transport, `MANIFOLD.transport`). Two-colour passes
 (`('D', 'L')`, then `('U', 'R')`) are alternating (Gauss–Seidel) updates of the two colours,
-with a projection in between. A pass may not both transport and truncate: a transported store
-can lose directions arbitrarily in a truncated neighbour's coordinates, so the step raises.
+with a projection in between. A pass should not both transport and truncate: a transported store
+can lose directions arbitrarily in a truncated neighbour's coordinates. The uniform step raises then; of the ragged one it is the caller's part, and the loop's cut updates every store.
 
 **What a store's update maximizes, and what the loop converges to.** Each updated store takes the leading directions
 of its own content matrix `Y` given the others, so it maximizes `‖P⁺ᵀY‖²`, the captured energy of that content. `Y`
@@ -106,10 +115,10 @@ plus `oversampling`, and the target fits the level. The passes after the truncat
 ## The start: the pad-safe pinned completion, and why a QR
 
 The hint-free start completes each store's old block with Gaussian seeds: slot `s` gets row `s` of the keyed legacy
-`RandomState([seed, store tag, key])` stream (`_seed_rows`; tags down 0, up 1, left 2, right 3; the key is the mode, or a sharing group's first
+`RandomState([seed, store tag, key])` stream (tags down 0, up 1, left 2, right 3; the key is the mode, or a sharing group's first
 mode). The rows are drawn on the host at the length of the store's ragged matricization or unfolding. The ragged
-layer completes them with `linalg.pinned_completion`, the sign-fixed Householder QR of `[pins | seeds]`. The uniform
-layer places the same rows at the real rows (the flat slot order is the ragged row-major order) and calls
+layer completes them with `linalg.pinned_completion`, the sign-fixed Householder QR of `[pins | seeds]` (`_haar_pad`); there each element of a stack has rows of its own. The uniform
+layer (`_seed_rows`) gives the elements of a stack the same rows, places them at the real rows (the flat slot order is the ragged row-major order) and calls
 `linalg.pad_safe_pinned_completion`.
 
 A QR, not an SVD, because the convention is defined by the seeds' order (Gram–Schmidt: column `j` is seed `j` made
@@ -129,15 +138,14 @@ tests compare the layers' starts per layer, each against its own old frame
 
 Nothing jits unless asked.
 
-- **The kernels are jittable and module-level.** The ragged step is `tv_align_augmented_frame` itself. The uniform step
+- **The kernels are jittable and module-level.** The ragged step is `_align_step` itself. The uniform step
   is `_utv_align_kernel(dynamic, skeleton, split, update)`; its host-side preparation (masks, row masks, pin counts,
   selections, group tables) goes into the `StaticSkeleton` through `partition_static`.
 - **The memoized getters.** `_jitted(fn, static_argnums)` is an `lru_cache` around `jax.jit`, so one wrapper per
   function persists across calls and its programs are reused.
-  - **Ragged** (`fv_aligned_augmented_frame(use_jit=True)`): the host loop calls `_jitted(tv_align_augmented_frame,
-    (2, …, 7))`, with the old ranks, output ranks, `sharing` and `update` as statics. A level compiles at most four
-    step programs: the oversampled `('D', 'U', 'L', 'R')`, the truncating `('D', 'U', 'L', 'R')`, `('D', 'L')` and
-    `('U', 'R')`. The projection runs eagerly between steps.
+  - **Ragged** (`fv_aligned_augmented_frame(use_jit=True)`): the host loop calls `_jitted(_align_step,
+    (3, …, 8))`, with the new ranks, `update` and `sharing` as statics. A level compiles at most five
+    step programs: `('D', 'L')` and `('U', 'R')` at the larger ranks, the cut, and the two again at the target ranks. The projection runs eagerly between steps, and the start is made in numpy.
   - **Uniform** (`ufv_aligned_augmented_frame(use_jit=True)`): the whole loop is
     `_jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))`. The statics are the skeleton (structure and masks), `project`,
     the hashable `schedule` (working and target ranks, sharing, seed, `n_over`, `max_passes`, `alternate`, the new
@@ -150,8 +158,8 @@ Nothing jits unless asked.
 - **The record.** The jitted loop needs a static output shape, so inside it the uniform movements are a
   `(max_passes,)` record, NaN after the last pass; the loop also returns its pass count, and the function returns the
   record cut to it. A NaN movement compares false with `tol`, so it never stops the loop.
-- **No stack.** The loops stop on a tolerance, so they take no stack: each element of one would need its own pass
-  count. The single pass and the hint-free start, which have no tolerance, keep theirs.
+- **Stacks.** The uniform loop stops on a tolerance and takes no stack: each element of one would need its own pass
+  count. The ragged one goes on until all elements have settled. The single pass and the hint-free start have no tolerance.
 - **Eager jax.** Each op compiles on first use. The first eager ragged step at d = 4 issued 932 compilations. Each
   eager-jax alignment at a new structure adds 8,000–9,500 process memory mappings, and `vm.max_map_count` is
   65,530. The tests release them with `jax.clear_caches()` (`_release_jax_programs` in `tests/test_dispatch.py`).
@@ -180,10 +188,9 @@ and could decide ranks from content.
 
 ## Where the guarantees live
 
-- `tests/backend/test_augmented_frame.py`: the ragged start (the convention reference), step (against dense
-  oracles) and loop (the pair rule).
-- `tests/backend/test_uniform_augmented_frame.py`: the uniform twins against the ragged ones per element,
-  the chains.
+- `tests/backend/test_augmented_frame.py`: the ragged start, the step against its definition in dense vectors, and the loop's stages.
+- `tests/backend/test_uniform_augmented_frame.py`: the uniform functions per element against ragged ones of the same schedule and random stream, which are kept for that in
+  `tests/backend/_ragged_augmented_frames_before.py`, and the chains.
 - `tests/backend/test_augmented_start.py`: `augmented_start` and the start it gives Newton.
 - `tests/test_aligned_augmented_frame_frontend.py`: the frontend twins and the frontend `augmented_start`.
 - `tests/test_dispatch.py`: dispatch rows for every public function, and the jit equivalence and compile counts.

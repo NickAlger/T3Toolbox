@@ -2121,11 +2121,14 @@ def augmented_start(
         centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, stores, shape, old_masks, frame_masks)
         frame = (*stores, shape, frame_masks)
     else:
-        old_frame, old_centers = augmented_frames.fv_empty_frame([B.shape[-1] for B in x_old[0]], (), use_jax), None
+        old_frame, old_centers = augmented_frames.fv_empty_frame([B.shape[-1] for B in x_old[0]], use_jax=use_jax), None
         if not zero:
             old_frame, old_centers = t3_orthogonal_representations(x_old)
-        frame, movements = augmented_frames.fv_aligned_augmented_frame(
-            old_frame, tucker_ranks, tt_ranks, (batch, old_centers), project, **options)
+        if not options.pop('alternate'):
+            raise ValueError('augmented_start: alternate=False is an option of the uniform layer. On this one the passes always alternate, since updating every core at once can '
+                             'fall into a cycle.')
+        target = ranks.compute_orthogonal_representation_ranks([B.shape[-1] for B in x_old[0]], tucker_ranks, tt_ranks)
+        frame, _, _, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, *target, (batch, old_centers), project, **options)
         centers = augmented_frames.fv_augmented_centers(old_centers, frame)
     tree_block_until_ready((frame, centers))
     return (frame, centers), tuple(np.asarray(movements).tolist()), time.perf_counter() - t_start

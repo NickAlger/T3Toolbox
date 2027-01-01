@@ -192,7 +192,7 @@ completion spans the leading new directions of its own content, given the other 
 Equivalently (the note's stopping criterion), at every edge the content entering through the far completion already
 lies in the near completion, provided the $k\times k$ matrix $P_{a\to b}^\T S P_{b\to a}$ is invertible. In the
 library's terms: one more pass moves nothing, and a pass updating any one store alone (the others transported,
-\S\ref{sec:schedule}) moves nothing. The docstring of \code{fv_aligned_augmented_frame} demonstrates both.
+\S\ref{sec:schedule}) moves nothing.
 
 \subsection{The captured energy: stationary, not maximal}
 
@@ -323,7 +323,8 @@ new coordinates, $Y$ by \eqref{eq:edge}, $P^+$, $o$, $\Psi$, movement.
 \code{_down_edge}, \code{_left_edge_step}, \code{_right_edge_step}, \code{_up_edge}.}
 \State A store not in \code{update} is transported: $Y=g_{\mathrm{old}}$.
 \State Carriers: the old content, embedded. Return the frame and the largest movement.
-\Impl{\code{augmented_frames.tv_align_augmented_frame}; frontend one pass: \code{T3Tangent.align_augmented}.}
+\Impl{uniform: \code{uniform_augmented_frames.utv_align_augmented_frame}, and the ragged helpers named here are in that module; ragged:
+\code{augmented_frames._align_step}, the same computation in other functions.}
 \end{algorithmic}
 \end{algorithm}
 
@@ -354,7 +355,7 @@ QR of $[\Abar\mid\text{seeds}]$.
   \State embed the old core in the leading slots; seeds $\gets$ rows $w..w+k-1$ of its keyed stream
   \State completion $\gets$ \code{pinned_completion}$(\Abar, \text{seeds}, k)$
 \EndFor
-\Impl{\code{augmented_frames.fv_augmented_frame} (\code{_seed_rows}, \code{_augmented_core}, \code{_augmented_tucker_factor});
+\Impl{\code{augmented_frames.fv_augment_frame} (\code{_haar_pad});
 uniform: \code{uniform_augmented_frames.ufv_augmented_frame}, the same rows placed at the real rows, completed by
 \code{linalg.pad_safe_pinned_completion}; frontend \code{T3BasePoint.augmented}, \code{UT3BasePoint.augmented}.}
 \end{algorithmic}
@@ -390,10 +391,10 @@ the target stores; $n_{\mathrm{over}}\gets\min(n_{\mathrm{over}},\mathrm{cap}-1)
   \State \textbf{if} both movements $<$ tol \textbf{then stop}
 \EndWhile
 \State \textbf{if} one slot is left and not stopped: one more \code{('D', 'L')} step
-\Impl{\code{augmented_frames.fv_aligned_augmented_frame} (host loop; \code{use_jit}: a memoized jitted step);
-\code{uniform_augmented_frames.ufv_aligned_augmented_frame} (\code{use_jit}: the whole loop as one \code{jax.jit},
-compacted to the level's widths at exit); frontend \code{tangent_vectors.fv_aligned_augmented_frame},
-\code{uniform_tangent_vectors.ufv_aligned_augmented_frame}.}
+\Impl{\code{uniform_augmented_frames.ufv_aligned_augmented_frame} (\code{use_jit}: the whole loop as one \code{jax.jit},
+compacted to the level's widths at exit); frontend
+\code{uniform_tangent_vectors.ufv_aligned_augmented_frame}. The ragged \code{augmented_frames.fv_aligned_augmented_frame} alternates the two halves in the
+oversampled passes too.}
 \end{algorithmic}
 \end{algorithm}
 
