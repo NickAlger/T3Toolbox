@@ -770,13 +770,21 @@ def ufv_orthonormalized(
         Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mmU[i], N[i])')],
         Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mqL[i], mmD[i], mqR[i+1])')],
     ]],  # the coordinates of the same tensors at the new frame; None for None
+    Tuple[
+        Annotated[NDArray, Spec(name='X_L', shape='C+(rL, rL)')],  # real: (mrL[0], mqL[0])
+        Annotated[NDArray, Spec(name='X_R', shape='C+(rR, rR)')],  # real: (mrR[0], mqR[0])
+    ],  # the left messages:  a tangent's left environment (a, a') is (a X_L, a' X_R) for the new frame
+    Tuple[
+        Annotated[NDArray, Spec(name='Y_L', shape='C+(rL, rL)')],  # real: (mqL[d], mrL[d])
+        Annotated[NDArray, Spec(name='Y_R', shape='C+(rR, rR)')],  # real: (mqR[d], mrR[d])
+    ],  # the right messages: its right environment (b', b) is (Y_L b', Y_R b)
 ]:  # the ranks (mD, mU, qL, qR) = compute_orthonormal_frame_ranks(N, nD, nU, rL, rR); each mask has the first real slots of the one given
-    """An orthonormal frame whose space of tangents (:doc:`/tangent_space_dimension`) contains that of the frame given, its masks, and coordinates carried
-    along: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_orthonormalized`, which explains it, on supercores.
+    """An orthonormal frame whose space of tangents (:doc:`/tangent_space_dimension`) contains that of the frame given, its masks, coordinates carried
+    along, and the messages that connect it to the environment: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_orthonormalized`, which explains it, on supercores.
 
     A vector stays at its slot. Where a store has more vectors than fit, its last real slots become padding; otherwise the masks are those given.
     ``split`` is for a frame in block layout, as ``old_ranks`` of the ragged function: the old vectors stay in the old slots, and of the two end cores
-    ``L[d-1]`` and ``R[0]``, what they have in the new slots is dropped.
+    ``L[d-1]`` and ``R[0]``, what they have in the new slots is dropped, which the messages do not know of.
 
     Examples
     --------
@@ -786,7 +794,7 @@ def ufv_orthonormalized(
     >>> np.random.seed(0)
     >>> frame = tuple(np.random.randn(*shape) for shape in ((2, 3, 5), (2, 3, 2, 3), (2, 3, 3, 3), (2, 3, 3, 3)))
     >>> masks = ufv_masking.ufv_make_frame_masks((2, 3), (1, 2), (1, 3, 1), (1, 2, 1), 3, 2, 3, 3)
-    >>> new_frame, new_masks, _ = ufvo.ufv_orthonormalized(frame, (4, 5), masks)
+    >>> new_frame, new_masks, _, _, _ = ufvo.ufv_orthonormalized(frame, (4, 5), masks)
     >>> print(ufvo.ufv_frame_orthogonality_residual(new_frame, (4, 5), new_masks) < 1e-12)
     True
     >>> print(new_masks[2].sum(axis=-1))                    # 3 left vectors do not fit in 1 * 2 dimensions
@@ -813,14 +821,16 @@ def ufv_orthonormalized(
     B, E = on_leg(mL[0]), on_leg(mR[-1])                                  # the factors of the bonds: from the left, from the right
     _, (L, Bs) = xscan(_orthonormal_chain_step, B, (L, A, sL[:-1], sD, mL[1:], kL[1:]))
     _, (R, Es) = xscan(_orthonormal_chain_step, E, tuple(a[::-1] for a in (turned(R), A, sR[1:], sD, mR[:-1], kR[:-1])))
-    B, E = xnp.concatenate([B[None], Bs[:-1]]), xnp.concatenate([Es[::-1][1:], E[None]])           # B[i] left of core i, E[i] right of it
+    B, E = xnp.concatenate([B[None], Bs]), xnp.concatenate([Es[::-1], E[None]])                    # at every bond
+    messages = (B[0], E[0].swapaxes(-2, -1)), (B[d], E[d])                # at the ends no core takes the factors
+    B, E = B[:-1], E[1:]                                                  # left and right of every core
     U, F = _orthonormal_core(U.swapaxes(-2, -1), (B, E), (sL[:-1], sR[1:]), mU, kU)
     new_frame = D.swapaxes(-2, -1), U.swapaxes(-2, -1), L, turned(R[::-1])
     if coordinates is None:
-        return new_frame, new_masks, None
+        return new_frame, new_masks, None, *messages
     V, H = coordinates
     return new_frame, new_masks, (contractions.contract('dCxc,dKCco->dKCxo', F, V),
-                                  contractions.contract('dCxa,dCyj,dCzb,dKCajb->dKCxyz', B, A, E, H))
+                                  contractions.contract('dCxa,dCyj,dCzb,dKCajb->dKCxyz', B, A, E, H)), *messages
 
 
 def _zero_the_padding(

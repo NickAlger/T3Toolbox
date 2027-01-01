@@ -32,6 +32,8 @@
  "ufv_coordinates_unit ->[0]": "the uniform function reads the stack from the frame, so it is the frame's C",
  "ufv_coordinates_unit ->[1]": "the uniform function reads the stack from the frame, so it is the frame's C",
  "ufv_frame_reverse ->": "the reversed sizes are named by the input's: the left store is the old right one; the masks of ufv_frame_reverse_masks say the rest",
+ "ufv_orthonormalized ->[3][0]": "the uniform function returns the masks second, so its left messages stand where the ragged one has the right ones",
+ "ufv_orthonormalized ->[3][1]": "the uniform function returns the masks second, so its left messages stand where the ragged one has the right ones",
  "ufv_segment ->": "the uniform piece keeps the padded widths; its sizes are the masks' of ufv_segment_masks",
  "ufv_share_tucker_coordinates_corewise ->": "one stack, S, which the masks have too; the ragged one writes it K+C and cannot tell the two apart",
  "ufv_squash_tails ->[1]": "the uniform legs keep their padded width; at a closed end the mask of ufv_squash_tails_masks has one real slot",

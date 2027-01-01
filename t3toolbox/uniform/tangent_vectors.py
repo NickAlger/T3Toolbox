@@ -1646,7 +1646,7 @@ def frame_orthonormalized(
     False True True
     """
     match_types(frame_orthonormalized, locals())
-    supercores, new_masks, _ = ufv_operations.ufv_orthonormalized(frame.supercores, frame.shape, _given(frame, masks).data)
+    supercores, new_masks, _, _, _ = ufv_operations.ufv_orthonormalized(frame.supercores, frame.shape, _given(frame, masks).data)
     return UT3FrameSupercores(*supercores, frame.shape), UT3FrameMasks(*new_masks)
 
 
@@ -1794,7 +1794,7 @@ def base_point_orthonormalized(
 
 def _orthonormalized(x, masks, split=None):
     """What stands at a frame, at the orthonormalized frame, and the new masks. ``split``, of a frame in block layout: the old vectors stay in the old slots."""
-    supercores, new_masks, pair = ufv_operations.ufv_orthonormalized(x.frame.supercores, x.shape, _given(x.frame, masks).data, x._pair, split)
+    supercores, new_masks, pair, _, _ = ufv_operations.ufv_orthonormalized(x.frame.supercores, x.shape, _given(x.frame, masks).data, x._pair, split)
     return type(x)(UT3FrameSupercores(*supercores, x.shape), pair), UT3FrameMasks(*new_masks)
 
 
