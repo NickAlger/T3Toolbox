@@ -11,7 +11,7 @@ once and calls the same backend functions (design: ``docs/contributor/fitting_in
 Because the numerical safety preconditions live only in the frontend, this layer is **check-free** of
 them (structural shape guards inside the backend functions remain, and are jit-safe). So ``jit`` needs no
 ``unsafe()`` wrapping; the ``use_jit`` machinery is a thin jax-only layer on top of the ordinary
-numpy/jax dispatch (the per-step kernels, and the parts of a Newton step, jit via ``_jitted``; the inner CG runs as a
+numpy/jax dispatch (the per-step kernels, and the parts of a Newton step, jit via ``jitted``; the inner CG runs as a
 ``lax.while_loop`` -- eager-vs-jit agreement is covered in ``tests/backend/test_optimizers.py``).
 
 The optimizers fit T3s to sampling data by least squares. They see a fit through its model at a point, and reach T3s
@@ -147,26 +147,11 @@ def _jit_engaged(
                 and all(is_jax_ndarray(leaf) for leaf in _array_leaves(batch)))
 
 
-@ft.lru_cache(maxsize=None)
-def _jitted(fn, static_argnums=()):
-    """``jax.jit(fn)``, memoized on the (module-level, hence stable) function object.
-
-    The jit wrapper must itself be a stable object: ``jax.jit`` caches on the wrapper, so building a
-    fresh one per call -- which is what the previous ``_maybe_jit(step, ...)`` did with a per-call
-    closure -- discarded the cache every time and recompiled once per optimizer invocation. Memoizing a
-    module-level function instead compiles once per *shape signature*, process-wide.
-
-    jax is imported here rather than at module scope: this module stays importable without jax
-    (``docs/fitting_and_optimization.md`` §4.5)."""
-    import jax
-    return jax.jit(fn, static_argnums=static_argnums)
-
-
 def _one_program(
         compiled:  bool,
         fn:        Callable,  # module-level, of pytrees
 ) -> Callable:  # fn, or its compiled program
-    return _jitted(fn) if compiled else fn
+    return jitted(fn) if compiled else fn
 
 
 # The phases (TARGET_DECISIONS 8.3): build (local_model), gradient (_model_gradient), CG solve (_cg_core), trial
@@ -206,7 +191,7 @@ def _mc_sgd_step(
     invariant under scaling the objective, so ``gamma`` does not change it without a regularizer (with one it weighs
     ``rho`` against the misfit's estimate).
 
-    Module-level and closure-free so the jit wrapper memoized on it is stable -- see :py:func:`_jitted`."""
+    Module-level and closure-free so the jit wrapper memoized on it is stable -- see :py:func:`~t3toolbox.backend.base.common.jitted`."""
     lm = bfit.local_model(geom, batch_B, cores, regularizer, misfit_scale=gamma, plan=plan)
     g = lm.riesz(lm.gradient)                           # the direction: the Riesz image of the gradient
     gg = geom.inner(lm.frame, g, g)
@@ -532,7 +517,7 @@ def mc_sgd(
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     a_smooth = 1.0 - math.exp(-1.0 / smooth_tau)
 
-    step = _jitted(_mc_sgd_step, (0, 1, 2)) if _jit_engaged(use_jit, x0, batch) else _mc_sgd_step
+    step = jitted(_mc_sgd_step, (0, 1, 2)) if _jit_engaged(use_jit, x0, batch) else _mc_sgd_step
 
     x = x0
     s_hist = []
@@ -609,7 +594,7 @@ def adam(
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     b1, b2 = betas
 
-    step = _jitted(_adam_step, (0, 1, 2)) if _jit_engaged(use_jit, x0, batch) else _adam_step
+    step = jitted(_adam_step, (0, 1, 2)) if _jit_engaged(use_jit, x0, batch) else _adam_step
 
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     cores = x0
@@ -788,7 +773,7 @@ def _cg_solve(
     reuses one compiled program instead of recompiling -- and cannot go stale. Returns
     ``(p, i, rr, ok, boundary)`` (:py:func:`_cg_core`)."""
     if use_jit and jax_available and tree_contains_jax(rhs):
-        return _jitted(_cg_core, (4,))(local_model, rhs, tol, maxiter, True, radius)
+        return jitted(_cg_core, (4,))(local_model, rhs, tol, maxiter, True, radius)
     return _cg_core(local_model, rhs, tol, maxiter, False, radius)
 
 

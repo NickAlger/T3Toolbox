@@ -1,7 +1,5 @@
 {
  "never called with the group empty": [
-  "t3toolbox.backend.algebra.augmented_frames:_embed | S",
-  "t3toolbox.backend.algebra.augmented_frames:_embed | T",
   "t3toolbox.backend.algebra.fv_operations:_per_stack_element_if_the_svd_fails | E",
   "t3toolbox.backend.algebra.ranks:manifold_ranks | C",
   "t3toolbox.backend.algebra.ranks:t3_ranks | C",

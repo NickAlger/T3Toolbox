@@ -2738,7 +2738,7 @@ class TestDispatch(unittest.TestCase):
         inside the GN uniform jit tests' 11-43 s band; the bound below is a 20x guard, not a benchmark."""
         import time
         prob, sc, sample, data, weight, ux0 = self._uniform_pd_problem_jax('manifold', seed=9, W=7, chunk_size=2)
-        cg = bopt._jitted(bopt._cg_core, (4,))
+        cg = common.jitted(bopt._cg_core, (4,))
         before = cg._cache_size() if hasattr(cg, '_cache_size') else None
         t0 = time.perf_counter()
         x, stats = prob.newton_cg(sc, max_newton=4, hessian='exact', use_jit=True)
@@ -2838,7 +2838,7 @@ class TestDispatch(unittest.TestCase):
                 for a, b in zip(eager, out[0]):                                  # jit == eager (numpy)
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12 * max(norm(np.asarray(a)), 1.0))
 
-        cg = bopt._jitted(bopt._cg_core, (4,))
+        cg = common.jitted(bopt._cg_core, (4,))
         before = cg._cache_size() if hasattr(cg, '_cache_size') else None
         x, stats = prob.newton_cg((ux0.data[0], ux0.data[1]), max_newton=4, hessian='exact', use_jit=True)
         mid = cg._cache_size() if before is not None else None
@@ -2925,7 +2925,7 @@ class TestDispatch(unittest.TestCase):
         lm = problem.local_model(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data)   # away from the solution
         neg_g = _cw.corewise_scale(lm.gradient, -1.0)
         gnorm = float(problem.geom.inner(lm.frame, lm.gradient, lm.gradient)) ** 0.5
-        cg = bopt._jitted(bopt._cg_core, (4,))
+        cg = common.jitted(bopt._cg_core, (4,))
         p_full, _i, _rs, _ok, boundary = bopt._cg_solve(lm, neg_g, 1e-8 * gnorm, 200, True, float('inf'))
         self.assertFalse(bool(boundary))
         full = float(problem.geom.inner(lm.frame, p_full, p_full)) ** 0.5
@@ -2985,7 +2985,7 @@ class TestDispatch(unittest.TestCase):
         x64 = jax.config.read('jax_enable_x64')
         jax.config.update('jax_enable_x64', False)
         try:
-            cg = bopt._jitted(bopt._cg_core, (4,))
+            cg = common.jitted(bopt._cg_core, (4,))
             before = cg._cache_size() if hasattr(cg, '_cache_size') else None
             _, far = problem.newton_cg(start, max_newton=6, hessian='exact', use_jit=True)
             seen = []
@@ -4031,7 +4031,7 @@ class TestAlignedLoopJit(unittest.TestCase):
     def test_compile_count(self):
         """A call with all kinds of pass compiles one program for each: the two halves at the large ranks, the cut, the two halves at the target ranks. A second call at the same ranks,
         with other numbers, compiles none. The ranks are of no other test, so that the count is of this one."""
-        step = augmented_frames._jitted(augmented_frames._align_step, (3, 4, 5, 6, 7, 8))
+        step = common.jitted(augmented_frames._align_step, (3, 4, 5, 6, 7, 8))
         if not hasattr(step, '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         shape, old_ranks = (3, 4, 5), ((1, 2, 2), (1, 1, 2, 1))
@@ -4090,7 +4090,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_uniform_augmented_frame as uniform_tests
         import t3toolbox.backend.algebra.utv_operations as utvo
-        loop = augmented_frames._jitted(uniform_augmented_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))
+        loop = common.jitted(uniform_augmented_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))
         if not hasattr(loop, '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         shape, old_ranks, target = (4, 5, 3), ((1, 2, 2), (1, 1, 2, 1)), ((2, 3, 3), (1, 2, 3, 1))
@@ -4261,7 +4261,7 @@ class TestNewtonTiming(unittest.TestCase):
         """T6 + T3 at one structure on empty program caches: an untimed run, then a timed one that compiles no new
         program (CG's cache keeps its size) and has no CG compile on any row; the two runs bitwise equal
         (stats['timing'] and wall_time aside). Returns the timed run's rows."""
-        cg = bopt._jitted(bopt._cg_core, (4,))
+        cg = common.jitted(bopt._cg_core, (4,))
         _release_jax_programs()
         off = problem.newton_cg(x0, use_jit=True, **kw)
         size = cg._cache_size()
@@ -4276,7 +4276,7 @@ class TestNewtonTiming(unittest.TestCase):
     def test_use_jit_ragged(self):
         """use_jit, ragged: a timed run on empty program caches has CG's compile in row 0 (T5; None where the listener
         is unavailable), and equals the untimed run; then T6 + T3 (check_no_new_program)."""
-        if not hasattr(bopt._jitted(bopt._cg_core, (4,)), '_cache_size'):
+        if not hasattr(common.jitted(bopt._cg_core, (4,)), '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         problem, x0, _ = self.jax_case('ragged')
         _release_jax_programs()
@@ -4293,7 +4293,7 @@ class TestNewtonTiming(unittest.TestCase):
     def test_use_jit_uniform_padded(self):
         """use_jit, uniform, from an augmented start (computed before the run, under its own use_jit): T6 + T3
         (check_no_new_program)."""
-        if not hasattr(bopt._jitted(bopt._cg_core, (4,)), '_cache_size'):
+        if not hasattr(common.jitted(bopt._cg_core, (4,)), '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         problem, x0, old = self.jax_case('uniform')
         start, _, _ = problem.augmented_start(old, *TestAugmentedStartSeam.TARGET, use_jit=True)
@@ -4317,7 +4317,7 @@ class TestPlanUnderJit(unittest.TestCase):
 
     @staticmethod
     def programs(fn, static_argnums):
-        jitted = bopt._jitted(fn, static_argnums)
+        jitted = common.jitted(fn, static_argnums)
         return jitted._cache_size() if hasattr(jitted, '_cache_size') else None
 
     def check_compiles(self, cached, run):
@@ -4727,7 +4727,7 @@ class TestSwitchNewton(unittest.TestCase):
         switch row, the objectives to 1e-9 relative. Every run starts at the test module's ``_untied_radius``, where
         row 0 stops on the boundary by a factor: at the Cauchy length itself rounding decides, and eager and jit differed
         on some CI machines (switched_at 6 against 7)."""
-        cg = bopt._jitted(bopt._cg_core, (4,))
+        cg = common.jitted(bopt._cg_core, (4,))
         if not hasattr(cg, '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         problem, x0 = self.cases()._switch_case(layer, geometry)

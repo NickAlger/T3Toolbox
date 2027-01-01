@@ -11,7 +11,7 @@ arrays at the lowest level); ``ValueHashedMasks`` is the value-based hash/eq mix
 rebuilt-but-identical mask holder on the same jit cache key.
 
 ``xcat``, ``xappend``, ``xprepend``, ``ragged_scan``, ``numpy_scan``, ``ragged_map``, ``numpy_map``,
-``readonly_mask_copies``, ``require_pads_cover`` and ``require_nonnegative`` are internal to the library.
+``jitted``, ``readonly_mask_copies``, ``require_pads_cover`` and ``require_nonnegative`` are internal to the library.
 """
 import os
 import re
@@ -36,6 +36,7 @@ __all__ = [
     'is_numpy_ndarray',
     'to_jax',
     'jax_or_warn',
+    'jitted',
     'to_numpy',
     #
     'ValueHashedMasks',
@@ -132,6 +133,17 @@ def jax_or_warn(what: str) -> bool:
         warnings.warn('%s: jax was requested but is not installed -- running on numpy instead. Install the '
                       't3toolbox[jax] extra for jax.' % what, RuntimeWarning, stacklevel=3)
     return jax_available
+
+
+@ft.lru_cache(maxsize=None)
+def jitted(
+        fn:              Callable,              # module-level, so a stable object: a closure built per call would be compiled at every call
+        static_argnums:  Tuple[int, ...] = (),
+) -> Callable:
+    """``jax.jit(fn, static_argnums=static_argnums)``, one wrapper per function: jax keeps the compiled programs on the wrapper, so they
+    persist across calls."""
+    import jax
+    return jax.jit(fn, static_argnums=static_argnums)
 
 
 def to_jax(

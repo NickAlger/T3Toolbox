@@ -656,7 +656,7 @@ class ManifoldGeometryOps(GeometryOps):
         tt = (int(x_cores[1][0].shape[-3]),) + tuple(int(G.shape[-1]) for G in x_cores[1])
         shape = tuple(int(B.shape[-1]) for B in x_cores[0])
         stores = ranks.compute_orthogonal_representation_ranks(shape, tucker, tt)
-        expected = augmented_frames._frame_core_shapes(shape, *stores, self.stack_shape(x_cores))
+        expected = fv_operations.fv_frame_core_shapes(shape, *stores, self.stack_shape(x_cores))
         if len(frame) != 4:
             raise ValueError('start frame: expected (down, up, left, right), got %d parts' % len(frame))
         for store, cores, shapes in zip(('down', 'up', 'left', 'right'), frame, expected):
@@ -2934,7 +2934,7 @@ def _member(
     step at another point of the same ranks runs the same program."""
     if not compiled:
         return getattr(geom, member)(*data, **options)
-    program = augmented_frames._jitted(_member_program, (0, 1, 2))
+    program = jitted(_member_program, (0, 1, 2))
     return program(geom, member, tuple(options.items()), _RawData(data)).data
 
 

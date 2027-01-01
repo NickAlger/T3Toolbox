@@ -26,6 +26,7 @@ from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 from t3toolbox.backend.algebra.algebra_types import FRAME
 
 __all__ = [
+    'fv_frame_core_shapes',
     'fv_coordinate_shapes',
     'fv_coordinates_from_vector',
     'fv_coordinates_zeros',
@@ -96,6 +97,29 @@ def fv_coordinates_from_vector(
         cores.append(flat[o:o + n].reshape(shp))
         o += n
     return tuple(cores[:d]), tuple(cores[d:])
+
+
+def fv_frame_core_shapes(
+        shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        down_ranks:   Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+        up_ranks:     Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+        left_ranks:   Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+        right_ranks:  Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+        stack_shape:  Annotated[Sequence[int], Spec(value='C')],
+) -> Tuple[
+    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='down',  len='d', elm_value='C+(nD[i], N[i])')],
+    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='up',    len='d', elm_value='C+(rL[i], nU[i], rR[i+1])')],
+    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='left',  len='d', elm_value='C+(rL[i], nD[i], rL[i+1])')],
+    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='right', len='d', elm_value='C+(rR[i], nD[i], rR[i+1])')],
+]:
+    """The core shapes of a frame with these ranks."""
+    s = match_types(fv_frame_core_shapes, locals())
+    d, N, nD, nU, rL, rR, C = s['d'], s['N'], s['nD'], s['nU'], s['rL'], s['rR'], s['C']
+    down  = tuple(C + (nD[i], N[i])            for i in range(d))
+    up    = tuple(C + (rL[i], nU[i], rR[i+1])  for i in range(d))
+    left  = tuple(C + (rL[i], nD[i], rL[i+1])  for i in range(d))
+    right = tuple(C + (rR[i], nD[i], rR[i+1])  for i in range(d))
+    return down, up, left, right
 
 
 def fv_coordinate_shapes(

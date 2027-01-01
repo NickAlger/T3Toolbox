@@ -141,13 +141,13 @@ Nothing jits unless asked.
 - **The kernels are jittable and module-level.** The ragged step is `_align_step` itself. The uniform step
   is `_utv_align_kernel(dynamic, skeleton, split, update)`; its host-side preparation (masks, row masks, pin counts,
   selections, group tables) goes into the `StaticSkeleton` through `partition_static`.
-- **The memoized getters.** `_jitted(fn, static_argnums)` is an `lru_cache` around `jax.jit`, so one wrapper per
+- **The memoized getters.** `common.jitted(fn, static_argnums)` is an `lru_cache` around `jax.jit`, so one wrapper per
   function persists across calls and its programs are reused.
-  - **Ragged** (`fv_aligned_augmented_frame(use_jit=True)`): the host loop calls `_jitted(_align_step,
+  - **Ragged** (`fv_aligned_augmented_frame(use_jit=True)`): the host loop calls `jitted(_align_step,
     (3, …, 8))`, with the new ranks, `update` and `sharing` as statics. A level compiles at most five
     step programs: `('D', 'L')` and `('U', 'R')` at the larger ranks, the cut, and the two again at the target ranks. The projection runs eagerly between steps, and the start is made in numpy.
   - **Uniform** (`ufv_aligned_augmented_frame(use_jit=True)`): the whole loop is
-    `_jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))`. The statics are the skeleton (structure and masks), `project`,
+    `jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))`. The statics are the skeleton (structure and masks), `project`,
     the hashable `schedule` (working and target ranks, sharing, seed, `n_over`, `max_passes`, `alternate`, the new
     blocks' and the level's widths) and `use_jit`. The traced part is the old frame's and the hint's arrays, and `tol`. Inside: a `fori_loop`
     of oversampled passes, the truncating pass, a `while_loop` of `(('D', 'L'), ('U', 'R'))` pairs, a `cond` for the

@@ -38,7 +38,7 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
-                                             ALIGN_TOL, ALIGN_ALTERNATE, _jitted)
+                                             ALIGN_TOL, ALIGN_ALTERNATE)
 
 __all__ = [
     'ufv_empty_frame',
@@ -1553,8 +1553,8 @@ def ufv_aligned_augmented_frame(
         if value < 0:
             raise ValueError('%s must be a non-negative int, got %r' % (name, value))
     max_passes, oversampled_passes, oversampling = int(max_passes), int(oversampled_passes), int(oversampling)
-    jitted = bool(use_jit) and jax_or_warn('use_jit=True')      # no jax: a warning, then eager on numpy
-    if jitted:                                                  # asking for jit opts into jax: the old frame's
+    compiled = bool(use_jit) and jax_or_warn('use_jit=True')    # no jax: a warning, then eager on numpy
+    if compiled:                                                # asking for jit opts into jax: the old frame's
         old_frame = tuple(tree_to_jax(a) for a in old_frame)    #   supercores
     as_data = tree_contains_jax(tuple(old_frame_masks))         # masks on jax are data of the program, on the host constants of it
     given = lambda frame_masks: tree_to_jax(tuple(frame_masks)) if as_data else frame_masks
@@ -1579,12 +1579,12 @@ def ufv_aligned_augmented_frame(
     blocks = min(max(WD, WU) + int(oversampling), int(D0.shape[-1])), max(WL, WR) + int(oversampling)
     no_pass = np.zeros((0,), dtype=D0.dtype)
     def start(ranks_):                                          # on the host under use_jit: its many small steps would each be compiled
-        frame, frame_masks, split = ufv_augmented_frame(tree_to_numpy(tuple(old_frame)) if jitted else old_frame, shape, masks, *ranks_, sharing, seed, *blocks,
+        frame, frame_masks, split = ufv_augmented_frame(tree_to_numpy(tuple(old_frame)) if compiled else old_frame, shape, masks, *ranks_, sharing, seed, *blocks,
                                                         who='ufv_aligned_augmented_frame')
         if not np.any(old[0]):                                  # no old vector: the zero tensor, whose frame in fitting is the canonical one
             frame = ufv_operations.ufv_zero_point_frame(shape, frame[0].shape[-1], frame_masks, sharing_module.canonical_groups(sharing, shape), seed,
                                                         frame[0].dtype, tree_contains_jax(frame))
-        return tree_to_jax(frame) if jitted else frame, frame_masks, split
+        return tree_to_jax(frame) if compiled else frame, frame_masks, split
 
     def compacted(frame, frame_masks):
         frame, frame_masks = ufv_compact_frame(frame, shape, frame_masks, level_widths)
@@ -1609,8 +1609,8 @@ def ufv_aligned_augmented_frame(
         n_over = tree_to_jax(np.asarray(n_over))
     dynamic, skeleton = partition_static((tuple(frame), hint, structures, n_over))
     schedule = (split, int(max_passes), bool(alternate))
-    if jitted:
-        out = _jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))(dynamic, tol, skeleton, project, schedule, True)
+    if compiled:
+        out = jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))(dynamic, tol, skeleton, project, schedule, True)
     else:
         out = _ufv_aligned_loop_kernel(dynamic, tol, skeleton, project, schedule, False)
     movements = np.asarray(out[4])[:int(out[5])]                # cut on the host: on jax each length would be a program,

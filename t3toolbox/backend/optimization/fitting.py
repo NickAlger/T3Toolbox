@@ -1784,7 +1784,7 @@ def _scored(
     """The point-route objective of ``x_cores`` as host floats ``(misfit, regularization, objective)``
     (``regularization`` ``None`` without a regularizer; ``objective = misfit + regularization``): what the step
     acceptance of ``newton_cg`` compares and carries (D9)."""
-    parts = augmented_frames._jitted(_point_objective_parts, (0, 3, 4)) if compiled else _point_objective_parts
+    parts = jitted(_point_objective_parts, (0, 3, 4)) if compiled else _point_objective_parts
     f, rho = parts(geom, batch, x_cores, regularizer, plan)
     misfit, reg = float(f), (None if rho is None else float(rho))
     return misfit, reg, misfit + (reg or 0.0)

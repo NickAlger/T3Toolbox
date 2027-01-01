@@ -67,7 +67,6 @@ Kinds: F fix, D decision (the maintainer's), M measure, B build, Doc. "Record" i
 | D3 | `docs/user_guide.rst` describes `optimizers.least_squares_problem`, which does not exist | Doc |
 | D4 | The glossary says the identity regularizer is scaled by `batch/n` in minibatch steps; the code does not | Doc or F |
 | D5 | `adam`'s manifold warning points one frame too high; the `_parse_arguments` docstring says `fit_variables` calls it | Doc |
-| D6 | `_jitted` exists twice, in `augmented_frames.py` and in the backend `optimizers.py` | R |
 
 ## Went elsewhere
 

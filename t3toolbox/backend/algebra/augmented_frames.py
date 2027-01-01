@@ -14,7 +14,6 @@ The guide is :doc:`/aligned_augmented_frame`.
 The alignment is a fixed-point iteration whose step is ``_align_step``. It has two passes over the chain, and each has one body for an edge out of a core
 (``_far_side_of_left``, ``_align_left_core``), which serves the other edges with the legs of the cores exchanged.
 """
-import functools as ft
 from typing import Annotated, Any, Callable, Collection, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -25,7 +24,7 @@ import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED, fv_orthonormalized
 from t3toolbox.backend.base.contractions import contract
-from t3toolbox.backend.base.common import NDArray, get_backend, jax_or_warn, tree_contains_jax, tree_to_jax, tree_to_numpy
+from t3toolbox.backend.base.common import NDArray, get_backend, jax_or_warn, jitted, tree_contains_jax, tree_to_jax, tree_to_numpy
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
@@ -49,39 +48,6 @@ FV_ALIGN_MAX_PASSES = 9
 ALIGN_OVERSAMPLED_PASSES = 2        # of the uniform loop, and of augmented_start on both layers
 ALIGN_MAX_PASSES = 10
 ALIGN_ALTERNATE = True              # of the uniform loop: False updates every core in every pass
-
-
-@ft.lru_cache(maxsize=None)
-def _jitted(
-        fn:              Callable,  # module-level, so a stable object (jax caches compiled programs on the wrapper)
-        static_argnums:  Tuple[int, ...],
-) -> Callable:
-    """``jax.jit(fn, static_argnums=...)``, memoized: one wrapper per function, so its programs persist across calls."""
-    import jax
-    return jax.jit(fn, static_argnums=static_argnums)
-
-
-def _frame_core_shapes(
-        shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        down_ranks:   Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
-        up_ranks:     Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
-        left_ranks:   Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
-        right_ranks:  Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')],
-) -> Tuple[
-    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='down',  len='d', elm_value='C+(nD[i], N[i])')],
-    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='up',    len='d', elm_value='C+(rL[i], nU[i], rR[i+1])')],
-    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='left',  len='d', elm_value='C+(rL[i], nD[i], rL[i+1])')],
-    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='right', len='d', elm_value='C+(rR[i], nD[i], rR[i+1])')],
-]:
-    """The core shapes of a frame with these stores (the frame's ``t3_operations.t3_core_shapes``)."""
-    vs = tuple(stack_shape)
-    d = len(shape)
-    down = tuple(vs + (down_ranks[i], shape[i]) for i in range(d))
-    up = tuple(vs + (left_ranks[i], up_ranks[i], right_ranks[i + 1]) for i in range(d))
-    left = tuple(vs + (left_ranks[i], down_ranks[i], left_ranks[i + 1]) for i in range(d))
-    right = tuple(vs + (right_ranks[i], down_ranks[i], right_ranks[i + 1]) for i in range(d))
-    return down, up, left, right
 
 
 def fv_empty_frame(
@@ -111,15 +77,6 @@ def fv_empty_frame(
     left  = tuple(xnp.zeros(C + (rL[i], 0, rL[i+1])) for i in range(d))
     right = tuple(xnp.zeros(C + (rR[i], 0, rR[i+1])) for i in range(d))
     return down, up, left, right
-
-
-def _embed(
-        A:      Annotated[NDArray, Spec(shape='C+S')],
-        shape:  Annotated[Sequence[int], Spec(value='T')],  # one width per axis of S, each at least S's
-) -> Annotated[NDArray, Spec(shape='C+T')]:  # A in the leading slots, zeros elsewhere
-    """An old core in the leading slots of a larger core."""
-    nC = A.ndim - len(shape)
-    return linalg.pad_or_truncate(A, [(0, 0)] * nC + [(0, t - a) for t, a in zip(shape, A.shape[nC:])])
 
 
 def fv_augmented_centers(
@@ -178,8 +135,13 @@ def fv_augmented_centers(
     if old_centers is None:
         return (tuple(xnp.zeros(stack + shape, dtype=dtype) for shape in tucker_shapes),
                 tuple(xnp.zeros(stack + shape, dtype=dtype) for shape in tt_shapes))
-    return tuple(tuple(xnp.asarray(_embed(c, shape), dtype=dtype) for c, shape in zip(cores, shapes))
-                 for cores, shapes in zip(old_centers, (tucker_shapes, tt_shapes)))
+
+    def padded(core, shape):  # the old core in the leading slots
+        added = [new - old for new, old in zip(stack + shape, core.shape)]
+        return xnp.asarray(linalg.pad_or_truncate(core, [(0, n) for n in added]), dtype=dtype)
+
+    Vc, Hc = old_centers
+    return tuple(map(padded, Vc, tucker_shapes)), tuple(map(padded, Hc, tt_shapes))
 
 
 def _haar_pad(
@@ -1093,7 +1055,7 @@ def fv_aligned_augmented_frame(
     use_jit = use_jit and jax_or_warn('use_jit=True')
     if use_jit:                                                                 # the start is made in numpy: its many small operations would each be compiled
         old_frame, sharing = tree_to_numpy(tuple(old_frame)), None if sharing is None else tuple(sharing)
-    align_step = _jitted(_align_step, (3, 4, 5, 6, 7, 8)) if use_jit else _align_step                       # the ranks, update and sharing are static
+    align_step = jitted(_align_step, (3, 4, 5, 6, 7, 8)) if use_jit else _align_step                        # the ranks, update and sharing are static
 
     old_frame, _, (X_L, X_R), (Y_L, Y_R) = fv_orthonormalized(old_frame)
     at_target, (P_L, P_R), (Q_L, Q_R) = fv_augment_frame(old_frame, *target, sharing, seed)
