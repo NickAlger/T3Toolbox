@@ -722,6 +722,15 @@ def _orthonormal_chain_step(
     return B, (Q, B)
 
 
+def _end_core_in_old_slots(
+        G:    Annotated[NDArray, Spec(shape='C+(a, j, b)')],                         # an end core, its outer leg last
+        old:  Annotated[Tuple[int, int, int], Spec(value='(old_a, old_j, old_b)')],  # how many first slots of each leg are old
+) -> Annotated[NDArray, Spec(shape='C+(a, j, b)')]:
+    """The end core of an augmented frame, with zeros where an old vector has a part in the new slots."""
+    a, j, b = (np.arange(size) < k for size, k in zip(G.shape[-3:], old))
+    return G * (a[:, None, None] & j[:, None] | ~b)
+
+
 def ufv_orthonormalized(
         frame: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -796,8 +805,8 @@ def ufv_orthonormalized(
 
     Na, Rb = (D.shape[-2], max(L.shape[-1], R.shape[-1])) if split is None else split
     if split is not None:
-        L = xnp.concatenate([L[:-1], fv_operations._end_core_in_old_slots(L[-1:], (Rb, Na, Rb))])
-        R = xnp.concatenate([turned(fv_operations._end_core_in_old_slots(turned(R[:1]), (Rb, Na, Rb))), R[1:]])
+        L = xnp.concatenate([L[:-1], _end_core_in_old_slots(L[-1:], (Rb, Na, Rb))])
+        R = xnp.concatenate([turned(_end_core_in_old_slots(turned(R[:1]), (Rb, Na, Rb))), R[1:]])
     sD, sL, sR = (mnp.where(k, np.arange(k.shape[-1]) >= old, 2) for k, old in ((kD, Na), (kL, Rb), (kR, Rb)))     # 0 old, 1 new, 2 not real
     in_mode = np.broadcast_to(prefix_mask(shape, N).reshape((d,) + (1,) * len(C) + (N,)), (d,) + C + (N,))
     D, A = _orthonormal_columns(D.swapaxes(-2, -1), 2 * ~in_mode, mD, kD)
