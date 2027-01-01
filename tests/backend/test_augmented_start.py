@@ -65,7 +65,6 @@ from t3toolbox.backend.optimization.fitting import ProbeBatch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _augmented_frame_oracles as oracles
-import _uniform_augmented_frame_testing as testing
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -266,7 +265,7 @@ def padded_like(cores, x):
 
 def ragged_view(layer, frame):
     """A frame of either layer as a ragged frame (the uniform read-back)."""
-    return frame if layer == 'ragged' else testing.ragged(tuple(np.asarray(a) for a in frame[:4]) + tuple(frame[4:]))
+    return frame if layer == 'ragged' else ufc.ut3frame_to_t3frame(tuple(np.asarray(a) for a in frame[:4]), *frame[4:])
 
 
 def frame_distance(Fa, Fb):

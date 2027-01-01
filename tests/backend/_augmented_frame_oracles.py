@@ -17,7 +17,6 @@ candidate space, ``Q . (leading left singular vectors of Q^T P_old)``. The movem
 Ported from the research prototypes (``dense_oracle.py`` and ``cycle/cycle_schemes.select_pass`` in the
 maintainer-local research repo), with the movement added.
 """
-import math
 
 import numpy as np
 
@@ -119,58 +118,6 @@ def dense_pass(old_dense, cur_dense, Z, stores, update=('D', 'U', 'L', 'R'), gro
         content = Q.T @ (Zt - (Zt @ Do[i]) @ Do[i].T)
         U.append(np.concatenate([Uo[i], choose(Q, content, Uc[i][:, r0:], nU[i] - r0, 'U' in update)], 1))
     return (D, phi, psi, U), max(moves)
-
-
-def dense_loop(old_dense, start_dense, S, working, target, oversampled_passes, max_passes, tol, alternate, groups=()):
-    """The alignment loop's schedule (the plan's section 2.3) on the dense step: from the dense start ``startD`` at the
-    ``working`` stores, ``n_over`` passes at the working stores, the truncating pass to the ``target`` stores, then
-    (``alternate``) (('D', 'L'), ('U', 'R')) pairs while a whole pair fits under ``max_passes``, stopping after a
-    pair whose two movements are below ``tol``, and one final ('D', 'L') pass in a remaining slot unless stopped; or
-    (not ``alternate``) all-store passes, stopping after the first pass from the truncating one on whose movement is
-    below ``tol``. Every pass is against ``dense_project(D, S)``. Returns the dense frames and the movement after
-    every pass."""
-    n_over = 0 if tuple(working) == tuple(target) else min(oversampled_passes, max_passes - 1)
-    state = {'D': start_dense}
-    frames, moves = [], []
-
-    def run(stores, update):
-        state['D'], movement = dense_pass(old_dense, state['D'], dense_project(state['D'], S), stores, update, groups)
-        frames.append(state['D'])
-        moves.append(movement)
-
-    for it in range(n_over + 1):
-        run(working if it < n_over else target, ('D', 'U', 'L', 'R'))
-    if alternate:
-        stop = False
-        while not stop and len(moves) + 2 <= max_passes:
-            run(target, ('D', 'L'))
-            run(target, ('U', 'R'))
-            stop = max(moves[-2:]) < tol
-        if not stop and len(moves) < max_passes:
-            run(target, ('D', 'L'))
-    else:
-        while not moves[-1] < tol and len(moves) < max_passes:
-            run(target, ('D', 'U', 'L', 'R'))
-    return frames, moves
-
-
-def tangent_basis(dense, N):
-    """An orthonormal basis of the two-sided tangent space at the dense frames ``dense``."""
-    D, phi, psi, U = dense
-    d = len(N)
-    cols = []
-    for i in range(d):
-        nx, ny, m = math.prod(N[:i]), math.prod(N[i + 1:]), U[i].shape[1]
-        cols.append(np.einsum('ij,xym->xiyjm', np.eye(N[i]), U[i].reshape(nx, ny, m)).reshape(math.prod(N), -1))
-        cols.append(np.einsum('xa,in,yb->xiyanb', phi[i], D[i], psi[i + 1]).reshape(math.prod(N), -1))
-    Q, s, _ = np.linalg.svd(np.concatenate(cols, axis=1), full_matrices=False)
-    return Q[:, s > 1e-9 * s[0]]
-
-
-def dense_project(dense, S):
-    """The orthogonal projection of the dense tensor ``S`` onto the tangent space at ``dense``."""
-    Q = tangent_basis(dense, S.shape)
-    return (Q @ (Q.T @ S.ravel())).reshape(S.shape)
 
 
 def distances(dense_a, dense_b):

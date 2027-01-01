@@ -1,7 +1,7 @@
 # U33. The alignment of a segment in an environment (a candidate)
 
-**State.** A candidate, noted on 2026-12-30 while the tests of U25 were gone through. Not sized and not planned. Nothing here blocks anything. Since 2026-12-31 the ragged functions of the backend take wide legs, in an environment that stands
-still, and return messages; the frontend and the uniform layer have the limitation below.
+**State.** A candidate, noted on 2026-12-30. Not sized and not planned. Nothing here blocks anything. Since 2027-01-01 the backend of both layers aligns a segment whose environment stands still, wide legs included (`fv_align_frame`, `ufv_align_frame`, "The
+environment"). What is left of this unit: segments that are aligned at the same time, and the frontends, which take legs of size 1. The text below is from before that.
 
 ## What it is
 
@@ -37,7 +37,7 @@ sends one pair of small matrices in each of the two passes of the step (`backend
 | first, the far sides | `x, s` of the left vectors: what the tangent has beyond the bond | `x, s` of the right vectors |
 | second, the new vectors | `f, z` of the right vectors: the present vectors and the tangent in the new basis | `f, z` of the left vectors |
 
-`cut_chain.py`, beside this page, does a step on a chain of five modes and on two pieces of it, cut at each of the four bonds, at the same ranks and with lower ones. The results are equal to the last bit. The bodies of the sweeps are the
+`cut_chain.py`, beside this page (it runs on the step as it was at commit `65d004dc4`), does a step on a chain of five modes and on two pieces of it, cut at each of the four bonds, at the same ranks and with lower ones. The results are equal to the last bit. The bodies of the sweeps are the
 library's, unchanged: a sweep starts from the message, where in `_align_step` it starts from zeros and identities (`end` there). Those say that the environment stands still.
 
 Two things follow. Both pieces finish the first pass before either begins the second, so a step for pieces is two functions, one for each pass. And an environment that varies adds directions on the far side of every edge, so a piece has a

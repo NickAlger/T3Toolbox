@@ -13,6 +13,7 @@ import unittest.mock
 
 import numpy as np
 
+import _augmented_frame_cycle_case as cycle_case
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.tucker_tensor_train as t3
@@ -363,6 +364,24 @@ class TestAlignmentStep(FrameAsserts):
                 edge = ('L', 2) if side == 'right' else ('R', 0)                                              # out of the piece, towards the environment
                 without = bases(on_part((None, None)))[edge]
                 self.assertGreater(np.linalg.norm(without @ without.T - expected[edge] @ expected[edge].T), 1e-2)      # it matters
+
+
+    def test_why_the_cores_take_turns(self):
+        """With this hint, the gradient of a fit, updating all cores at once ends in a cycle of two frames. In two halves that take turns the iteration settles."""
+        old, _ = t3_orthogonal_representations((cycle_case.OLD_TUCKER_CORES, cycle_case.OLD_TT_CORES))
+        target = ranks.compute_orthogonal_representation_ranks(cycle_case.SHAPE, cycle_case.TUCKER_RANKS, cycle_case.TT_RANKS)
+        start, _, _ = fv_augment_frame(old, *target)
+        for turns, settles in ((('DULR',), False), (('DL', 'UR'), True)):
+            with self.subTest(turns):
+                frames = [start]
+                for k in range(300):
+                    new, movement = step(frames[-1], old, tv_dense_to_cotangent(frames[-1], cycle_case.S), target, update=turns[k % len(turns)])
+                    frames = [*frames[-2:], new]
+                last, before, two_before = (bases(frame) for frame in reversed(frames))
+                apart = lambda Q, P: max(np.linalg.norm(Q[edge] @ Q[edge].T - P[edge] @ P[edge].T) for edge in Q)
+                self.assertLess(apart(last, two_before), 1e-6)
+                self.assertEqual(float(movement) < 1e-6, settles)
+                self.assertEqual(apart(last, before) < 1e-6, settles)
 
 
 def hint_values(frame, hint):

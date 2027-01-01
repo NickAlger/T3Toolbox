@@ -1,8 +1,8 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The 243-number case on which the all-stores alignment loop cycles with period 2 (test data for T4 of the
-aligned-padded-frame plan, as text: the repository keeps no binary fixtures).
+"""A hint of 243 numbers with which an alignment that updates all cores at once cycles with period 2 (data for ``test_augmented_frame.py``, as text: the repository keeps no
+binary fixtures).
 
 Provenance: T3Polynomial ``data/g0_reference/g06c_cycle_case.npz``, written by ``scripts/g06c_cycle_repro.py``
 (``STEP=oracle``) and reproduced standalone by ``scripts/g06d_cycle_minimal.py`` (2026-11-09). The hint ``S`` is the
