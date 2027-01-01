@@ -167,18 +167,21 @@ class TestZeroPointFrame(unittest.TestCase):
                     self.assertLessEqual(_max_abs_diff(fam_u, fam_r), 1e-15)
                 self.assertLessEqual(float(ufo.ufv_frame_orthogonality_residual(UF0[:4], UF0[4], UF0[5])), 1e-14)
 
+    def test_every_stack_element_has_the_frame_of_its_shapes(self):
+        """Only the shapes of a template are read, and the elements of a stack have one set of them."""
+        x = lambda C: t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
+        one, stacked = (fvo.fv_zero_point_frame(t3m.MANIFOLD.base_point(x(C)).frame.data) for C in ((), (2, 3)))
+        for cores, many in zip(one, stacked):
+            for core, A in zip(cores, many):
+                self.assertEqual(A.shape, (2, 3) + core.shape)
+                self.assertLessEqual(np.max(np.abs(A - core)), 1e-14)
+
+        uframe = orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x((2,))).data)[0]
+        uniform = ufo.ufv_zero_point_frame(uframe[4], uframe[0].shape[-1], uframe[5])
+        self.assertEqual(tuple(A.shape for A in uniform), tuple(A.shape for A in uframe[:4]))
+
     def test_structural_errors(self):
-        """A stacked template is not supported (the optimizers' unstacked contract), on either layer; a
-        sharing group needs one factor shape."""
-        stacked = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1),
-                                                                stack_shape=(2,))).frame.data
-        with self.assertRaisesRegex(ValueError, 'axes'):
-            fvo.fv_zero_point_frame(stacked)
-        ux = ut3.UniformTuckerTensorTrain.from_t3(
-            t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,)))
-        uframe = orthogonal_representations(ux.data)[0]
-        stacked_zero = ufo.ufv_zero_point_frame(uframe[4], uframe[0].shape[-1], uframe[5])         # the uniform function takes a stack
-        self.assertEqual(tuple(A.shape for A in stacked_zero), tuple(A.shape for A in uframe[:4]))
+        """A sharing group needs one factor shape."""
         with self.assertRaises(ValueError):                                 # modes 0 and 1: ranks 2 vs 3
             fvo.fv_zero_point_frame(_template((6, 6, 5), (2, 3, 2), (1, 3, 2, 1)), ((0, 1), (2,)))
 

@@ -970,19 +970,19 @@ def _zero_point_stream_keys(
 
 def fv_zero_point_frame(
         frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],  # no stack: a limitation
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],  # read for its shapes, dtype and array type
         groups:  Tuple[Tuple[int, ...], ...] = (),  # sharing partition (canonical_groups); () = unshared
         seed:    int = ZERO_FRAME_SEED,             # the Haar stream seed: a fixed convention
 ) -> Annotated[
     Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],            # seeded Haar rows
-        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],  # orthonormal
-        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],  # left-orthogonal
-        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],  # right-orthogonal
+        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],            # seeded Haar rows
+        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],  # orthonormal
+        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],  # left-orthogonal
+        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],  # right-orthogonal
     ],
     Spec(properties='orthonormal frame')
 ]:  # down: one Haar draw per group; up, left, right: identity-prefix
@@ -1026,8 +1026,7 @@ def fv_zero_point_frame(
     the QR is reproducible to ~1e-15 across BLAS builds.
 
     The result has the template's dtype and backend (numpy or jax, inferred). The draws themselves are
-    host numpy by design -- a convention, not data. A template has no stack, a limitation: the
-    zero-point frame exists for the optimizers' reference, and the optimizers take a point with no stack.
+    host numpy by design -- a convention, not data. With a stack, every element has the same frame.
 
     Examples
     --------
@@ -1067,16 +1066,16 @@ def fv_zero_point_frame(
     '''
     s = match_types(fv_zero_point_frame, locals())
     down = frame[0]
-    d, N, nD, nU, rL, rR = s['d'], s['N'], s['nD'], s['nU'], s['rL'], s['rR']
+    d, N, nD, nU, rL, rR, C = s['d'], s['N'], s['nD'], s['nU'], s['rL'], s['rR'], s['C']
     key = _zero_point_stream_keys(N, nD, nU, rL, rR, groups, 'fv_zero_point_frame')
 
     xnp, _, _ = get_backend(False, tree_contains_jax(frame))
-    dtype = down[0].dtype
+    stacked = lambda core: xnp.array(xnp.broadcast_to(core, C + core.shape), dtype=down[0].dtype)
 
     drawn = {}                                             # one cast Haar factor per group, replicated
     for i in range(d):
         if key[i] not in drawn:
-            drawn[key[i]] = xnp.asarray(_haar_rows(nD[i], N[i], key[i], seed), dtype=dtype)
+            drawn[key[i]] = stacked(_haar_rows(nD[i], N[i], key[i], seed))
     down_out = tuple(drawn[key[i]] for i in range(d))
 
     up_out, left_out, right_out = [], [], []
@@ -1084,9 +1083,9 @@ def fv_zero_point_frame(
         U = np.moveaxis(_identity_prefix(nU[i], rL[i] * rR[i + 1]).reshape(nU[i], rL[i], rR[i + 1]), 0, 1)   # orthonormal over nU
         L = _identity_prefix(rL[i] * nD[i], rL[i + 1]).reshape(rL[i], nD[i], rL[i + 1])
         R = _identity_prefix(rR[i], nD[i] * rR[i + 1]).reshape(rR[i], nD[i], rR[i + 1])
-        up_out.append(xnp.asarray(U, dtype=dtype))
-        left_out.append(xnp.asarray(L, dtype=dtype))
-        right_out.append(xnp.asarray(R, dtype=dtype))
+        up_out.append(stacked(U))
+        left_out.append(stacked(L))
+        right_out.append(stacked(R))
     return down_out, tuple(up_out), tuple(left_out), tuple(right_out)
 
 
