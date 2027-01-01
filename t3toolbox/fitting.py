@@ -93,7 +93,7 @@ import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
-                                                     ALIGN_TOL, ALIGN_ALTERNATE)
+                                                     ALIGN_TOL)
 from t3toolbox.backend.sampling.jets import (       # reachable here under their backend names
     probe_derivatives_to_taylor,
     apply_derivatives_to_taylor,
@@ -1797,7 +1797,6 @@ def augmented_start(
         oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
         max_passes:          int   = ALIGN_MAX_PASSES,
         tol:                 float = ALIGN_TOL,
-        alternate:           bool  = ALIGN_ALTERNATE,
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,
 
@@ -1818,7 +1817,7 @@ def augmented_start(
     At a zero-padded rank increase any completion of ``x_old``'s frame represents the same point, but the first Newton
     step depends on it. The alignment (:py:func:`~t3toolbox.tangent_vectors.fv_aligned_augmented_frame`, its uniform twin
     on the uniform layer) takes the misfit gradient as its hint, evaluated at each pass's own frame; the options are
-    the alignment's (``alternate=False`` is for the uniform layer alone), and ``max_passes=0`` is the hint-free augmented start. ``x_old`` is reduced to minimal ranks first;
+    the alignment's, and ``max_passes=0`` is the hint-free augmented start; any other ``max_passes`` has to be above ``oversampled_passes``. ``x_old`` is reduced to minimal ranks first;
     a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. A uniform start keeps the
     padded widths of ``x_old``, and a target rank above them raises ``ValueError``: widen it first,
     ``x_old.widened(n=, r=)``. Of a pair ``(x_old, masks)`` the start is the pair of a
@@ -1840,7 +1839,7 @@ def augmented_start(
     >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
     ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
     >>> start, movements, seconds = fitting.augmented_start(t3m.MANIFOLD, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
-    >>> start.frame.down_ranks, bool(start.to_t3().allclose(x_old)), len(movements) <= 10
+    >>> start.frame.down_ranks, bool(start.to_t3().allclose(x_old)), len(movements) <= 9
     ((3, 4, 3), True, True)
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), start_base_point=start)
     """
@@ -1862,7 +1861,7 @@ def augmented_start(
     tucker_ranks, tt_ranks = ranks.manifold_ranks(_arrays_of(x_old).shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, 'augmented_start')
     (frame, centers), movements, seconds = fb.augmented_start(
         bbatch, _start_data(x_old, use_jit) if pair else x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
-        oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
+        oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, seed=seed,
         use_jit=use_jit, plan=plan)
     if pair:
         stores, frame_shape, frame_masks = frame[:4], frame[4], frame[5]

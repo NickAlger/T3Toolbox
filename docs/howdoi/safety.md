@@ -23,8 +23,7 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 | Ask whether code runs under a jax trace | [`t3t.safety.is_tracing(*arrays)`](#t3toolbox.safety.is_tracing) |
 | Raise `ValueError` in your own check | [`t3t.safety.require(condition, message)`](#t3toolbox.safety.require) |
 
-**What each operation checks in safe mode.** The spelling is the same on uniform objects, with
-`UT3BasePoint.augmented` for the augmented frame.
+**What each operation checks in safe mode.** The spelling is the same on uniform objects.
 
 | Operation | [Checks](#what-each-operation-checks) |
 |---|---|

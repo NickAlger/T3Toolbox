@@ -17,8 +17,38 @@ Behind them: the object is the span of a frame; the frame and its ranks are a re
 **The ragged layer is done**: `t3toolbox/backend/algebra/augmented_frames.py`, its docstrings and its tests (`tests/backend/test_augmented_frame.py`) say what it does. Scripts that compared ways to organize the loop are outside the repository, in
 `/media/nick/Expansion/t3toolbox_work/augmented/` (`measure_*.py`).
 
-**The uniform layer is not begun.** Its functions have the old schedule, which `fitting.augmented_start` keeps for both layers. Its tests use the old ragged code as their reference, kept for that alone in
-`tests/backend/_ragged_augmented_frames_before.py` and `_ragged_augmented_frame_cases_before.py`; both go when the uniform functions are rewritten.
+**The uniform layer is done** (2027-01-01): `t3toolbox/backend/algebra/uniform_augmented_frames.py`, with `t3toolbox/uniform/augmented_frames.py` and the start of a fit. What is open:
+
+- **Ragged and uniform differ in how the hint is given.** Uniform takes a covector by its values on the frame, which is the gradient as the sampling engine returns it and makes the first pass simpler
+  (no recursion for what the hint has along the frame). Ragged takes the coordinates of its projection, a vector. The ragged step could be written the same way.
+- **The environment.** The uniform backend takes what a hint has beyond the vectors of an environment that stands still. The ragged one has no such argument; two pieces that are aligned together would
+  have to exchange messages in every pass (U33, `cut_chain.py`).
+- **What was not measured**: the schedule on a real fit. On small random problems, cutting last held more of the hint.
+
+## To investigate: fits that are stuck at the start of a level
+
+Found on 2027-01-01, in a test of the rank continuation. Script: `stuck_start.py`.
+
+**What happens.** A fit at ranks 1 is put at ranks 2 with random new directions, and never moves: every step is rejected, until the trust region is at its floor. The gradient there is not small. With the
+default Hessian the line search fails as well.
+
+**Why.** At the raised ranks the old point has singular values that are zero, and the retraction cuts a part of first order off every step, however short. What is left of the negative gradient can go uphill. The
+change of the loss along it, over what the gradient predicts, for steps of 1e-2 to 1e-4:
+
+| Start | Change over prediction | Newton |
+|---|---|---|
+| random, seed 0 | +0.35 to +0.37 | stuck |
+| random, seeds 1 to 5 | -0.42 to -0.88 | converges, 12 to 18 steps |
+| aligned | -0.99 to -1.00 | converges, 8 steps |
+
+The problem: a tensor of shape 7 x 6 x 7 x 5 whose spectra are flat and then a cliff (0.85, 0.53, 0.01, 0), 1200 applies without noise. The maintainer has seen the like with such spectra before.
+
+**What to find out.**
+
+- How often does it happen? Search over tensors with flat-then-cliff spectra, sizes, ranks, kinds and numbers of samples, and the ranks a level starts from.
+- How often does alignment fix it? It did in the 12 tensors that were tried, of this one kind. One can be built for which it does not, or there is a reason why not: with the new directions aligned, the
+  step may lie nearly within the new ranks, so that little is cut off.
+- The change over prediction can be measured before a fit, with one retraction and two evaluations of the loss. Is it a useful warning, or a reason to draw again?
 
 The table below is of before this work.
 

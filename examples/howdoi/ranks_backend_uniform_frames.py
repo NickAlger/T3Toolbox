@@ -9,35 +9,35 @@ https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ufv_conversions, ufv_masking, ufv_operations, uniform_augmented_frames, utv_operations
+from t3toolbox.backend.algebra import ranks, ufv_conversions, ufv_masking, ufv_operations, uniform_augmented_frames
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
+from t3toolbox.backend.sampling import utv_sampling
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))
 x, _, _ = y.t3svd(max_tucker_ranks=(3, 5, 2), max_tt_ranks=(1, 3, 2, 1))
 ux, shape, ux_masks = t3_to_ut3(x.data)
-z, _, z_masks = t3_to_ut3((y - x).data)
 n, r = (4, 6, 3), (1, 4, 3, 1)
+target = ranks.compute_orthogonal_representation_ranks(shape, n, r)  # of the grown point's frame: down, up, left, right
+widths = ufv_masking.ufv_frame_widths(12, max(n), max(r))
 
 old_frame, old_masks, _ = ufv_conversions.ut3_orthogonal_representations(ux, shape, ux_masks)
-F, F_masks, split = uniform_augmented_frames.ufv_augmented_frame(old_frame, shape, old_masks, n, r)
-print(F[0].shape, split, ufv_operations.ufv_frame_orthogonality_residual(F, shape, F_masks) < 1e-12)
+masks = uniform_augmented_frames.ufv_augment_masks(shape, old_masks, *target, *widths)
+F, _, _ = uniform_augmented_frames.ufv_augment_frame(old_frame, shape, old_masks, masks)
+print(F[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(F, shape, masks) < 1e-12)
 
-def project(frame, hint, shape, frame_masks):  # the hint, projected onto the tangent space at a frame
-    z, z_masks = hint
-    return utv_operations.utv_project_ut3_onto_tangent_space(frame, z, shape, frame_masks, z_masks)
+ww = [np.random.randn(500, N) for N in shape]
+residual = x.apply(ww) - y.apply(ww)
+hint = np.stack([np.pad(w, [(0, 0), (0, 12 - w.shape[-1])]) for w in ww]), residual
 
-hint = z, z_masks
-widths = ufv_masking.ufv_frame_widths(12, max(n), max(r))  # widths of the grown point's frame
-Fa, Fa_masks, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
-    old_frame, shape, old_masks, n, r, hint, project, widths)
-print(Fa[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(Fa, shape, Fa_masks) < 1e-12)
+def hint_values(frame, hint, shape, frame_masks):  # the gradient of |residual|^2 / 2 at a frame
+    return utv_sampling.utv_apply_transpose(frame, *hint), (None, None)
 
-v = project(F, hint, shape, F_masks)
-F1, F1_masks, movement = uniform_augmented_frames.utv_align_augmented_frame(F, v, shape, F_masks, split)
-print(float(movement) > 0.1)
+Fa, Fa_masks, _, _, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
+    old_frame, shape, old_masks, *target, *widths, hint, hint_values)
+print(Fa[0].shape, movements.shape, ufv_operations.ufv_frame_orthogonality_residual(Fa, shape, Fa_masks) < 1e-12)
 
-empty, empty_masks = uniform_augmented_frames.ufv_empty_frame(shape)  # the frame of the zero tensor
-Fz, _, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, shape, empty_masks, n, r,
-                                                              tucker_block=6, tt_block=4)  # no old block to copy
-print(Fz[0].shape, split_z)
+empty, empty_masks = uniform_augmented_frames.ufv_empty_frame(shape, 12)  # the frame of the zero tensor
+masks_z = uniform_augmented_frames.ufv_augment_masks(shape, empty_masks, *target, *widths)
+Fz, _, _ = uniform_augmented_frames.ufv_augment_frame(empty, shape, empty_masks, masks_z)
+print(Fz[0].shape)

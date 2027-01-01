@@ -1,230 +1,74 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Turning the new directions of an augmented frame towards a hint, on raw arrays: one step, the loop, and the compaction of its result.
+"""The new vectors of a frame turned towards a hint, on raw arrays: one step, the iteration, all of it in one call, and the compaction of a frame.
 
-**The bases of a frame.** Cut the network at an edge. A frame ``(D, U, L, R)`` has an orthonormal basis on either side of the cut::
-
-    ('D', i)   D[i]^T, for mode i                   ('U', i)   left[i] x U[i] x right[i+1], for all the other modes
-    ('L', k)   left[k], for the modes before k      ('R', k)   right[k], for the modes from k on
-
-An augmented frame has in each basis first the vectors ``A`` of an old frame, and then new ones, ``P``.
-
-**One step.** Let ``Z`` be the tensor of a tangent vector at the frame, as a matrix: the modes of a basis x all the others. With ``A`` the old vectors of that basis,
-and ``B`` those of the basis on the other side of the cut, the new vectors ``P1`` that replace ``P`` span the leading left singular directions of ::
-
-    Q Q^T (I - A A^T) Z (I - B B^T)
-
-where ``Q`` is made of the finished bases one core further out: ``left[k-1] x D[k-1]^T`` for ``('L', k)``, and everything for ``('D', i)``. A store that is not updated
-is transported: it has ``Q Q^T P`` in place of this matrix. The movement is the largest ``||(I - P1 P1^T) Q Q^T P||`` over the bases. ``assert_step`` is this paragraph.
-
-It is the step of section 5 of ``docs/padded_frame_cone.tex``, there written as messages between cores. ``Z`` is a sum of chains with one coordinate each. Where the
-coordinate is beyond the cut, the rows are in the frame's basis ``[A P]``, and ``I - A A^T`` leaves ``P``; where it is on this side, the columns are in the basis across the cut,
-and ``I - B B^T`` leaves its new vectors. ``Q Q^T`` writes what is left in the finished bases, and as ``A`` is in these, it commutes with ``I - A A^T``. The two sums are the two blocks of
-the "edge identity" there.
-"""
+What a step is, is in ``_alignment_reference.py``: ``assert_step``."""
 import unittest
 
 import numpy as np
 
 import t3toolbox.uniform as ut3
-from _uniform_reference import (assert_close, chain, coordinate_real_slots, dense_tangent_element, frame_blocks, frame_real_slots, matricization, orthonormal_frame,
-                                random_frame, random_masks, random_tangent, unfolding)
-from t3toolbox.backend.algebra.uniform_augmented_frames import ufv_aligned_augmented_frame, ufv_compact_frame, utv_align_augmented_frame
+from _alignment_reference import (CUT, CUT_ZERO, NEW, NEW_TIED, NEW_ZERO, OLD, OLD_TIED, OLD_ZERO, ONES_5, SHAPE, STORES, TWOS_5, after_the_last, assert_step, augmented_frame,
+                                  bases, cuts, fewer, old_frame, old_masks_of, projection, stacked, values_at)
+from _uniform_reference import assert_close, chain, dense_tangent_element, frame_blocks, random_frame, random_masks, random_tangent
+from t3toolbox.backend.algebra.ufv_operations import ufv_compact_frame
+from t3toolbox.backend.algebra.uniform_augmented_frames import _align_loop, _align_step, ufv_align_frame, ufv_aligned_augmented_frame
+from t3toolbox.backend.base import common
+from t3toolbox.backend.sampling.utv_sampling import utv_apply_transpose
 
-SHAPE = (4, 5, 6)
-STORES = ('D', 'U', 'L', 'R')
-
-# The ranks of the frame of a T3, at the edges of three modes: those of D and of U, and of the bonds of L and of R. A T3 of Tucker ranks n and TT ranks r:
-OLD = (2, 3, 2), (2, 3, 2), (1, 2, 3, 1), (1, 2, 2, 1)              # n = (2, 3, 2), r = (1, 2, 3, 1), which is not minimal: L and R differ
-CUT = (2, 4, 3), (2, 4, 3), (1, 2, 4, 1), (1, 2, 3, 1)              # n = (2, 4, 3), r = (1, 2, 4, 1)
-CUT_T3 = (2, 4, 3), (1, 2, 4, 1)
-NEW = (3, 4, 4), (3, 4, 4), (1, 3, 5, 1), (1, 3, 4, 1)              # n = (3, 4, 4), r = (1, 3, 5, 1)
-
-OLD_ZERO = (0, 0, 0), (0, 0, 0), (1, 0, 0, 0), (0, 0, 0, 1)         # the zero tensor
-CUT_ZERO = (1, 2, 1), (1, 1, 1), (1, 1, 1, 1), (1, 1, 1, 1)         # n = (1, 2, 1), r = (1, 1, 1, 1)
-NEW_ZERO = (2, 3, 2), (2, 3, 2), (1, 2, 2, 1), (1, 2, 2, 1)         # n = (2, 3, 2), r = (1, 2, 2, 1)
-
-OLD_TIED = (1, 2, 1), (1, 1, 1), (1, 1, 1, 1), (1, 1, 1, 1)         # n = (1, 2, 1), r = (1, 1, 1, 1), not minimal: U and D differ. Modes 0 and 2 can share D
-NEW_TIED = (3, 4, 3), (3, 4, 3), (1, 3, 3, 1), (1, 3, 3, 1)         # n = (3, 4, 3), r = (1, 3, 3, 1)
-
-ONES_5 = (1,) * 5, (1,) * 5, (1,) * 6, (1,) * 6                     # five modes, n = 1 and r = 1
-TWOS_5 = (2,) * 5, (2,) * 5, (1, 2, 2, 2, 2, 1), (1, 2, 2, 2, 2, 1) # n = 2, r = (1, 2, 2, 2, 2, 1)
+DOWN_LEFT, UP_RIGHT = ('D', 'L'), ('U', 'R')
 
 
-# --------------------------------------------------------------------------------------------------
-# Inputs
-# --------------------------------------------------------------------------------------------------
-def augmented_frame(rng, old, new, shape=SHAPE, stack=(), split=(5, 4), more=(3, 5), sharing=None):
-    """``frame, masks``: random orthonormal frames whose first real slots, ``old`` of them, are a frame of their own. The slots are ``[old block | new block]``, of
-    the widths ``split`` and ``more`` (Tucker edges, bonds), with gaps in both and junk in the padding. ``old`` and ``new`` are the ranks of the four stores,
-    ``(edges,) + stack`` each. ``sharing``: a label for each mode, and modes of one label get one D."""
-    first = [i if sharing is None else sharing.index(sharing[i]) for i in range(len(shape))]
-    masks = [np.concatenate([random_masks(rng, len(a), stack, split[k // 2], np.asarray(a)),
-                             random_masks(rng, len(a), stack, more[k // 2], np.asarray(b) - np.asarray(a))], axis=-1) for k, (a, b) in enumerate(zip(old, new))]
-    masks[0] = masks[0][first]
-    masks = ut3.UT3FrameMasks(*masks)
-    frame, _ = random_frame(rng, shape, masks=masks)
-    n, r = split
-    # An old vector of a core has no part in the new slots beside it. In L, whose vectors stand along the right bond c, that is (a new or b new) and c old.
-    for core, real, vectors in zip(frame.supercores[1:], frame_real_slots(shape, frame.N, masks)[1:], ('b', 'c', 'a')):       # U, L, R, of slots (a, b, c)
-        new = {'a': (np.arange(core.shape[-3]) >= r)[:, None, None], 'b': (np.arange(core.shape[-2]) >= n)[:, None], 'c': np.arange(core.shape[-1]) >= r}
-        old_vector = ~new.pop(vectors)
-        beside, also_beside = new.values()
-        core[real & old_vector & (beside | also_beside)] = 0.0
-    D, U, L, R = orthonormal_frame(frame, masks).supercores
-    frame = ut3.UT3FrameSupercores(D[first], U, L, R, shape)
-    return frame, masks
-
-
-def old_frame(rng, ranks, **options):
-    """``frame, masks``: a random orthonormal frame of these ranks, four widths, gaps and junk."""
-    masks = ut3.UT3FrameMasks(*(random_masks(rng, len(r), (), width, np.array(r)) for r, width in zip(ranks, (4, 5, 5, 6))))
-    return random_frame(rng, masks=masks, orthonormal=True, **options)
-
-
-def projection(frame, S, shape, frame_masks):
-    """The orthogonal projection of a dense tensor ``S`` onto the tangent space at a frame: its gauged coordinates, with junk in the padding. The ``project`` of the loop."""
-    masks = ut3.UT3FrameMasks(*frame_masks)
-    blocks = frame_blocks(ut3.UT3FrameSupercores(*frame, shape), masks)
-    D, _, L, _ = blocks
-    E, T = bases(blocks), S[None, ..., None]
-    real_V, real_H = coordinate_real_slots(shape, frame[0].shape[-1], masks)
-    V, H = np.where(real_V, 0.0, 1e3), np.where(real_H, 0.0, 1e3)
-    for i, N_i in enumerate(shape):
-        M = matricization(T, i)
-        V[i][real_V[i]] = (E['U', i].T @ (M - D[i].T @ (D[i] @ M)).T).ravel()
-        H_i = np.einsum('xa,xny,jn,yb->ajb', E['L', i], S.reshape(len(E['L', i]), N_i, -1), D[i], E['R', i + 1])
-        if i < len(shape) - 1:
-            H_i = H_i - np.einsum('ajc,ekc,ekb->ajb', L[i], L[i], H_i)
-        H[i][real_H[i]] = H_i.ravel()
-    return V, H
-
-
-def stacked(*ranks):
-    """The ranks of the elements of a stack ``(2, 3)``: the three given, and again in another order."""
-    return [np.moveaxis(np.array([[of[k] for of in ranks], [ranks[j][k] for j in (1, 2, 0)]]), -1, 0) for k in range(4)]
-
-
-# --------------------------------------------------------------------------------------------------
-# What a step is
-# --------------------------------------------------------------------------------------------------
-def bases(blocks):
-    """The basis at each cut, a matrix (modes of that side) x (slots). ``('L', 0)`` and ``('R', d)`` are the legs, of size 1, and ``('L', d)`` and ``('R', 0)`` whole chains."""
-    D, U, L, R = blocks
-    d = len(D)
-    size = lambda modes: int(np.prod([D_i.shape[1] for D_i in modes]))
-    out = {('L', 0): np.ones((1, 1)), ('R', d): np.ones((1, 1))}
-    for k in range(d):
-        out['D', k] = D[k].T
-        out['L', k + 1] = chain(D[:k + 1], L[:k + 1]).reshape(size(D[:k + 1]), L[k].shape[2])
-        out['R', k] = chain(D[k:], R[k:]).reshape(R[k].shape[0], size(D[k:])).T
-    for i in range(d):
-        out['U', i] = np.einsum('xa,aub,yb->xyu', out['L', i], U[i], out['R', i + 1]).reshape(size(D[:i] + D[i + 1:]), U[i].shape[1])
-    return out
-
-
-def cuts(Z):
-    """For each basis but the whole chains: the basis on the other side of the cut, and ``Z`` as a matrix (modes of that side) x (the others)."""
-    d = Z.ndim - 2
-    out = {}
-    for i in range(d):
-        out['D', i], out['U', i] = (('U', i), matricization(Z, i)), (('D', i), matricization(Z, i).T)
-    for k in range(1, d):
-        out['L', k], out['R', k] = (('R', k), unfolding(Z, k)), (('L', k), unfolding(Z, k).T)
-    return out
-
-
-def assert_step(before, after, Z, old, movement, update=STORES, sharing=None):
-    """``after`` is what one step makes of the frame ``before``, both as blocks, with the tensor ``Z`` of a tangent vector. ``old``: how many vectors of each store are old.
-    ``sharing``: a label for each mode. Modes of one label have one ``D``, and their matrices stand side by side."""
-    F, G, sides = bases(before), bases(after), cuts(Z)
-    count = {key: old[STORES.index(key[0])][key[1]] for key in F}
-    for key in F:
-        assert_close(G[key].T @ G[key], np.eye(G[key].shape[1]), scale=1.0)
-        assert_close(G[key][:, :count[key]], F[key][:, :count[key]], scale=1.0)
-    A = {key: F[key][:, :count[key]] for key in F}
-    P = {key: F[key][:, count[key]:] for key in F}
-    d = Z.ndim - 2
-    labels = range(d) if sharing is None else sharing
-    off = lambda A, M: M - A @ (A.T @ M)
-    moved = []
-    for key, (other, M) in sides.items():
-        store, i = key
-        Q = {'D': lambda: np.eye(len(M)), 'U': lambda: np.kron(G['L', i], G['R', i + 1]),
-             'L': lambda: np.kron(G['L', i - 1], G['D', i - 1]), 'R': lambda: np.kron(G['D', i], G['R', i + 1])}[store]()
-        if store not in update:
-            content = P[key]
-        elif store == 'D':
-            group = [j for j in range(d) if labels[j] == labels[i]]
-            assert_close(G[key], G['D', group[0]])
-            content = np.concatenate([off(A[key], off(A['U', j], sides['D', j][1].T).T) for j in group], axis=1)
-        else:
-            content = off(A[key], off(A[other], M.T).T)
-        W, s, _ = np.linalg.svd(Q @ (Q.T @ content), full_matrices=False)
-        P1 = G[key][:, count[key]:]
-        k, rank = P1.shape[1], int(np.sum(s > 1e-10 * (np.linalg.norm(M) if store in update else 1.0)))
-        assert k <= rank or not Z.any(), ('the matrix has fewer directions than are asked for', key, s)
-        assert k == 0 or k >= rank or s[k] < 0.999 * s[k - 1], ('the leading directions are not unique', key, s)
-        lead = W[:, :min(k, rank)]                                                    # all of P1; nothing for a zero vector, where any new vectors will do
-        assert_close(P1 @ (P1.T @ lead), lead, scale=1.0, rtol=1e-7)                  # a small gap between s[k-1] and s[k] costs digits
-        moved.append(np.linalg.norm(off(P1, Q @ (Q.T @ P[key]))))
-    assert_close(movement, max(moved), scale=1.0, rtol=1e-7)
-
-
-class TestUtvAlignAugmentedFrame(unittest.TestCase):
+class TestAlignStep(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(0)
 
-    def check(self, old, new, out=None, ranks=(None, None), update=STORES, stack=(), sharing=None, size=1.0, **options):
+    def check(self, old, new, out=None, update=STORES, stack=(), sharing=None, size=1.0, **options):
+        """One step from a frame of ranks ``new`` with an old one of ranks ``old`` in it, to the ranks ``out``, with the values of a random tangent's tensor."""
         frame, masks = augmented_frame(self.rng, old, new, stack=stack, sharing=sharing, **options)
+        old_masks = old_masks_of(masks)
+        new_masks = masks if out is None else fewer(old_masks, masks, out)
         v = random_tangent(self.rng, frame, masks)
-        v = ut3.UT3TangentSupercores(frame, tuple(size * A for A in v.coordinates))
-        cores, new_masks, movement = utv_align_augmented_frame(frame.supercores, v.coordinates, v.shape, masks.data, (5, 4), *ranks, sharing=sharing, update=update)
-        after, new_masks = ut3.UT3FrameSupercores(*cores, v.shape), ut3.UT3FrameMasks(*new_masks)
-        out = new if out is None else out
-        for k, width in enumerate((5, 5, 4, 4)):                                  # the old slots stay, and the new block has its real slots first
-            np.testing.assert_array_equal(new_masks.data[k][..., :width], masks.data[k][..., :width])
-            more = np.asarray(out[k]) - np.asarray(old[k])
-            np.testing.assert_array_equal(new_masks.data[k][..., width:], np.arange(masks.data[k].shape[-1] - width) < more[..., None])
+        Z, given = {}, None
+        for c in np.ndindex(*stack):
+            Z[c] = size * dense_tangent_element(v, masks, c, 'open', 'open')
+            given = values_at(frame, masks, Z[c], c, given)
+        cores, movement = _align_step(frame.supercores, given, (None, None), frame.shape, old_masks.data, masks.data, new_masks.data, tuple(s in update for s in STORES), sharing)
+        after = ut3.UT3FrameSupercores(*cores, frame.shape)
         self.assertEqual(np.shape(movement), stack)
         for c in np.ndindex(*stack):
             here = [np.asarray(o)[(slice(None),) + c] for o in old]
-            assert_step(frame_blocks(frame, masks, c), frame_blocks(after, new_masks, c), dense_tangent_element(v, masks, c, 'open', 'open'), here,
-                        np.asarray(movement)[c], update, sharing)
-        return frame_blocks(after, new_masks) if stack == () else None
+            assert_step(frame_blocks(frame, masks, c), frame_blocks(after, new_masks, c), Z[c], here, np.asarray(movement)[c], update, sharing)
 
     def test_definition(self):
-        """All stores updated, at the ranks of the frame."""
+        """All edges aligned, at the ranks of the frame."""
         for name, old, new, options in [
                 ('three modes', OLD, NEW, dict()),
                 ('from the zero tensor', OLD_ZERO, NEW_ZERO, dict()),
-                ('a very small vector', OLD, NEW, dict(size=1e-10)),
+                ('a very small hint', OLD, NEW, dict(size=1e-10)),
                 ('two modes', ((2, 2), (2, 2), (1, 2, 1), (1, 2, 1)), ((3, 3), (3, 3), (1, 3, 1), (1, 3, 1)), dict(shape=(5, 6))),
                 ('one mode, from the zero tensor', ((0,), (0,), (1, 0), (0, 1)), ((1,), (1,), (1, 1), (1, 1)), dict(shape=(5,))),
                 ('a stack of different ranks', stacked(OLD, OLD_ZERO, OLD_TIED), stacked(NEW, NEW_ZERO, NEW_TIED), dict(stack=(2, 3)))]:
             with self.subTest(name):
                 self.check(old, new, **options)
 
-    def test_lower_output_ranks(self):
-        """Fewer new vectors are kept: the leading ones. The ranks are given for the whole stack, or for each element."""
-        each = stacked(CUT, CUT_ZERO, NEW_TIED)
-        for name, old, new, out, ranks, stack in [
-                ('three modes', OLD, NEW, CUT, ((2, 4, 3), (1, 2, 4, 1)), ()),
-                ('from the zero tensor', OLD_ZERO, NEW_ZERO, CUT_ZERO, ((1, 2, 1), (1, 1, 1, 1)), ()),
-                ('one for a stack', [np.stack([r] * 2, -1) for r in OLD], [np.stack([r] * 2, -1) for r in NEW], [np.stack([r] * 2, -1) for r in CUT],
-                 ((2, 4, 3), (1, 2, 4, 1)), (2,)),
-                ('one for each element', stacked(OLD, OLD_ZERO, OLD_TIED), stacked(NEW, NEW_ZERO, NEW_TIED), each, (each[0], each[2]), (2, 3))]:
+    def test_lower_ranks(self):
+        """The cut: fewer new vectors are kept, the leading ones."""
+        for name, old, new, out, stack in [
+                ('three modes', OLD, NEW, CUT, ()),
+                ('from the zero tensor', OLD_ZERO, NEW_ZERO, CUT_ZERO, ()),
+                ('a stack', stacked(OLD, OLD_ZERO, OLD_TIED), stacked(NEW, NEW_ZERO, NEW_TIED), stacked(CUT, CUT_ZERO, NEW_TIED), (2, 3))]:
             with self.subTest(name):
-                self.check(old, new, out, ranks, stack=stack)
+                self.check(old, new, out, stack=stack)
 
     def test_update(self):
-        """Only some stores are updated, and the others transported. A store that is updated can lose vectors at the same time."""
+        """Only some edges are aligned. One that is can lose vectors at the same time."""
         for update in ('D', 'U', 'L', 'R', 'DL', 'RU'):
             with self.subTest(update):
                 self.check(OLD, NEW, update=tuple(update))
         with self.subTest('L loses a vector'):
-            self.check(OLD, NEW, (NEW[0], NEW[1], (1, 3, 4, 1), NEW[3]), ((3, 4, 4), (1, 3, 4, 1)), update=('L', 'D'))
+            self.check(OLD, NEW, (NEW[0], NEW[1], (1, 3, 4, 1), NEW[3]), update=('L', 'D'))
 
     def test_sharing(self):
         """Modes of one label get one new D, from their matrices side by side."""
@@ -235,77 +79,50 @@ class TestUtvAlignAugmentedFrame(unittest.TestCase):
             with self.subTest(name):
                 self.check(old, new, **options)
 
-    def test_vector_with_nothing_new(self):
-        """A zero vector has no directions to offer. The result is an orthonormal frame with the old one in it all the same."""
-        frame, masks = augmented_frame(self.rng, OLD, NEW)
-        v = random_tangent(self.rng, frame, masks)
-        for A, real in zip(v.coordinates, coordinate_real_slots(SHAPE, frame.N, masks)):
-            A[real] = 0.0
-        cores, new_masks, movement = utv_align_augmented_frame(frame.supercores, v.coordinates, SHAPE, masks.data, (5, 4))
-        assert_step(frame_blocks(frame, masks), frame_blocks(ut3.UT3FrameSupercores(*cores, SHAPE), ut3.UT3FrameMasks(*new_masks)),
-                    np.zeros((1,) + SHAPE + (1,)), OLD, movement)
+    def test_a_hint_with_nothing_new(self):
+        """A hint of zero has no directions to offer. The result is an orthonormal frame with the old one in it all the same."""
+        self.check(OLD, NEW, size=0.0)
 
-    def test_refusals(self):
-        """What is asked for does not fit the frame, each in one respect."""
+    def test_a_hint_that_is_almost_old(self):
+        """What the hint has in new directions may be as small as rounding beside what it has in old ones: the frame stays orthonormal."""
         frame, masks = augmented_frame(self.rng, OLD, NEW)
-        v = random_tangent(self.rng, frame, masks)
-        call = lambda split=(5, 4), **options: utv_align_augmented_frame(frame.supercores, v.coordinates, SHAPE, masks.data, split, **options)
-        n, r = CUT_T3
-        for name, options, error in [
-                ('below the old ranks',               dict(tucker_ranks=(2, 2, 3), tt_ranks=r), 'down'),
-                ('above the ranks of the frame',      dict(tucker_ranks=(3, 5, 4), tt_ranks=(1, 3, 5, 1)), 'down'),
-                ('a store transported and lowered',   dict(tucker_ranks=n, tt_ranks=r, update=('D', 'L')), 'up'),
-                ('only the Tucker ranks',             dict(tucker_ranks=n), 'tt_ranks'),
-                ('only the TT ranks',                 dict(tt_ranks=r), 'tucker_ranks'),
-                ('no store',                          dict(update=()), 'update'),
-                ('a store twice',                     dict(update=('D', 'D')), 'update'),
-                ('an unknown store',                  dict(update=('D', 'X')), 'update'),
-                ('a word',                            dict(update='DL'), 'update'),
-                ('a split past the width',            dict(split=(9, 4)), 'split')]:
-            with self.subTest(name), self.assertRaisesRegex(ValueError, error):
-                call(**options)
+        old_masks = old_masks_of(masks)
+        D, _, L, _ = frame_blocks(frame, old_masks)                                  # a tensor in the span of the old left and down vectors
+        Z = np.einsum('xa,y->xy', chain(D[:2], L[:2]).reshape(SHAPE[0] * SHAPE[1], -1)[:, :1], D[2][0]).reshape((1,) + SHAPE + (1,))
+        for noise in (0.0, 1e-16, 1e-13):
+            noisy = Z + noise * self.rng.standard_normal(Z.shape)
+            cores, _ = _align_step(frame.supercores, values_at(frame, masks, noisy), (None, None), SHAPE, old_masks.data, masks.data, masks.data)
+            with self.subTest(noise=noise):
+                for A in bases(frame_blocks(ut3.UT3FrameSupercores(*cores, SHAPE), masks)).values():
+                    assert_close(A.T @ A, np.eye(A.shape[1]), scale=1.0)
 
-    def test_refuses_ranks_that_no_orthonormal_frame_has(self):
-        """More vectors at one edge than fit in the space they lie in, of each store, in the old block or in the new one."""
-        frame, masks = augmented_frame(self.rng, OLD, NEW)
-        v = random_tangent(self.rng, frame, masks)
-        for (k, store), edge in zip(enumerate(STORES), (0, 0, 1, 2)):
-            width = (5, 4)[k // 2]
-            for block, free in [('old', slice(None, width)), ('new', slice(width, None))]:
-                wrong = [m.copy() for m in masks.data]
-                wrong[k][edge][free] = True
-                with self.subTest(store=store, block=block), self.assertRaisesRegex(ValueError, 'masks'):
-                    utv_align_augmented_frame(frame.supercores, v.coordinates, SHAPE, wrong, (5, 4))
+    def test_a_piece_in_its_environment(self):
+        """Cut the last mode off a chain. Its vectors stay, so to the modes before it is an environment that stands still, and the step on these is that of the whole chain.
+        What the hint has beyond the vectors of the environment is given with the values."""
+        old, new = ((2, 2, 6), (2, 2, 1), (1, 2, 2, 1), (1, 2, 2, 1)), ((3, 4, 6), (3, 4, 1), (1, 3, 4, 1), (1, 4, 2, 1))             # all of D[2], and no new R[2]
+        frame, masks = augmented_frame(self.rng, old, new, split=(7, 4))
+        old_masks = old_masks_of(masks, (7, 4))
+        Z = dense_tangent_element(random_tangent(self.rng, frame, masks), masks, (), 'open', 'open')
+        V, H = values_at(frame, masks, Z)
+        whole, _ = _align_step(frame.supercores, (V, H), (None, None), SHAPE, old_masks.data, masks.data, masks.data)
 
-    def test_refuses_modes_that_cannot_share(self):
-        """Modes that share D have one size and one mask of old slots. Each mode of a group is looked at."""
-        ones, twos = ((1, 1, 1), (1, 1, 1), (1, 1, 1, 1), (1, 1, 1, 1)), ((2, 2, 2), (2, 2, 2), (1, 2, 2, 1), (1, 2, 2, 1))
-        for sizes, rolled in [((5, 5, 5), None), ((5, 6, 5), None), ((5, 5, 6), None), ((5, 5, 5), 1), ((5, 5, 5), 2)]:
-            frame, masks = augmented_frame(self.rng, ones, twos, shape=sizes, sharing='aaa')
-            v = random_tangent(self.rng, frame, masks)
-            down = masks.down_mask.copy()
-            if rolled is not None:
-                down[rolled, :5] = np.roll(down[rolled, :5], 1)
-            call = lambda: utv_align_augmented_frame(frame.supercores, v.coordinates, sizes, (down,) + masks.data[1:], (5, 4), sharing='aaa')
-            with self.subTest(sizes=sizes, rolled=rolled):
-                if sizes == (5, 5, 5) and rolled is None:
-                    call()
-                else:
-                    self.assertRaisesRegex(ValueError, 'shar', call)
+        D, _, L, R = frame_blocks(frame, masks)
+        h_L = np.einsum('xk,xe->ke', bases(frame_blocks(frame, masks))['L', 2], Z.reshape(SHAPE[0] * SHAPE[1], SHAPE[2]))                # h(L_k, e_o), o in the last mode
+        b = np.einsum('kna,no->ko', R[2], D[2])
+        beyond_b = np.zeros((frame.rL, SHAPE[2]))
+        beyond_b[masks.frame_left_mask[2]] = h_L - (h_L @ b.T) @ b
+        piece = lambda m: tuple(a[:2] if k < 2 else a[:3] for k, a in enumerate(m.data))
+        cut, _ = _align_step(tuple(A[:2] for A in frame.supercores), (V[:2], H[:2]), (None, beyond_b), SHAPE[:2], piece(old_masks), piece(masks), piece(masks))
 
-    def test_limitation_boundary_legs(self):
-        """A limitation: the boundary legs of the frame, and the boundary ranks asked for, are 1."""
-        frame, masks = augmented_frame(self.rng, OLD, NEW)
-        v = random_tangent(self.rng, frame, masks)
-        for tt_ranks in [(2, 2, 4, 1), (1, 2, 4, 2)]:
-            with self.subTest(tt_ranks=tt_ranks), self.assertRaisesRegex(ValueError, 'boundary'):
-                utv_align_augmented_frame(frame.supercores, v.coordinates, SHAPE, masks.data, (5, 4), CUT_T3[0], tt_ranks)
-        for name, old, new in [('left', (OLD[0], OLD[1], (2, 2, 3, 1), (2, 2, 2, 1)), (NEW[0], NEW[1], (2, 3, 5, 1), (2, 3, 4, 1))),
-                               ('right', (OLD[0], OLD[1], (1, 2, 3, 2), (1, 2, 3, 2)), (NEW[0], NEW[1], (1, 3, 5, 2), (1, 3, 5, 2)))]:
-            frame, masks = augmented_frame(self.rng, old, new)
-            v = random_tangent(self.rng, frame, masks)
-            with self.subTest(name), self.assertRaisesRegex(ValueError, 'bound'):
-                utv_align_augmented_frame(frame.supercores, v.coordinates, SHAPE, masks.data, (5, 4))
+        for A, B in zip(cut[0], whole[0]):                                            # the down vectors of each mode
+            assert_close(A.T @ A, B.T @ B, scale=1.0)
+        chains = lambda cores: (lambda blocks: chain(blocks[0], blocks[2]))(frame_blocks(ut3.UT3FrameSupercores(*cores, SHAPE[:2]), ut3.UT3FrameMasks(*piece(masks))))
+        X, Y = (chains(cores).reshape(SHAPE[0] * SHAPE[1], -1) for cores in (cut, tuple(A[:2] for A in whole)))                          # the left vectors at the cut
+        assert_close(X @ X.T, Y @ Y.T, scale=1.0)
+
+        without, _ = _align_step(tuple(A[:2] for A in frame.supercores), (V[:2], H[:2]), (None, None), SHAPE[:2], piece(old_masks), piece(masks), piece(masks))
+        W = chains(without).reshape(SHAPE[0] * SHAPE[1], -1)
+        self.assertGreater(np.linalg.norm(W @ W.T - Y @ Y.T), 1e-2)                   # it matters
 
 
 class TestUfvCompactFrame(unittest.TestCase):
@@ -357,39 +174,33 @@ class TestUfvCompactFrame(unittest.TestCase):
                 ufv_compact_frame(frame.supercores, SHAPE, wrong, (4, 3, 4, 3))
 
 
-class TestUfvAlignedAugmentedFrame(unittest.TestCase):
-    """The loop: from a random completion at ranks above the target, steps with the projection of the hint at each frame. The first of them that is not at those working
-    ranks goes down to the target."""
+class TestAlignedAugmentedFrame(unittest.TestCase):
+    """The iteration, through the function that prepares it and runs it."""
 
     # From the ranks of old to those of a T3 with n = (2, 3, 2), r = (1, 2, 2, 1). One more of each: n = (3, 4, 3), r = (1, 3, 3, 1).
-    OLD, TARGET, TARGET_T3, ABOVE = OLD_TIED, NEW_ZERO, ((2, 3, 2), (1, 2, 2, 1)), NEW_TIED
-    WIDTHS = (4, 3, 7, 6)
+    OLD, TARGET, ABOVE = OLD_TIED, NEW_ZERO, NEW_TIED
+    WIDTHS = (7, 8, 9, 9)                                                             # room after the last old slot, wherever it is
 
     def setUp(self):
         self.rng = np.random.default_rng(2)
 
-    def run_loop(self, frame, masks, hint, project=projection, ranks=TARGET_T3, widths=WIDTHS, **options):
-        """The result as objects, and what ``project`` was given and gave in each pass."""
+    def run_it(self, frame, masks, hint, ranks=TARGET, widths=WIDTHS, **options):
+        """The result as objects, and the frames and masks that ``hint_values`` was given, one for each pass."""
         seen = []
 
         def recorded(cores, hint, shape, frame_masks):
-            coordinates = project(cores, hint, shape, frame_masks)
-            at = ut3.UT3FrameSupercores(*cores, shape)
-            seen.append((ut3.UT3TangentSupercores(at, coordinates), ut3.UT3FrameMasks(*frame_masks)))
-            return coordinates
+            at, at_masks = ut3.UT3FrameSupercores(*(np.array(A) for A in cores), shape), ut3.UT3FrameMasks(*frame_masks)
+            seen.append((at, at_masks))
+            return values_at(at, at_masks, hint[None, ..., None]), (None, None)
 
-        cores, new_masks, movements = ufv_aligned_augmented_frame(frame.supercores, frame.shape, masks.data, *ranks, hint, recorded, widths, **options)
+        cores, new_masks, left, right, movements = ufv_aligned_augmented_frame(frame.supercores, frame.shape, masks.data, *ranks, *widths, hint, recorded, **options)
         return ut3.UT3FrameSupercores(*cores, frame.shape), ut3.UT3FrameMasks(*new_masks), movements, seen
 
     def assert_holds(self, after, new_masks, frame, masks, ranks, widths=WIDTHS):
-        """``after`` is an orthonormal frame of these ranks and widths. Its first vectors are those of ``frame``, its real slots come first, and its legs are the old ones."""
+        """``after`` is an orthonormal frame of these ranks and widths, with the vectors of ``frame`` in the slots where they were and the new ones after them."""
         self.assertEqual((after.nD, after.nU, after.rL, after.rR), widths)
-        for k, mask in enumerate(new_masks.data):
-            expected = np.arange(widths[k]) < np.array(ranks[k])[:, None]
-            if k >= 2:
-                end, leg = (0, -1)[k - 2], masks.data[k][(0, -1)[k - 2]]
-                expected[end] = np.isin(np.arange(widths[k]), np.flatnonzero(leg))
-            np.testing.assert_array_equal(mask, expected)
+        for mask, old_mask, edge_ranks, width in zip(new_masks.data, masks.data, ranks, widths):
+            np.testing.assert_array_equal(mask, [after_the_last(m, r, width) for m, r in zip(old_mask, edge_ranks)])
         F, G = bases(frame_blocks(frame, masks)), bases(frame_blocks(after, new_masks))
         for key in F:
             assert_close(G[key].T @ G[key], np.eye(G[key].shape[1]), scale=1.0)
@@ -397,60 +208,58 @@ class TestUfvAlignedAugmentedFrame(unittest.TestCase):
         return F, G
 
     def test_passes(self):
-        """Each pass is one step from the frame that ``project`` got, with the tensor that it gave: at the working ranks up to the first pass that lowers them, and then at the
-        target. After that, the stores D, L and the stores U, R in turn; or all of them with ``alternate=False``. ``max_passes`` counts them all, and no pass moves less
-        than ``tol = 0``."""
-        every, down_left, up_right = STORES, ('D', 'L'), ('U', 'R')
+        """Each pass is one step from the frame that ``hint_values`` got: at the oversampled ranks up to the cut, which aligns every edge, and then at the target. The others
+        align D, L and U, R by turns. ``max_passes`` counts them all, and no pass moves less than ``tol = 0``."""
         hint = self.rng.standard_normal(SHAPE)
         for name, old, options, updates, above in [
-                ('in turn',               self.OLD, dict(oversampled_passes=2, max_passes=6), [every, every, every, down_left, up_right, down_left], 3),
-                ('all stores',            self.OLD, dict(oversampled_passes=1, max_passes=4, alternate=False), [every] * 4, 2),
-                ('no oversampled pass',   self.OLD, dict(oversampled_passes=0, max_passes=3), [every, down_left, up_right], 1),
-                ('no oversampling',       self.OLD, dict(oversampling=0, max_passes=2), [every, down_left], 0),
-                ('one pass',              self.OLD, dict(max_passes=1), [every], 1),
-                ('from the zero tensor',  OLD_ZERO, dict(oversampled_passes=1, max_passes=4), [every, every, down_left, up_right], 2)]:
+                ('before and after the cut', self.OLD, dict(oversampled_passes=2, max_passes=6), [DOWN_LEFT, UP_RIGHT, STORES, DOWN_LEFT, UP_RIGHT, DOWN_LEFT], 3),
+                ('the cut first',            self.OLD, dict(oversampled_passes=0, max_passes=3), [STORES, DOWN_LEFT, UP_RIGHT], 1),
+                ('the cut last',             self.OLD, dict(oversampled_passes=3, max_passes=4), [DOWN_LEFT, UP_RIGHT, DOWN_LEFT, STORES], 4),
+                ('no oversampling',          self.OLD, dict(oversampled_passes=1, max_passes=2, oversampling=0), [DOWN_LEFT, STORES], 0),
+                ('from the zero tensor',     OLD_ZERO, dict(oversampled_passes=1, max_passes=4), [DOWN_LEFT, STORES, DOWN_LEFT, UP_RIGHT], 2)]:
             with self.subTest(name):
                 frame, masks = old_frame(self.rng, old)
-                after, new_masks, movements, seen = self.run_loop(frame, masks, hint, tol=0.0, **{'oversampling': 1, **options})
+                after, new_masks, movements, seen = self.run_it(frame, masks, hint, tol=0.0, **{'oversampling': 1, **options})
                 self.assertEqual((len(seen), np.shape(movements)), (len(updates), (len(updates),)))
-                frames = [(v.frame, m) for v, m in seen] + [(after, new_masks)]
-                for k, (v, m) in enumerate(seen):
-                    for mask, ranks in zip(m.data, self.ABOVE if k < above else self.TARGET):
-                        np.testing.assert_array_equal(mask.sum(axis=-1), ranks)
-                    assert_step(frame_blocks(v.frame, m), frame_blocks(*frames[k + 1]), dense_tangent_element(v, m, (), 'open', 'open'), old, movements[k], updates[k])
+                self.assert_passes(seen, after, new_masks, hint, old, movements, updates, above)
+
+    def assert_passes(self, seen, after, new_masks, hint, old, movements, updates, above, sharing=None):
+        frames = seen + [(after, new_masks)]
+        for k, (at, m) in enumerate(seen):
+            for mask, ranks in zip(m.data, self.ABOVE if k < above else self.TARGET):
+                np.testing.assert_array_equal(mask.sum(axis=-1), ranks)
+            Z = dense_tangent_element(projection(at, m, hint), m, (), 'open', 'open')
+            assert_step(frame_blocks(at, m), frame_blocks(*frames[k + 1]), Z, old, movements[k], updates[k], sharing)
 
     def test_result(self):
         """An orthonormal frame of the ranks and widths asked for, with the old one in it."""
         hint = self.rng.standard_normal(SHAPE)
-        for name, old, target, ranks in [('from the zero tensor', OLD_ZERO, self.TARGET, self.TARGET_T3),
-                                         ('old ranks that are not minimal', OLD, NEW, ((3, 4, 4), (1, 3, 5, 1)))]:
+        for name, old, target in [('from the zero tensor', OLD_ZERO, self.TARGET), ('old ranks that are not minimal', OLD, NEW)]:
             with self.subTest(name):
                 frame, masks = old_frame(self.rng, old)
-                after, new_masks, _, _ = self.run_loop(frame, masks, hint, ranks=ranks, widths=(4, 5, 7, 6))
-                self.assert_holds(after, new_masks, frame, masks, target, (4, 5, 7, 6))
+                after, new_masks, _, _ = self.run_it(frame, masks, hint, ranks=target)
+                self.assert_holds(after, new_masks, frame, masks, target)
 
     def test_stop(self):
-        """After the first pair of passes that both move less than ``tol``, or the first single pass with ``alternate=False``. Whether the pass that lowers the ranks may stop
-        the loop is not asked here: it moves more than ``tol``."""
+        """Each stage ends after the first two passes in a row that both move less than ``tol``, and what was not needed is ``nan``."""
         frame, masks = old_frame(self.rng, self.OLD)
-        hint = self.rng.standard_normal(SHAPE)
-        for alternate in (True, False):
-            with self.subTest(alternate=alternate):
-                _, _, movements, _ = self.run_loop(frame, masks, hint, oversampling=1, oversampled_passes=1, tol=0.1, max_passes=200, alternate=alternate)
-                self.assertLess(len(movements), 200)
-                self.assertGreater(movements[1], 0.1)
-                largest = movements[2:].reshape(-1, 2).max(axis=1) if alternate else movements[2:]
-                self.assertGreater(len(largest), 1)
-                np.testing.assert_array_equal(largest < 0.1, np.arange(len(largest)) == len(largest) - 1)
+        _, _, movements, seen = self.run_it(frame, masks, self.rng.standard_normal(SHAPE), oversampling=1, oversampled_passes=60, tol=0.1, max_passes=200)
+        passes = len(seen)
+        self.assertTrue(np.all(np.isnan(movements[passes:])) and not np.any(np.isnan(movements[:passes])))
+        cut = next(k for k in range(passes) if all(mask.sum() == np.sum(r) for mask, r in zip(seen[k + 1][1].data, self.TARGET)))         # the first at the target follows it
+        for stage in (movements[:cut], movements[cut + 1:passes]):
+            small = stage < 0.1
+            self.assertGreater(len(stage), 2)
+            np.testing.assert_array_equal(small[1:] & small[:-1], np.arange(len(stage) - 1) == len(stage) - 2)
 
     def test_captures_a_hint_that_fits(self):
         """A hint whose ranks are the ranks gained, n = (1, 1, 1) and r = (1, 1, 1, 1): in the end every basis spans it.
 
         This rests on the default oversampling, 5, which at these sizes makes the working ranks full. The first projections are then the hint itself, and the pass that lowers
-        the ranks finds its one direction at each cut. From there on the hint is its own projection, and nothing moves. With less oversampling the hint may be missed by a little."""
+        the ranks finds its one direction at each cut. With less oversampling the hint may be missed by a little."""
         frame, masks = old_frame(self.rng, self.OLD)
         hint = np.einsum('i,j,k->ijk', *(self.rng.standard_normal(N) for N in SHAPE))
-        after, new_masks, movements, _ = self.run_loop(frame, masks, hint)
+        after, new_masks, _, _ = self.run_it(frame, masks, hint)
         F, G = self.assert_holds(after, new_masks, frame, masks, self.TARGET)
         for key, (_, M) in cuts(hint[None, ..., None]).items():
             self.assertGreater(np.linalg.norm(M - F[key] @ (F[key].T @ M)), 0.1 * np.linalg.norm(M))        # the old frame does not
@@ -460,63 +269,143 @@ class TestUfvAlignedAugmentedFrame(unittest.TestCase):
         """Modes 0 and 2 share D, in the old frame and in the result. Each pass gives them one new D, from their two matrices side by side."""
         shape = (5, 6, 5)
         frame, masks = augmented_frame(self.rng, OLD_ZERO, self.OLD, shape=shape, sharing='aba')
-        after, new_masks, movements, seen = self.run_loop(frame, masks, self.rng.standard_normal(shape), widths=(4, 3, 9, 9), sharing='aba', oversampling=1, max_passes=4, tol=0.0)
-        frames = [(v.frame, m) for v, m in seen[1:]] + [(after, new_masks)]
-        for k, (v, m) in enumerate(seen):
-            assert_step(frame_blocks(v.frame, m), frame_blocks(*frames[k]), dense_tangent_element(v, m, (), 'open', 'open'), self.OLD, movements[k],
-                        STORES if k < 3 else ('D', 'L'), sharing='aba')
+        hint = self.rng.standard_normal(shape)
+        after, new_masks, movements, seen = self.run_it(frame, masks, hint, widths=(10, 10, 11, 11), sharing='aba', oversampling=1, oversampled_passes=2, max_passes=4, tol=0.0)
+        self.assert_passes(seen, after, new_masks, hint, self.OLD, movements, [DOWN_LEFT, UP_RIGHT, STORES, DOWN_LEFT], 3, 'aba')
 
     def test_no_passes(self):
-        """``max_passes=0``: the random completion, from ``seed``, and the hint is not looked at."""
+        """``max_passes=0``: random new vectors, from ``seed``, and the hint is not looked at."""
         frame, masks = old_frame(self.rng, self.OLD)
         G = {}
         for seed in (1, 2):
-            after, new_masks, movements, seen = self.run_loop(frame, masks, None, max_passes=0, seed=seed)
+            after, new_masks, movements, seen = self.run_it(frame, masks, None, max_passes=0, seed=seed)
             self.assertEqual((np.shape(movements), seen), ((0,), []))
             _, G[seed] = self.assert_holds(after, new_masks, frame, masks, self.TARGET)
         for key in cuts(np.zeros((1,) + SHAPE + (1,))):
             self.assertGreater(np.abs(G[1][key] @ G[1][key].T - G[2][key] @ G[2][key].T).max(), 1e-3)
 
     def test_nothing_to_complete(self):
-        """The target has the ranks of the old frame: that frame comes back, and no pass is made."""
+        """The ranks of the old frame are asked for: that frame comes back, at the new widths, and no pass is made."""
         frame, masks = old_frame(self.rng, self.OLD)
-        after, new_masks, movements, seen = self.run_loop(frame, masks, None, ranks=((1, 2, 1), (1, 1, 1, 1)))
+        after, new_masks, movements, seen = self.run_it(frame, masks, None, ranks=self.OLD)
         self.assertEqual((np.shape(movements), seen), ((0,), []))
         self.assert_holds(after, new_masks, frame, masks, self.OLD)
 
+    def test_a_stack_and_wide_legs(self):
+        """Of an old frame of any cores, in an environment that varies: the messages carry it over, also where a leg has more vectors than can be orthonormal. Every old tangent is the
+        same tensor at the new frame, whose spans hold those of the old one. Without a hint, and with one that is zero."""
+        ranks = [np.array(r)[:, None] + [[0, 1]] for r in ((1, 2, 1), (1, 2, 1), (2, 2, 2, 3), (2, 2, 2, 1))]                                # rL[3] = 4 from 3 * 2 or less
+        ranks[2][3] = [3, 5]
+        masks = ut3.UT3FrameMasks(*(random_masks(self.rng, len(r), (2,), w, r) for r, w in zip(ranks, (4, 4, 6, 6))))
+        frame, _ = random_frame(self.rng, SHAPE, masks=masks, junk=1.0)
+        nothing = lambda cores, hint, shape, m: ((np.zeros(m[1].shape + cores[0].shape[-1:]), np.zeros(cores[2].shape[:-1] + cores[3].shape[-1:])), (None, None))
+        target = (3, 4, 3), (3, 4, 3), (3, 4, 4, 6), (4, 4, 4, 2)
+        for passes in (0, 2):
+            with self.subTest(passes=passes):
+                cores, new_masks, (X_L, X_R), (Y_L, Y_R), _ = ufv_aligned_augmented_frame(frame.supercores, SHAPE, masks.data, *target, 9, 9, 13, 13, None, nothing, max_passes=passes,
+                                                                                           oversampled_passes=max(passes - 1, 0), oversampling=2)
+                for c in range(2):
+                    F, G = frame_blocks(frame, masks, (c,)), frame_blocks(ut3.UT3FrameSupercores(*cores, SHAPE), ut3.UT3FrameMasks(*new_masks), (c,))
+                    at = lambda M, k, end, transpose: (lambda M: M[np.ix_(masks.data[k][end, c], new_masks[k][end, c])])(M[c].T if transpose else M[c])
+                    for k, x, y in ((2, X_L, Y_L), (3, X_R, Y_R)):                    # the left chain and the right one, which the variation b' or a' closes
+                        A, B = chain(F[0], F[k]), chain(G[0], G[k])
+                        assert_close(np.einsum('ax,x...y,by->a...b', at(x, k, 0, False), B, at(y, k, -1, True)), A)
+
     def test_refusals(self):
-        """Ranks, widths and numbers that do not fit, each in one respect, and a projection whose coordinates are not of the frame's widths."""
+        """Ranks, widths and numbers that do not fit, each in one respect, and values that are not of the frame's widths."""
         frame, masks = old_frame(self.rng, self.OLD)
         hint = self.rng.standard_normal(SHAPE)
         for name, options, error in [
-                ('below the old ranks',         dict(ranks=((2, 1, 2), (1, 2, 2, 1))), 'down'),
-                ('wider than the level',        dict(widths=(4, 2, 7, 6)), 'up'),
-                ('a negative max_passes',       dict(max_passes=-1), 'max_passes'),
-                ('a negative oversampling',     dict(oversampling=-1), 'oversampling')]:
+                ('below the old ranks',         dict(ranks=((2, 1, 2),) + self.TARGET[1:]), 'down'),
+                ('no room',                     dict(widths=(7, 2, 9, 9)), 'up'),
+                ('no pass for the cut',         dict(max_passes=3, oversampled_passes=3), 'max_passes'),
+                ('a negative oversampling',     dict(oversampling=-1), 'oversampling'),
+                ('a negative number of passes', dict(oversampled_passes=-1), 'oversampled_passes')]:
             with self.subTest(name), self.assertRaisesRegex(ValueError, error):
-                self.run_loop(frame, masks, hint, **options)
-        with self.subTest('half a pass'), self.assertRaisesRegex(TypeError, 'oversampled_passes'):
-            self.run_loop(frame, masks, hint, oversampled_passes=0.5)
+                self.run_it(frame, masks, hint, **options)
         tied_frame, tied_masks = augmented_frame(self.rng, OLD_ZERO, self.OLD, sharing='aba')
         with self.subTest('modes of two sizes, shared'), self.assertRaisesRegex(ValueError, 'shar'):
-            self.run_loop(tied_frame, tied_masks, None, widths=(4, 3, 9, 9), max_passes=0, sharing='aba')
-        with self.subTest('coordinates cut short'), self.assertRaisesRegex(ValueError, 'project'):
-            ufv_aligned_augmented_frame(frame.supercores, SHAPE, masks.data, *self.TARGET_T3, hint, lambda *a: tuple(A[..., 1:] for A in projection(*a)), self.WIDTHS)
+            self.run_it(tied_frame, tied_masks, None, widths=(10, 10, 11, 11), max_passes=0, sharing='aba')
+        cut_short = lambda cores, h, shape, m: (tuple(A[..., 1:] for A in values_at(ut3.UT3FrameSupercores(*cores, shape), ut3.UT3FrameMasks(*m), h[None, ..., None])), (None, None))
+        with self.subTest('values cut short'), self.assertRaises(ValueError):
+            ufv_aligned_augmented_frame(frame.supercores, SHAPE, masks.data, *self.TARGET, *self.WIDTHS, hint, cut_short)
 
-    def test_limitations(self):
-        """Limitations: no stack, and boundary legs and boundary ranks of 1."""
-        hint = self.rng.standard_normal(SHAPE)
-        frame, masks = old_frame(self.rng, self.OLD)
-        for tt_ranks in [(2, 2, 2, 1), (1, 2, 2, 2)]:
-            with self.subTest(tt_ranks=tt_ranks), self.assertRaisesRegex(ValueError, 'boundary'):
-                self.run_loop(frame, masks, hint, ranks=((2, 3, 2), tt_ranks))
-        for name, wide in [('left', ((1, 2, 1), (1, 1, 1), (2, 1, 1, 1), (1, 1, 1, 1))), ('right', ((1, 2, 1), (1, 1, 1), (1, 1, 1, 1), (1, 1, 1, 2)))]:
-            wide_frame, wide_masks = old_frame(self.rng, wide)
-            with self.subTest('a wide %s leg' % name), self.assertRaises(ValueError):
-                self.run_loop(wide_frame, wide_masks, hint)
-        frame, masks = augmented_frame(self.rng, *([np.stack([r] * 2, -1) for r in ranks] for ranks in (OLD_ZERO, self.OLD)), stack=(2,))
-        with self.subTest('a stack'), self.assertRaisesRegex(ValueError, 'stack'):
-            self.run_loop(frame, masks, hint, widths=(4, 3, 9, 9))
+
+class TestAlignFrame(unittest.TestCase):
+    """What the masks of ``ufv_align_frame`` have to be to each other."""
+
+    def test_refuses_masks_that_do_not_contain_each_other(self):
+        frame, oversampled = augmented_frame(np.random.default_rng(0), OLD, NEW)
+        old = old_masks_of(oversampled)
+        target = fewer(old, oversampled, CUT)
+
+        def but(masks, k, edge, source, real):
+            """``masks`` with one slot changed to ``real``: the last that ``source`` has there."""
+            out = [m.copy() for m in masks.data]
+            out[k][edge, np.flatnonzero(source.data[k][edge])[-1]] = real
+            return tuple(out)
+        hint_values = lambda *_: self.fail('the masks are looked at first')
+        for name, masks in [('the target lacks an old vector', (old.data, but(target, 0, 1, old, False), oversampled.data)),
+                            ('a target that is not in the oversampled masks', (old.data, oversampled.data, target.data)),
+                            ('more left vectors than fit', (old.data, fewer(old, oversampled, ((2, 4, 3), CUT[1], (1, 3, 5, 1), CUT[3])).data, oversampled.data))]:
+            with self.subTest(name), self.assertRaises(ValueError):
+                ufv_align_frame(frame.supercores, SHAPE, masks[0], masks[1], None, hint_values, masks[2])
+        wider = [m.copy() for m in oversampled.data]
+        wider[2][0, np.flatnonzero(~wider[2][0])[0]] = True
+        with self.subTest('another leg'), self.assertRaisesRegex(ValueError, 'left'):
+            ufv_align_frame(frame.supercores, SHAPE, old.data, target.data, None, hint_values, tuple(wider))
+
+
+class TestUnderJit(unittest.TestCase):
+    """``use_jit=True``: the whole iteration is one program."""
+
+    def setUp(self):
+        try:
+            import jax
+        except ImportError:
+            self.skipTest('jax is not installed')
+        self.jax = jax
+        x64 = jax.config.jax_enable_x64
+        jax.config.update('jax_enable_x64', True)
+        self.addCleanup(jax.config.update, 'jax_enable_x64', x64)
+        self.rng = np.random.default_rng(3)
+        self.hint = self.rng.standard_normal((20, 3, 7)) * (np.arange(7) < np.array(SHAPE)[:, None]), 0.8 ** np.arange(20)
+
+    @staticmethod
+    def hint_values(cores, hint, shape, masks):
+        """``h(x) = sum_s c[s] x(w[s, 0], w[s, 1], w[s, 2])``."""
+        w, c = hint
+        return utv_apply_transpose(cores, w.swapaxes(0, 1), c), (None, None)
+
+    def run_it(self, old, target, **options):
+        frame, masks = old_frame(self.rng, old, N=7)
+        call = lambda **more: ufv_aligned_augmented_frame(frame.supercores, SHAPE, masks.data, *target, 7, 8, 9, 9, self.hint, self.hint_values, **{**options, **more})
+        return call, call(use_jit=True)
+
+    def test_the_numbers_of_numpy(self):
+        """From an old point and from the zero tensor: the same passes, the same spans, and everything on jax."""
+        for name, old in [('an old point', OLD_TIED), ('the zero tensor', OLD_ZERO)]:
+            with self.subTest(name):
+                call, (cores, masks, left, right, movements) = self.run_it(old, NEW_ZERO, oversampling=2, oversampled_passes=3, max_passes=6, tol=0.0)
+                self.assertTrue(all(isinstance(A, self.jax.Array) for A in (*cores, *masks, *left, *right, movements)))
+                expected, expected_masks, _, _, expected_movements = call()
+                self.assertTrue(all(isinstance(A, np.ndarray) for A in (*expected, *expected_masks)))
+                np.testing.assert_allclose(movements, expected_movements, atol=1e-8)
+                F, G = (bases(frame_blocks(ut3.UT3FrameSupercores(*map(np.asarray, A), SHAPE), ut3.UT3FrameMasks(*map(np.asarray, m)))) for A, m in ((cores, masks), (expected, expected_masks)))
+                for key in F:
+                    assert_close(F[key] @ F[key].T, G[key] @ G[key].T, rtol=1e-8, scale=1.0)
+
+    def test_one_program_for_all_ranks(self):
+        """At the same widths, other ranks, other numbers and another ``tol`` compile nothing."""
+        program = common.jitted(_align_loop, (4, 5, 6))
+        if not hasattr(program, '_cache_size'):
+            self.skipTest('this jax has no jit _cache_size()')
+        counts = []
+        for old, target, tol in [(OLD_TIED, NEW_ZERO, 0.05), (OLD_TIED, NEW_TIED, 0.05), (OLD_ZERO, NEW_ZERO, 0.5)]:
+            before = program._cache_size()
+            self.run_it(old, target, oversampling=3, tol=tol)
+            counts.append(program._cache_size() - before)
+        self.assertEqual(counts[1:], [0, 0])
 
 
 if __name__ == '__main__':

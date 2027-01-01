@@ -22,7 +22,6 @@ NOT_TRACED = {
     'to_t3corewisetangent': 'ragged', 'to_t3corewisecotangent': 'ragged', 'random_orthogonal_frame_like': 'draws on the host, once for each compilation',
     'tangent_unit': 'the index is compared with the masks',
     'continuation_ranks': 'Python ints, a decision between fits', 'augmented_base_point': 'the completion is drawn on the host, by the ranks',
-    'tangent_align_augmented': 'checks the ranks on the host; aligned_augmented_frame compiles its loop itself',
     'corewise_equal': 'a Python bool', 'data_size': 'a Python int', 'tangent_space_dimension': 'a Python int',
     'frame_has_tangent_space_ranks': 'compares dimensions, Python ints',
 }
@@ -152,7 +151,7 @@ class TestMasksAsArguments(unittest.TestCase):
         q = problem(0)
         for call in (lambda m: ut3.to_t3(q['x'], m), lambda m: ut3.to_t3frame(q['p'].frame, q['fm'].segment() if m is None else ut3.UT3FrameMasks(
                 m.tucker_edge_mask, m.tucker_edge_mask, m.tt_edge_mask, m.tt_edge_mask)),
-                     lambda m: ut3.continuation_ranks(q['x'], m), lambda m: ut3.augmented_base_point(q['x'], m, (2, 2, 2), (1, 2, 2, 1))):
+                     lambda m: ut3.continuation_ranks(q['x'], m), lambda m: ut3.augmented_base_point(q['x'], m, (2, 2, 2), (1, 2, 2, 1), (5, 5, 5, 5))):
             with self.assertRaisesRegex(TypeError, 'traced value.*Call it outside jax.jit, or close over the masks'):
                 jax.jit(call)(q['m'])
 

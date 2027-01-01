@@ -101,19 +101,30 @@
     "orthogonal(tt[d-1]) if already_left_orthogonal"
    ]
   },
-  "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
-   "old_frame": [
+  "backend.algebra.uniform_augmented_frames:_align_step": {
+   "frame": [
     "orthonormal frame",
     "tied if sharing"
    ]
   },
-  "backend.algebra.uniform_augmented_frames:ufv_augmented_frame": {
+  "backend.algebra.uniform_augmented_frames:_far_sides": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.uniform_augmented_frames:ufv_align_frame": {
+   "frame": [
+    "orthonormal frame",
+    "tied if sharing"
+   ]
+  },
+  "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
    "old_frame": [
     "tied if sharing"
    ]
   },
-  "backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": {
-   "frame": [
+  "backend.algebra.uniform_augmented_frames:ufv_augment_frame": {
+   "old_frame": [
     "orthonormal frame",
     "tied if sharing"
    ]
@@ -443,11 +454,6 @@
     "tied if sharing"
    ]
   },
-  "uniform.augmented_frames:tangent_align_augmented": {
-   "v": [
-    "tied if sharing"
-   ]
-  },
   "uniform.manifold:UT3CorewiseGeometry.retract": {
    "x": [
     "tied if sharing"
@@ -591,11 +597,6 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
-  "uniform_tangent_vectors:UT3BasePoint.augmented": {
-   "x_old": [
-    "tied if sharing"
-   ]
-  },
   "uniform_tangent_vectors:UT3Cotangent.allclose": {
    "self": [
     "orthonormal frame"
@@ -683,21 +684,6 @@
   "backend.algebra.ufv_operations:ufv_tied_lift_factors": {
    "frame": [
     "orthonormal frame"
-   ]
-  },
-  "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
-   "old_frame_masks": [
-    "squashed"
-   ]
-  },
-  "backend.algebra.uniform_augmented_frames:ufv_augmented_frame": {
-   "old_frame_masks": [
-    "squashed"
-   ]
-  },
-  "backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": {
-   "frame_masks": [
-    "squashed"
    ]
   },
   "backend.base.linalg:truncated_svd": {
@@ -949,27 +935,9 @@
     "squashed"
    ]
   },
-  "uniform.augmented_frames:tangent_align_augmented": {
-   "v": [
-    "K=()"
-   ],
-   "masks": [
-    "squashed"
-   ]
-  },
   "uniform.tucker_tensor_train:continuation_ranks": {
    "x": [
     "C=()"
-   ]
-  },
-  "uniform_tangent_vectors:UT3BasePoint.augmented": {
-   "x_old": [
-    "squashed"
-   ]
-  },
-  "uniform_tangent_vectors:UT3Tangent.align_augmented": {
-   "self": [
-    "squashed"
    ]
   },
   "uniform_tangent_vectors:_ragged_coordinates": {

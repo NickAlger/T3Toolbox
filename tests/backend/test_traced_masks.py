@@ -39,6 +39,7 @@ NOT_TRACED = {
     'ut3_save': 'a file', 'ufv_save': 'a file', 'ufv_frame_save': 'a file', 'ufv_base_point_save': 'a file', 'ufv_coordinates_save': 'a file',
     'ut3_corewise_save': 'a file', 'ufv_coordinates_unit': 'the index is compared with the masks',
     'ufv_zero_point_frame': 'a constructor: sizes and masks, no array',
+    'ufv_compact_frame': 'the slots are sorted on the host, and the ranks compared with the new widths',
 }
 
 

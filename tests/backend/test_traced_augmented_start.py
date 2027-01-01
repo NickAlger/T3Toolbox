@@ -44,7 +44,7 @@ class TestMasksAsData(unittest.TestCase):
 
     def test_the_same_start(self):
         batch, x = problem()
-        every = ({}, {'alternate': False, 'tol': 0.3}, {'max_passes': 0}, {'max_passes': 3, 'oversampling': 1})
+        every = ({}, {'tol': 0.3}, {'max_passes': 0}, {'oversampled_passes': 2, 'max_passes': 3, 'oversampling': 1})
         for old, new, cases in ((*LEVELS[1:3], every), (LEVELS[0], LEVELS[1], every[:1])):
             masks = ut3_masking.ut3_make_masks(*old, 4, 4)
             for options in cases:

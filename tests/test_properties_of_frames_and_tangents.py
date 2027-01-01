@@ -100,19 +100,13 @@ class TestTheReturns(unittest.TestCase):
 
     def test_augmented_frames(self):
         np.random.seed(0)
-        x, hint = T3.randn(SHAPE, (2, 2, 1), (1, 2, 1, 1), stack_shape=(2,)), T3.randn(SHAPE, (4, 4, 4), (1, 4, 4, 1), stack_shape=(2,))
+        x = T3.randn(SHAPE, (2, 2, 1), (1, 2, 1, 1), stack_shape=(2,))
         target = ((3, 4, 4), (1, 3, 3, 1))
         p = bvf.T3BasePoint.augmented(x, *target)
-        q, split = ubv.UT3BasePoint.augmented(UT3.from_t3(x), *target)
         self.check(bvf.T3BasePoint.augmented, p, x_old=x)
-        self.check(ubv.UT3BasePoint.augmented, q, 'return[0]')
         sharing = ('a', 'b', 'a')
         tied = T3.randn((6, 5, 6), (2, 2, 2), (1, 2, 2, 1)).share(sharing)
         self.check(bvf.T3BasePoint.augmented, bvf.T3BasePoint.augmented(tied, (4, 4, 4), (1, 4, 4, 1), sharing=sharing), sharing=sharing, x_old=tied)
-        self.check(ubv.UT3BasePoint.augmented, ubv.UT3BasePoint.augmented(UT3.from_t3(tied), (4, 4, 4), (1, 4, 4, 1), sharing=sharing)[0],
-                   'return[0]', sharing=sharing)
-        frame, _ = t3t.MANIFOLD.project_ambient(q.frame, UT3.from_t3(hint)).align_augmented(split)
-        self.check(ubv.UT3Tangent.align_augmented, frame, 'return[0]')
 
 
 if __name__ == '__main__':

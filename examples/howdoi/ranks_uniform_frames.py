@@ -9,36 +9,37 @@ https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.uniform_tangent_vectors import ufv_aligned_augmented_frame
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))
 x, _, _ = y.t3svd(max_tucker_ranks=(3, 5, 2), max_tt_ranks=(1, 3, 2, 1))
 n, r = (4, 6, 3), (1, 4, 3, 1)
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-ux0 = t3t.UniformTuckerTensorTrain.from_t3(x.resize(x.shape, n, r))
-uhint = t3t.UniformTuckerTensorTrain.from_t3(y - x)
+ux, masks = ut3.from_t3(x)
+widths = ufv_frame_widths(ux.N, max(n), max(r))
 
-UP, split = t3t.UT3BasePoint.augmented(ux, n, r)
-UF = UP.frame
-print(UF, split, UF.is_orthogonal())
+p, p_masks = ut3.augmented_base_point(ux, masks, n, r, widths)
+print(p_masks.down_mask.sum(axis=-1), p_masks.frame_left_mask.sum(axis=-1), ut3.frame_is_orthogonal(p.frame, p_masks))
 
-widths = ufv_frame_widths(ux0.N, ux0.n, ux0.r)
-UFa, movements = ufv_aligned_augmented_frame(t3t.MANIFOLD.base_point(ux).frame, n, r, uhint, t3t.MANIFOLD.project_ambient,
-                                          widths)
-print(UFa)
-print(t3t.MANIFOLD.base_point(ux0).frame)
-print(UFa.is_orthogonal())
+ww = [np.random.randn(500, N) for N in x.shape]
+samples = ut3.PackedVectors.pack(ww)
+residual = x.apply(ww) - y.apply(ww)
 
-captured = lambda frame: float(t3t.MANIFOLD.norm(t3t.MANIFOLD.project_ambient(frame, uhint)))
-print(captured(UFa) > 1.5 * captured(UF))
+def hint_values(frame, masks, hint):  # the gradient of |residual|^2 / 2 at a frame
+    samples, residual = hint
+    return ut3.tangent_apply_transpose(frame, samples, residual, masks)
 
-UF1, movement = t3t.MANIFOLD.project_ambient(UF, uhint).align_augmented(split)
-print(UF1.is_orthogonal(), float(movement) > 0.1)
+hint = samples, residual
+old, old_masks = ut3.MANIFOLD.base_point(ux, masks)
+frame, frame_masks, movements = ut3.aligned_augmented_frame(old.frame, old_masks, n, r, hint, hint_values, widths)
+print(frame.nD, frame.rL, ut3.frame_is_orthogonal(frame, frame_masks))
 
-uw = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
-uw0 = t3t.UniformTuckerTensorTrain.from_t3(x.resize(x.shape, n, r), n=8, r=6)
-print(t3t.MANIFOLD.base_point(uw0).frame)
-print(ufv_aligned_augmented_frame(t3t.MANIFOLD.base_point(uw).frame, n, r, uhint, t3t.MANIFOLD.project_ambient,
-                               ufv_frame_widths(uw0.N, uw0.n, uw0.r))[0])
+def captured(frame, masks):  # the size of the gradient on the tangent space
+    return ut3.MANIFOLD.norm(ut3.MANIFOLD.riesz(hint_values(frame, masks, hint), masks), masks)
+
+print(captured(frame, frame_masks) > 1.5 * captured(p.frame, p_masks))
+
+q = ut3.base_point_at_augmented_frame(old, frame, old_masks, frame_masks)  # the old point there
+z, z_masks = ut3.base_point_to_ut3(q, frame_masks)
+print(ut3.allclose(z, ux, z_masks, masks))

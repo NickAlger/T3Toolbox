@@ -33,10 +33,9 @@ A frame at the grown point, for tangent vectors there (`x_old` is the point befo
 
 | To do | [Frontend](#frames-for-a-grown-point) | [Ragged backend](#ragged-frame-data) | [Uniform backend](#uniform-frame-data) |
 |---|---|---|---|
-| A frame that keeps the old one | [`T3BasePoint.augmented(x_old, n, r)`](#t3toolbox.tangent_vectors.T3BasePoint.augmented); uniform: [`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented) | [`fv_augment_frame(old_frame, *target)`](#t3toolbox.backend.algebra.augmented_frames.fv_augment_frame), `target` the ranks of a frame: [`compute_orthogonal_representation_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks) | [`ufv_augmented_frame(old_frame, shape, old_masks, n, r)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_frame) |
-| Its new directions aligned with a tensor | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame); uniform: [`ufv_aligned_augmented_frame`](#t3toolbox.uniform_tangent_vectors.ufv_aligned_augmented_frame), with `widths` | [`fv_aligned_augmented_frame(old_frame, *target, hint, project)`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame) | [`ufv_aligned_augmented_frame(old_frame, shape, old_masks, n, r, hint, project, widths)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) |
-| One alignment pass | uniform only: [`u.align_augmented(split)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.align_augmented) | | [`utv_align_augmented_frame(frame, coordinates, split)`](#t3toolbox.backend.algebra.uniform_augmented_frames.utv_align_augmented_frame) |
-| Start from the zero tensor | `x_old = TuckerTensorTrain.zeros(shape, (0, 0, 0), (1, 0, 0, 1))`; its frame `MANIFOLD.base_point(x_old).frame` | [`fv_empty_frame(shape)`](#t3toolbox.backend.algebra.augmented_frames.fv_empty_frame) | [`ufv_empty_frame(shape)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_empty_frame) |
+| A frame that keeps the old one | [`T3BasePoint.augmented(x_old, n, r)`](#t3toolbox.tangent_vectors.T3BasePoint.augmented); `t3toolbox.uniform`: [`ut3.augmented_base_point(x, masks, n, r, widths)`](#t3toolbox.uniform.augmented_frames.augmented_base_point) | [`fv_augment_frame(old_frame, *target)`](#t3toolbox.backend.algebra.augmented_frames.fv_augment_frame), `target` the ranks of a frame: [`compute_orthogonal_representation_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks) | [`ufv_augment_frame(old_frame, shape, old_masks, new_masks)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augment_frame), `new_masks` from [`ufv_augment_masks`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augment_masks) |
+| Its new directions aligned with a tensor | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame); `t3toolbox.uniform`: [`ut3.aligned_augmented_frame`](#t3toolbox.uniform.augmented_frames.aligned_augmented_frame), with a covector for a hint | [`fv_aligned_augmented_frame(old_frame, *target, hint, project)`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame) | [`ufv_aligned_augmented_frame(old_frame, shape, old_masks, *target, *widths, hint, hint_values)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) |
+| Start from the zero tensor | `x_old = TuckerTensorTrain.zeros(shape, (0, 0, 0), (1, 0, 0, 1))`; its frame `MANIFOLD.base_point(x_old).frame` | [`fv_empty_frame(shape)`](#t3toolbox.backend.algebra.augmented_frames.fv_empty_frame) | [`ufv_empty_frame(shape, N)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_empty_frame) |
 
 ## Tucker tensor trains
 
@@ -378,73 +377,59 @@ point at an aligned frame, and `newton_cg(start_base_point=...)` starts from it;
 
 Complete program: [ranks_uniform_frames.py](../../examples/howdoi/ranks_uniform_frames.py)
 
-The uniform twins take uniform `x_old` and hint, padded to the same `N`.
-[`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented) returns the base point
-in block layout (old slots, then new slots) and the widths of the old block, `split`, which
-[`align_augmented`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.align_augmented) needs. The new block is as wide as
-the old one, whatever the ranks; `tucker_block=` and `tt_block=` set other widths, and a rank that gains more slots than
-the block holds raises `ValueError`.
-[`ufv_aligned_augmented_frame`](#t3toolbox.uniform_tangent_vectors.ufv_aligned_augmented_frame)
-returns the frame compacted to `level_widths`, the widths of the frame of the grown point,
+In `t3toolbox.uniform` the functions take the widths of the frame they return. Those of the grown point's frame,
 [`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths) of its padded
-sizes, so it can stand in for that frame without new shapes. The two layers' hint-free starts of
-one point differ (their orthogonalizations pick different signs); the aligned frames agree, to `tol`:
+sizes, let it stand in for that frame without new shapes.
+[`augmented_base_point`](#t3toolbox.uniform.augmented_frames.augmented_base_point) returns the old point at a frame with random new directions, and its masks.
+
+The hint of [`aligned_augmented_frame`](#t3toolbox.uniform.augmented_frames.aligned_augmented_frame)
+is a covector, such as the gradient of a misfit, and `hint_values(frame, masks, hint)` is what the transpose of the sampling map
+gives of it at a frame. Here the misfit is that of `x` to samples of `y`:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.uniform_tangent_vectors import ufv_aligned_augmented_frame
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))
 x, _, _ = y.t3svd(max_tucker_ranks=(3, 5, 2), max_tt_ranks=(1, 3, 2, 1))
 n, r = (4, 6, 3), (1, 4, 3, 1)
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-ux0 = t3t.UniformTuckerTensorTrain.from_t3(x.resize(x.shape, n, r))
-uhint = t3t.UniformTuckerTensorTrain.from_t3(y - x)
+ux, masks = ut3.from_t3(x)
+widths = ufv_frame_widths(ux.N, max(n), max(r))
 
-UP, split = t3t.UT3BasePoint.augmented(ux, n, r)
-UF = UP.frame
-print(UF, split, UF.is_orthogonal())
+p, p_masks = ut3.augmented_base_point(ux, masks, n, r, widths)
+print(p_masks.down_mask.sum(axis=-1), p_masks.frame_left_mask.sum(axis=-1), ut3.frame_is_orthogonal(p.frame, p_masks))
 
-widths = ufv_frame_widths(ux0.N, ux0.n, ux0.r)
-UFa, movements = ufv_aligned_augmented_frame(t3t.MANIFOLD.base_point(ux).frame, n, r, uhint, t3t.MANIFOLD.project_ambient,
-                                          widths)
-print(UFa)
-print(t3t.MANIFOLD.base_point(ux0).frame)
-print(UFa.is_orthogonal())
+ww = [np.random.randn(500, N) for N in x.shape]
+samples = ut3.PackedVectors.pack(ww)
+residual = x.apply(ww) - y.apply(ww)
 
-captured = lambda frame: float(t3t.MANIFOLD.norm(t3t.MANIFOLD.project_ambient(frame, uhint)))
-print(captured(UFa) > 1.5 * captured(UF))
+def hint_values(frame, masks, hint):  # the gradient of |residual|^2 / 2 at a frame
+    samples, residual = hint
+    return ut3.tangent_apply_transpose(frame, samples, residual, masks)
 
-UF1, movement = t3t.MANIFOLD.project_ambient(UF, uhint).align_augmented(split)
-print(UF1.is_orthogonal(), float(movement) > 0.1)
+hint = samples, residual
+old, old_masks = ut3.MANIFOLD.base_point(ux, masks)
+frame, frame_masks, movements = ut3.aligned_augmented_frame(old.frame, old_masks, n, r, hint, hint_values, widths)
+print(frame.nD, frame.rL, ut3.frame_is_orthogonal(frame, frame_masks))
+
+def captured(frame, masks):  # the size of the gradient on the tangent space
+    return ut3.MANIFOLD.norm(ut3.MANIFOLD.riesz(hint_values(frame, masks, hint), masks), masks)
+
+print(captured(frame, frame_masks) > 1.5 * captured(p.frame, p_masks))
+
+q = ut3.base_point_at_augmented_frame(old, frame, old_masks, frame_masks)  # the old point there
+z, z_masks = ut3.base_point_to_ut3(q, frame_masks)
+print(ut3.allclose(z, ux, z_masks, masks))
 ```
 
 ```text
-UT3Frame(shape=(10, 11, 12), N=12, nD=10, nU=10, rL=6, rR=6) (5, 3) True
-UT3Frame(shape=(10, 11, 12), N=12, nD=6, nU=6, rL=4, rR=4)
-UT3Frame(shape=(10, 11, 12), N=12, nD=6, nU=6, rL=4, rR=4)
+[4 6 3] [1 4 3 1] True
+6 4 True
 True
 True
-True True
-```
-
-If the grown point keeps wider padding, as [above](#uniform-tucker-tensor-trains), its frame's
-widths are those of its padded sizes:
-
-```python
-uw = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
-uw0 = t3t.UniformTuckerTensorTrain.from_t3(x.resize(x.shape, n, r), n=8, r=6)
-print(t3t.MANIFOLD.base_point(uw0).frame)
-print(ufv_aligned_augmented_frame(t3t.MANIFOLD.base_point(uw).frame, n, r, uhint, t3t.MANIFOLD.project_ambient,
-                               ufv_frame_widths(uw0.N, uw0.n, uw0.r))[0])
-```
-
-```text
-UT3Frame(shape=(10, 11, 12), N=12, nD=8, nU=8, rL=6, rR=6)
-UT3Frame(shape=(10, 11, 12), N=12, nD=8, nU=8, rL=6, rR=6)
 ```
 
 ## Backend
@@ -610,54 +595,52 @@ Complete program: [ranks_backend_uniform_frames.py](../../examples/howdoi/ranks_
 
 The old frame comes from
 [`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
-The aligned frame needs the widths to compact to, and `project(frame, hint, shape, frame_masks)`, which it calls at frames of its own
-and which returns coordinates there;
-[`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths) gives the widths of
-the frame of a point padded to `(N, n, r)`. The new block of `ufv_augmented_frame` is as wide as the old one, or
-`tucker_block` and `tt_block` wide, which the empty frame of the zero tensor needs:
+The new masks say where the new vectors go: [`ufv_augment_masks`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augment_masks) makes them from the ranks of the grown
+point's frame and its widths, [`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths).
+[`ufv_aligned_augmented_frame`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) makes them itself. `hint_values(frame, hint, shape, frame_masks)`
+returns the values of the hint on the vectors of a frame, and what it has beyond the ends of the chain, here nothing:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ufv_conversions, ufv_masking, ufv_operations, uniform_augmented_frames, utv_operations
+from t3toolbox.backend.algebra import ranks, ufv_conversions, ufv_masking, ufv_operations, uniform_augmented_frames
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
+from t3toolbox.backend.sampling import utv_sampling
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))
 x, _, _ = y.t3svd(max_tucker_ranks=(3, 5, 2), max_tt_ranks=(1, 3, 2, 1))
 ux, shape, ux_masks = t3_to_ut3(x.data)
-z, _, z_masks = t3_to_ut3((y - x).data)
 n, r = (4, 6, 3), (1, 4, 3, 1)
+target = ranks.compute_orthogonal_representation_ranks(shape, n, r)  # of the grown point's frame: down, up, left, right
+widths = ufv_masking.ufv_frame_widths(12, max(n), max(r))
 
 old_frame, old_masks, _ = ufv_conversions.ut3_orthogonal_representations(ux, shape, ux_masks)
-F, F_masks, split = uniform_augmented_frames.ufv_augmented_frame(old_frame, shape, old_masks, n, r)
-print(F[0].shape, split, ufv_operations.ufv_frame_orthogonality_residual(F, shape, F_masks) < 1e-12)
+masks = uniform_augmented_frames.ufv_augment_masks(shape, old_masks, *target, *widths)
+F, _, _ = uniform_augmented_frames.ufv_augment_frame(old_frame, shape, old_masks, masks)
+print(F[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(F, shape, masks) < 1e-12)
 
-def project(frame, hint, shape, frame_masks):  # the hint, projected onto the tangent space at a frame
-    z, z_masks = hint
-    return utv_operations.utv_project_ut3_onto_tangent_space(frame, z, shape, frame_masks, z_masks)
+ww = [np.random.randn(500, N) for N in shape]
+residual = x.apply(ww) - y.apply(ww)
+hint = np.stack([np.pad(w, [(0, 0), (0, 12 - w.shape[-1])]) for w in ww]), residual
 
-hint = z, z_masks
-widths = ufv_masking.ufv_frame_widths(12, max(n), max(r))  # widths of the grown point's frame
-Fa, Fa_masks, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
-    old_frame, shape, old_masks, n, r, hint, project, widths)
-print(Fa[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(Fa, shape, Fa_masks) < 1e-12)
+def hint_values(frame, hint, shape, frame_masks):  # the gradient of |residual|^2 / 2 at a frame
+    return utv_sampling.utv_apply_transpose(frame, *hint), (None, None)
 
-v = project(F, hint, shape, F_masks)
-F1, F1_masks, movement = uniform_augmented_frames.utv_align_augmented_frame(F, v, shape, F_masks, split)
-print(float(movement) > 0.1)
+Fa, Fa_masks, _, _, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
+    old_frame, shape, old_masks, *target, *widths, hint, hint_values)
+print(Fa[0].shape, movements.shape, ufv_operations.ufv_frame_orthogonality_residual(Fa, shape, Fa_masks) < 1e-12)
 
-empty, empty_masks = uniform_augmented_frames.ufv_empty_frame(shape)  # the frame of the zero tensor
-Fz, _, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, shape, empty_masks, n, r,
-                                                              tucker_block=6, tt_block=4)  # no old block to copy
-print(Fz[0].shape, split_z)
+empty, empty_masks = uniform_augmented_frames.ufv_empty_frame(shape, 12)  # the frame of the zero tensor
+masks_z = uniform_augmented_frames.ufv_augment_masks(shape, empty_masks, *target, *widths)
+Fz, _, _ = uniform_augmented_frames.ufv_augment_frame(empty, shape, empty_masks, masks_z)
+print(Fz[0].shape)
 ```
 
 ```text
-(3, 10, 12) (5, 3) True
 (3, 6, 12) (6, 6, 4, 4) True
-True
-(3, 6, 12) (0, 1)
+(3, 6, 12) (9,) True
+(3, 6, 12)
 ```
 
 ## See also
@@ -719,10 +702,10 @@ Frames and tangent vectors.
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm).
-[`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented),
-[`UT3BasePoint.to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.to_ut3),
-[`ufv_aligned_augmented_frame`](#t3toolbox.uniform_tangent_vectors.ufv_aligned_augmented_frame),
-[`UT3Tangent.align_augmented`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.align_augmented)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`augmented_base_point`](#t3toolbox.uniform.augmented_frames.augmented_base_point),
+[`aligned_augmented_frame`](#t3toolbox.uniform.augmented_frames.aligned_augmented_frame),
+[`base_point_at_augmented_frame`](#t3toolbox.uniform.augmented_frames.base_point_at_augmented_frame).
 
 Backend, ragged. [`ranks`](#t3toolbox.backend.algebra.ranks):
 [`compute_minimal_ranks`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks),
@@ -770,10 +753,10 @@ Backend, uniform. [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):
 [`ufv_frame_widths`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual).
-[`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
-[`utv_project_ut3_onto_tangent_space`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space).
+[`utv_sampling`](#t3toolbox.backend.sampling.utv_sampling):
+[`utv_apply_transpose`](#t3toolbox.backend.sampling.utv_sampling.utv_apply_transpose).
 [`uniform_augmented_frames`](#t3toolbox.backend.algebra.uniform_augmented_frames):
-[`ufv_augmented_frame`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_frame),
+[`ufv_augment_masks`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augment_masks),
+[`ufv_augment_frame`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augment_frame),
 [`ufv_aligned_augmented_frame`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame),
-[`utv_align_augmented_frame`](#t3toolbox.backend.algebra.uniform_augmented_frames.utv_align_augmented_frame),
 [`ufv_empty_frame`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_empty_frame)

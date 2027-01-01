@@ -45,7 +45,7 @@ def problem():
     p, fm = SHARED_MAN.base_point(x, m)
     v, dx = SHARED_MAN.randn(p, fm, K), SHARED_CORE.randn(x, m, K)
     xs, ms = ut3.squash_tails(x, m)
-    pa, ma, _ = ut3.augmented_base_point(xs, ms, (4, 4, 3), (1, 4, 4, 1))
+    pa, ma = ut3.augmented_base_point(xs, ms, (4, 4, 3), (1, 4, 4, 1), (7, 7, 8, 8))
     t = t3t.TuckerTensorTrain.stack(ut3.to_t3(x, m))
     tp = t3t.MANIFOLD.base_point(t)
     tv, tdx = t3t.MANIFOLD.randn(tp.frame, K), t3t.COREWISE.randn(t, K)
@@ -59,7 +59,7 @@ def problem():
         v=v, v0=v.unstack_tangents()[0], g=ut3.UT3CotangentSupercores(p.frame, v.coordinates),   # vectors and covectors at it
         dx=dx, gx=ut3.UT3CorewiseCotangentSupercores(dx.coordinates, SHAPE),                     # the same in the space of cores
         x1=x.unstack()[0], m1=m.unstack()[0], v1=v.unstack()[0], fm1=fm.unstack()[0],            # one element of the stack
-        xs=xs, ms=ms, va=MAN.randn(pa.frame, ma), ma=ma,                                         # legs of size 1, for the augmented frames
+        xs=xs, ms=ms, pa=pa, ma=ma,                                         # legs of size 1, for the augmented frames
         t=t, tp=tp, tv=tv, tg=t3t.T3Cotangent(tp.frame, tv.coordinates), tdx=tdx, tgx=t3t.T3CorewiseCotangent(tdx.coordinates),       # ragged
         index=np.stack([rng.integers(N, size=W) for N in SHAPE]), ww=ref.random_vectors(rng, SHAPE, x.N, W),             # samples
         jets=ref.random_vectors(rng, SHAPE, x.N, (2,) + W), ww_list=[normal(W + (N,)) for N in SHAPE],
@@ -292,9 +292,8 @@ NEEDS_THE_MASKS = {
     'tangent_to_dense, open legs': ('v1 fm1', lambda v, fm: ut3.tangent_to_dense(v, fm, 'open', 'open')),
     # an index is compared with them, and a completion is drawn on the host by the ranks
     'tangent_unit': ('frame fm', lambda frame, fm: ut3.tangent_unit(frame, (False, 0, (int(np.argmax(problem()['fm'].up_mask[0].all(axis=0))), 0)), fm)),
-    'augmented_base_point': ('xs ms', lambda x, m: ut3.augmented_base_point(x, m, (4, 4, 3), (1, 4, 4, 1))[:2]),
-    'augmented_base_point, shared': ('xs ms', lambda x, m: ut3.augmented_base_point(x, m, (4, 4, 3), (1, 4, 4, 1), SHARING)[:2]),
-    'tangent_align_augmented': ('va ma', lambda v, m: ut3.tangent_align_augmented(v, m, (4, 5))),
+    'augmented_base_point': ('xs ms', lambda x, m: ut3.augmented_base_point(x, m, (4, 4, 3), (1, 4, 4, 1), (7, 7, 8, 8))),
+    'augmented_base_point, shared': ('xs ms', lambda x, m: ut3.augmented_base_point(x, m, (4, 4, 3), (1, 4, 4, 1), (7, 7, 8, 8), SHARING)),
 }
 
 NO_ROW = {name: reason for reason, names in {

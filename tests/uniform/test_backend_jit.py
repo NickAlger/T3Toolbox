@@ -50,7 +50,7 @@ def problem():
     q = test_jit.problem()
     cores = {name: q[name].supercores for name in ('x', 'y', 'x1', 'xs', 'x_left', 'x_right', 'frame')}
     masks = {name: q[name].data for name in ('m', 'my', 'm1', 'ms', 'fm', 'fm1', 'ma')}
-    pairs = {name: q[name].coordinates for name in ('v', 'v0', 'v1', 'va', 'g', 'dx', 'gx')}
+    pairs = {name: q[name].coordinates for name in ('v', 'v0', 'v1', 'g', 'dx', 'gx')}
     arrays = {name: q[name].array for name in ('ww', 'jets', 'scales')}
     same = {name: q[name] for name in ('data', 'index', 'ww_list', 'a', 'b', 'w', 'M', 'MC', 'left', 'right', 'jets_left', 'jets_right', 's')}
     t, tp, tv, tdx = (q[name] for name in ('t', 'tp', 'tv', 'tdx'))
@@ -58,8 +58,8 @@ def problem():
     old, old_m, old_centers = ufv_conversions.ut3_orthogonal_representations(cores['xs'], SHAPE, masks['ms'])          # with legs of size 1
     return dict(
         **cores, **masks, **pairs, **arrays, **same,
-        centers=p.centers, frame1=q['v1'].frame.supercores, frame_a=q['va'].frame.supercores,
-        old=old, old_m=old_m, old_centers=old_centers, old_cm=ufv_masking.ufv_coordinate_masks(old_m),
+        centers=p.centers, frame1=q['v1'].frame.supercores, frame_a=q['pa'].frame.supercores,
+        old=old, old_m=old_m, old_centers=old_centers,
         km=ufv_masking.ufv_coordinate_masks_over_stack(fm, C, K + C),                                      # the masks of v
         lift=ufv_operations.ufv_lift_factors(p.frame.supercores, p.centers, SHAPE, fm, 1e-6),
         tied_lift=ufv_operations.ufv_tied_lift_factors(p.frame.supercores, p.centers, SHAPE, fm, 1e-6, q['data']),
@@ -68,7 +68,7 @@ def problem():
         batch=fitting.ProbeBatch((), q['ww_list'], q['ww_list']))
 
 
-MASKS = {'m', 'my', 'm1', 'ms', 'fm', 'fm1', 'ma', 'km', 'old_m', 'old_cm', 'ranks', 'frame_ranks'}     # the masks, and ranks counted from them
+MASKS = {'m', 'my', 'm1', 'ms', 'fm', 'fm1', 'ma', 'km', 'old_m', 'ranks', 'frame_ranks'}     # the masks, and ranks counted from them
 
 
 def of(module, inputs, names, *more, **options):
@@ -184,7 +184,6 @@ CALLS = {
     **at(ufv_operations, 'v km', 'ufv_coordinates_sum_stack', 0),
     **at(ufv_operations, 'frame fm', 'ufv_frame_orthogonality_residual ufv_orthonormalized'),
     'ufv_orthonormalized, coordinates': ('frame fm v', lambda frame, fm, v: ufv_operations.ufv_orthonormalized(frame, SHAPE, fm, v)),
-    'ufv_orthonormalized, an augmented frame': ('frame_a ma va', lambda frame, m, v: ufv_operations.ufv_orthonormalized(frame, SHAPE, m, v, (4, 5))),
     **at(ufv_operations, 'frame centers fm', 'ufv_centers_consistency_residual'),
     **of(ufv_operations, 'frame centers', 'ufv_point_cores'),
     **of(ufv_operations, 'centers', 'ufv_point_coordinates'),
@@ -199,9 +198,7 @@ CALLS = {
     **{name: ('v km data', lambda v, km, data, f=getattr(sharing, name): f(v, SHAPE, km, data))
        for name in ('ufv_share_tucker_coordinates', 'ufv_tied_coordinates_residual')},
     'ufv_share_tucker_coordinates_corewise': ('v km', lambda v, km: sharing.ufv_share_tucker_coordinates_corewise(v, SHAPE, km, GROUPS)),
-    'ufv_augmented_centers': ('old_centers frame_a old_cm ma', lambda centers, frame, old, new: uniform_augmented_frames.ufv_augmented_centers(
-        centers, frame, SHAPE, old, new)),
-    'ufv_augmented_centers, the zero tensor': ('frame_a ma', lambda frame, m: uniform_augmented_frames.ufv_augmented_centers(None, frame, SHAPE, None, m)),
+    'ufv_augmented_centers': ('old_centers old_m', lambda centers, old_m: uniform_augmented_frames.ufv_augmented_centers(centers, SHAPE, old_m, 7, 8, 9, 10)),
     **at(utv_operations, 'frame v fm', 'utv_apply_masks utv_orthogonal_gauge_projection utv_oblique_gauge_projection utv_gauge_residual'),
     'utv_orthogonal_gauge_projection, shared': (
         'frame v fm data', lambda frame, v, fm, data: utv_operations.utv_orthogonal_gauge_projection(frame, v, SHAPE, fm, data)),
@@ -284,6 +281,9 @@ for kind, w, jets, option_words, order in (('entries', 'index', '', ', messages'
     CALLS.update(sampling(kind, jets or w, 'jets_left jets_right' if jets else 'left right', both, both_of_transpose, option_words, **order))
 
 
+LARGER = (4, 4, 3), (4, 4, 3), (1, 4, 4, 1), (1, 4, 4, 1)
+LARGER_MASKS = lambda m: uniform_augmented_frames.ufv_augment_masks(SHAPE, m, *LARGER, 7, 7, 8, 8)
+
 NEEDS_THE_MASKS = {
     # the ranks are sizes of ragged cores
     **at(ut3_conversions, 'x m', 'ut3_to_t3'),
@@ -293,19 +293,17 @@ NEEDS_THE_MASKS = {
     **at(ufv_conversions, 'frame v fm', 'ut3tangent_to_t3tangent'),
     # an index is compared with them, and a completion is drawn on the host by the ranks
     'ufv_coordinates_unit': ('frame fm', lambda frame, fm: ufv_operations.ufv_coordinates_unit(frame, SHAPE, fm, (False, 0, (0, 0)))),
-    'ufv_augmented_frame': ('old old_m', lambda old, m: uniform_augmented_frames.ufv_augmented_frame(old, SHAPE, m, (4, 4, 3), (1, 4, 4, 1))[:2]),
-    'ufv_augmented_frame, shared': ('old old_m', lambda old, m: uniform_augmented_frames.ufv_augmented_frame(
-        old, SHAPE, m, (4, 4, 3), (1, 4, 4, 1), sharing=SHARING)[:2]),
-    'utv_align_augmented_frame': ('frame_a va ma', lambda frame, v, m: uniform_augmented_frames.utv_align_augmented_frame(frame, v, SHAPE, m, (4, 5))),
-    'utv_align_augmented_frame, shared': ('frame_a va ma', lambda frame, v, m: uniform_augmented_frames.utv_align_augmented_frame(
-        frame, v, SHAPE, m, (4, 5), sharing=SHARING)),
+    'ufv_augment_masks': ('old_m', lambda m: uniform_augmented_frames.ufv_augment_masks(SHAPE, m, *LARGER, 7, 7, 8, 8)),
+    'ufv_oversample_masks': ('old_m', lambda m: uniform_augmented_frames.ufv_oversample_masks(SHAPE, m, m, 2)),
+    'ufv_augment_frame': ('old old_m', lambda old, m: uniform_augmented_frames.ufv_augment_frame(old, SHAPE, m, LARGER_MASKS(m))),
+    'ufv_augment_frame, shared': ('old old_m', lambda old, m: uniform_augmented_frames.ufv_augment_frame(old, SHAPE, m, LARGER_MASKS(m), sharing=SHARING)),
     'uniform_minimal': ('xs ms', lambda x, m: fitting.uniform_minimal((*x, SHAPE, m))[:2]),
     # the real slots are gathered on the host, or the ranks compared there
-    **at(uniform_augmented_frames, 'frame fm', 'ufv_compact_frame', (6, 6, 7, 8)),
+    **at(ufv_operations, 'frame fm', 'ufv_compact_frame', (6, 6, 7, 8)),
 }
 
 NO_ROW = {name: reason for reason, names in {
-    'compiles a program itself': 'ufv_aligned_augmented_frame',
+    'compiles a program itself (test_backend_alignment.py)': 'ufv_align_frame ufv_aligned_augmented_frame',
     'gives Python numbers, a decision between fits': 'ut3_continuation_ranks',
     'a file': 'ut3_save ut3_load ut3_corewise_save ut3_corewise_load ufv_save ufv_load ufv_frame_save ufv_frame_load ufv_base_point_save ufv_base_point_load '
               'ufv_coordinates_save ufv_coordinates_load',
@@ -338,23 +336,18 @@ class TestTracing(JaxTestCase):
     def test_what_needs_the_masks_refuses_traced_ones(self):
         """By a ``TypeError`` of the library, and not by one of jax, as in ``test_jit.py``."""
         for name in NEEDS_THE_MASKS:
-            if name.split(',')[0] not in ('ufv_augmented_frame', 'ufv_compact_frame', 'uniform_minimal'):
+            if name.split(',')[0] not in ('ufv_compact_frame', 'uniform_minimal'):
                 with self.subTest(name):
                     self.check_refusal(name)
 
     @unittest.expectedFailure
-    def test_augmented_frame_refuses_traced_masks(self):
-        """It hands them to ``np.asarray``, and the error is the one of jax."""
-        self.check_refusal('ufv_augmented_frame')
-
-    @unittest.expectedFailure
     def test_compact_frame_refuses_traced_masks(self):
-        """As ``ufv_augmented_frame``."""
+        """It hands them to ``np.asarray``, and the error is the one of jax."""
         self.check_refusal('ufv_compact_frame')
 
     @unittest.expectedFailure
     def test_uniform_minimal_refuses_traced_masks(self):
-        """As ``ufv_augmented_frame``."""
+        """As ``ufv_compact_frame``."""
         self.check_refusal('uniform_minimal')
 
     def check_refusal(self, name):

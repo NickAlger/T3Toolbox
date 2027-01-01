@@ -3,28 +3,21 @@
 # https://github.com/NickAlger/T3Toolbox
 """The aligned augmented frame's frontend twins and the frontend augmented start.
 
-- **Each twin is its backend call** (bitwise; on the ragged layer the alignment first makes the old frame orthonormal, and the
-  space is compared): ``T3BasePoint.augmented`` / ``UT3BasePoint.augmented``, the
-  loop twins ``fv_aligned_augmented_frame`` / ``ufv_aligned_augmented_frame`` (a frame in, a frame out, ``project`` on
-  frontend objects), ``T3Tangent.align_augmented`` / ``UT3Tangent.align_augmented``, the tensors' ``oversampled_ranks``, and
-  ``fitting.augmented_start`` (the backend's with the old point reduced); stacks and sharing included where the
-  function takes them.
-- **The zero old point**: a rank-0 tensor and a partially-zero-rank one give the empty frame's start, on both layers,
-  through the frame twins and through ``augmented_start``.
-- **The messages** and the **safe-mode checks** (tied factors, an orthonormal start frame representing x0), which
-  raise in safe mode and are skipped under ``safety.unsafe()``.
+- **Each function is its backend call** (bitwise; the alignment first makes the old frame orthonormal, and the space is compared): ``T3BasePoint.augmented``,
+  ``fv_aligned_augmented_frame`` (a frame in, a frame out, ``project`` on frontend objects), the tensors' ``oversampled_ranks``, and ``fitting.augmented_start`` on both
+  layers (the backend's with the old point reduced); stacks and sharing included where the function takes them.
+- **The zero old point**: a rank-0 tensor and a partially-zero-rank one give the empty frame's start.
+- **The messages** and the **safe-mode checks** (tied factors, an orthonormal start frame representing x0), which raise in safe mode and are skipped under
+  ``safety.unsafe()``.
 
-The twins' doctests run with the modules'. numpy-only (jax dispatch is in ``tests/test_dispatch.py``).
+The functions of ``t3toolbox.uniform`` are tested in ``tests/uniform/``. numpy-only (jax dispatch is in ``tests/test_dispatch.py``).
 """
 import unittest
 
 import numpy as np
 
-import _frames_as_data as frames_as_data
-from _masking_caller import orthogonal_representations, project_onto
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.tucker_tensor_train as t3
-from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -69,19 +62,12 @@ def points(seed=0):
 class TestTwinsAreTheirBackendCalls(unittest.TestCase):
 
     def test_frame_padded(self):
-        x_old, _, ux_old, _ = points()
+        x_old, _, _, _ = points()
         P = bvf.T3BasePoint.augmented(x_old, *TARGET, seed=3)
         old_frame, old_centers = fvc.t3_orthogonal_representations(x_old.data)
         want = augmented_frames.fv_augment_frame(old_frame, *FRAME_TARGET, seed=3)[0]
         self.assertTrue(equal_trees(P.frame.data, want))
         self.assertTrue(equal_trees(P.centers, augmented_frames.fv_augmented_centers(old_centers, want)))
-        UP, split = ubv.UT3BasePoint.augmented(ux_old, *TARGET, seed=3)
-        uold_frame, uold_centers = orthogonal_representations(_fitting_minimal(ux_old).data)
-        uwant, usplit = frames_as_data.ufv_augmented_frame(uold_frame, *TARGET, seed=3)
-        self.assertTrue(equal_trees(UP.frame.data, uwant) and split == usplit)
-        self.assertTrue(equal_trees(UP.centers, frames_as_data.ufv_augmented_centers(
-            uold_centers, ufv_masking.ufv_coordinate_masks(uold_frame[5]), uwant)))
-        self.assertTrue(UP.to_ut3().allclose(ux_old))
 
     def test_frame_padded_stack_and_sharing(self):
         np.random.seed(1)
@@ -95,12 +81,6 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         self.assertTrue(equal_trees(F.data, augmented_frames.fv_augment_frame(
             fvc.t3_orthogonal_representations(x_shared.data)[0], *FRAME_TARGET, sharing=sharing)[0]))
         self.assertTrue(np.array_equal(F.down_tucker_cores[0], F.down_tucker_cores[2]))
-        ux = ut3.UniformTuckerTensorTrain.from_t3(x_stack)
-        targets = (np.array([[3, 3], [4, 3], [3, 3]]), np.array([[1, 1], [3, 3], [3, 3], [1, 1]]))
-        UF = ubv.UT3BasePoint.augmented(ux, *targets)[0].frame
-        uwant, _ = frames_as_data.ufv_augmented_frame(orthogonal_representations(
-            _fitting_minimal(ux).data)[0], *targets)
-        self.assertTrue(equal_trees(UF.data, uwant))
 
     def assert_one_space(self, F, G, hint):
         """The projections of ``hint`` agree. The frontend makes the old frame orthonormal first, which moves it by rounding, and the sign of a new
@@ -110,7 +90,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
 
     def test_loop_twins(self):
         """A frame in, a frame out, the backend's movements; ``project`` receives a frontend frame."""
-        x_old, hint, ux_old, uhint = points()
+        x_old, hint, _, _ = points()
         kw = dict(oversampled_passes=2, max_passes=4, tol=0.0)
         old = fvc.t3_orthogonal_representations(x_old.data)[0]
         seen = []
@@ -123,22 +103,6 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         np.testing.assert_allclose(m, mb, atol=1e-8)
         self.assert_one_space(F, bvf.T3Frame(*Fb), hint)
         self.assertEqual(set(seen), {'T3Frame'})
-        uold = orthogonal_representations(ux_old.data)[0]
-        widths = ufv_masking.ufv_frame_widths(ux_old.N, 4, 3)
-        UF, um = ubv.ufv_aligned_augmented_frame(ubv._frame_of(uold), *TARGET, uhint, t3m.MANIFOLD.project_ambient,
-                                              widths, **kw)
-        UFb, umb = frames_as_data.ufv_aligned_augmented_frame(uold, *TARGET, uhint.data,
-                                                                  project_onto, widths, **kw)
-        self.assertTrue(equal_trees(UF.data, UFb) and np.array_equal(um, umb))
-
-    def test_the_uniform_step(self):
-        _, _, ux_old, uhint = points()
-        UP, split = ubv.UT3BasePoint.augmented(ux_old, *TARGET)
-        UF = UP.frame
-        uv = t3m.MANIFOLD.project_ambient(UF, uhint)
-        UF1, umv = uv.align_augmented(split, update=('D', 'L'))
-        UFb, umvb = frames_as_data.utv_align_augmented_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
-        self.assertTrue(equal_trees(UF1.data, UFb) and np.array_equal(umv, umvb))
 
     def test_the_same_tucker_rank_at_every_mode(self):
         """In the start and the loop."""
@@ -163,23 +127,16 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
     def test_at_augmented_frame(self):
         """A base point at an augmented frame of its own: at the hint-free frame it is ``padded``'s result; at an aligned
         frame it is the same point; a frame with a store narrower than its own is refused."""
-        x_old, hint, ux_old, uhint = points()
+        x_old, hint, _, _ = points()
         np.random.seed(5)
         narrow = t3.TuckerTensorTrain.randn(SHAPE, (1, 1, 1), (1, 1, 1, 1))
-        old, uold = bvf.t3_orthogonal_representations(x_old), ubv.ut3_orthogonal_representations(ux_old)
+        old = bvf.t3_orthogonal_representations(x_old)
         P = bvf.T3BasePoint.augmented(x_old, *TARGET)
         self.assertTrue(equal_trees(old.at_augmented_frame(P.frame).centers, P.centers))
-        UP, _ = ubv.UT3BasePoint.augmented(ux_old, *TARGET)
-        self.assertTrue(uold.at_augmented_frame(UP.frame).allclose(UP))
         F, _ = bvf.fv_aligned_augmented_frame(old.frame, *TARGET, hint, t3m.MANIFOLD.project_ambient)
         self.assertTrue(old.at_augmented_frame(F).to_t3().allclose(x_old))
-        UF, _ = ubv.ufv_aligned_augmented_frame(uold.frame, *TARGET, uhint, t3m.MANIFOLD.project_ambient,
-                                             ufv_masking.ufv_frame_widths(ux_old.N, 4, 3), max_passes=3)
-        self.assertTrue(uold.at_augmented_frame(UF).to_ut3().allclose(ux_old))
         with self.assertRaisesRegex(ValueError, 'old_centers'):
             old.at_augmented_frame(bvf.t3_orthogonal_representations(narrow).frame)
-        with self.assertRaisesRegex(ValueError, 'old_masks'):
-            uold.at_augmented_frame(ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(narrow)).frame)
 
     def test_oversampled_ranks(self):
         x_old, _, ux_old, _ = points()
@@ -202,8 +159,8 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, n=4, r=3)
                 fbatch = batch if layer == 'ragged' else batch.pack(N=old.N)
                 bbatch = batch.data if layer == 'ragged' else uniform_fitting.pack_batch(batch.data, old.N)
-                P, m, seconds = fitting.augmented_start(t3m.MANIFOLD, fbatch, old, *TARGET, max_passes=4)
-                (Fb, Cb), mb, _ = bfit.augmented_start(bbatch, old.data, *TARGET, max_passes=4)
+                P, m, seconds = fitting.augmented_start(t3m.MANIFOLD, fbatch, old, *TARGET, max_passes=4, oversampled_passes=2)
+                (Fb, Cb), mb, _ = bfit.augmented_start(bbatch, old.data, *TARGET, max_passes=4, oversampled_passes=2)
                 self.assertTrue(equal_trees(P.frame.data, Fb) and equal_trees(P.centers, Cb) and m == mb)
                 self.assertIsInstance(P, bvf.T3BasePoint if layer == 'ragged' else ubv.UT3BasePoint)
                 self.assertTrue((P.to_t3() if layer == 'ragged' else P.to_ut3()).allclose(old))
@@ -214,21 +171,9 @@ class TestZeroOldPoint(unittest.TestCase):
     """T14 (h), the frontend half."""
 
     def test_frame_twins(self):
-        for layer in ('ragged', 'uniform'):
-            with self.subTest(layer=layer):
-                frames = []
-                for old_ranks in (ZERO, PARTIAL):
-                    x_old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
-                    if layer == 'ragged':
-                        frames.append(bvf.T3BasePoint.augmented(x_old, *TARGET).frame.data)
-                    else:
-                        frames.append(ubv.UT3BasePoint.augmented(ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6, n=4, r=3), *TARGET)[0]
-                                      .frame.data)
-                self.assertTrue(equal_trees(frames[0], frames[1]))
-                empty = (augmented_frames.fv_augment_frame(augmented_frames.fv_empty_frame(SHAPE), *FRAME_TARGET)[0] if layer == 'ragged'
-                         else frames_as_data.ufv_augmented_frame(frames_as_data.ufv_empty_frame(SHAPE, 6, legs=(np.arange(3) == 0,) * 2),
-                                                                     *TARGET, tucker_block=4, tt_block=3)[0])
-                self.assertTrue(equal_trees(frames[0], empty))
+        frames = [bvf.T3BasePoint.augmented(t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks), *TARGET).frame.data for old_ranks in (ZERO, PARTIAL)]
+        self.assertTrue(equal_trees(frames[0], frames[1]))
+        self.assertTrue(equal_trees(frames[0], augmented_frames.fv_augment_frame(augmented_frames.fv_empty_frame(SHAPE), *FRAME_TARGET)[0]))
 
     def test_augmented_start(self):
         """augmented_start from a rank-0 point and from a partially-zero-rank one: the same start, the zero tensor at the

@@ -8,7 +8,6 @@ import unittest
 
 import numpy as np
 
-import _frames_as_data as frames_as_data
 from _masking_caller import orthogonal_representations, retracted
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -242,7 +241,7 @@ class TestWidenedAndNarrowed(unittest.TestCase):
                 call()
 
 
-# Rank increases at the widths (3, 3): the old ranks, the target's. A new block is 3 wide by default.
+# Rank increases at the widths (3, 3): the old ranks, the target's.
 OLD_WIDTHS = (3, 3)
 INCREASES = {
     'one Tucker edge':  (((2, 2, 2), (1, 2, 2, 1)),  ((2, 3, 2), (1, 2, 2, 1))),
@@ -258,22 +257,16 @@ INCREASES = {
 
 
 def _old_point(name, tied):
-    """(x_old, its frame, its centers and their masks): the empty frame and no centers for the zero tensor."""
     x = _uniform(*INCREASES[name][0], OLD_WIDTHS, gaps=name != 'one bond', seed=sorted(INCREASES).index(name), tied=tied)
     x[3][1][0], x[3][1][-1] = np.arange(3) < 1, np.arange(3) < 1               # the legs' real slot first, as squashed
-    if name == 'the zero tensor':
-        return x, frames_as_data.ufv_empty_frame(SHAPE, N), None, None
-    frame, centers = orthogonal_representations(x)
-    return x, frame, centers, ufv_masking.ufv_coordinate_masks(frame[5])
+    return x
 
 
-class TestAugmentedFrameWidths(unittest.TestCase):
+class TestAugmentedStartWidths(unittest.TestCase):
     assert_same_tensor = TestWidths.assert_same_tensor
 
-    def assert_frame_of(self, frame, old, widths, target, centers=None):
-        """``frame``: at ``widths``, with the stores of the target ranks, orthonormal, holding the old
-        point, whose centers there are ``centers`` (None: the old ones, placed)."""
-        x, _, old_centers, old_masks = old
+    def assert_frame_of(self, frame, x, widths, target, centers):
+        """``frame``: at ``widths``, with the ranks of the target, orthonormal, and with these centers the point ``x``."""
         (D, U, L, R), masks, C, (nD, nU, rL, rR) = frame[:4], frame[5], x[3][0].shape[1:-1], widths
         self.assertEqual([A.shape for A in (D, U, L, R)],
                          [(3,) + C + s for s in ((nD, N), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))])
@@ -289,63 +282,10 @@ class TestAugmentedFrameWidths(unittest.TestCase):
             grams += [(np.einsum('anb,cnb->ac', R[at], R[at]), r)] if i > 0 else []        #   right core are carriers
             for gram, real in grams:
                 self.assertLessEqual(np.linalg.norm(gram - np.diag(real.astype(float))), 1e-12)
-        if centers is None:
-            centers = frames_as_data.ufv_augmented_centers(old_centers, old_masks, frame)
         point = (*ufv_operations.ufv_point_cores(frame[:4], centers), frame[4], ufv_masking.ufv_point_cores_masks(frame[5]))
         got = [_dense(cores) for cores in _elements(point)]
         for a, b in zip(got, [_dense(cores) for cores in _elements(x)]):
             self.assertLessEqual(np.linalg.norm(a - b), 1e-12 * np.linalg.norm(b))
-
-    def cases(self):
-        for name, (_, target) in INCREASES.items():
-            for sharing in (None, SHARING):
-                with self.subTest(increase=name, sharing=sharing):
-                    yield _old_point(name, sharing is not None), tuple(np.asarray(r) for r in target), sharing
-
-    def test_augmented_frame(self):
-        for old, target, sharing in self.cases():
-            empty = old[2] is None
-            for blocks in ((3, 3), (4, 5)) if empty else ((None, None), (4, 5)):
-                frame, split = frames_as_data.ufv_augmented_frame(
-                    old[1], *target, sharing=sharing, tucker_block=blocks[0], tt_block=blocks[1])
-                Na, Rb = (0, 1) if empty else OLD_WIDTHS
-                self.assertEqual(split, (Na, Rb))
-                nT, rT = Na + (blocks[0] or 3), Rb + (blocks[1] or 3)
-                self.assert_frame_of(frame, old, (nT, nT, rT, rT), target)
-
-    def test_a_pass_keeps_the_widths(self):
-        """One aligning pass, at the frame's own ranks and truncating back to the old point's."""
-        rng = np.random.default_rng(0)
-        for old, target, sharing in self.cases():
-            frame, split = frames_as_data.ufv_augmented_frame(old[1], *target, sharing=sharing, tucker_block=4,
-                                                                        tt_block=5)
-            nT, rT = frame[0].shape[-2], frame[2].shape[-1]
-            v = tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
-            own = tuple(m.sum(axis=-1) for m in old[0][3])
-            for ranks in ((None, None), own):
-                got, _ = frames_as_data.utv_align_augmented_frame(frame, v, split, *ranks, sharing=sharing)
-                self.assert_frame_of(got, old, (nT, nT, rT, rT), target if ranks[0] is None else own)
-
-    def test_the_loop_runs_at_one_width(self):
-        """Every pass, oversampled, truncating or later, sees a frame at the old widths plus the level plus the oversampling."""
-        rng = np.random.default_rng(2)
-        for name, (_, target) in INCREASES.items():
-            if name in ('nothing', 'a stack'):
-                continue                                                    # no pass; refused
-            old = _old_point(name, False)
-            for oversampling, level in ((2, (6, 6, 5, 5)), (0, (6, 6, 5, 6))):
-                seen = []
-
-                def project(frame, hint):
-                    seen.append((frame[0].shape, frame[2].shape))
-                    return tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
-                with self.subTest(increase=name, oversampling=oversampling):
-                    frame, _ = frames_as_data.ufv_aligned_augmented_frame(
-                        old[1], *target, None, project, level, oversampling=oversampling, max_passes=5, tol=0.0)
-                    Na, Rb = (0, 1) if old[2] is None else OLD_WIDTHS
-                    nT, rT = Na + 6, Rb + max(level[2:]) + oversampling     # the Tucker block stops at N = 6
-                    self.assertEqual(seen, [((3, nT, N), (3, rT, nT, rT))] * 5)
-                    self.assert_frame_of(frame, old, level, tuple(np.asarray(k) for k in target))
 
     def test_augmented_start(self):
         """The start has the widths of x_old's frame, whatever the target ranks."""
@@ -359,10 +299,10 @@ class TestAugmentedFrameWidths(unittest.TestCase):
             for sharing in (None, SHARING):
                 for max_passes in (0, 5):
                     with self.subTest(increase=name, sharing=sharing, max_passes=max_passes):
-                        x = _widened(_old_point(name, sharing is not None)[0], n=n, r=r)
-                        (frame, centers), _, _ = bfit.augmented_start(batch, x, *target, sharing=sharing, max_passes=max_passes)
+                        x = _widened(_old_point(name, sharing is not None), n=n, r=r)
+                        (frame, centers), _, _ = bfit.augmented_start(batch, x, *target, sharing=sharing, max_passes=max_passes, oversampled_passes=2)
                         widths = ufv_masking.ufv_frame_widths(N, n, r)
-                        self.assert_frame_of(frame, (x, None, None, None), widths,
+                        self.assert_frame_of(frame, x, widths,
                                              tuple(np.asarray(k) for k in target), centers)
                         self.assertEqual((centers[0].shape, centers[1].shape), ((3, n, N), (3, r, n, r)))
 
@@ -370,25 +310,13 @@ class TestAugmentedFrameWidths(unittest.TestCase):
         """Refused with the call that makes room; that call does."""
         batch = bfit.EntriesBatch(np.zeros((3, 1), dtype=int), np.ones(1))
         for name in ('every edge', 'the zero tensor'):
-            x = _old_point(name, False)[0]
+            x = _old_point(name, False)
             for target in (((4, 4, 4), (1, 3, 3, 1)), ((3, 4, 3), (1, 3, 3, 1)), ((3, 4, 4), (1, 3, 4, 1))):
                 with self.subTest(old=name, target=target):
                     n, r = max(3, *target[0]), max(3, *target[1])
                     with self.assertRaisesRegex(ValueError, r'n=3 and r=3. Widen it first: x_old.widened\(n=%d, r=%d\)' % (n, r)):
                         bfit.augmented_start(batch, x, *target)
-                    bfit.augmented_start(batch, _widened(x, n=n, r=r), *target, max_passes=1)
-
-    def test_the_frontend(self):
-        """The default blocks are as wide as x_old, the zero tensor's too."""
-        for name in ('every edge', 'the zero tensor'):
-            x = ut3._from_data(_old_point(name, False)[0])
-            p, (Na, Rb) = ubv.UT3BasePoint.augmented(x, (3, 3, 3), (1, 3, 3, 1))
-            self.assertEqual((p.frame.nD - Na, p.frame.rL - Rb), OLD_WIDTHS)
-            self.assertTrue(p.to_ut3().allclose(x))
-            with self.assertRaisesRegex(ValueError, 'tucker_block = 3 wide'):
-                ubv.UT3BasePoint.augmented(x, (5, 6, 5), (1, 5, 5, 1))
-            p, _ = ubv.UT3BasePoint.augmented(x, (5, 6, 5), (1, 5, 5, 1), tucker_block=6, tt_block=5)
-            self.assertEqual((p.frame.nD - Na, p.frame.rL - Rb), (6, 5))
+                    bfit.augmented_start(batch, _widened(x, n=n, r=r), *target, max_passes=1, oversampled_passes=0)
 
 
 if __name__ == '__main__':

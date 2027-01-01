@@ -7,7 +7,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
-- **The ragged augmented frames are rewritten**, with an alignment that runs at larger ranks until its last pass. The uniform ones are as they were.
+- **The ragged augmented frames are rewritten**, with an alignment that runs at larger ranks until its last pass.
 
   | Before | Now |
   |---|---|
@@ -15,14 +15,35 @@ All notable changes to T3Toolbox are documented here. The format follows
   | `fv_aligned_augmented_frame(old_frame, n, r, hint, project)` of the backend | the same with these four ranks -> `frame, (X_L, X_R), (Y_L, Y_R), movements` |
   | `fv_empty_frame(shape, stack_shape, use_jax)` | `fv_empty_frame(shape, left_leg_size, right_leg_size, stack_shape, use_jax)` |
   | `T3Tangent.align_augmented`, `tv_align_augmented_frame` | removed: one step alone, with no replacement |
-  | `alternate=False` on the ragged layer | removed (`augmented_start` raises `ValueError`): an update of every core at once can fall into a cycle |
+  | `alternate=` | removed, on both layers: an update of every core at once can fall into a cycle |
 
   - **The schedule.** By default 8 passes at the target ranks plus 5, then one that cuts to the target ranks (`oversampled_passes=8`, `max_passes=9`); it was 2, the cut, and up to 7 more. The passes before the
-    cut alternate between the two halves of the cores as well. On small random problems the new one held between 0 and 5 % more of the hint. `augmented_start` keeps its defaults (2 and 10), on both layers.
-  - A `max_passes` that leaves no pass for the cut raises `ValueError`, also in `augmented_start` of a ragged point; `max_passes=0` gives the random start as before.
+    cut alternate between the two halves of the cores as well. On small random problems the new one held between 0 and 5 % more of the hint. `augmented_start` has these defaults too, on both layers,
+    where it had 2 and 10.
+  - A `max_passes` that leaves no pass for the cut raises `ValueError`, also in `augmented_start`; `max_passes=0` gives the random start as before.
   - **The backend functions take any old frame, with boundary legs of any size, and stacks**, and return the matrices that connect the new frame to the environment of the old one. Two limitations stay in the
     frontend: legs of size 1, and no stack for the alignment.
   - The random vectors of a start differ from those before in a stack, whose elements have their own now. From a seed the others are the same.
+
+- **The uniform augmented frames are rewritten.** The old vectors stay in their slots, and new ones go after the last real slot of each edge; what a frame is grown to is said by its masks. The schedule
+  is the ragged one.
+
+  | Before | Now |
+  |---|---|
+  | `ufv_augmented_frame(old_frame, shape, old_masks, n, r)` -> `frame, masks, split` | `ufv_augment_masks(shape, old_masks, down_ranks, up_ranks, left_ranks, right_ranks, nD, nU, rL, rR)`, then `ufv_augment_frame(old_frame, shape, old_masks, new_masks)` -> `frame, (X_L, X_R), (Y_L, Y_R)` |
+  | `ufv_aligned_augmented_frame(old_frame, shape, old_masks, n, r, hint, project, level_widths)` -> `frame, masks, movements` | the same with the four ranks and the four widths, `hint, hint_values` -> `frame, masks, (X_L, X_R), (Y_L, Y_R), movements`. Its parts: `ufv_oversample_masks`, `ufv_align_frame` |
+  | `ufv_augmented_centers(old_centers, frame, shape, old_coordinate_masks, frame_masks)` | `ufv_augmented_centers(old_centers, shape, old_masks, nD, nU, rL, rR)`, with the masks of the old frame; `None` for the zero tensor is now the centers of width 0 |
+  | `ufv_empty_frame(shape, N, stack_shape, use_jax, legs)` | `ufv_empty_frame(shape, N, stack_shape, left_leg, right_leg, use_jax)` |
+  | `uniform_augmented_frames.ufv_compact_frame` | `ufv_operations.ufv_compact_frame` |
+  | `ufv_orthonormalized(..., split=)` | no `split` |
+  | `ut3.augmented_base_point(x, masks, n, r, tucker_block=, tt_block=)` -> `p, masks, split` | `ut3.augmented_base_point(x, masks, n, r, level_widths)` -> `p, masks` |
+  | `ut3.aligned_augmented_frame(..., hint, project, ...)` | `hint_values(frame, masks, hint)` in place of `project`. It returns a covector, as the transposes of the sampling maps do, and not a vector: `TypeError` |
+  | `ut3.tangent_align_augmented`, `utv_align_augmented_frame` | removed: one step alone, with no replacement |
+  | `UT3BasePoint.augmented`, `UT3BasePoint.at_augmented_frame`, `UT3Tangent.align_augmented`, `uniform_tangent_vectors.ufv_aligned_augmented_frame` | removed: `ut3.augmented_base_point`, `ut3.base_point_at_augmented_frame`, `ut3.aligned_augmented_frame` |
+
+  - **The backend functions take boundary legs of any size, and stacks**, and a hint may reach beyond the ends of the chain.
+  - **From the zero tensor the start is a random frame**, before it is aligned, on both layers.
+  - The alignment works in arrays that are as wide as the result plus the oversampling. They were about twice as wide.
 
 - **The uniform layer: a boundary leg is as wide as the bonds, and slot `k` of it is component `k` of what stands beyond it; the padded widths of a result do not depend on its
   ranks.** What closes a leg had the leg's number of real slots, several functions reordered those slots or cut the arrays to the new ranks, and `+` shared the legs of its operands.
@@ -36,7 +57,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   | `(x + y).t3svd(...)` | `x.direct_sum(y).squash_tails().t3svd(...)` |
   | `x.sum_stack(axis)` | `x.direct_sum_stack(axis)` |
   | `x.t3svd(...)[0]`, for its smaller arrays | the same, then `.narrowed(n=, r=)` |
-  | `UT3BasePoint.augmented` or `augmented_start` at ranks above the padded widths | widen the old point first, `x_old.widened(n=, r=)`; for `augmented`, `tucker_block=`, `tt_block=` also do |
+  | `UT3BasePoint.augmented` or `augmented_start` at ranks above the padded widths | widen the old point first, `x_old.widened(n=, r=)` |
   | `ut3_add`, `ut3_sum_stack`, `ut3_pad_ranks` | `ut3_direct_sum`, `ut3_direct_sum_stack`, `ut3_widened` |
   | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u))` | the same, with the masks beside the cores, and `left_boundary, right_boundary = utv_to_ut3_boundaries(frame, u, 'open', 'open')` |
   | `ut3_masking.ut3_end_slots` | removed; `np.flatnonzero` of an end mask |
@@ -100,12 +121,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   not bool; a closing vector of another width in `ut3_squash_tails_masks` and `ufv_squash_tails_masks`; left masks of another width in `utv_corewise_lift_transpose`; and, on both layers, a
   negative `curvature_damping` in an array, or one of a shape that is neither `()` nor `C`. `ut3.stack_tangents(())` raises `ValueError`, where it raised `TypeError`. More of the errors name the function that
   was called. Accepted now: a `range` as the `axis` of `sum_tangents`, and a plain number in `utv_scale` where there is no stack.
-- **On the uniform layer, an augmented start from the zero tensor begins at the canonical zero-point frame.** Fitting takes one frame at the zero tensor: the
-  frame of `ufv_zero_point_frame` (Haar-random Tucker factors from the fixed seed, identity-prefix TT cores), on which the `'zero'` reference `‖g₀‖` is
-  measured. `ufv_aligned_augmented_frame`, and with it `augmented_start` and a rank continuation that begins at zero, started from another seeded frame;
-  the frames they return from zero, and the path of such a fit, are other than before. `ufv_zero_point_frame` no longer asks for prefix masks: it builds
-  its frame at whatever slots are real. The ragged layer is unchanged. Nothing changes at a tensor that is not zero, or in `base_point` and
-  `orthogonal_representations`.
+- `ufv_zero_point_frame` no longer asks for prefix masks: it builds its frame at whatever slots are real. `fv_zero_point_frame` takes a stack.
 - **The joins of `t3toolbox.uniform` and of the uniform backend refuse pieces stored at different widths**, `ValueError`, where most of them padded the narrower ones: every `concatenate` method, of
   the arrays and of the masks, and `ufv_concatenate`, `ufv_concatenate_masks`, `utv_concatenate`. The arrays cannot tell whether the slots that only the wider piece stores are real. Widen the pieces
   first, for example `a.widened(n=5, r=4, N=7)` and `a_masks.widened(n=5, r=4)`. New for that: `widened` of a frame, a point, a tangent and a covector, with `nD=`, `nU=`, `rL=`, `rR=`, `N=`, and of

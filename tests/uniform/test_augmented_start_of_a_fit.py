@@ -5,7 +5,7 @@
 
 A fit has reached a point ``x`` with the tensor ``X``. The start is the same tensor at larger ranks: a base point ``(p, masks)`` whose orthonormal frame has room for
 new directions. They are first random, and then turned towards the gradient of the misfit, ``grad f(X)``, by alignment passes. A pass is a step as
-``test_alignment.py`` defines it (``assert_step``), with the tensor
+``_alignment_reference.py`` defines it (``assert_step``), with the tensor
 
     Z  =  the orthogonal projection of  grad f(X)  onto the tangent space at the frame of the pass,
 
@@ -25,7 +25,7 @@ import t3toolbox.optimizers as optimizers
 import t3toolbox.safety as safety
 import t3toolbox.uniform as ut3
 from _uniform_reference import assert_close
-from test_alignment import STORES, assert_step, bases
+from _alignment_reference import STORES, assert_step, bases
 from test_local_model import LeastSquares, random_batch, tensor, with_junk
 from test_shared_retract_project_transport import projected, tangent_space
 
@@ -116,8 +116,8 @@ class TestAugmentedStart(unittest.TestCase):
                            'one mode': one_mode}.items():
             with self.subTest(name):
                 it = fit(**case)
-                cap = 10 if name == 'entries' else 3                                                    # 10 is the default
-                (p, masks), movements, seconds = it.start(**{} if cap == 10 else dict(max_passes=cap))
+                cap = 9 if name == 'entries' else 3                                                     # 9 is the default
+                (p, masks), movements, seconds = it.start(**{} if cap == 9 else dict(max_passes=cap, oversampled_passes=2))
                 assert_start(it, p, masks)
                 self.assertLessEqual(len(movements), cap)
                 self.assertEqual(len(movements) > 0, name not in ('no rank grows', 'one mode'))         # else there is nothing to turn
@@ -135,7 +135,7 @@ class TestAugmentedStart(unittest.TestCase):
                 for B in it.x.supercores if name == 'zero cores' else ():
                     B[:] = 0.0
                 it.X = np.zeros(it.x.shape)
-                (p, masks), _, _ = it.start(max_passes=3)
+                (p, masks), _, _ = it.start(max_passes=3, oversampled_passes=2)
                 assert_start(it, p, masks)
                 for center in sum(ref.coordinate_blocks(p, masks), []):
                     assert_close(center, np.zeros(center.shape), scale=1.0)
@@ -151,15 +151,15 @@ class TestAugmentedStart(unittest.TestCase):
             assert_close(T, ref.dense(x, masks))
 
     def test_passes(self):
-        """Without oversampling the passes run at the target ranks, and ``max_passes=k + 1`` makes one pass more than ``max_passes=k``: a step with the projection of the gradient at
-        the frame reached so far. All stores are turned in the first, and then D, L and U, R in turn; or all in each with ``alternate=False``."""
+        """Without oversampling the first pass is the cut, which aligns every edge, and then D, L and U, R are aligned by turns. ``max_passes=k + 1`` makes one pass more than
+        ``max_passes=k``: a step with the projection of the gradient at the frame reached so far."""
         for name, options, updates in [('applies, jets', {}, [STORES, 'DL', 'UR', 'DL']), ('shared, jets', {}, [STORES, 'DL', 'UR']),
-                                       ('entries', dict(alternate=False), [STORES] * 3), ('from the zero tensor', {}, [STORES, 'DL'])]:
+                                       ('entries', {}, [STORES, 'DL', 'UR']), ('from the zero tensor', {}, [STORES, 'DL'])]:
             it = fit(**{**CASES, 'from the zero tensor': FROM_ZERO}[name])
             before, _, _ = it.start(max_passes=0)
             for k, update in enumerate(updates):
                 with self.subTest(name, passes=k + 1):
-                    after, movements, _ = it.start(max_passes=k + 1, oversampling=0, tol=0.0, **options)
+                    after, movements, _ = it.start(max_passes=k + 1, oversampled_passes=0, oversampling=0, tol=0.0, **options)
                     self.assertEqual(len(movements), k + 1)
                     assert_pass(it, before, after, movements[k], tuple(update))
                     before = after
@@ -186,15 +186,13 @@ class TestAugmentedStart(unittest.TestCase):
         """The passes begin at the start without a hint for that seed."""
         it = fit(**CASES['entries'])
         before, _, _ = it.start(max_passes=0, seed=5)
-        after, movements, _ = it.start(max_passes=1, oversampling=0, seed=5)
+        after, movements, _ = it.start(max_passes=1, oversampled_passes=0, oversampling=0, seed=5)
         assert_pass(it, before, after, movements[0])
 
     def test_schedule(self):
-        """With a ``tol`` above every movement the loop stops as soon as it may: after the oversampled passes, one that lowers the ranks, and one pair; or no pair, with
-        ``alternate=False``. There are no oversampled passes without oversampling. ``max_passes`` counts them all."""
+        """With a ``tol`` above every movement each stage ends as soon as it may, after two passes, and between them is the cut. ``max_passes`` counts them all."""
         it = fit(**CASES['entries'])
-        for options, passes in [(dict(oversampled_passes=3), 3 + 1 + 2), (dict(oversampled_passes=0), 1 + 2), (dict(oversampled_passes=3, oversampling=0), 1 + 2),
-                                (dict(oversampled_passes=3, alternate=False), 3 + 1), (dict(oversampled_passes=3, max_passes=2), 2)]:
+        for options, passes in [(dict(oversampled_passes=3), 2 + 1 + 2), (dict(oversampled_passes=0), 1 + 2), (dict(oversampled_passes=1, max_passes=2), 1 + 1)]:
             with self.subTest(**options):
                 start, movements, _ = it.start(tol=100.0, **options)
                 self.assertEqual(len(movements), passes)
@@ -203,7 +201,7 @@ class TestAugmentedStart(unittest.TestCase):
     def test_oversampling(self):
         """At ranks one above the target there is more to choose from than at the target, and less than at five above: three different frames after two passes."""
         it = fit(**CASES['entries'])
-        D = [bases(ref.frame_blocks(p.frame, masks))['D', 1] for (p, masks), _, _ in (it.start(max_passes=2, oversampling=k) for k in (0, 1, 5))]
+        D = [bases(ref.frame_blocks(p.frame, masks))['D', 1] for (p, masks), _, _ in (it.start(max_passes=2, oversampled_passes=1, oversampling=k) for k in (0, 1, 5))]
         for a, b in [(0, 1), (0, 2), (1, 2)]:
             self.assertGreater(np.abs(D[a] @ D[a].T - D[b] @ D[b].T).max(), 1e-3)
 
@@ -217,12 +215,12 @@ class TestAugmentedStart(unittest.TestCase):
     def test_plan(self):
         """The plan says how the samples are run through, and not what is computed. It reaches the engine, which refuses a chunk of -1 axes."""
         it = fit(**CASES['applies, jets'])
-        (p, masks), (q, q_masks) = (it.start(max_passes=3, plan=plan)[0] for plan in (None, fitting.Plan(chunk_ndim=1)))
+        (p, masks), (q, q_masks) = (it.start(max_passes=3, oversampled_passes=2, plan=plan)[0] for plan in (None, fitting.Plan(chunk_ndim=1)))
         F, G = bases(ref.frame_blocks(p.frame, masks)), bases(ref.frame_blocks(q.frame, q_masks))
         for key in F:
             assert_close(G[key] @ G[key].T, F[key] @ F[key].T, rtol=1e-7, scale=1.0)                    # as in assert_step: a small gap costs digits
         with self.assertRaises(ValueError):
-            it.start(max_passes=1, plan=fitting.Plan(chunk_ndim=-1))
+            it.start(max_passes=1, oversampled_passes=0, plan=fitting.Plan(chunk_ndim=-1))
 
 
 LOW_RANK_DATA = dict(kind='entries', W=(400,), shape=(7, 8, 9), target=NEW)
@@ -278,7 +276,7 @@ class TestRefusals(unittest.TestCase):
         """They are lowered, with a warning: of a bond of 4 beside a mode of Tucker rank 3 and a leg of 1, 3 are left."""
         it = fit(**CASES['entries'])
         with self.assertWarnsRegex(RuntimeWarning, 'augmented_start'):
-            (p, masks), _, _ = fitting.augmented_start(it.geometry, it.batch, (it.x, it.masks), (3, 4, 3), (1, 4, 3, 1), max_passes=1)
+            (p, masks), _, _ = fitting.augmented_start(it.geometry, it.batch, (it.x, it.masks), (3, 4, 3), (1, 4, 3, 1), max_passes=1, oversampled_passes=0)
         assert_start(it, p, masks)
 
     def test_factors_that_are_not_tied(self):
@@ -313,7 +311,7 @@ class TestRefusals(unittest.TestCase):
             ('one Tucker rank for all',        dict(tucker_ranks=3), TypeError),
             ('one mode short',                 dict(tucker_ranks=(3, 4)), ValueError),
         ]
-        good = dict(geometry=ut3.MANIFOLD, batch=batch, x_old=(x, masks), tucker_ranks=NEW[0], tt_ranks=NEW[1], max_passes=1)
+        good = dict(geometry=ut3.MANIFOLD, batch=batch, x_old=(x, masks), tucker_ranks=NEW[0], tt_ranks=NEW[1], max_passes=1, oversampled_passes=0)
         fitting.augmented_start(**good)
         for name, change, error in cases:
             for mode in (safety.safe, safety.unsafe):
@@ -325,7 +323,7 @@ class TestAGivenStart(unittest.TestCase):
     def test_refuses_the_start_of_another_point(self):
         """``newton_cg`` takes the start with the point it is of. One whose modes, stored mode axis, stack or leg slots are not those of the point is refused in both modes."""
         it = fit(**CASES['applies, jets'])
-        (p, masks), _, _ = it.start(max_passes=1)
+        (p, masks), _, _ = it.start(max_passes=1, oversampled_passes=0)
         point = ut3.base_point_to_ut3(p, masks)
         (D, U, L, R), (V, H) = p.frame.supercores, p.centers
         rebuilt = lambda D, U, L, R, V, H, shape, *m: (ut3.UT3BasePointSupercores(ut3.UT3FrameSupercores(D, U, L, R, shape), (V, H)), ut3.UT3FrameMasks(*m))

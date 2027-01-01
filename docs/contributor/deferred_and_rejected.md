@@ -51,7 +51,7 @@ cross-references.
 ### The uniform layer
 
 - **Uniform twins of `resize`, `to_vector`, `from_vector`.** The uniform layer has what is faster there; the rest goes through ragged and
-  back (the maintainer, 2026-12-22). Growing the ranks inside the layer is `UT3BasePoint.augmented`, which does not need `resize`; a flat
+  back (the maintainer, 2026-12-22). Growing the ranks inside the layer is `augmented_base_point`, which does not need `resize`; a flat
   vector would have to say what becomes of the masks.
 - **Joining uniform T3s whose masks differ at the seam** (rejected, the maintainer, 2026-12-22): "like trying to plug in a cord to a plug
   that doesn't match because the pins are in the wrong locations". `concatenate` joins slot `k` to slot `k` and refuses a seam whose masks

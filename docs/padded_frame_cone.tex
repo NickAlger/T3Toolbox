@@ -379,22 +379,14 @@ The aligned output does not have this dependence, up to its tolerance (\S\ref{se
 \begin{algorithm}[t]
 \caption{The aligned augmented frame}\label{alg:loop}
 \begin{algorithmic}[1]
-\Require old frame; target ranks; hint $S$ and \code{project}; $p$, $n_{\mathrm{over}}$, $\mathrm{cap}$, tol,
-\code{alternate}
-\State working $\gets$ \code{oversampled_ranks}(target, $p$); $n_{\mathrm{over}}\gets 0$ if the working stores equal
-the target stores; $n_{\mathrm{over}}\gets\min(n_{\mathrm{over}},\mathrm{cap}-1)$
+\Require old frame; target ranks; hint $S$ and \code{project}; $p$, $n_{\mathrm{over}}$, $\mathrm{cap}$, tol
+\State working $\gets$ the target ranks and up to $p$ more
 \State $F\gets$ the start (Algorithm~\ref{alg:start}) at the working ranks; \textbf{if} $\mathrm{cap}=0$ \textbf{return} it at the target
-\For{$n_{\mathrm{over}}$ passes} $F\gets\operatorname{step}(F,\Pi_{T(F)}S)$ at the working ranks, all stores \EndFor
+\State at most $n_{\mathrm{over}}$ times, until two movements in a row are $<$ tol: $F\gets\operatorname{step}(F,\Pi_{T(F)}S)$ at the working ranks, updating down and left
+(\code{('D', 'L')}) and up and right (\code{('U', 'R')}) by turns
 \State $F\gets\operatorname{step}(F,\Pi_{T(F)}S)$, output at the target ranks (truncating), all stores
-\While{a whole pair fits under the cap}
-  \State $F\gets$ step updating down and left (\code{('D', 'L')}); $F\gets$ step updating up and right (\code{('U', 'R')})
-  \State \textbf{if} both movements $<$ tol \textbf{then stop}
-\EndWhile
-\State \textbf{if} one slot is left and not stopped: one more \code{('D', 'L')} step
-\Impl{\code{uniform_augmented_frames.ufv_aligned_augmented_frame} (\code{use_jit}: the whole loop as one \code{jax.jit},
-compacted to the level's widths at exit); frontend
-\code{uniform_tangent_vectors.ufv_aligned_augmented_frame}. The ragged \code{augmented_frames.fv_aligned_augmented_frame} alternates the two halves in the
-oversampled passes too.}
+\State until two movements in a row are $<$ tol, or there are $\mathrm{cap}$ steps in all: $F\gets\operatorname{step}(F,\Pi_{T(F)}S)$ at the target ranks, by turns
+\Impl{\code{augmented_frames.fv_aligned_augmented_frame}; \code{uniform_augmented_frames.ufv_aligned_augmented_frame} (\code{use_jit}: the whole loop as one \code{jax.jit})}
 \end{algorithmic}
 \end{algorithm}
 

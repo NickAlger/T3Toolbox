@@ -11,7 +11,7 @@ are those of :py:mod:`t3toolbox.manifold`, which serve both layers.
 """
 import math
 import numpy as np
-from typing import Annotated, Any, Callable, Collection, Dict, List, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Dict, List, Literal, Optional, Sequence, Tuple, Union
 import t3toolbox.safety as safety_mod
 import functools as ft
 from dataclasses import dataclass
@@ -24,15 +24,11 @@ import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as masking
-import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.utv_sampling as utv_sampling
-from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
-                                             ALIGN_TOL, ALIGN_ALTERNATE)
 import t3toolbox.backend.base.common as common
-from t3toolbox.uniform.masks import UT3FrameMasks, _manifold_ranks
+from t3toolbox.uniform.masks import UT3FrameMasks
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
@@ -45,7 +41,6 @@ __all__ = [
     'UT3Cotangent',
     'ut3_orthogonal_representations',
     'ut3svd_orthogonal_representations',
-    'ufv_aligned_augmented_frame',
 ]
 
 
@@ -909,8 +904,7 @@ class UT3BasePoint(common.ExplicitEquality):
     Fields: ``frame``, with stack ``C``; ``centers = (Vc, Hc)``, of the frame's padded
     :py:attr:`~UT3Frame.coordinate_shapes` with the stack ``C`` exactly. Their padding is don't-care. That the
     centers describe one point is not checked at construction: :py:meth:`consistency_residual` measures it. Made by
-    :py:func:`ut3_orthogonal_representations`, ``MANIFOLD.base_point(x)``, :py:meth:`padded` and
-    :py:func:`ufv_aligned_augmented_frame`.
+    :py:func:`ut3_orthogonal_representations` and ``MANIFOLD.base_point(x)``.
 
     Examples
     --------
@@ -1257,137 +1251,6 @@ class UT3BasePoint(common.ExplicitEquality):
         if self.stack_shape:
             return stacking.apply_func_to_leaf_subtrees(self.unstack(), lambda p: p.to_t3basepoint(), None)
         return bvf.T3BasePoint(self.frame.to_t3frame(), _ragged_coordinates(self.frame, self.centers))
-
-    @staticmethod
-    def augmented(
-            x_old: Annotated[
-                'ut3.UniformTuckerTensorTrain',
-                Spec(point='X', properties='tied if sharing', limitations='squashed')
-            ],  # rank 0: the zero tensor
-
-            tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # target: per mode, or HOST int (d,)+C
-            tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # target: per bond, or HOST int (d+1,)+C
-
-            sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
-            seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
-
-            tucker_block:  Optional[int] = None,  # the width of the new block of every down and up slot; None: min(x_old.n, N)
-            tt_block:      Optional[int] = None,  # that of every left and right slot;                    None: x_old.r
-    ) -> Tuple[
-        Annotated[
-            'UT3BasePoint',
-            Spec(point='X', properties='orthonormal frame, minimal ranks, tied if sharing')
-        ],  # x_old at the hint-free augmented frame, in block layout, at the target ranks
-        Tuple[int, int],  # split (Na, Rb), for UT3Tangent.align_augmented
-    ]:
-        """``x_old`` at larger ranks, at its hint-free augmented frame in block layout: the uniform twin of
-        :py:meth:`T3BasePoint.augmented <t3toolbox.tangent_vectors.T3BasePoint.augmented>`.
-
-        Every rank slot is ``[old block | new block]``: ``x_old``'s own frame as its orthogonal representation gives
-        it, then the completion, each with its own mask (gappy patterns are fine). The centers are ``x_old``'s in the
-        old blocks, zero elsewhere. The split ``(Na, Rb)`` -- the old block's Tucker and bond widths -- is what
-        :py:meth:`UT3Tangent.align_augmented` needs.
-
-        The new blocks are as wide as the old ones, whatever the ranks, unless ``tucker_block`` or ``tt_block`` says
-        otherwise: the ranks change the masks and not the shapes. A store that gains more slots than its block is wide
-        raises ``ValueError``; give a larger block, or widen ``x_old`` first
-        (:py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened`).
-
-        Target ranks may vary per stack element. ``x_old`` keeps its ranks, minimal or not; one that is
-        structurally zero is the zero tensor (empty frame). Ranks that no manifold has are lowered to the nearest, with a
-        warning.
-
-        The completions use the same Gaussian, slot-indexed seeds as the ragged twin, so a start is a function of the
-        old frame's representation, slot signs included. The uniform and ragged representations of one point can
-        pick different signs, so their starts can differ, while the aligned loop's output agrees to its tolerance.
-        See :doc:`/aligned_augmented_frame`.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> import t3toolbox.uniform_tangent_vectors as ubv
-        >>> np.random.seed(0)
-        >>> x_old = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
-        >>> p, split = ubv.UT3BasePoint.augmented(x_old, (3, 4, 3), (1, 3, 3, 1))
-        >>> split, p.frame.down_ranks.tolist(), bool(p.frame.is_orthogonal()), bool(p.to_ut3().allclose(x_old))
-        ((2, 2), [3, 4, 3], True, True)
-        >>> print(p.frame.down_tucker_supercore.shape, p.frame.left_tt_supercore.shape)     # 2 + 2 Tucker slots, 2 + 2 bond slots
-        (3, 4, 6) (3, 4, 4, 4)
-        """
-        match_types(UT3BasePoint.augmented, locals(), notes=_X_OLD_NOTES)
-        old_frame, old_frame_masks, old_centers = _old_base_point(x_old, sharing, 'UT3BasePoint.augmented')
-        tucker_ranks, tt_ranks = _manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, x_old.stack_shape, sharing, 'UT3BasePoint.augmented')
-        nD, _, rL, _ = masking.ufv_frame_widths(x_old.N, x_old.n, x_old.r)      # x_old's frame's; the zero tensor's is empty
-        frame, frame_masks, split = uniform_augmented_frames.ufv_augmented_frame(
-            old_frame, x_old.shape, old_frame_masks, tucker_ranks, tt_ranks, sharing=sharing, seed=seed,
-            tucker_block=nD if tucker_block is None else tucker_block, tt_block=rL if tt_block is None else tt_block)
-        old_masks = None if old_centers is None else masking.ufv_coordinate_masks(old_frame_masks)
-        centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, frame, x_old.shape, old_masks, frame_masks)
-        return UT3BasePoint(UT3Frame(*frame, x_old.shape, UT3FrameMasks(*frame_masks)), centers), split
-
-    def at_augmented_frame(
-            self: Annotated['UT3BasePoint', Spec(point='X')],
-            frame: Annotated[
-                UT3Frame,
-                Spec(frame='F'),
-                Spec(name='down_tucker_supercore',  shape='(d,)+C+(new_nD, new_N)',          real='(mnew_nD[i], N[i])'),
-                Spec(name='up_tt_supercore',        shape='(d,)+C+(new_rL, new_nU, new_rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])'),
-                Spec(name='left_tt_supercore',      shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
-                Spec(name='right_tt_supercore',     shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])'),
-                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.down_mask',        tags='bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD'),
-                Spec(name='masks.up_mask',          tags='bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU'),
-                Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL'),
-                Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR')
-            ],  # holds this point's frame in its leading real slots of every store
-    ) -> Annotated[
-        'UT3BasePoint',
-        Spec(point='X', frame='F', properties='orthonormal frame if frame, prefix masks if frame'),
-        Spec(name='frame.down_tucker_supercore',  shape='(d,)+C+(new_nD, new_N)',          real='(mnew_nD[i], N[i])'),
-        Spec(name='frame.up_tt_supercore',        shape='(d,)+C+(new_rL, new_nU, new_rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])'),
-        Spec(name='frame.left_tt_supercore',      shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
-        Spec(name='frame.right_tt_supercore',     shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])'),
-        Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='frame.masks.down_mask',        tags='bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD'),
-        Spec(name='frame.masks.up_mask',          tags='bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU'),
-        Spec(name='frame.masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL'),
-        Spec(name='frame.masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR'),
-        Spec(name='centers.Vc',                   shape='(d,)+C+(new_nU, new_N)',          real='(mnew_nU[i], N[i])'),
-        Spec(name='centers.Hc',                   shape='(d,)+C+(new_rL, new_nD, new_rR)', real='(mnew_rL[i], mnew_nD[i], mnew_rR[i+1])')
-    ]:  # the same point at frame
-        """This point at an augmented frame of its own: the uniform twin of
-        :py:meth:`T3BasePoint.at_augmented_frame <t3toolbox.tangent_vectors.T3BasePoint.at_augmented_frame>`, the centers
-        by :py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_centers`.
-
-        ``frame`` holds this point's frame in its leading real slots of every store, as :py:meth:`padded` (block
-        layout) and :py:func:`ufv_aligned_augmented_frame` (compacted) give it. What the structure says is checked: the
-        stack and the mode sizes; and a store with fewer real slots than this frame's, or a boundary leg with other real slots than this
-        frame's, raises ``ValueError``.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> import t3toolbox.uniform_tangent_vectors as ubv
-        >>> import t3toolbox.manifold as t3m
-        >>> from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
-        >>> np.random.seed(0)
-        >>> x_old = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
-        >>> old = t3m.MANIFOLD.base_point(x_old)
-        >>> hint = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1)))
-        >>> frame, _ = ubv.ufv_aligned_augmented_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient,
-        ...                                         ufv_frame_widths(x_old.N, 4, 3))
-        >>> start = old.at_augmented_frame(frame)
-        >>> bool(start.is_consistent()), bool(start.to_ut3().allclose(x_old))
-        (True, True)
-        """
-        match_types(UT3BasePoint.at_augmented_frame, locals())
-        return UT3BasePoint(frame, uniform_augmented_frames.ufv_augmented_centers(
-            self.centers, frame.supercores, frame.shape, masking.ufv_coordinate_masks(self.frame.masks.data), frame.masks.data))
-
 
 def _packed_frame(
         frame:  bvf.T3Frame,
@@ -2240,67 +2103,6 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         return utv_sampling.utv_entries(frame, coordinates, uniform_index(index, self.shape),
                                         incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
-    # ---- augmented frames --------------------------------------------------------------------------------------------
-    def align_augmented(
-            self: Annotated['UT3Tangent', Spec(limitations='squashed')],
-            split: Tuple[int, int],  # the pair Na, Rb that UT3BasePoint.augmented returns
-
-            tucker_ranks: Optional[
-                Annotated[Union[Sequence[int], NDArray], Spec(len='d')]
-            ] = None,  # output: one per mode, or HOST int (d,)+C; None = the frame's own
-            tt_ranks: Optional[
-                Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]
-            ] = None,  # output: one per bond, or HOST int (d+1,)+C; None = the frame's own
-
-            sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
-            update:   Collection[str] = ('D', 'U', 'L', 'R'),               # store letters, any order: 'D' down,
-                                                                            #   'U' up, 'L' left, 'R' right; the rest
-                                                                            #   transported
-    ) -> Tuple[
-        Annotated[
-            'UT3Frame',
-            Spec(properties='orthonormal frame'),
-            Spec(name='down_tucker_supercore',  shape='(d,)+C+(nD, N)',      real='(mnew_nD[i], N[i])'),
-            Spec(name='up_tt_supercore',        shape='(d,)+C+(rL, nU, rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])'),
-            Spec(name='left_tt_supercore',      shape='(d,)+C+(rL, nD, rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
-            Spec(name='right_tt_supercore',     shape='(d,)+C+(rR, nD, rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])'),
-            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnew_nD'),
-            Spec(name='masks.up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnew_nU'),
-            Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mnew_rL'),
-            Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mnew_rR')
-        ],  # the aligned frame, block layout, new blocks real-first, at the output ranks and the same padded widths
-        Annotated[NDArray, Spec(name='movement', shape='C')],
-    ]:
-        """One alignment step of this tangent's block-layout augmented frame: every new slot replaced by this tangent's leading new
-        directions, the old blocks held fixed (:doc:`/aligned_augmented_frame`). The old blocks
-        are the leading ``split = (Na, Rb)`` slots (:py:meth:`UT3BasePoint.augmented` returns it); the new blocks come out
-        real-first at the widths they had, and lower output ranks change their masks only. It works on block-layout
-        frames only; a compacted frame (the loop twin's output) has no split. See :doc:`/aligned_augmented_frame`.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> import t3toolbox.uniform_tangent_vectors as ubv
-        >>> import t3toolbox.manifold as t3m
-        >>> np.random.seed(0)
-        >>> x_old = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
-        >>> p, split = ubv.UT3BasePoint.augmented(x_old, (3, 4, 3), (1, 3, 3, 1))
-        >>> hint = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1)))
-        >>> F1, movement = t3m.MANIFOLD.project_ambient(p.frame, hint).align_augmented(split)
-        >>> bool(F1.is_orthogonal()), float(movement) > 0
-        (True, True)
-        """
-        match_types(UT3Tangent.align_augmented, locals())
-        if tucker_ranks is not None and tt_ranks is not None:
-            tucker_ranks, tt_ranks = _manifold_ranks(self.shape, tucker_ranks, tt_ranks, self.frame_stack_shape, sharing, 'UT3Tangent.align_augmented')
-        frame, frame_masks, movement = uniform_augmented_frames.utv_align_augmented_frame(
-            self.frame.supercores, self.coordinates, self.shape, self.frame.masks.data, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
-        return UT3Frame(*frame, self.shape, UT3FrameMasks(*frame_masks)), movement
-
-    # ---- ragged <-> uniform ---------------------------------------------------------------------------------------
     def to_t3tangent(self):  # a T3Tangent if unstacked, else a nested tree (shaped like the stack) of unstacked ones
         """The ragged :py:class:`~t3toolbox.tangent_vectors.T3Tangent`; stacked, a nested tuple shaped like
         ``K + C`` of unstacked ones (a ragged tangent cannot carry ranks that vary across ``C``).
@@ -2525,188 +2327,3 @@ if common.jax_available:
             lambda x: ((x.frame, x.centers if isinstance(x, UT3BasePoint) else x.coordinates), None),
             (lambda cls: lambda aux_data, children: cls(children[0], tuple(children[1])))(_cls),
         )
-
-
-# --------------------------------------------------------------------------------------------------
-# The aligned augmented frame (frontend twins of backend.algebra.uniform_augmented_frames)
-# --------------------------------------------------------------------------------------------------
-
-# A ragged old point: the way out, beside its refusal.
-_X_OLD_NOTES = {'x_old': 'A TuckerTensorTrain becomes a UniformTuckerTensorTrain with '
-                         'UniformTuckerTensorTrain.from_t3(x_old, N=...).'}
-
-
-def _old_base_point(
-        x_old:    'ut3.UniformTuckerTensorTrain',
-        sharing:  Optional[Annotated[Sequence, Spec(len='d')]],
-        who:      str,
-) -> Tuple[
-    Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-    ],
-    Tuple[
-        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
-        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
-        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-    ],  # the frame and its masks; the empty frame for a structurally zero x_old
-    Optional[
-        Tuple[
-            Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
-            Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-        ]
-    ],  # the centers; None for a structurally zero x_old
-]:
-    """The old point at its frame, at its own ranks: checked, orthogonalized."""
-    if not isinstance(x_old, ut3.UniformTuckerTensorTrain):
-        hint = (' (convert a TuckerTensorTrain with UniformTuckerTensorTrain.from_t3(x_old, N=...))'
-                if hasattr(x_old, 'tucker_cores') else '')
-        raise TypeError('%s: x_old must be a UniformTuckerTensorTrain, got %s%s' % (who, type(x_old).__name__, hint))
-    tucker, tt = np.asarray(x_old.tucker_ranks), np.asarray(x_old.tt_ranks)
-    zero = np.any(tucker == 0, axis=0) | np.any(tt[1:-1] == 0, axis=0)
-    if np.any(zero):
-        if not np.all(zero):
-            raise ValueError('%s: the stack mixes structurally zero and nonzero old points; align the elements '
-                             'separately' % who)
-        return (*uniform_augmented_frames.ufv_empty_frame(x_old.shape, x_old.N, x_old.stack_shape,
-                                                          use_jax=common.tree_contains_jax(x_old.supercores),
-                                                          legs=(x_old.masks.tt_edge_mask[0], x_old.masks.tt_edge_mask[-1])), None)
-    if sharing is not None and safety_mod.checks_active(*x_old.supercores):
-        safety_mod.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
-                           '%s: x_old does not have tied Tucker factors under sharing=%r (share it first)'
-                           % (who, tuple(sharing)))
-    return ufv_conversions.ut3_orthogonal_representations(x_old.supercores, x_old.shape, x_old.masks.data)
-
-
-@ft.lru_cache(maxsize=None)     # one function per projection: the whole-loop jit keys on it
-def _projection_on_data(
-        project: Callable,  # project(frame, hint) -> a UT3Tangent at frame
-) -> Callable:  # (frame, hint, shape, frame_masks) -> the tangent's coordinates
-    """A projection on frontend objects as the backend loop calls it, on raw data."""
-    return lambda frame, hint, shape, frame_masks: project(UT3Frame(*frame, shape, UT3FrameMasks(*frame_masks)), hint).coordinates
-
-
-def ufv_aligned_augmented_frame(
-        old_frame: Annotated[
-            UT3Frame,
-            Spec(name='down_tucker_supercore',  shape='(d,)+(old_nD, N)',              real='(mold_nD[i], N[i])'),
-            Spec(name='up_tt_supercore',        shape='(d,)+(old_rL, old_nU, old_rR)', real='(mold_rL[i], mold_nU[i], mold_rR[i+1])'),
-            Spec(name='left_tt_supercore',      shape='(d,)+(old_rL, old_nD, old_rL)', real='(mold_rL[i], mold_nD[i], mold_rL[i+1])'),
-            Spec(name='right_tt_supercore',     shape='(d,)+(old_rR, old_nD, old_rR)', real='(mold_rR[i], mold_nD[i], mold_rR[i+1])'),
-            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.down_mask',        tags='bool', shape='(d,)+(old_nD,)',   value='mold_nD'),
-            Spec(name='masks.up_mask',          tags='bool', shape='(d,)+(old_nU,)',   value='mold_nU'),
-            Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+(old_rL,)', value='mold_rL'),
-            Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+(old_rR,)', value='mold_rR')
-        ],  # of the old point, whatever its ranks
-        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
-        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
-        hint:          Any,                                                        # opaque: handed to `project` unread
-        project:       Callable,                                                   # project(frame, hint) -> a UT3Tangent
-                                                                                   #   at frame, e.g.
-                                                                                   #   MANIFOLD.project_ambient
-        level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
-
-        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
-
-        oversampling:        int   = ALIGN_OVERSAMPLING,
-        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
-        max_passes:          int   = ALIGN_MAX_PASSES,
-        tol:                 float = ALIGN_TOL,
-        alternate:           bool  = ALIGN_ALTERNATE,
-        seed:                int   = ZERO_FRAME_SEED,
-        use_jit:             bool  = False,                       # the whole loop as one jax.jit; project must be traceable
-) -> Tuple[
-    Annotated[
-        UT3Frame,
-        Spec(properties='orthonormal frame, prefix masks'),
-        Spec(name='down_tucker_supercore',  shape='(d,)+(nD, N)',      real='(mnD[i], N[i])'),
-        Spec(name='up_tt_supercore',        shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])'),
-        Spec(name='left_tt_supercore',      shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
-        Spec(name='right_tt_supercore',     shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])'),
-        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.down_mask',        tags='bool', shape='(d,)+(nD,)',   value='mnD'),
-        Spec(name='masks.up_mask',          tags='bool', shape='(d,)+(nU,)',   value='mnU'),
-        Spec(name='masks.frame_left_mask',  tags='bool', shape='(d+1,)+(rL,)', value='mrL'),
-        Spec(name='masks.frame_right_mask', tags='bool', shape='(d+1,)+(rR,)', value='mrR')
-    ],  # the aligned frame at level_widths
-    Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
-]:
-    """The uniform twin of :py:func:`~t3toolbox.tangent_vectors.fv_aligned_augmented_frame`, and the frontend twin of
-    :py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame`: an augmented frame of the old
-    point whose new directions are aligned with a hint, returned at a level's padded widths.
-
-    **Purpose, method, fixed point, properties** are explained in the user guide, :doc:`/aligned_augmented_frame`. In short, it biases the new directions of every rank store toward the hint's tangent
-    projection. It does so by a fixed-point iteration (oversampled passes, a truncating pass, then two-colour
-    ``(('D', 'L'), ('U', 'R'))`` pairs). Its schedule differs from that of the ragged twin.
-
-    At a fixed point, every store's completion spans the leading new directions of its own content, given the other
-    stores' completions, so one more pass moves nothing. The completions are then a stationary point of the captured
-    hint energy ``‖Π_{T(F)} hint‖²`` (proved for matrices, measured on T3s) but generally not a maximum of it: rotating
-    one store's completion alone never lowers that energy and generically raises it at second order. In measurements on
-    small trees, they are a strict local maximum of the cone merit, one of many.
-
-    The hint-free start depends on the representation, slot signs included, and the aligned output does not, to ``tol``.
-
-    **What is uniform about it.**
-
-    - Internally every rank slot is ``[old block | new block]`` (block layout): the old frame as its masks give it
-      (gappy patterns are fine), then the completions. :py:meth:`UT3BasePoint.augmented` returns that layout and its
-      split.
-      This function returns the frame COMPACTED to ``level_widths``: real slots first, prefix masks; the boundary legs
-      ``left[0]`` and ``right[d]`` keep their slots. That is the
-      structure of the frame ``ut3_orthogonal_representations`` gives a point padded to that level, so Newton can
-      start from it without recompiling. The level of a uniform T3 ``x`` is ``ufv_frame_widths(x.N, x.n, x.r)``
-      (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths`). The target ranks must fit it. No width depends
-      on the ranks: inside, the new blocks are as wide as the level plus ``oversampling``.
-    - ``project(frame, hint)`` receives a :py:class:`UT3Frame` and returns a :py:class:`UT3Tangent` there; for a
-      ``UniformTuckerTensorTrain`` hint, ``MANIFOLD.project_ambient``.
-    - Returns ``(frame, movements)``: the aligned frame and one movement per pass run. The old point at the new frame
-      has its centers zero-padded (:py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_centers`).
-
-    **Jit.** ``use_jit=True`` runs the WHOLE loop -- the start, every pass, the projections and the compaction -- as one
-    ``jax.jit`` program. It compiles once per structure (about 9 s at d = 6 and d = 24); ``tol`` and the hint's
-    arrays are traced, so new values do not recompile. ``project`` must then be traceable, and the same function
-    object from call to call (a module-level function or a bound method such as ``MANIFOLD.project_ambient``, not a
-    new ``lambda``). numpy inputs are converted to jax. Without ``use_jit``, jax inputs run eagerly: their first run at
-    a new structure compiles hundreds of operations and adds thousands of process memory mappings (see the ragged twin
-    and the user guide). Pass ``use_jit=True`` for jax.
-
-    Examples
-    --------
-    The two layers' hint-free starts generally differ (their orthogonal representations can pick different slot
-    signs), yet the uniform loop reaches the ragged loop's fixed point, with the same captured energy:
-
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-    >>> import t3toolbox.uniform_tangent_vectors as ubv
-    >>> import t3toolbox.tangent_vectors as bvf
-    >>> import t3toolbox.manifold as t3m
-    >>> from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
-    >>> np.random.seed(0)
-    >>> shape, old, target = (5, 6, 5, 6), ((2, 2, 2, 2), (1, 2, 2, 2, 1)), ((3, 4, 4, 3), (1, 3, 4, 3, 1))
-    >>> x_old = t3.TuckerTensorTrain.randn(shape, *old)
-    >>> hint = t3.TuckerTensorTrain.randn(shape, (5, 6, 5, 6), (1, 5, 25, 6, 1))
-    >>> ux_old, uhint = ut3.UniformTuckerTensorTrain.from_t3(x_old), ut3.UniformTuckerTensorTrain.from_t3(hint)
-    >>> project = t3m.MANIFOLD.project_ambient
-    >>> uF, movements = ubv.ufv_aligned_augmented_frame(t3m.MANIFOLD.base_point(ux_old).frame, *target, uhint, project,
-    ...                                              ufv_frame_widths(ux_old.N, 4, 4), tol=1e-10, max_passes=300)
-    >>> F, _ = bvf.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, project,
-    ...                                    tol=1e-10, max_passes=300)
-    >>> uniform = float(t3m.MANIFOLD.norm(project(uF, uhint)))
-    >>> ragged = float(t3m.MANIFOLD.norm(project(F, hint)))
-    >>> bool(abs(uniform - ragged) < 1e-8 * ragged), len(movements) < 300, bool(np.all(movements[-2:] < 1e-10))
-    (True, True, True)
-    """
-    match_types(ufv_aligned_augmented_frame, locals())
-    tucker_ranks, tt_ranks = _manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, (), sharing, 'ufv_aligned_augmented_frame')
-    shape = old_frame.shape
-    frame, frame_masks, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
-        old_frame.supercores, shape, old_frame.masks.data, tucker_ranks, tt_ranks, hint, _projection_on_data(project), level_widths, sharing=sharing,
-        oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol,
-        alternate=alternate, seed=seed, use_jit=use_jit)
-    return UT3Frame(*frame, shape, UT3FrameMasks(*frame_masks)), movements

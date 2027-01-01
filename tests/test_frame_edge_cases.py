@@ -57,11 +57,9 @@ class TestOpenLegs(unittest.TestCase):
 
     def test_a_padded_point_is_squashed_by_its_user(self):
         x = T3.randn(SHAPE, (2, 3, 2), (1, 2, 2, 3))
-        for y, cls in ((x, bvf.T3BasePoint), (UT3.from_t3(x), ubv.UT3BasePoint)):
-            with self.subTest(cls=cls.__name__):
-                with self.assertRaisesRegex(ValueError, 'x_old must be squashed, a limitation'):
-                    cls.augmented(y, (3, 4, 3), (1, 3, 3, 1))
-                cls.augmented(y.squash_tails(), (3, 4, 3), (1, 3, 3, 1))
+        with self.assertRaisesRegex(ValueError, 'x_old must be squashed, a limitation'):
+            bvf.T3BasePoint.augmented(x, (3, 4, 3), (1, 3, 3, 1))
+        bvf.T3BasePoint.augmented(x.squash_tails(), (3, 4, 3), (1, 3, 3, 1))
 
 
 class TestStacksAndIndices(unittest.TestCase):
@@ -172,17 +170,6 @@ class TestAPointAtHigherRanks(unittest.TestCase):
                     for a, b in zip(wide, own):
                         np.testing.assert_array_equal(a[tuple(slice(k) for k in b.shape)], b)
 
-    def test_a_uniform_step_given_the_points_own_ranks_is_right(self):
-        """It was silently wrong where the point's ranks were not minimal: the point had been reduced on the way."""
-        for x, target in self.points(uniform=True):
-            hint = T3.randn(self.SHAPE, (3,) * 4, (1, 3, 3, 3, 1))
-            p, split = ubv.UT3BasePoint.augmented(x, *target)
-            f, _ = M.project_ambient(p.frame, UT3.from_t3(hint, N=x.N)).align_augmented(split)
-            with self.subTest(target=target):
-                self.assertTrue(f.is_orthogonal())
-                self.assertTrue(f.has_minimal_ranks())
-                np.testing.assert_allclose(M.project_ambient(f, x).to_dense(), x.to_dense(), atol=1e-9)
-
     def test_the_whole_alignment_takes_a_frame_of_any_ranks(self):
         for x, target in self.points(uniform=False):
             f, _ = bvf.fv_aligned_augmented_frame(M.base_point(x).frame, *target, T3.randn(self.SHAPE, (3,) * 4, (1, 3, 3, 3, 1)),
@@ -198,9 +185,6 @@ class TestAPointAtHigherRanks(unittest.TestCase):
         frame, hint = M.base_point(x).frame, T3.randn((3, 6, 7), (3, 3, 3), (1, 3, 3, 1))
         with self.assertWarnsRegex(RuntimeWarning, 'T3BasePoint.augmented: ' + says):
             self.assertEqual(bvf.T3BasePoint.augmented(x, *asked).to_t3().ranks, used)
-        with self.assertWarnsRegex(RuntimeWarning, 'UT3BasePoint.augmented: ' + says):
-            y = ubv.UT3BasePoint.augmented(UT3.from_t3(x), *asked, tucker_block=3, tt_block=3)[0].to_ut3()
-        self.assertEqual((tuple(y.tucker_ranks), tuple(y.tt_ranks)), used)
         with self.assertWarnsRegex(RuntimeWarning, 'fv_aligned_augmented_frame: ' + says):
             f, _ = bvf.fv_aligned_augmented_frame(frame, *asked, hint, M.project_ambient)
         self.assertEqual((f.down_ranks, f.left_ranks), used)

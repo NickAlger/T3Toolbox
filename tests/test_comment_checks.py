@@ -541,11 +541,9 @@ class TestCallsOnAnnotations(unittest.TestCase):
             "a uniform object's shape and masks, a tuple whose parts have no names yet: to settle with the uniform layer",
         't3toolbox.backend.algebra.augmented_frames:fv_aligned_augmented_frame hint: may be an array, and has no pattern':
             "opaque: handed to project unread, so its type is project's",
-        't3toolbox.backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame hint: may be an array, and has no '
-        'pattern':
-            "opaque: handed to project unread, so its type is project's",
-        't3toolbox.uniform.augmented_frames:aligned_augmented_frame hint: may be an array, and has no pattern':
-            "opaque: anything project takes, so its type is project's",
+        **{'t3toolbox.%s hint: may be an array, and has no pattern' % function: "opaque: handed to hint_values unread, so its type is that of hint_values"
+           for function in ('backend.algebra.uniform_augmented_frames:ufv_align_frame', 'backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame',
+                            'uniform.augmented_frames:aligned_augmented_frame')},
         't3toolbox.tangent_vectors:fv_aligned_augmented_frame hint: may be an array, and has no pattern':
             "opaque: anything project takes, so its type is project's",
         't3toolbox.tangent_vectors:t3svd_orthogonal_representations t3svd_kwargs: may be an array, and has no pattern':
@@ -598,8 +596,6 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'language has no pattern for a varying number of arguments',
         't3toolbox.backend.algebra.utv_operations:utv_gauge_residual scale: may be an array, and has no pattern':
             'as tv_gauge_residual: any array that numpy broadcasts to the stack K+C; checked in the body',
-        't3toolbox.uniform_tangent_vectors:ufv_aligned_augmented_frame hint: may be an array, and has no pattern':
-            "opaque: anything project takes, so its type is project's",
         't3toolbox.uniform.tangent_vectors:t3svd_orthogonal_representations t3svd_kwargs: may be an array, and has no pattern':
             'passed on to ut3.t3svd, which parses them',
         't3toolbox.uniform_tangent_vectors:ut3svd_orthogonal_representations t3svd_kwargs: may be an array, and has '

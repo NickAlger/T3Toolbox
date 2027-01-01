@@ -52,6 +52,7 @@ __all__ = [
     'ufv_coordinates_load',
     'ufv_frame_orthogonality_residual',
     'ufv_orthonormalized',
+    'ufv_compact_frame',
     'ufv_centers_consistency_residual',
     'ufv_point_cores',
     'ufv_point_coordinates',
@@ -653,7 +654,7 @@ def ufv_frame_orthogonality_residual(
 
 def _orthonormal_columns(
         M:     Annotated[NDArray, Spec(shape='S+(m, n)')],             # real at rows x cols, and zero elsewhere
-        rows:  Annotated[NDArray, Spec(tags='int', shape='S+(m,)')],   # 2 where a row is not real, else 0 or 1: the QR takes the rows in this order
+        rows:  Annotated[NDArray, Spec(tags='int', shape='S+(m,)')],   # 2 where a row is not real, else 0: the QR takes the rows in this order
         cols:  Annotated[NDArray, Spec(tags='bool', shape='S+(n,)')],
         kept:  Annotated[NDArray, Spec(tags='bool', shape='S+(n,)')],  # the first real slots of cols, as many as there are of rows, or all
 ) -> Tuple[
@@ -687,7 +688,7 @@ def _orthonormal_core(
         legs: Tuple[
             Annotated[NDArray, Spec(name='left_slots',   tags='int', shape='S+(a,)')],
             Annotated[NDArray, Spec(name='middle_slots', tags='int', shape='S+(j,)')],
-        ],  # of these legs after the factors: 0 at an old slot, 1 at a new one, 2 at one that is not real
+        ],  # of these legs after the factors: 0 at a real slot, 2 at another
         cols:  Annotated[NDArray, Spec(tags='bool', shape='S+(b,)')],
         kept:  Annotated[NDArray, Spec(tags='bool', shape='S+(b,)')],
 ) -> Tuple[
@@ -722,15 +723,6 @@ def _orthonormal_chain_step(
     return B, (Q, B)
 
 
-def _end_core_in_old_slots(
-        G:    Annotated[NDArray, Spec(shape='C+(a, j, b)')],                         # an end core, its outer leg last
-        old:  Annotated[Tuple[int, int, int], Spec(value='(old_a, old_j, old_b)')],  # how many first slots of each leg are old
-) -> Annotated[NDArray, Spec(shape='C+(a, j, b)')]:
-    """The end core of an augmented frame, with zeros where an old vector has a part in the new slots."""
-    a, j, b = (np.arange(size) < k for size, k in zip(G.shape[-3:], old))
-    return G * (a[:, None, None] & j[:, None] | ~b)
-
-
 def ufv_orthonormalized(
         frame: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -749,7 +741,6 @@ def ufv_orthonormalized(
             Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ]] = None,  # of tangents at the frame, or the centers of a base point
-        split: Optional[Tuple[int, int]] = None,  # of an augmented frame: how many first Tucker slots, and first TT slots, hold the old one; None: no such frame
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -783,8 +774,6 @@ def ufv_orthonormalized(
     along, and the messages that connect it to the environment: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_orthonormalized`, which explains it, on supercores.
 
     A vector stays at its slot. Where a store has more vectors than fit, its last real slots become padding; otherwise the masks are those given.
-    ``split`` is for a frame in block layout, as ``old_ranks`` of the ragged function: the old vectors stay in the old slots, and of the two end cores
-    ``L[d-1]`` and ``R[0]``, what they have in the new slots is dropped, which the messages do not know of.
 
     Examples
     --------
@@ -811,11 +800,7 @@ def ufv_orthonormalized(
     turned = lambda G: G.swapaxes(-3, -1)                                 # a right core read from its right end is a left core
     on_leg = lambda mask: xnp.eye(mask.shape[-1], dtype=D.dtype) * mask[..., None, :]
 
-    Na, Rb = (D.shape[-2], max(L.shape[-1], R.shape[-1])) if split is None else split
-    if split is not None:
-        L = xnp.concatenate([L[:-1], _end_core_in_old_slots(L[-1:], (Rb, Na, Rb))])
-        R = xnp.concatenate([turned(_end_core_in_old_slots(turned(R[:1]), (Rb, Na, Rb))), R[1:]])
-    sD, sL, sR = (mnp.where(k, np.arange(k.shape[-1]) >= old, 2) for k, old in ((kD, Na), (kL, Rb), (kR, Rb)))     # 0 old, 1 new, 2 not real
+    sD, sL, sR = (2 * ~k for k in (kD, kL, kR))
     in_mode = np.broadcast_to(prefix_mask(shape, N).reshape((d,) + (1,) * len(C) + (N,)), (d,) + C + (N,))
     D, A = _orthonormal_columns(D.swapaxes(-2, -1), 2 * ~in_mode, mD, kD)
     B, E = on_leg(mL[0]), on_leg(mR[-1])                                  # the factors of the bonds: from the left, from the right
@@ -831,6 +816,106 @@ def ufv_orthonormalized(
     V, H = coordinates
     return new_frame, new_masks, (contractions.contract('dCxc,dKCco->dKCxo', F, V),
                                   contractions.contract('dCxa,dCyj,dCzb,dKCajb->dKCxyz', B, A, E, H)), *messages
+
+def _pad_mask(
+        mask:   Annotated[NDArray, Spec(tags='bool', shape='S+(w,)')],
+        width:  int,                                                         # >= w
+) -> Annotated[NDArray, Spec(tags='bool', shape='S+(width,)')]:  # False appended
+    """A mask with junk slots appended."""
+    return np.concatenate([mask, np.zeros(mask.shape[:-1] + (width - mask.shape[-1],), dtype=bool)], axis=-1)
+
+
+def _level_masks(
+        counts: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST int', shape='(d,)+C')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST int', shape='(d,)+C')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST int', shape='(d+1,)+C')],
+            Annotated[NDArray, Spec(name='right', tags='HOST int', shape='(d+1,)+C')],
+        ],
+        left_leg:      Annotated[NDArray, Spec(tags='bool', shape='C+(rL,)')],  # the mask of left[0]
+        right_leg:     Annotated[NDArray, Spec(tags='bool', shape='C+(rR,)')],  # the mask of right[d]
+        level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(WD,)')],
+    Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(WU,)')],
+    Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(WL,)')],
+    Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(WR,)')],
+]:
+    """The masks of a compacted frame: prefixes of the counts, but the tensor's two legs ``left[0]`` and ``right[d]`` keep their
+    own masks, padded or cut to the level's width. Raises ``ValueError`` where the cut would drop a real slot."""
+    down, up, left, right = ufv_masking.ufv_make_frame_masks(*counts, *level_widths)
+    for name, leg, store, at in (('left', left_leg, left, 0), ('right', right_leg, right, -1)):
+        W = store.shape[-1]
+        if np.any(leg[..., W:]):
+            raise ValueError("a real slot of the %s boundary leg exceeds its level width %d: slot %d. A leg's slots stay "
+                             "where they are" % (name, W, int(np.max(np.nonzero(leg)[-1]))))
+        store[at] = _pad_mask(leg, max(leg.shape[-1], W))[..., :W]
+    return down, up, left, right
+
+
+def ufv_compact_frame(
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        ],  # any layout and mask pattern
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],
+        level_widths: Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],  # each >= its store's real counts
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(new_nD, N)',              real='(mnew_nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(new_rL, new_nU, new_rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])')],
+        ],
+        Spec(properties='orthonormal frame if frame')
+    ],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR')],
+        ],
+        Spec(properties='prefix masks, squashed if frame_masks')
+    ],
+]:  # at the padded widths (WD, WU, WL, WR), junk zeroed; every mask the prefix of its count, but mnew_rL[0] = mrL[0] and
+    #   mnew_rR[d] = mrR[d]
+    """The frame at ``level_widths`` with every store's real slots first, in their order: static gathers, prefix masks. The
+    tensor's two boundary legs, ``left[0]`` and ``right[d]``, are only padded or cut: their slots stay where they are, and a real
+    one past the level's width raises ``ValueError``. The end cores' outer legs, ``right[0]`` and ``left[d]``, are bases like the others."""
+    match_types(ufv_compact_frame, locals())
+    D, U, L, R = frame
+    xnp, _, _ = get_backend(True, tree_contains_jax((D, U, L, R)))
+    masks = tuple(np.asarray(m, dtype=bool) for m in frame_masks)
+    WD, WU, WL, WR = (int(w) for w in level_widths)
+    counts = tuple(m.sum(axis=-1) for m in masks)
+    for name, count, W in zip(('down', 'up', 'left', 'right'), counts, (WD, WU, WL, WR)):
+        if np.any(count > W):
+            raise ValueError('a real %s count (%d) exceeds its level width %d' % (name, int(count.max()), W))
+    wide = (max(D.shape[-2], WD), max(U.shape[-2], WU), max(L.shape[-1], WL), max(R.shape[-1], WR))
+    D = _pad_trailing(D, (wide[0], D.shape[-1]))                              # junk appended where narrower
+    U = _pad_trailing(U, (wide[2], wide[1], wide[3]))
+    L, R = _pad_trailing(L, (wide[2], wide[0], wide[2])), _pad_trailing(R, (wide[3], wide[0], wide[3]))
+    iD, iU, iL, iR = (np.argsort(~_pad_mask(m, w), axis=-1, kind='stable')[..., :W]          # real slots first
+                      for m, w, W in zip(masks, wide, (WD, WU, WL, WR)))
+    iL[0], iR[-1] = np.arange(WL), np.arange(WR)                                             # the tensor's legs stay
+    take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
+    a3, b3, c3 = (lambda i: i[..., :, None, None]), (lambda i: i[..., None, :, None]), (lambda i: i[..., None, None, :])
+    D = take(D, iD[..., :, None], -2)
+    U = take(take(take(U, a3(iL[:-1]), -3), b3(iU), -2), c3(iR[1:]), -1)
+    L = take(take(take(L, a3(iL[:-1]), -3), b3(iD), -2), c3(iL[1:]), -1)
+    R = take(take(take(R, a3(iR[:-1]), -3), b3(iD), -2), c3(iR[1:]), -1)
+    masks = _level_masks(counts, masks[2][0], masks[3][-1], (WD, WU, WL, WR))
+    return ufv_masking.ufv_apply_frame_masks((D, U, L, R), shape, masks), masks
 
 
 def _zero_the_padding(

@@ -11,7 +11,7 @@ import numpy as np
 
 import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra.ufv_operations import ufv_orthonormalized
-from _uniform_reference import assert_close, chain, dense_tangent_element, frame_blocks, frame_real_slots, random_frame, random_masks, random_tangent
+from _uniform_reference import assert_close, chain, dense_tangent_element, frame_blocks, frame_real_slots, random_frame, random_tangent
 
 SHAPE = (4, 5, 6)
 
@@ -22,25 +22,6 @@ def assert_orthonormal(frame, masks):
             for core in cores:
                 others = [axis for axis in range(core.ndim) if axis != vectors]
                 assert_close(np.tensordot(core, core, (others, others)), np.eye(core.shape[vectors]), scale=1.0)
-
-
-def block_frame(rng, C, Na, Rb):
-    """``frame, masks``: an old frame in the first ``Na`` slots of the Tucker edges and ``Rb`` of the bonds, whose vectors have no part in the new slots beside
-    them. The old vectors of ``L_1`` are zero."""
-    old, new = [(2, 2, 2), (2, 1, 2), (2, 3, 3, 2), (2, 3, 3, 2)], [(1, 1, 1), (1, 1, 1), (0, 1, 1, 0), (0, 1, 1, 0)]
-    masks = ut3.UT3FrameMasks(*(np.concatenate([random_masks(rng, len(a), C, width, a), random_masks(rng, len(b), C, 2, b)], axis=-1)
-                                for a, b, width in zip(old, new, (Na, Na, Rb, Rb))))
-    frame, _ = random_frame(rng, SHAPE, masks=masks, junk=1.0)
-    D, U, L, R = frame.supercores
-    for part in parts_of_old_vectors_in_new_slots((D, U, L, R), Na, Rb):
-        part[:] = 0.0
-    L[1][..., :Rb] = 0.0
-    return frame, masks
-
-
-def parts_of_old_vectors_in_new_slots(frame, Na, Rb):
-    _, U, L, R = frame
-    return U[..., Rb:, :Na, :], U[..., :Na, Rb:], L[..., Rb:, :, :Rb], L[..., Na:, :Rb], R[..., :Rb, :, Rb:], R[..., :Rb, Na:, :]
 
 
 class TestUfvOrthonormalized(unittest.TestCase):
@@ -95,23 +76,6 @@ class TestUfvOrthonormalized(unittest.TestCase):
                     np.testing.assert_array_equal(mask, expected_mask)
                 for A, B, real in zip(cores, expected, frame_real_slots(SHAPE, frame.N, ut3.UT3FrameMasks(*new_masks))):
                     assert_close(A[real], B[real])
-
-    def test_split(self):
-        """Where an old frame stands in the first slots, its vectors have no part in the new slots of the result either, also where they are zero and others take their place. Without
-        ``split`` they do."""
-        Na, Rb = 3, 4
-        for C in ((), (2,)):
-            with self.subTest(C=C):
-                frame, masks = block_frame(self.rng, C, Na, Rb)
-                largest = {}
-                for split in ((Na, Rb), None):
-                    cores, new_masks, _, _, _ = ufv_orthonormalized(frame.supercores, SHAPE, masks.data, split=split)
-                    new_masks = ut3.UT3FrameMasks(*new_masks)
-                    assert_orthonormal(ut3.UT3FrameSupercores(*cores, SHAPE), new_masks)
-                    real = [np.where(r, A, 0.0) for r, A in zip(frame_real_slots(SHAPE, frame.N, new_masks), cores)]
-                    largest[split] = max(np.abs(part).max() for part in parts_of_old_vectors_in_new_slots(real, Na, Rb))
-                assert_close(largest[(Na, Rb)], 0.0, scale=1.0)
-                self.assertGreater(largest[None], 1e-3)
 
 
 if __name__ == '__main__':

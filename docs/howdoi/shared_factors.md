@@ -248,7 +248,7 @@ False True
 
 [`oversampled_ranks(p, sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks)
 also takes `sharing=`, on ragged and uniform T3s. For a frame at the grown point,
-`T3BasePoint.augmented(x, n, r, sharing=sharing)` or `UT3BasePoint.augmented`
+`T3BasePoint.augmented(x, n, r, sharing=sharing)`, or `augmented_base_point` of `t3toolbox.uniform`
 ([Frames for a grown point](ranks.md#frames-for-a-grown-point)).
 
 ## When sharing fits
@@ -901,7 +901,7 @@ On `COREWISE` it returns a [`CorewiseGeometry`](#t3toolbox.manifold.CorewiseGeom
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD), [`COREWISE`](#t3toolbox.manifold.COREWISE),
 [`T3Tangent.is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
 [`T3BasePoint.augmented`](#t3toolbox.tangent_vectors.T3BasePoint.augmented),
-[`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented),
+[`augmented_base_point`](#t3toolbox.uniform.augmented_frames.augmented_base_point),
 [`UniformTuckerTensorTrain.oversampled_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.oversampled_ranks)
 
 Backend. [`sharing`](#t3toolbox.backend.algebra.sharing):

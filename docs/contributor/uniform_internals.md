@@ -17,8 +17,8 @@ code uses the simplest one that meets the contract:
   columns with arbitrary orthonormal completions.
 
 Between those points the data stays where it is. Arithmetic does no compaction
-([`../uniform_masks_vs_ranks.md`](../uniform_masks_vs_ranks.md)); the one compaction is the aligned
-frame's `ufv_compact_frame` ([`augmented_frame_internals.md`](augmented_frame_internals.md)).
+([`../uniform_masks_vs_ranks.md`](../uniform_masks_vs_ranks.md)); the one compaction is
+`ufv_compact_frame`, for a user who wants the gaps in a frame's masks closed.
 
 ## Ranks that are not minimal
 

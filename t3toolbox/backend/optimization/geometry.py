@@ -85,7 +85,6 @@ from t3toolbox.backend.algebra import ut3_masking
 from t3toolbox.backend.algebra import t3_orthogonalization as ragged_orth
 from t3toolbox.backend.algebra import ranks
 from t3toolbox.backend.algebra import augmented_frames
-from t3toolbox.backend.algebra import uniform_augmented_frames
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
 import t3toolbox.backend.base.corewise as cw
 
@@ -1512,7 +1511,8 @@ class _UniformManifoldMembers(GeometryOps):
         D = frame_data[0]
         frame0 = (*ufv_operations.ufv_zero_point_frame(frame_data[4], D.shape[-1], frame_data[5], self.groups, dtype=D.dtype,
                                                        use_jax=tree_contains_jax(frame_data[:4])), *frame_data[4:])
-        return frame0, uniform_augmented_frames.ufv_augmented_centers(None, frame0[:4], frame0[4], None, frame0[5])
+        xnp = get_backend(True, tree_contains_jax(frame0[:4]))[0]
+        return frame0, tuple(xnp.zeros(widths, dtype=D.dtype) for widths in ufv_operations.ufv_coordinate_shapes(frame0[:4]))
 
     def curvature_precompute(
             self,

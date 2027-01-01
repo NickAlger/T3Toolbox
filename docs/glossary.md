@@ -248,15 +248,12 @@ different pages are collected at the end, in [Symbols](#symbols).
   projects the hint onto the frame's tangent space and gives every store the leading new directions of its content. It is orthonormal,
   and its space contains that of the old frame, orthonormal or not.
   [The alignment](aligned_augmented_frame.md#the-alignment)
-- **alignment pass** (also: pass, alignment step; uniform: `UT3Tangent.align_augmented`, `utv_align_augmented_frame`). One update of the
-  stores named in `update`, a tuple of the store letters `D`, `U`, `L`, `R` in any order; the others are transported.
-  (2026.4.0: the letters `U`, `O`, `L`, `R`, with `U` the Tucker store, or a string of them.) Returns the new frame and
-  its movement. [The alignment](aligned_augmented_frame.md#the-alignment)
+- **alignment pass** (also: pass, alignment step). One update of some of the stores of a frame; the others are transported. Each pass has a movement. [The alignment](aligned_augmented_frame.md#the-alignment)
 - **ambient projection** (`project_ambient`). Project an ambient tensor (a T3 or a dense array) onto the tangent
   space at a frame; applied to an ambient gradient it gives the Riemannian gradient.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
-- **augmented frame** (`fv_augment_frame`, `ufv_augmented_frame`). A frame of `x0` (= `x_old` zero-padded) that has `x_old`'s orthonormal frame in
-  the old block of every store and an orthonormal completion in the new block.
+- **augmented frame** (`fv_augment_frame`, `ufv_augment_frame`). A frame of `x0` (= `x_old` zero-padded) that has `x_old`'s orthonormal frame in
+  the old slots of every store and an orthonormal completion in the new ones.
   [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **base point** (`T3BasePoint`, `UT3BasePoint`; also: point). The T3 at which a tangent space is attached, held as its
   orthonormal frame and its **centers**; `to_t3` gives the point (uniform: `to_ut3`). In the derivative examples, "base points X" are sample locations instead.
@@ -264,20 +261,16 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **base-point tangent** (`v_X`; `fv_point_coordinates`). The point written as a gauged tangent at its own frame: all
   coordinates zero except the last TT coordinate, the last TT center `Hc[d-1]`, so `‖X‖² = ‖Hc[d-1]‖²`.
   [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds-and-the-two-end-cores)
-- **block layout** (split `(Na, Rb)`). The uniform alignment's internal layout: every rank slot is `[old block | new
-  block]`, each padded to one width with its own mask; `(Na, Rb)` are the old block's Tucker and bond widths. The new
-  block's are `tucker_block` and `tt_block`, by default the same.
-  [The uniform layer](aligned_augmented_frame.md#the-uniform-layer)
 - **captured hint energy** (`E = ‖Π_{T(F)} hint‖²`). How much of the hint a frame's tangent space holds. The
   alignment's fixed point is stationary for it but not a maximum: a saddle (proved for matrices; on T3s, stationarity
   and the upward single-store rotations are measured). [The alignment](aligned_augmented_frame.md#the-alignment)
 - **centers** (`T3BasePoint.centers`, `UT3BasePoint.centers`, `tucker_centers` `Vc`, `tt_centers` `Hc`; also: center cores, the point's
   coordinates). The `2d` arrays of a base point, one in each slot of its frame, each of which alone in its slot gives
   the point. `consistency_residual` measures how far they are from that. [Frame-coordinates](frame_variations.md)
-- **compaction** (`ufv_compact_frame`). Rewrite a block-layout frame at a level's widths, real slots first with prefix
-  masks (the boundary legs keep their slots), so Newton reuses its compiled programs. [The uniform layer](aligned_augmented_frame.md#the-uniform-layer)
-- **completion** (also: orthonormal completion). The orthonormal content of a store's new block, orthogonal to the
-  old block. Also: the orthonormal vectors an SVD supplies at zero singular values.
+- **compaction** (`ufv_compact_frame`). Rewrite a frame with its real slots first on every edge but the boundary legs, which keep their slots.
+  [The uniform layer](aligned_augmented_frame.md#the-uniform-layer)
+- **completion** (also: orthonormal completion). The orthonormal vectors in a store's new slots, orthogonal to the
+  old ones. Also: the orthonormal vectors an SVD supplies at zero singular values.
   [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **cone merit** (`m_c(F)`). The share of the hint's normal part that the new directions represent on one side of
   every edge. Measured fixed points of the alignment are strict local maxima of it, one of many.
@@ -364,10 +357,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **Grasedyck–Kramer metric** (also: Grasedyck–Kramer preconditioner, inverse-σ weighting). Tangent-coordinate weights
   `1/σ` from the base point's singular values, penalizing poorly determined directions. [Edge weighting](weighting.md)
 - **hint**. A tensor whose projection onto the frame's tangent space the alignment makes large: a T3, a dense array, or
-  anything the `project` callable accepts. `augmented_start` uses the misfit gradient. [The alignment](aligned_augmented_frame.md#the-alignment)
-- **hint-free start** (`T3BasePoint.augmented`, `UT3BasePoint.augmented`; `max_passes=0`; also: seeded start, hint-free augmented
-  frame). The augmented frame by a data-independent convention: seed rows completed against the old block by a
-  sign-fixed QR. [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
+  anything the `project` callable accepts; in `t3toolbox.uniform` a covector, by its values on a frame (`hint_values`). `augmented_start` uses the misfit gradient. [The alignment](aligned_augmented_frame.md#the-alignment)
+- **hint-free start** (`T3BasePoint.augmented`, `uniform.augmented_base_point`; `max_passes=0`; also: seeded start, hint-free augmented
+  frame). The augmented frame with random new vectors, from a fixed seed: Gaussian ones completed against the old by a sign-fixed QR. [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **manifold** (also: fixed-rank T3 manifold, `M`, `T_xM` its tangent space). The set of T3s with fixed minimal ranks,
   an embedded submanifold of the dense tensor space. [User guide](user_guide.rst)
 - **`MANIFOLD`** (`ManifoldGeometry`, `ManifoldGeometryOps`). The Riemannian geometry: orthonormal gauged frame, HS
@@ -419,7 +411,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **same-mask precondition**. Uniform tangents combine at the same frame, whose structural part compares the frames'
   masks; weight absorption requires the weights' masks to equal the frame's. A host-side check, since padding would
   hide a mismatch. [Tangent masks](uniform_masks_vs_ranks.md#tangent-masks-the-frames)
-- **schedule** (`oversampling`, `oversampled_passes`, `max_passes`, `tol`; uniform also `alternate`). Oversampled passes, one
+- **schedule** (`oversampling`, `oversampled_passes`, `max_passes`, `tol`). Oversampled passes, one
   truncating pass (the cut), then two-colour passes until two movements in a row are below `tol` (0.05) or `max_passes` is
   reached. [The schedule](aligned_augmented_frame.md#the-schedule)
 - **seed rows** (`seed`, `ZERO_FRAME_SEED`; also: keyed Gaussian stream, slot-indexed seeds). New

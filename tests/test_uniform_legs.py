@@ -15,7 +15,6 @@ import unittest
 
 import numpy as np
 
-import _frames_as_data as frames_as_data
 from _masking_caller import inner_product_derivative, masked_sampling_variables, tangent_chain
 import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
@@ -1008,6 +1007,12 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
                         self.M.project_ambient(frame, v.to_ut3(), left_boundary=left[..., 1:, :], right_boundary=right)
 
 
+def compacted(frame, widths):
+    """``ufv_compact_frame`` of a frame held as one value, ``(D, U, L, R, shape, masks)``."""
+    supercores, masks = ufv_operations.ufv_compact_frame(frame[:4], frame[4], frame[5], widths)
+    return (*supercores, frame[4], masks)
+
+
 class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
     def assert_compacted(self, frame, old, widths):
         """The legs' masks are the old ones, padded or cut; every other mask is a prefix, the outer legs of the end cores included."""
@@ -1021,48 +1026,26 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
         self.assertEqual([m.shape[-1] for m in frame[5]], list(widths))
 
     def test_compact_frame(self):
-        """A frame with padding in front of every other edge, compacted: its legs stay, and the point, whose centers are placed
-        there, is the old one slot for slot."""
+        """A frame with padding in front of every other edge, compacted: its legs stay. That it is the same frame is tested in ``uniform/test_backend_alignment.py``."""
         for name, widths in (('wide', (5, 5, 6, 6)), ('wide', (7, 8, 9, 6)), ('wide', (6, 5, 6, 5)), ('stacked', (5, 5, 6, 6))):
             with self.subTest(case=name, widths=widths):
                 x = uniform(name, tied=False)
                 p = t3m.MANIFOLD.base_point(x)
-                old_masks = ufv_masking.ufv_coordinate_masks(p.frame.masks.data)
                 wide = with_a_slot_in_front(p.frame.data)
-                frame = frames_as_data.ufv_compact_frame(wide, widths)
+                frame = compacted(wide, widths)
                 self.assert_compacted(frame, p.frame.data, widths)
-                for f in (wide, frame):
-                    centers = frames_as_data.ufv_augmented_centers(p.centers, old_masks, f)
-                    y = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(f[:4], centers), f[4], ufv_masking.ufv_point_cores_masks(f[5]))
-                    for c in np.ndindex(x.stack_shape):
-                        ends = [m[c] for m in (y.masks.tt_edge_mask[0], y.masks.tt_edge_mask[-1])]
-                        w = max(len(m) for m in ends)
-                        x_ends = [np.pad(m[c], (0, w - 6)) for m in (x.masks.tt_edge_mask[0], x.masks.tt_edge_mask[-1])]
-                        Y, X = on_the_legs(dense(cut_out(y, c)), *ends), on_the_legs(dense(cut_out(x, c)), *x_ends)
-                        self.assertLessEqual(np.linalg.norm(Y - X), 1e-10 * np.linalg.norm(X))
 
     def test_a_leg_is_not_cut(self):
         frame = t3m.MANIFOLD.base_point(uniform('wide', tied=False)).frame.data                  # last real slots 3 and 4
         for widths, side in (((5, 5, 3, 6), 'left'), ((5, 5, 6, 4), 'right')):
             with self.assertRaisesRegex(ValueError, 'real'):
-                frames_as_data.ufv_compact_frame(frame, widths)
+                compacted(frame, widths)
         x = uniform('one slot', tied=False)
         frame = t3m.MANIFOLD.base_point(x.t3svd(max_tt_ranks=2)[0]).frame.data                   # slots 3 and 5, ranks at most 2
         for widths, message in (((5, 5, 3, 6), 'left boundary leg exceeds its level width 3: slot 3'),
                                 ((5, 5, 6, 5), 'right boundary leg exceeds its level width 5: slot 5')):
             with self.assertRaisesRegex(ValueError, message):
-                frames_as_data.ufv_compact_frame(frame, widths)
-
-    def test_the_aligned_frame(self):
-        """The loop returns the masks of what it compacted: from an old point whose one slot is not the first."""
-        old = t3m.MANIFOLD.base_point(uniform('one slot', tied=False).t3svd(**CAPS)[0]).frame
-        rng = np.random.default_rng(0)
-        project = lambda frame, hint: tuple(rng.standard_normal(s) for s in ufv_operations.ufv_coordinate_shapes(frame[:4]))
-        for max_passes in (0, 4):
-            frame, _ = frames_as_data.ufv_aligned_augmented_frame(
-                old.data, (3, 3, 3), (1, 3, 3, 1), None, project, (5, 5, 6, 6), max_passes=max_passes)
-            self.assert_compacted(frame, old.data, (5, 5, 6, 6))
-            self.assertTrue(ubv.UT3Frame(*frame[:5], ubv.UT3FrameMasks(*frame[5])).is_orthogonal())
+                compacted(frame, widths)
 
 
 def one_slot_legs(gaps, slots_at=(2, 3), ranks=(3, 4, 3), bonds=(3, 3)):
@@ -1167,34 +1150,23 @@ class TestAFitLeavesTheSlotOfALeg(unittest.TestCase):
                     for a, b in zip(got, want):
                         np.testing.assert_allclose(a, b, atol=1e-13)
 
-    def test_the_empty_frame(self):
-        """The frame of a zero tensor of rank 0 has the legs of that tensor, for each element of a stack; augmented, it keeps them."""
-        left, right = bits([0, 0, 1, 0, 0], [0, 1, 0, 0, 0]), bits([0, 0, 0, 1, 0], [1, 0, 0, 0, 0])
-        frame = frames_as_data.ufv_empty_frame((6, 5, 6), 7, (2,), legs=(left, right))
-        self.assertEqual([m.shape[-1] for m in frame[5]], [0, 0, 5, 5])                     # the widths of the masks given
-        out, _ = frames_as_data.ufv_augmented_frame(frame, (3, 4, 3), (1, 3, 3, 1), tucker_block=4, tt_block=3)
-        for f in (frame, out):
-            for got, want in ((f[5][2][0], left), (f[5][3][-1], right)):
-                k = min(got.shape[-1], want.shape[-1])
-                np.testing.assert_array_equal(got[:, :k], want[:, :k])
-                self.assertEqual([int(m.sum()) for m in got], [1, 1])
-        self.assertTrue(np.all(ubv._frame_of(out).is_orthogonal()))
-
     def test_an_augmented_start(self):
-        """From a point and from the zero tensor: the start has the end masks of ``x_old``, and is the start from slot 0."""
+        """From a point and from the zero tensor: the start has the end masks of ``x_old``, and is the same point. Aligned, it leads Newton where the start from slot 0 does; new
+        directions at random depend on the slots."""
         for name, x in (('prefix', one_slot_legs(False, ranks=(2, 2, 2), bonds=(2, 2))),
                         ('gaps', one_slot_legs(True, ranks=(2, 2, 2), bonds=(2, 2))),
                         ('zero', one_slot_legs(False, ranks=(0, 0, 0), bonds=(0, 0)))):
             for max_passes in (0, 4):
                 with self.subTest(x_old=name, max_passes=max_passes):
-                    start = lambda y: fitting.augmented_start(t3m.MANIFOLD, self.batch, y, (3, 4, 3), (1, 3, 3, 1), max_passes=max_passes)[0]
+                    start = lambda y: fitting.augmented_start(t3m.MANIFOLD, self.batch, y, (3, 4, 3), (1, 3, 3, 1), max_passes=max_passes, oversampled_passes=max(max_passes - 1, 0))[0]
                     p, p0 = start(x), start(x.squash_tails())
                     np.testing.assert_array_equal(p.frame.masks.frame_left_mask[0], ends(x)[0])
                     np.testing.assert_array_equal(p.frame.masks.frame_right_mask[-1], ends(x)[1])
                     self.assertTrue(p.frame.is_orthogonal())
                     self.assertLessEqual(np.linalg.norm(p.to_ut3().to_dense() - x.to_dense()), 1e-10)
                     y, y0 = (opt.newton_cg(t3m.MANIFOLD, self.batch, q.to_ut3(), start_base_point=q, max_newton=3)[0] for q in (p, p0))
-                    self.assert_same_tensor(y, y0, 1e-6)
+                    if max_passes:
+                        self.assert_same_tensor(y, y0, 1e-6)
                     np.testing.assert_array_equal(ends(y), ends(x))
 
 

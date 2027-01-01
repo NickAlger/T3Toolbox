@@ -42,12 +42,13 @@ import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
-                                                     ALIGN_TOL, ALIGN_ALTERNATE)
+                                                     ALIGN_TOL)
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.t3_svd as t3_svd
@@ -1987,27 +1988,45 @@ def uniform_minimal(
 # --------------------------------------------------------------------------------------------------
 # The augmented start: the start of a fit continued at higher ranks
 # --------------------------------------------------------------------------------------------------
-@ft.lru_cache(maxsize=None)     # one entry per sharing and plan: a stable function, a static of the uniform loop's jit
+@ft.lru_cache(maxsize=None)     # one entry per sharing and plan
 def _augmented_misfit_gradient(
         sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
         plan:     Plan,
-) -> Callable[[Tuple, Tuple], Tuple[RaggedOrUniform, RaggedOrUniform]]:  # project(frame, (batch, *old))
-    """The alignment's ``project``: at each pass's frame, the old point's centers padded to that frame (``old``: these
-    centers, and on the uniform layer their masks), one call of :py:func:`fit_variables` wanting
-    ``g`` on the batch there, and its Riesz image by the manifold geometry at that frame."""
-    def project(frame, hint, *structure):                       # structure: a uniform frame's shape and masks
-        batch, *old = hint
-        if structure:                                           # uniform: the geometry at this frame's structure
-            (old_centers, old_masks), (shape, frame_masks) = old, structure
-            centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, frame, shape, old_masks, frame_masks)
-            frame = (*frame, shape, frame_masks)
-            geom = bgeo.UT3ManifoldGeometryOps(tuple(shape)).with_sharing(sharing)
-        else:
-            centers = augmented_frames.fv_augmented_centers(*old, frame)
-            geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
+) -> Callable[[Tuple, Tuple], Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]]]:  # project(frame, (batch, old_centers))
+    """The ``project`` of the ragged alignment: the misfit gradient at a frame, the old point's centers padded there, as a vector: its Riesz image by the manifold geometry."""
+    def project(frame, hint):
+        batch, old_centers = hint
+        centers = augmented_frames.fv_augmented_centers(old_centers, frame)
+        geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
         (g,), _ = fit_variables(frame, batch, ('g',), plan=_keeping_nothing(plan), centers=centers)
         return geom.riesz(frame, g, aux=geom.precompute(frame, centers))
     return project
+
+
+@ft.lru_cache(maxsize=None)     # one entry per sharing and plan: a stable function, a static of the compiled alignment
+def _augmented_misfit_gradient_values(
+        sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
+        plan:     Plan,
+) -> Callable:
+    """The ``hint_values`` of the uniform alignment: the misfit gradient at a frame, the old point's centers padded there. Its hint is the batch, and the old
+    centers and frame masks. The engine gives a covector by its values on the
+    frame, which is what the alignment asks for. The chain is whole, so there is nothing beyond its ends.
+
+    With shared factors a fit moves in the tied directions alone, and the hint is the gradient there. Tying changes the values of ``V`` beyond ``D``, which are then those of
+    the Riesz image, and leaves ``H``, and ``V`` along ``D``, where it is ``H`` with ``U`` put into it."""
+    def hint_values(frame, hint, shape, frame_masks):
+        batch, old_centers, old_masks = hint
+        nD, nU, rL, rR = (m.shape[-1] for m in frame_masks)
+        centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, shape, old_masks, nD, nU, rL, rR)
+        data = (*frame, shape, frame_masks)
+        ((V, H),), _ = fit_variables(data, batch, ('g',), plan=_keeping_nothing(plan), centers=centers)
+        if sharing is not None:
+            geom = bgeo.UT3ManifoldGeometryOps(tuple(shape)).with_sharing(sharing)
+            beyond_D, _ = geom.riesz(data, (V, H), aux=geom.precompute(data, centers))
+            D, U, _, _ = ufv_masking.ufv_apply_frame_masks(frame, shape, frame_masks)
+            V = beyond_D + contractions.contract('dCun,dCno->dCuo', contractions.contract('dCanb,dCaub->dCun', H, U), D)
+        return (V, H), (None, None)
+    return hint_values
 
 
 _ALIGNED_ONE_AT_A_TIME = {'x_old': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own number of passes. '
@@ -2032,7 +2051,6 @@ def augmented_start(
         oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
         max_passes:          int   = ALIGN_MAX_PASSES,
         tol:                 float = ALIGN_TOL,
-        alternate:           bool  = ALIGN_ALTERNATE,
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,
 
@@ -2048,12 +2066,11 @@ def augmented_start(
 
     The old frame is the frame of ``x_old`` (the empty frame for the zero tensor); the alignment is the layer's
     ``fv_aligned_augmented_frame`` / ``ufv_aligned_augmented_frame`` with the hint ``g``, the misfit gradient on
-    ``batch``, which each pass evaluates at its own frame with the old point's centers padded there, through the
-    Riesz map of the manifold geometry with ``sharing``. The centers of the start are the old point's, padded: the
+    ``batch``, which each pass evaluates at its own frame with the old point's centers padded there. The centers of the start are the old point's, padded: the
     start is ``x_old`` at the target ranks. A uniform start has the widths of the frame of ``x_old``
-    (``ufv_frame_widths(N, n, r)``), so the ranks change its masks only; a target rank above ``x_old``'s width raises
-    ``ValueError``, and ``ut3_widened`` makes room first. With ``use_jit`` and the masks of ``x_old`` on jax, one compiled loop serves
-    every set of ranks. ``max_passes=0`` is the hint-free augmented start.
+    (``ufv_frame_widths(N, n, r)``), so the ranks change its masks only; its new slots follow the last real one of each edge, and if the width has no
+    room for them, ``ValueError`` is raised, and ``ut3_widened`` makes room first. With ``use_jit`` and the masks of ``x_old`` on jax, one compiled loop serves
+    every set of ranks. ``max_passes=0`` is the hint-free augmented start; any other has to be above ``oversampled_passes``.
     ``x_old`` has no stack (the loop stops on a tolerance; align the elements one at a time), and boundary legs of size 1. The
     seconds are those of the whole call, so that the alignment's cost can be set against the fit's.
 
@@ -2072,7 +2089,7 @@ def augmented_start(
     >>> batch = ProbeBatch((), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
     >>> x_old = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
     >>> start, movements, seconds = augmented_start(batch, x_old.data, (3, 4, 3), (1, 3, 3, 1))
-    >>> [D.shape[0] for D in start[0][0]], len(movements) <= 10
+    >>> [D.shape[0] for D in start[0][0]], len(movements) <= 9
     ([3, 4, 3], True)
 
     Newton starts from it, at ``x_old`` zero-padded to the target ranks:
@@ -2092,19 +2109,19 @@ def augmented_start(
     zero = bool(np.any(tucker == 0) or np.any(tt[1:] == 0))     # any Tucker or interior TT rank 0: the zero tensor
     use_jax = tree_contains_jax(x_old[:2])
     sharing = None if sharing is None else tuple(sharing)
-    project = _augmented_misfit_gradient(sharing, Plan() if plan is None else plan)
+    plan = Plan() if plan is None else plan
     options = dict(sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes,
-                   max_passes=max_passes, tol=tol, alternate=alternate, seed=seed, use_jit=use_jit)
+                   max_passes=max_passes, tol=tol, seed=seed, use_jit=use_jit)
     if uniform:
         n, N, r = x_old[0].shape[-2:] + x_old[1].shape[-1:]
         if max(tucker_ranks) > n or max(tt_ranks) > r:
             raise ValueError('augmented_start: the target ranks %s and %s do not fit the padded widths of x_old, n=%d and r=%d. '
                              'Widen it first: x_old.widened(n=%d, r=%d).'
                              % (tuple(tucker_ranks), tuple(tt_ranks), n, r, max(n, *tucker_ranks), max(r, *tt_ranks)))
-        old_centers = old_masks = None
         if zero:
             legs = x_old[3][1][0], x_old[3][1][-1]
-            old_frame, frame_masks = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), use_jax, legs)
+            old_frame, frame_masks = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), *legs, use_jax=use_jax)
+            old_centers = tuple(get_backend(True, use_jax)[0].zeros(widths, dtype=x_old[0].dtype) for widths in ufv_operations.ufv_coordinate_shapes(old_frame))
             if tree_contains_jax(x_old[3]):                                    # the masks stay data where they are
                 frame_masks = tree_to_jax(tuple(frame_masks))
         else:
@@ -2113,22 +2130,24 @@ def augmented_start(
                 bgeo.UT3ManifoldGeometryOps(tuple(int(N_) for N_ in x_old[2])), compiled, 'base_point',
                 (tree_to_jax(tuple(x_old[:2])) if compiled else tuple(x_old[:2]), x_old[3]))
             old_frame = tuple(old_frame)
-            old_masks = ufv_masking.ufv_coordinate_masks(frame_masks)
         widths = ufv_masking.ufv_frame_widths(N, n, r)
         shape = x_old[2]
-        stores, frame_masks, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
-            old_frame, shape, frame_masks, tucker_ranks, tt_ranks, (batch, old_centers, old_masks), project, widths, **options)
-        centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, stores, shape, old_masks, frame_masks)
+        old_masks = frame_masks
+        target = ranks.compute_orthogonal_representation_ranks(shape, tucker_ranks, tt_ranks)
+        stores, frame_masks, _, _, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
+            old_frame, shape, old_masks, *target, *widths, (batch, old_centers, old_masks), _augmented_misfit_gradient_values(sharing, plan), **options)
+        movements = np.asarray(movements)
+        movements = movements[~np.isnan(movements)]                                       # nan: a pass that was not needed
+        if tree_contains_jax(stores):                                                     # use_jit, from a point in numpy
+            old_centers = tree_to_jax(old_centers)
+        centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, shape, old_masks, *widths)
         frame = (*stores, shape, frame_masks)
     else:
         old_frame, old_centers = augmented_frames.fv_empty_frame([B.shape[-1] for B in x_old[0]], use_jax=use_jax), None
         if not zero:
             old_frame, old_centers = t3_orthogonal_representations(x_old)
-        if not options.pop('alternate'):
-            raise ValueError('augmented_start: alternate=False is an option of the uniform layer. On this one the passes always alternate, since updating every core at once can '
-                             'fall into a cycle.')
         target = ranks.compute_orthogonal_representation_ranks([B.shape[-1] for B in x_old[0]], tucker_ranks, tt_ranks)
-        frame, _, _, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, *target, (batch, old_centers), project, **options)
+        frame, _, _, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, *target, (batch, old_centers), _augmented_misfit_gradient(sharing, plan), **options)
         centers = augmented_frames.fv_augmented_centers(old_centers, frame)
     tree_block_until_ready((frame, centers))
     return (frame, centers), tuple(np.asarray(movements).tolist()), time.perf_counter() - t_start

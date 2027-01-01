@@ -32,7 +32,7 @@ import t3toolbox.backend.sampling.apply as apply
 import t3toolbox.backend.sampling.entries as entries
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.algebra.augmented_frames import ALIGN_OVERSAMPLING, ALIGN_TOL, FV_ALIGN_MAX_PASSES, FV_ALIGN_OVERSAMPLED_PASSES
+from t3toolbox.backend.algebra.augmented_frames import ALIGN_OVERSAMPLING, ALIGN_TOL, ALIGN_MAX_PASSES, ALIGN_OVERSAMPLED_PASSES
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types
@@ -2691,8 +2691,8 @@ def fv_aligned_augmented_frame(
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 
         oversampling:        int   = ALIGN_OVERSAMPLING,           # added to the target ranks before the cut
-        oversampled_passes:  int   = FV_ALIGN_OVERSAMPLED_PASSES,  # at most, before the cut
-        max_passes:          int   = FV_ALIGN_MAX_PASSES,          # at most, in all: those before the cut, the cut, and those after it. 0: no alignment
+        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,  # at most, before the cut
+        max_passes:          int   = ALIGN_MAX_PASSES,          # at most, in all: those before the cut, the cut, and those after it. 0: no alignment
         tol:                 float = ALIGN_TOL,                    # settled: two passes in a row both move less
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,                        # compile the step; the result is then on jax

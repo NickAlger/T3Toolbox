@@ -32,9 +32,6 @@ __all__ = [
     'ALIGN_OVERSAMPLED_PASSES',
     'ALIGN_MAX_PASSES',
     'ALIGN_TOL',
-    'ALIGN_ALTERNATE',
-    'FV_ALIGN_OVERSAMPLED_PASSES',
-    'FV_ALIGN_MAX_PASSES',
     'fv_empty_frame',
     'fv_augment_frame',
     'fv_augmented_centers',
@@ -42,12 +39,9 @@ __all__ = [
 ]
 
 ALIGN_OVERSAMPLING = 5              # the defaults of the alignment, named once
+ALIGN_OVERSAMPLED_PASSES = 8
+ALIGN_MAX_PASSES = 9
 ALIGN_TOL = 0.05
-FV_ALIGN_OVERSAMPLED_PASSES = 8     # of fv_aligned_augmented_frame
-FV_ALIGN_MAX_PASSES = 9
-ALIGN_OVERSAMPLED_PASSES = 2        # of the uniform loop, and of augmented_start on both layers
-ALIGN_MAX_PASSES = 10
-ALIGN_ALTERNATE = True              # of the uniform loop: False updates every core in every pass
 
 
 def fv_empty_frame(
@@ -921,8 +915,8 @@ def fv_aligned_augmented_frame(
         sharing:             Optional[Annotated[Sequence, Spec(name='g', len='d')]] = None,             # a group label per mode
 
         oversampling:        int   = ALIGN_OVERSAMPLING,  # added to the target ranks before the cut
-        oversampled_passes:  int   = FV_ALIGN_OVERSAMPLED_PASSES,                   # at most, before the cut
-        max_passes:          int   = FV_ALIGN_MAX_PASSES,                   # at most, in all: those before the cut, the cut, and those after it. 0: no alignment
+        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,                   # at most, before the cut
+        max_passes:          int   = ALIGN_MAX_PASSES,                   # at most, in all: those before the cut, the cut, and those after it. 0: no alignment
         tol:                 float = ALIGN_TOL,           # settled: two passes in a row both move less
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,               # compile the step; the result is then on jax

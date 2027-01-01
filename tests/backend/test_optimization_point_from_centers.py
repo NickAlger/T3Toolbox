@@ -204,9 +204,9 @@ class TestJunkInTheAugmentedStarts(unittest.TestCase):
                     clean, junk, x0, old, dense = _padded_problem(labels, kind, layer)
                     for name, passes in (('hint-free', 0), ('aligned', 3)):
                         with self.subTest(layer=layer, shared=labels is not None, kind=kind, run=name):
-                            start_c, _, _ = clean.augmented_start(old, *TARGET, max_passes=passes)
+                            start_c, _, _ = clean.augmented_start(old, *TARGET, oversampled_passes=2, max_passes=passes)
                             with _junk_old_frames(layer):
-                                start_j, _, _ = junk.augmented_start(old, *TARGET, max_passes=passes)
+                                start_j, _, _ = junk.augmented_start(old, *TARGET, oversampled_passes=2, max_passes=passes)
                             x_c, stats_c = clean.newton_cg(x0, max_newton=2, start_base_point=start_c)
                             x_j, stats_j = junk.newton_cg(x0, max_newton=2, start_base_point=start_j)
                             self.assertTrue(np.array_equal(dense(x_c), dense(x_j)), name)

@@ -159,7 +159,7 @@ def fit_with_rank_continuation(
         batch, val_batch, x = jax.tree_util.tree_map(jax.numpy.asarray, (batch, val_batch, x))
     plan = fitting.Plan() if plan is None else plan
     evaluate = lambda function, *args: float((_compiled(function) if jitted else function)(geometry, plan, *args))
-    options = dict(max_passes=max_passes, tol=tol, use_jit=jitted, plan=plan)
+    options = dict(max_passes=max_passes, oversampled_passes=min(fitting.ALIGN_OVERSAMPLED_PASSES, max(max_passes - 1, 0)), tol=tol, use_jit=jitted, plan=plan)   # one pass is the cut
     n_data = _n_data(batch)
 
     def widths(tucker_ranks, tt_ranks, n0, r0):                            # they never shrink

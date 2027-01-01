@@ -24,7 +24,6 @@ import unittest
 import unittest.mock
 
 from _fits import batch_of, check_batch
-import _frames_as_data as frames_as_data
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
@@ -36,8 +35,8 @@ import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufvo_
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
-import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
+import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.base.corewise as _cw
 import t3toolbox.backend.optimization.geometry as bgeo
@@ -3769,193 +3768,17 @@ class TestDispatch(unittest.TestCase):
         default); the masks are host numpy either way; it jits (all arguments static) to jax supercores."""
         for C in ((), (2,)):
             with self.subTest(C=C):
-                out_np = frames_as_data.ufv_empty_frame(STRUCT[0], None, C)
-                self.assertTrue(all(common.is_numpy_ndarray(c) for c in out_np[:4]))
-                out = frames_as_data.ufv_empty_frame(STRUCT[0], None, C, use_jax=True)
-                self._leaves_all_jax(out[:4])
-                self.assertTrue(all(common.is_numpy_ndarray(m) for m in out[5]))
-                f = jax.jit(lambda: frames_as_data.ufv_empty_frame(STRUCT[0], None, C, True)[:4])
+                shape, N = STRUCT[0], max(STRUCT[0])
+                out_np, _ = uniform_augmented_frames.ufv_empty_frame(shape, N, C)
+                self.assertTrue(all(common.is_numpy_ndarray(c) for c in out_np))
+                out, masks = uniform_augmented_frames.ufv_empty_frame(shape, N, C, use_jax=True)
+                self._leaves_all_jax(out)
+                self.assertTrue(all(common.is_numpy_ndarray(m) for m in masks))
+                f = jax.jit(lambda: uniform_augmented_frames.ufv_empty_frame(shape, N, C, use_jax=True)[0])
                 jit_out = f()
                 self._leaves_all_jax(jit_out)
-                self.assertEqual([c.shape for c in jit_out], [c.shape for c in out_np[:4]])
+                self.assertEqual([c.shape for c in jit_out], [c.shape for c in out_np])
 
-    def test_uniform_augmented_frame_dispatch(self):
-        """The uniform seeded start: numpy supercores in -> numpy out, jax in -> jax out, the masks host numpy either
-        way; it jits (supercores traced, masks closed over, ranks static) to jax supercores equal to numpy to 1e-12,
-        the old block bitwise and the junk exactly 0 (x64 on in this module): a gappy old frame with garbage, the zero
-        tensor shared, and a stack C = (2,) with ranks varying per element. A traced mask raises the actionable
-        error."""
-        self.addCleanup(_release_jax_programs)
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import _uniform_augmented_frame_testing as testing
-        import t3toolbox.backend.algebra.fv_conversions as fvc
-        rng = np.random.default_rng(8)
-        np.random.seed(8)
-        shape = (4, 5, 6)
-        olds = [fvc.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(shape, *ranks).data)[0]
-                for ranks in (((2, 2, 2), (1, 2, 2, 1)), ((2, 3, 2), (1, 2, 3, 1)))]
-        gappy = [testing.scatter_frame(rng, old, (4, 5, 5, 4, 6))[0] for old in olds]
-        cases = {'gappy, garbage': (gappy[0], ((3, 3, 3), (1, 3, 3, 1)), None),
-                 'zero, shared': (frames_as_data.ufv_empty_frame((5, 5, 6)), ((2, 2, 3), (1, 2, 3, 1)),
-                                  (0, 0, 1)),
-                 'C = (2,), per-element ranks': (testing.stack_frames(gappy), (np.array([[3, 3], [2, 3], [3, 3]]),
-                                                                             np.array([[1, 1], [3, 3], [2, 3], [1, 1]])),
-                                                 None)}
-        for name, (old, target, sharing) in cases.items():
-            blocks = dict(tucker_block=3, tt_block=3) if name == 'zero, shared' else {}
-            with self.subTest(case=name):
-                (F_np, split) = frames_as_data.ufv_augmented_frame(old, *target, sharing=sharing, **blocks)
-                self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5]))
-                jax_old = tuple(jnp.asarray(a) for a in old[:4]) + tuple(old[4:])
-                F_e, _ = frames_as_data.ufv_augmented_frame(jax_old, *target, sharing=sharing, **blocks)
-                self._leaves_all_jax(F_e[:4])
-                self.assertTrue(all(common.is_numpy_ndarray(m) for m in F_e[5]))
-                f = jax.jit(lambda sc: frames_as_data.ufv_augmented_frame(
-                    tuple(sc) + tuple(old[4:]), *target, sharing=sharing, **blocks)[0][:4])
-                F_j = f(jax_old[:4])
-                self._leaves_all_jax(F_j)
-                F_j = tuple(np.asarray(a) for a in F_j)
-                for a, b in zip(F_j, F_np[:4]):
-                    self.assertLessEqual(float(np.max(np.abs(a - b), initial=0.0)), 1e-12)
-                Na, Rb = split                                           # the old block: the masked old frame, a copy
-                self.assertTrue(np.array_equal(F_j[0][..., :Na, :], F_np[0][..., :Na, :]))
-                self.assertTrue(all(np.array_equal(a[..., :Rb, :Na, :Rb], b[..., :Rb, :Na, :Rb])
-                                    for a, b in zip(F_j[1:], F_np[1:4])))
-        traced = lambda data: frames_as_data.ufv_augmented_frame(data, (3, 3, 3), (1, 3, 3, 1))[0][:4]
-        with self.assertRaisesRegex(                  # the parse, at the first traced value that is due static
-                TypeError, r'^ufv_augmented_frame: shape holds a traced value.*close over it'):
-            jax.jit(traced)(gappy[0])
-
-    def test_uniform_align_augmented_frame_dispatch(self):
-        """The uniform step: numpy in -> numpy out, jax in -> jax out (the masks host numpy either way), and it jits --
-        the public function with the masks closed over, and its kernel directly with the host data static (the
-        whole-loop jit's path) -- to jax supercores equal to numpy (frames by the largest principal-angle sine per
-        directed edge, movements, 1e-12; x64 on in this module): d = 3 truncating, the empty old
-        frame shared, a stack C = (2,). A traced mask raises the actionable error."""
-        self.addCleanup(_release_jax_programs)
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import _augmented_frame_oracles as oracles
-        import _uniform_augmented_frame_testing as testing
-        import test_uniform_augmented_frame as uniform_tests
-        to_jax = lambda data, n: tuple(jnp.asarray(a) for a in data[:n]) + tuple(data[n:])
-        distance = lambda Fa, Fb: max(oracles.distances(oracles.dense_frames(testing.ragged(Fa)),
-                                                        oracles.dense_frames(testing.ragged(Fb))).values())
-        cases = {
-            'd=3, truncating': (((4, 5, 4), ((1, 2, 1), (1, 1, 2, 1)), ((2, 3, 2), (1, 2, 2, 1))), {},
-                                ((2, 2, 2), (1, 2, 2, 1))),
-            'empty, shared': (((4, 4, 5), None, ((2, 2, 2), (1, 2, 2, 1))), {'zero_old': True, 'sharing': (0, 0, 1)},
-                              None),
-        }
-        for name, (args, options, out) in cases.items():
-            with self.subTest(case=name):
-                _, _, _, _, frame, var, split = uniform_tests.step_case(*args, **options)
-                kw = dict(sharing=options.get('sharing'))
-                out = out or (None, None)
-                F_np, mv_np = frames_as_data.utv_align_augmented_frame(frame, var, split, *out, **kw)
-                self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5]))
-                F_e, mv_e = frames_as_data.utv_align_augmented_frame(to_jax(frame, 4), to_jax(var, 2), split,
-                                                                        *out, **kw)
-                self._leaves_all_jax((F_e[:4], mv_e))
-                self.assertTrue(all(common.is_numpy_ndarray(m) for m in F_e[5]))
-                def traced(sc, vv):                                     # the masks closed over, the arrays traced
-                    F, mv = frames_as_data.utv_align_augmented_frame(tuple(sc) + tuple(frame[4:]),
-                                                                         tuple(vv) + tuple(var[2:]), split, *out, **kw)
-                    return F[:4] + (mv,)
-                F_j = jax.jit(traced)(to_jax(frame[:4], 4), to_jax(var[:2], 2))
-                self._leaves_all_jax(F_j)
-                for F_x, mv_x in ((F_e[:4], mv_e), (F_j[:4], F_j[4])):
-                    F_x = tuple(np.asarray(a) for a in F_x) + tuple(F_np[4:])
-                    self.assertLessEqual(distance(F_x, F_np), 1e-12)
-                    self.assertLessEqual(abs(float(mv_x) - float(mv_np)), 1e-12)
-        # the kernel under jit, its host data static (a hashable skeleton), as the uniform loop will call it
-        _, _, _, _, frame, var, split = uniform_tests.step_case((4, 5, 4), ((1, 2, 1), (1, 1, 2, 1)),
-                                                                ((2, 3, 2), (1, 2, 2, 1)))
-        captured = {}
-        kernel = uniform_augmented_frames._utv_align_kernel
-
-        def capture(dynamic, skeleton, split_, update):
-            captured.update(dynamic=dynamic, skeleton=skeleton, split=split_, update=update)
-            return kernel(dynamic, skeleton, split_, update)
-        with unittest.mock.patch.object(uniform_augmented_frames, '_utv_align_kernel', side_effect=capture):
-            F_np, mv_np = frames_as_data.utv_align_augmented_frame(frame, var, split)
-        hash(captured['skeleton'])
-        out = jax.jit(kernel, static_argnums=(1, 2, 3))(tuple(jnp.asarray(a) for a in captured['dynamic']),
-                                                        captured['skeleton'], captured['split'], captured['update'])
-        self._leaves_all_jax(out)
-        self.assertLessEqual(distance(tuple(np.asarray(a) for a in out[:4]) + tuple(F_np[4:]), F_np), 1e-12)
-        self.assertLessEqual(abs(float(out[4]) - float(mv_np)), 1e-12)
-        # a stack C = (2,): the stacked jitted step against the stacked numpy one, element by element
-        elements = uniform_tests.TestStacks.ELEMENTS[:2]
-        _, _, _, frame, var, out_ranks = uniform_tests.TestStacks().stacked_case(elements, (2,))
-        F_np, mv_np = frames_as_data.utv_align_augmented_frame(frame, var, (4, 4), *out_ranks)
-        g = jax.jit(lambda sc, vv: frames_as_data.utv_align_augmented_frame(
-            tuple(sc) + tuple(frame[4:]), tuple(vv) + tuple(var[2:]), (4, 4), *out_ranks))
-        F_j, mv_j = g(to_jax(frame[:4], 4), to_jax(var[:2], 2))
-        self._leaves_all_jax((F_j[:4], mv_j))
-        self.assertEqual(mv_j.shape, (2,))
-        for e in range(2):
-            self.assertLessEqual(distance(testing.element(tuple(np.asarray(a) for a in F_j[:4]) + tuple(F_np[4:]), e),
-                                          testing.element(F_np, e)), 1e-12)
-        self.assertLessEqual(float(np.max(np.abs(np.asarray(mv_j) - mv_np))), 1e-12)
-        with self.assertRaisesRegex(                  # the parse, at the first traced value that is due static
-                TypeError, r'^utv_align_augmented_frame: shape holds a traced value.*close over it'):
-            jax.jit(lambda data: frames_as_data.utv_align_augmented_frame(data, var, (4, 4), *out_ranks)[1])(frame)
-
-    def test_compact_frame_dispatch(self):
-        """The compaction (gathers and a mask multiply, so bitwise across backends): numpy in -> numpy out, jax in ->
-        jax out (masks host numpy), and it jits with the masks closed over; a stack C = (2,)."""
-        self.addCleanup(_release_jax_programs)
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_augmented_frame as uniform_tests
-        import _uniform_augmented_frame_testing as testing
-        frames = [uniform_tests.TestCompaction().padded(seed=s)[2] for s in (1, 2)]
-        for name, frame in (('C = ()', frames[0]), ('C = (2,)', testing.stack_frames(frames))):
-            with self.subTest(case=name):
-                F_np = frames_as_data.ufv_compact_frame(frame, (5, 5, 5, 5))
-                self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5]))
-                jax_frame = tuple(jnp.asarray(a) for a in frame[:4]) + tuple(frame[4:])
-                F_e = frames_as_data.ufv_compact_frame(jax_frame, (5, 5, 5, 5))
-                self._leaves_all_jax(F_e[:4])
-                self.assertTrue(all(common.is_numpy_ndarray(m) for m in F_e[5]))
-                F_j = jax.jit(lambda sc: frames_as_data.ufv_compact_frame(
-                    tuple(sc) + tuple(frame[4:]), (5, 5, 5, 5))[:4])(jax_frame[:4])
-                self._leaves_all_jax(F_j)
-                for F_x in (F_e[:4], F_j):
-                    self.assertTrue(all(np.array_equal(np.asarray(a), b) for a, b in zip(F_x, F_np[:4])))
-
-    def test_uniform_aligned_augmented_frame_dispatch(self):
-        """The uniform loop at d = 2: numpy in -> numpy out, eagerly; jax in -> jax out, eagerly and under use_jit
-        (the whole-loop jit); numpy in with use_jit converted, jax out. The masks host numpy, the movements one per
-        pass, equal to numpy's (x64 on in this module)."""
-        self.addCleanup(_release_jax_programs)
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_augmented_frame as uniform_tests
-        import t3toolbox.backend.algebra.utv_operations as utvo
-        shape, target = (5, 6), ((3, 4), (1, 3, 1))
-        _, _, uold, _, uhint, widths = uniform_tests.loop_case(shape, ((2, 2), (1, 2, 1)), target)
-        project = project_onto
-        kw = dict(max_passes=5, tol=0.0)
-        F_np, mv_np = frames_as_data.ufv_aligned_augmented_frame(uold, *target, uhint.data, project, widths, **kw)
-        self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5] + (mv_np,)))
-        self.assertEqual(mv_np.shape, (5,))
-        jax_old = tuple(jnp.asarray(a) for a in uold[:4]) + tuple(uold[4:])
-        jax_hint = tuple(jnp.asarray(a) for a in uhint.data[:2]) + tuple(uhint.data[2:])
-        for name, old, hint, use_jit in (('jax, eager', jax_old, jax_hint, False), ('jax, use_jit', jax_old, jax_hint, True),
-                                         ('numpy, use_jit', uold, uhint.data, True)):
-            with self.subTest(case=name):
-                F, mv = frames_as_data.ufv_aligned_augmented_frame(old, *target, hint, project, widths,
-                                                                       use_jit=use_jit, **kw)
-                self._leaves_all_jax((F[:4], mv))
-                self.assertTrue(all(common.is_numpy_ndarray(m) for m in F[5]))
-                self.assertLessEqual(float(np.max(np.abs(np.asarray(mv) - mv_np))), 1e-10)
-        for name, kw_short, target_short in (('zero passes', dict(max_passes=0), target),
-                                             ('nothing to complete', dict(max_passes=5), ((2, 2), (1, 2, 1)))):
-            with self.subTest(case='numpy, use_jit, ' + name):                 # the eager returns convert too
-                F, _ = frames_as_data.ufv_aligned_augmented_frame(uold, *target_short, uhint.data, project, widths,
-                                                                      use_jit=True, **kw_short)
-                self._leaves_all_jax(F[:4])
-
-    # ---------------------------------------------------- numerical smoke tests (jax == numpy)
     def test_jax_matches_numpy_smoke(self):
         # A few complex ops: jax must agree with numpy (guards subtle backend divergence).
         _p = bvf.t3_orthogonal_representations(self.x_np)
@@ -4045,96 +3868,6 @@ class TestAlignedLoopJit(unittest.TestCase):
             self.assertEqual(len(movements), 10)
             counts.append(step._cache_size() - before)
         self.assertEqual(counts, [5, 0])
-
-
-@unittest.skipUnless(HAS_JAX, "jax not available")
-class TestUniformAlignedLoopJit(unittest.TestCase):
-    """The uniform loop under use_jit=True, the WHOLE loop one jax.jit (the plan's T12 eager = jit and T13 (b, c); here
-    because x64 is on in this module). Frames are compared by the largest principal-angle sine per directed edge."""
-
-    def setUp(self):
-        self.addCleanup(_release_jax_programs)
-
-    def test_eager_equals_jit(self):
-        """T12's cases, plus the odd remainder's final ('D', 'L') (tol 0, cap 10: 2 + 1 + 3 pairs + 1): the numpy
-        (eager) loop and the jitted loop run the same passes, frames to 1e-12, movements to 1e-10; early stops included
-        (the defaults stop at 9)."""
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_augmented_frame as uniform_tests
-        import _uniform_augmented_frame_testing as testing
-        import t3toolbox.backend.algebra.utv_operations as utvo
-        project = project_onto
-        cases = dict(uniform_tests.TestLoopAgainstRagged.CASES)
-        cases['the final DL'] = cases['defaults'][:4] + ({'tol': 0.0},)
-        lengths = {}
-        for name, (shape, old_ranks, target, sharing, kw) in cases.items():
-            with self.subTest(case=name):
-                _, _, uold, _, uhint, widths = uniform_tests.loop_case(shape, old_ranks, target, sharing)
-                F, mv = frames_as_data.ufv_aligned_augmented_frame(uold, *target, uhint.data, project, widths,
-                                                                       sharing=sharing, **kw)
-                F_j, mv_j = frames_as_data.ufv_aligned_augmented_frame(uold, *target, uhint.data, project, widths,
-                                                                           sharing=sharing, use_jit=True, **kw)
-                mv_j = np.asarray(mv_j)
-                lengths[name] = len(mv)
-                self.assertEqual(mv_j.shape, mv.shape)
-                self.assertLessEqual(float(np.max(np.abs(mv_j - mv))), 1e-10)
-                F_j = tuple(np.asarray(a) for a in F_j[:4]) + tuple(F_j[4:])
-                self.assertLessEqual(uniform_tests.frame_distance(testing.ragged(F_j), testing.ragged(F)), 1e-12)
-        self.assertEqual((lengths['defaults'], lengths['the final DL']), (9, 10))
-
-    def test_compile_count(self):
-        """T13 (b): the whole-loop jit compiles ONCE per structure; another run at that structure -- other values
-        (the old frame negated, so the same masks: the masks ARE the structure), another tol (traced), another hint of
-        the same shapes -- compiles nothing; another max_passes (static) one more. A structure no other test uses
-        (d = 3)."""
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_augmented_frame as uniform_tests
-        import t3toolbox.backend.algebra.utv_operations as utvo
-        loop = common.jitted(uniform_augmented_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))
-        if not hasattr(loop, '_cache_size'):
-            self.skipTest("this jax has no jit _cache_size()")
-        shape, old_ranks, target = (4, 5, 3), ((1, 2, 2), (1, 1, 2, 1)), ((2, 3, 3), (1, 2, 3, 1))
-        _, _, uold, _, uhint, widths = uniform_tests.loop_case(shape, old_ranks, target, seed=1)
-        other_values = tuple(-a for a in uold[:4]) + tuple(uold[4:])      # the same masks (the structure)
-        other_hint = uniform_tests.uniform_hint(uniform_tests.full_rank_hint(shape, 9), uold)
-        counts = []
-        for old, hint, tol, max_passes in ((uold, uhint, 0.05, 6), (other_values, other_hint, 1e-3, 6),
-                                           (uold, uhint, 0.05, 7)):
-            before = loop._cache_size()
-            frames_as_data.ufv_aligned_augmented_frame(old, *target, hint.data,
-                                                           project_onto, widths, tol=tol,
-                                                           max_passes=max_passes, use_jit=True)
-            counts.append(loop._cache_size() - before)
-        self.assertEqual(counts, [1, 0, 1])
-
-    def test_eager_jax_compiles_nothing_twice(self):
-        """T13 (c): use_jit=False on jax inputs runs every scan body and kernel eagerly; a second run at the same
-        structure (other values) issues no backend compilation (module-level bodies, jax's per-operation caches)."""
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_augmented_frame as uniform_tests
-        import t3toolbox.backend.algebra.utv_operations as utvo
-        import jax.monitoring as monitoring
-        if not hasattr(monitoring, 'unregister_event_duration_listener'):        # the CI floor (jax 0.4.30) lacks it
-            self.skipTest('jax %s: jax.monitoring cannot unregister a listener' % jax.__version__)
-        shape, old_ranks, target = (4, 5, 4), ((2, 2, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
-        compiles = []
-        listener = lambda name, secs, **kw: compiles.append(name) if name.endswith('backend_compile_duration') else None
-        counts = []
-        monitoring.register_event_duration_secs_listener(listener)
-        try:
-            for seed in (1, 2):
-                _, _, uold, _, uhint, widths = uniform_tests.loop_case(shape, old_ranks, target, seed=seed)
-                old = tuple(jnp.asarray(a) for a in uold[:4]) + tuple(uold[4:])
-                hint = tuple(jnp.asarray(a) for a in uhint.data[:2]) + tuple(uhint.data[2:])
-                compiles.clear()
-                frames_as_data.ufv_aligned_augmented_frame(old, *target, hint,
-                                                               project_onto, widths,
-                                                               max_passes=5, tol=0.0)
-                counts.append(len(compiles))
-        finally:
-            monitoring.unregister_event_duration_listener(listener)
-        self.assertGreater(counts[0], 0)
-        self.assertEqual(counts[1], 0)
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
@@ -4782,18 +4515,14 @@ class TestAlignedAugmentedFrameFrontend(unittest.TestCase):
 
     def test_twins(self):
         import t3toolbox.tangent_vectors as bvf_
-        import t3toolbox.uniform_tangent_vectors as ubv
-        import t3toolbox.backend.algebra.augmented_frames as pf
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import _augmented_frame_oracles as oracles
-        import _uniform_augmented_frame_testing as testing
         distance = lambda a, b: max(oracles.distances(oracles.dense_frames(a), oracles.dense_frames(b)).values())
         np.random.seed(6)
         shape, old, target = (4, 5, 4), ((2, 2, 2), (1, 2, 2, 1)), ((3, 3, 3), (1, 3, 3, 1))
         x_old = t3.TuckerTensorTrain.randn(shape, *old)
         hint = t3.TuckerTensorTrain.randn(shape, (4, 5, 4), (1, 4, 4, 1))
         jx_old, jhint = x_old.to_jax(), hint.to_jax()
-        ux_old, uhint = ut3.UniformTuckerTensorTrain.from_t3(x_old), ut3.UniformTuckerTensorTrain.from_t3(hint)
         kw = dict(oversampled_passes=2, max_passes=3, tol=0.0)
         with self.subTest(twin='T3Frame.padded'):
             F = bvf_.T3BasePoint.augmented(jx_old, *target)
@@ -4808,27 +4537,6 @@ class TestAlignedAugmentedFrameFrontend(unittest.TestCase):
                 self.assertEqual(len(m), len(m_np))
                 self.assertLessEqual(distance(tuple(tuple(np.asarray(c) for c in cores) for cores in F.data), F_np.data),
                                      1e-12)
-        jux_old, juhint = ux_old.to_jax(), uhint.to_jax()
-        with self.subTest(twin='UT3BasePoint.augmented'):
-            UF, split = ubv.UT3BasePoint.augmented(jux_old, *target)
-            self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.frame.data[:4]))
-            self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.centers))
-            self.assertTrue(all(common.is_numpy_ndarray(m) for m in UF.frame.data[5]))
-        with self.subTest(twin='ufv_aligned_augmented_frame'):
-            widths = ufv_masking.ufv_frame_widths(ux_old.N, 3, 3)
-            UF_np, um_np = ubv.ufv_aligned_augmented_frame(t3m.MANIFOLD.base_point(ux_old).frame, *target, uhint, project,
-                                                        widths, **kw)
-            for use_jit in (False, True):
-                UF, um = ubv.ufv_aligned_augmented_frame(t3m.MANIFOLD.base_point(jux_old).frame, *target, juhint, project,
-                                                      widths, use_jit=use_jit, **kw)
-                self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.data[:4] + (um,)))
-                self.assertLessEqual(distance(testing.ragged(tuple(np.asarray(a) for a in UF.data[:4]) + UF.data[4:]),
-                                              testing.ragged(UF_np.data)), 1e-12)
-        with self.subTest(twin='UT3Tangent.align_augmented'):
-            UF, split = ubv.UT3BasePoint.augmented(jux_old, *target)
-            uv = t3m.MANIFOLD.project_ambient(UF.frame, juhint)
-            UF1, umv = uv.align_augmented(split)
-            self.assertTrue(all(common.is_jax_ndarray(a) for a in UF1.data[:4] + (umv,)))
 
     def test_augmented_start_and_newton_cg(self):
         """The frontend augmented_start, and newton_cg from it, under use_jit: a jax start and result equal to the eager

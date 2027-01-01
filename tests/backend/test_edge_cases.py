@@ -101,12 +101,12 @@ class TestIntegers(unittest.TestCase):
         target, frame = ((3, 3, 3), (1, 3, 3, 1)), M.base_point(small).frame
         (p, p_masks), widths = ut3.MANIFOLD.base_point(*ut3.from_t3(small)), ufv_masking.ufv_frame_widths(6, 3, 3)
 
-        def project(frame, masks, z):
-            return ut3.MANIFOLD.project_ambient(frame, z[0], masks, z[1])
+        def hint_values(frame, masks, z):                                             # some covector at each frame
+            return ut3.UT3CotangentSupercores(frame, ut3.MANIFOLD.project_ambient(frame, z[0], masks, z[1]).coordinates)
 
         def movements(**options):                                                    # of the ragged loop and of the uniform one
             return (np.array(bvf.fv_aligned_augmented_frame(frame, *target, x, M.project_ambient, tol=0.0, **options)[1]),
-                    np.array(ut3.aligned_augmented_frame(p.frame, p_masks, *target, (y, y_masks), project, widths, tol=0.0, **options)[2]))
+                    np.array(ut3.aligned_augmented_frame(p.frame, p_masks, *target, (y, y_masks), hint_values, widths, tol=0.0, **options)[2]))
 
         for name, k, f in [
                 ('t3svd', 2, lambda k: x.t3svd(max_tucker_ranks=k, max_tt_ranks=k)[0].data),
