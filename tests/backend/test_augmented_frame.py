@@ -20,7 +20,7 @@ import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.algebra.augmented_frames import (fv_align_frame, fv_aligned_augmented_frame, fv_augment_frame, fv_augmented_centers, fv_empty_frame,
                                                         fv_oversample_ranks)
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
-from t3toolbox.backend.algebra.fv_operations import fv_orthonormalized
+from t3toolbox.backend.algebra.fv_operations import fv_frame_core_shapes, fv_orthonormalized
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 from t3toolbox.backend.algebra.tv_operations import tv_dense_to_cotangent, tv_project_dense_onto_tangent_space, tv_to_t3
 
@@ -197,6 +197,15 @@ class TestEmptyFrame(unittest.TestCase):
             x = t3.TuckerTensorTrain.zeros(N, (0,) * len(N), legs[:1] + (0,) * (len(N) - 1) + legs[1:], stack_shape=C)
             expected, got = t3_orthogonal_representations(x.data)[0], fv_empty_frame(N, *legs, stack_shape=C)
             self.assertEqual([[c.shape for c in cores] for cores in got], [[c.shape for c in cores] for cores in expected])
+
+
+class TestFrameCoreShapes(unittest.TestCase):
+    def test_they_are_the_shapes_of_a_frame_with_these_ranks(self):
+        rng = np.random.default_rng(5)
+        for C in ((), (2, 3)):
+            with self.subTest(C=C):
+                frame = old_frame_of(rng, (5, 6, 5), (2, 3, 2), (2, 3, 2, 1), C)
+                self.assertEqual(fv_frame_core_shapes((5, 6, 5), *frame_ranks(frame), C), tuple(tuple(core.shape for core in cores) for cores in frame))
 
 
 class TestAugmentFrame(FrameAsserts):

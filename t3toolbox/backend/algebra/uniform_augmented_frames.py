@@ -98,18 +98,18 @@ def ufv_empty_frame(
 ) -> Tuple[
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(0, N)')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, 0, rR)')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, 0, rL)')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, 0, rR)')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(0, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, 0, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, 0, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, 0, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
         ],
         Spec(properties='orthonormal frame')
     ],
     Tuple[
-        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(0,)')],
-        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(0,)')],
-        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)')],
-        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)')],
+        Annotated[NDArray, Spec(name='down_mask',        tags='bool', shape='(d,)+C+(0,)',    value='mnD')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(0,)',    value='mnU')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')],
     ],  # real on the legs left[0] and right[d] only
 ]:
     """The frame with no vectors, at the zero tensor, and its masks. To get a frame of some ranks at the zero tensor, augment it (:py:func:`ufv_augment_frame`)."""
@@ -213,12 +213,12 @@ def _first_of_its_group(
 
 
 def _haar_fill(
-        A:         Annotated[NDArray, Spec(shape='stack+(m, k)')],               # orthonormal columns at the old slots, zero elsewhere
-        rows:      Annotated[NDArray, Spec(tags='bool', shape='stack+(m,)')],    # the real rows
-        old_mask:  Annotated[NDArray, Spec(tags='bool', shape='stack+(k,)')],
-        new_mask:  Annotated[NDArray, Spec(tags='bool', shape='stack+(k,)')],    # contains old_mask
-        gaussian:  Annotated[NDArray, Spec(shape='stack+(m, k)')],
-) -> Annotated[NDArray, Spec(shape='stack+(m, k)')]:  # orthonormal columns at the new slots, zero elsewhere
+        A:         Annotated[NDArray, Spec(shape='(d,)+C+(m, k)')],               # orthonormal columns at the old slots, zero elsewhere
+        rows:      Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(m,)')],    # the real rows
+        old_mask:  Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(k,)')],
+        new_mask:  Annotated[NDArray, Spec(tags='bool', shape='(d,)+C+(k,)')],    # contains old_mask
+        gaussian:  Annotated[NDArray, Spec(shape='(d,)+C+(m, k)')],
+) -> Annotated[NDArray, Spec(shape='(d,)+C+(m, k)')]:  # orthonormal columns at the new slots, zero elsewhere
     """``A`` with random orthonormal columns in its free slots, uniformly distributed (Haar) if ``gaussian`` is."""
     xnp, _, _ = get_backend(True, tree_contains_jax(A))
     return A + linalg.pad_safe_pinned_completion(A, old_mask, xnp.asarray(gaussian, dtype=A.dtype), new_mask & ~old_mask, rows)
