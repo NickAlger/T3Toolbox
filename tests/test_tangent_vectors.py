@@ -1,6 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
+import itertools
 import numpy as np
 import unittest
 
@@ -11,6 +12,8 @@ import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra.tv_operations import tv_to_t3
 from _uniform_reference import chain
 
 np.random.seed(0)
@@ -931,6 +934,19 @@ class TestOrthonormalized(unittest.TestCase):
                 alone = [tuple(tuple(A * ((j, i) == at) for i, A in enumerate(family)) for j, family in enumerate(_slice_coordinates(cores, c)))
                          for cores in (q.centers, centers)]
                 np.testing.assert_allclose(self.dense(_slice_frame(q.frame, c), alone[0]), self.dense(old, alone[1]), rtol=1e-9)
+
+    def test_messages(self):
+        """The chain of a tangent in an environment that varies, ``(a, a') chain (b', b)``, is that at the new frame in the environment that the messages make of it."""
+        for ranks, C in itertools.product((self.AT_REST, self.TOO_MANY), ((), (2,))):
+            frame, coordinates = _random_frame_coordinates(ranks + (C,))
+            for f in (frame, self.dependent(frame)):
+                new_frame, new_coordinates, (X_L, X_R), (Y_L, Y_R) = fvo.fv_orthonormalized(f.data, coordinates)
+                a, a1, b1, b = (randn(*C, k) for k in (f.left_ranks[0], f.right_ranks[0], f.left_ranks[-1], f.right_ranks[-1]))
+                row, column = (lambda v, X: np.einsum('...i,...ij->...j', v, X)), (lambda Y, v: np.einsum('...ij,...j->...i', Y, v))
+                closed = lambda frame, coordinates, left, right: t3_to_dense(tv_to_t3(frame, coordinates), np.concatenate(left, axis=-1), np.concatenate(right, axis=-1))
+                with self.subTest(ranks=ranks, C=C):
+                    np.testing.assert_allclose(closed(new_frame, new_coordinates, (row(a, X_L), row(a1, X_R)), (column(Y_L, b1), column(Y_R, b))),
+                                               closed(f.data, coordinates, (a, a1), (b1, b)), atol=1e-9)
 
     def test_an_orthonormal_frame_stays(self):
         for case in NOT_OF_A_T3:

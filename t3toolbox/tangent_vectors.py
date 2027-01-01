@@ -1281,7 +1281,7 @@ class T3BasePoint(common.ExplicitEquality):
         True True True
         """
         match_types(T3BasePoint.orthonormalized, locals())
-        frame, centers = fv_operations.fv_orthonormalized(self.frame.data, self.centers)
+        frame, centers, _, _ = fv_operations.fv_orthonormalized(self.frame.data, self.centers)
         return T3BasePoint(T3Frame(*frame), centers)
 
     def squash_tails(
@@ -2217,7 +2217,7 @@ class T3Tangent(_CoordinatesAtFrame):
         True True
         """
         match_types(T3Tangent.orthonormalized, locals())
-        frame, coordinates = fv_operations.fv_orthonormalized(self.frame.data, self.coordinates)
+        frame, coordinates, _, _ = fv_operations.fv_orthonormalized(self.frame.data, self.coordinates)
         return T3Tangent(T3Frame(*frame), coordinates)
 
     def squash_tails(
@@ -2472,7 +2472,7 @@ class T3Tangent(_CoordinatesAtFrame):
         if tucker_ranks is not None and tt_ranks is not None:
             tucker_ranks, tt_ranks = ranks.manifold_ranks(self.shape, tucker_ranks, tt_ranks, sharing, 'T3Tangent.align_augmented',
                                                           *_t3_ranks(old_stores))
-        frame, coordinates = fv_operations.fv_orthonormalized(self.frame.data, self.coordinates, old_stores)
+        frame, coordinates, _, _ = fv_operations.fv_orthonormalized(self.frame.data, self.coordinates, old_stores)
         frame, movement = augmented_frames.tv_align_augmented_frame(
             frame, coordinates, old_tucker_ranks, old_tt_ranks, tucker_ranks, tt_ranks,
             sharing=sharing, update=update, old_up_ranks=old_up_ranks, old_right_ranks=old_right_ranks)

@@ -440,8 +440,17 @@ def fv_orthonormalized(
         Annotated[Tuple[NDArray, ...], Spec(name='V', len='d', elm_shape='K+C+(mU[i], N[i])')],
         Annotated[Tuple[NDArray, ...], Spec(name='H', len='d', elm_shape='K+C+(qL[i], mD[i], qR[i+1])')],
     ]],  # the coordinates of the same tensors at the new frame; None for None
+    Tuple[
+        Annotated[NDArray, Spec(name='X_L', shape='C+(rL[0], qL[0])')],
+        Annotated[NDArray, Spec(name='X_R', shape='C+(rR[0], qR[0])')],
+    ],  # the left messages:  a tangent's left environment (a, a') is (a X_L, a' X_R) for the new frame
+    Tuple[
+        Annotated[NDArray, Spec(name='Y_L', shape='C+(qL[d], rL[d])')],
+        Annotated[NDArray, Spec(name='Y_R', shape='C+(qR[d], rR[d])')],
+    ],  # the right messages: its right environment (b', b) is (Y_L b', Y_R b)
 ]:  # (mD, mU, qL, qR) = compute_orthonormal_frame_ranks(N, nD, nU, rL, rR)
-    '''An orthonormal frame whose space of tangents (:doc:`/tangent_space_dimension`) contains that of the frame given, and coordinates carried along.
+    '''An orthonormal frame whose space of tangents (:doc:`/tangent_space_dimension`) contains that of the frame given, coordinates carried along, and the messages
+    that connect it to the environment.
 
     Each core is made orthonormal by a QR factorization, and its triangular factor goes to the cores that it is joined with::
 
@@ -452,6 +461,13 @@ def fv_orthonormalized(
 
     The spaces are equal where the cores have full rank within their ranks, as generic cores do; otherwise the new one is larger. The first ``k`` vectors of a
     store span what its first ``k`` spanned, also as tensors, if these are independent. An orthonormal frame comes back as it is, up to rounding.
+
+    At the two ends there is no next core, and the factors ``B[d]`` and ``E[0]`` leave the chain as messages. Closed with ``(a, a')`` on the left and ``(b', b)`` on the
+    right, the chain of a tangent (:doc:`/boundary_legs`, "The T3 of a tangent") satisfies ::
+
+        (a, a') chain (b', b)  =  (a X_L, a' X_R) new_chain (Y_L b', Y_R b),        X_R = E[0]^T,   Y_L = B[d],   X_L and Y_R identities
+
+    With ``a' = 0`` and ``b' = 0``, an environment that stands still, nothing changes.
 
     An augmented frame has an old frame in the first slots of every store, whose vectors have no part in the new slots beside them. Given its ranks as ``old_ranks``, that is
     so of the result as well, also where old vectors depend on each other: the vectors in their place are made of old slots. Of the two end cores ``L[d-1]`` and ``R[0]``,
@@ -466,7 +482,7 @@ def fv_orthonormalized(
     >>> randn = lambda *shapes: tuple(np.random.randn(*shape) for shape in shapes)
     >>> frame = randn((2, 4), (3, 5)), randn((1, 2, 2), (2, 2, 1)), randn((1, 2, 2), (2, 3, 1)), randn((1, 2, 2), (2, 3, 1))
     >>> coordinates = randn((2, 4), (2, 5)), randn((1, 2, 2), (2, 3, 1))
-    >>> new_frame, new_coordinates = fvo.fv_orthonormalized(frame, coordinates)
+    >>> new_frame, new_coordinates, _, _ = fvo.fv_orthonormalized(frame, coordinates)
     >>> print(fvo.fv_frame_orthogonality_residual(new_frame) < 1e-12)
     True
     >>> print(np.allclose(tv_to_dense(new_frame, new_coordinates), tv_to_dense(frame, coordinates)))
@@ -490,11 +506,12 @@ def fv_orthonormalized(
         R[i], E[i] = _orthonormal_core(turned(right[i]), (E[i + 1], A[i]), old((3, i + 1), (0, i)))
     U, F = zip(*(_orthonormal_core(frame[1][i].swapaxes(-2, -1), (B[i], E[i + 1]), old((2, i), (3, i + 1))) for i in range(d)))
     new_frame = tuple(D_i.swapaxes(-2, -1) for D_i in D), tuple(U_i.swapaxes(-2, -1) for U_i in U), tuple(L), tuple(turned(R_i) for R_i in R)
-    if coordinates is None:
-        return new_frame, None
-    V, H = coordinates
-    return new_frame, (tuple(contractions.contract('Cxc,KCco->KCxo', F[i], V[i]) for i in range(d)),
-                       tuple(contractions.contract('Cxa,Cyj,Czb,KCajb->KCxyz', B[i], A[i], E[i + 1], H[i]) for i in range(d)))
+    new_coordinates = None
+    if coordinates is not None:
+        V, H = coordinates
+        new_coordinates = (tuple(contractions.contract('Cxc,KCco->KCxo', F[i], V[i]) for i in range(d)),
+                           tuple(contractions.contract('Cxa,Cyj,Czb,KCajb->KCxyz', B[i], A[i], E[i + 1], H[i]) for i in range(d)))
+    return new_frame, new_coordinates, (B[0], E[0].swapaxes(-2, -1)), (B[d], E[d])
 
 
 # ---- the point, from the frame and its centers ---------------------------------------------------------------
