@@ -46,6 +46,7 @@ __all__ = [
     'T3Cotangent',
     't3_orthogonal_representations',
     't3svd_orthogonal_representations',
+    'ambient_to_cotangent',
     'fv_aligned_augmented_frame',
 ]
 
@@ -1453,7 +1454,7 @@ class T3BasePoint(common.ExplicitEquality):
         >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1))
         >>> old = t3m.MANIFOLD.base_point(x_old)
         >>> hint = t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1))
-        >>> frame, _ = bvf.fv_aligned_augmented_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient)
+        >>> frame, _ = bvf.fv_aligned_augmented_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, bvf.ambient_to_cotangent)
         >>> start = old.at_augmented_frame(frame)
         >>> start.frame.down_ranks, bool(start.is_consistent()), bool(start.to_t3().allclose(x_old))
         ((3, 4, 3), True, True)
@@ -2673,6 +2674,58 @@ def _old_base_point_data(
     return t3_orthogonal_representations(x_old).data
 
 
+def ambient_to_cotangent(
+        frame: Annotated[T3Frame, Spec(frame='F')],                        # any frame, orthonormal or not
+        z: Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='K+~C+(nZ[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='K+~C+(rZ[i], nZ[i], rZ[i+1])'),
+            ],
+            Annotated[NDArray, Spec(shape='K+~C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
+        ],  # a T3 or a dense tensor; an axis of size 1 in ~C: one z for that axis of the frames
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',  # how a dense z meets the legs of the frame
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+) -> Annotated[T3Cotangent, Spec(frame='F')]:
+    """The covector ``v -> <v, z>`` that a tensor ``z`` gives on the tangent vectors at ``frame``.
+
+    Of the ambient gradient of a function it is the derivative of the function on the tangent space. At an orthonormal frame its Riesz image is the projection of ``z``::
+
+        MANIFOLD.project_ambient(frame, z)  =  MANIFOLD.riesz(ambient_to_cotangent(frame, z))
+
+    The coordinates of the covector are its values on the vectors of the frame, as those of the transposes of the sampling maps are (:py:meth:`T3Frame.probe_transpose`). So their dot with
+    any coordinates of ``v``, gauged or not, is ``<v, z>``.
+
+    A T3 ``z`` has boundary legs, which are contracted with the frame's, so their sizes must agree. A dense ``z`` has no legs unless they are asked for, and the boundary
+    arguments say how it meets the frame's (:doc:`/boundary_legs`): with ``'ones'`` (the default) or a vector ``a``, the covector is ``v -> <v closed with a, z>``; with ``'open'`` the leg
+    is an axis of ``z``, the left leg first and the right leg last, as ``to_dense`` returns them.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.manifold as t3m
+    >>> import t3toolbox.tangent_vectors as bvf
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> np.random.seed(0)
+    >>> frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))).frame
+    >>> z = np.random.randn(5, 6, 7)
+    >>> g = bvf.ambient_to_cotangent(frame, z)
+    >>> v = t3m.MANIFOLD.randn(frame)
+    >>> print(np.allclose(g.pair(v), np.sum(v.to_dense() * z)))
+    True
+    >>> print(t3m.MANIFOLD.riesz(g).allclose(t3m.MANIFOLD.project_ambient(frame, z)))
+    True
+    """
+    match_types(ambient_to_cotangent, locals())
+    if not isinstance(z, t3.TuckerTensorTrain):
+        return T3Cotangent(frame, tv_operations.tv_dense_to_cotangent(frame.data, z, left_boundary, right_boundary, who='ambient_to_cotangent'))
+    if any(not (isinstance(boundary, str) and boundary == 'ones') for boundary in (left_boundary, right_boundary)):
+        raise ValueError('ambient_to_cotangent: the boundary arguments are for a dense z. A T3 has boundary legs of its own, which are contracted with the frame\'s; to close them '
+                         'first, squash it (z.squash_tails(a, b)).')
+    return T3Cotangent(frame, tv_operations.tv_t3_to_cotangent(frame.data, z.data, who='ambient_to_cotangent'))
+
+
 def fv_aligned_augmented_frame(
         old_frame: Annotated[
             T3Frame,
@@ -2684,9 +2737,8 @@ def fv_aligned_augmented_frame(
         ],  # of the old point, orthonormal or not. Of any ranks. Limitations: no stack, and legs of size 1
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
-        hint:          Any,                                                        # opaque: handed to `project` unread
-        project:       Callable,                                                   # project(frame, hint) -> a T3Tangent at
-                                                                                   #   frame, e.g. MANIFOLD.project_ambient
+        hint:          Any,                                                        # opaque: handed to `hint_values` unread
+        hint_values:   Callable,                                                   # hint_values(frame, hint) -> a T3Cotangent at frame: the hint there
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 
@@ -2709,22 +2761,22 @@ def fv_aligned_augmented_frame(
 ]:
     """An orthonormal frame of larger ranks that contains the old one, its new vectors turned towards a hint.
 
-    The hint is a tensor that the tangent space of the new frame should hold as much of as possible. When a fit goes on at larger ranks it is the gradient of the misfit:
-    the new directions are then those in which the fit can improve. :py:func:`t3toolbox.fitting.augmented_start` does that; here the hint is yours.
-    :py:meth:`T3BasePoint.augmented` chooses the new directions at random. The guide is :doc:`/aligned_augmented_frame`.
+    The hint is a covector, such as the gradient of a misfit, and ``hint_values(frame, hint)`` is that covector at a frame: what the transpose of a sampling map returns there
+    (:py:meth:`T3Frame.apply_transpose`). When a fit goes on at larger ranks, the new directions are then those in which the fit can improve. :py:func:`t3toolbox.fitting.augmented_start`
+    does that; here the hint is yours. :py:meth:`T3BasePoint.augmented` chooses the new directions at random. The guide is :doc:`/aligned_augmented_frame`.
 
-    ``project(frame, hint)`` gives the orthogonal projection of the hint onto the tangent space at ``frame``, a :py:class:`T3Tangent` there. For a ``TuckerTensorTrain`` or
-    a dense hint that is ``MANIFOLD.project_ambient``. ``hint`` itself is passed on unread. It has to stand for the same tensor at every frame.
+    If the hint is a tensor ``z``, such as the residual of an approximation, the covector is ``v -> <v, z>``: pass :py:func:`ambient_to_cotangent` for ``hint_values``. A tangent vector
+    is not a covector, and its coordinates do not become one by being put into a :py:class:`T3Cotangent`. ``hint`` itself is passed on unread. It has to stand for the same covector at every frame.
 
-    The method is a fixed-point iteration. A pass projects the hint onto the present tangent space, and takes as new vectors of each core the leading directions of what
-    the projection has there beside the old vectors. There are three stages:
+    The method is a fixed-point iteration. In a pass the new vectors of each core become the leading directions of the
+    hint beside the old vectors. There are three stages:
 
     1. ``oversampled_passes`` passes at the target ranks plus ``oversampling``, where more of the hint is seen;
     2. one pass that cuts to the target ranks;
     3. passes at the target ranks, until there are ``max_passes`` in all. By default there are none.
 
     The first and the last stage end early if two passes in a row move less than ``tol``. The movement of a pass is how far the new vectors of a core turned, the largest over
-    the cores. The iteration is slow to settle, so it is often the number of passes that ends a stage. Each pass costs one call of ``project``. With ``max_passes=0`` the
+    the cores. The iteration is slow to settle, so it is often the number of passes that ends a stage. Each pass costs one call of ``hint_values``. With ``max_passes=0`` the
     result is the random completion.
 
     What to know of the result:
@@ -2737,7 +2789,8 @@ def fv_aligned_augmented_frame(
     - If the target ranks add nothing, it is the old frame, made orthonormal, and there are no passes.
 
     What must hold: the old frame may have any ranks, but after it is made orthonormal each has to be at most that of the frame of a T3 of the target ranks; ``ValueError``
-    otherwise, as for a ``max_passes`` that leaves no pass for the cut. With ``sharing``, its down cores must be equal within each group (checked in safe mode). Target ranks that
+    otherwise, as for a ``max_passes`` that leaves no pass for the cut. With ``sharing``, its down cores must be equal within each group (checked in safe mode). A fit with tied
+    factors moves in the tied directions alone, and the gradient that matters there is not that of a transpose: :py:func:`t3toolbox.fitting.augmented_start` restricts it to them. Target ranks that
     no manifold has are lowered to the nearest, with a warning. Limitations: legs of size 1, and no stack. The backend function
     :py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame` has neither, and returns what connects the new frame to an environment.
 
@@ -2758,7 +2811,7 @@ def fv_aligned_augmented_frame(
     >>> x_old = t3.TuckerTensorTrain.randn(shape, (2, 2, 2, 2), (1, 2, 2, 2, 1))
     >>> hint = t3.TuckerTensorTrain.randn(shape, (5, 6, 5, 6), (1, 5, 25, 6, 1))
     >>> old = t3m.MANIFOLD.base_point(x_old)
-    >>> frame, movements = bvf.fv_aligned_augmented_frame(old.frame, *target, hint, t3m.MANIFOLD.project_ambient)
+    >>> frame, movements = bvf.fv_aligned_augmented_frame(old.frame, *target, hint, bvf.ambient_to_cotangent)
     >>> frame.down_ranks, len(movements)                          # 8 passes, and the cut
     ((3, 4, 4, 3), 9)
     >>> captured = lambda frame: t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(frame, hint))
@@ -2772,9 +2825,17 @@ def fv_aligned_augmented_frame(
     """
     match_types(fv_aligned_augmented_frame, locals())
     safety.check_numerical_properties(fv_aligned_augmented_frame, locals())
+
+    def on_data(frame, hint):                                                                              # on raw data, as the backend calls it. Nothing is beyond the ends
+        g = hint_values(T3Frame(*frame), hint)
+        if not isinstance(g, T3Cotangent):
+            raise TypeError('fv_aligned_augmented_frame: hint_values returned a %s. The hint is a covector: return a T3Cotangent, such as the transpose of a sampling map gives, and '
+                            'not the vector that represents it. For a tensor z it is ambient_to_cotangent(frame, z)' % type(g).__name__)
+        return g.coordinates, (None, None)
+
     shape = old_frame.shape
     tucker_ranks, tt_ranks = ranks.manifold_ranks(shape, tucker_ranks, tt_ranks, sharing, 'fv_aligned_augmented_frame', *_t3_ranks(old_frame.orthonormal_ranks()))
     frame, _, _, movements = augmented_frames.fv_aligned_augmented_frame(                                 # no messages: the legs have size 1
-        old_frame.data, *ranks.compute_orthogonal_representation_ranks(shape, tucker_ranks, tt_ranks), hint, lambda F, z: project(T3Frame(*F), z).coordinates,
+        old_frame.data, *ranks.compute_orthogonal_representation_ranks(shape, tucker_ranks, tt_ranks), hint, on_data,
         sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, seed=seed, use_jit=use_jit)
     return T3Frame(*frame), tuple(float(movement) for movement in movements)

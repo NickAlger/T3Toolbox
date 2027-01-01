@@ -365,6 +365,8 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda a: t3m.MANIFOLD.riesz(bvf.T3Cotangent(a.frame, a.coordinates)), self.v)
         self.assert_jit_jax(lambda a: a.gauged(), self.v)
         self.assert_jit_jax(lambda xx: t3m.MANIFOLD.project_ambient(frame, xx), self.x_other)
+        self.assert_jit_jax(lambda xx: bvf.ambient_to_cotangent(frame, xx), self.x_other)
+        self.assert_jit_jax(lambda xx: bvf.ambient_to_cotangent(frame, xx), self.x_other.to_dense())
         self.assert_jit_jax(lambda a, w: a.probe(w), self.v, self.ww)
         self.assert_jit_jax(lambda a, w: a.probe(w), self.v_vstack, self.ww)  # 3-group (W,K,C) probe
         self.assert_jit_jax(lambda z, w: bvf.T3Frame.probe_transpose(frame, w, c=z, sum_over_samples=False), self.zz, self.ww)
@@ -3676,16 +3678,18 @@ class TestDispatch(unittest.TestCase):
             'zero':     (augmented_frames.fv_empty_frame((4, 5, 6, 3)), ((2, 3, 3, 2), (1, 2, 3, 2, 1)), ((2, 3, 3, 2), (1, 2, 3, 2, 1)), everything, None),
             'C = (2,)': (frame_of(point((4, 5, 6, 3), stack_shape=(2,))), large, small, everything, None)}
         to_jax = lambda f: jax.tree_util.tree_map(jnp.asarray, f)
-        f = jax.jit(augmented_frames._align_step, static_argnums=(3, 4, 5, 6, 7, 8))
+        f = jax.jit(augmented_frames._align_step, static_argnums=(3, 4, 5, 6))
+        ranks_of = lambda F: (tuple(D.shape[-2] for D in F[0]), tuple(U.shape[-2] for U in F[1]), tuple(L.shape[-3] for L in F[2]) + F[2][-1].shape[-1:],
+                              tuple(R.shape[-3] for R in F[3]) + F[3][-1].shape[-1:])
         for name, (old, n_r, new_n_r, update, sharing) in cases.items():
             with self.subTest(case=name):
                 shape, C = tuple(D.shape[-1] for D in old[0]), tuple(old[0][0].shape[:-2])
                 frame, _, _ = augmented_frames.fv_augment_frame(old, *ranks.compute_orthogonal_representation_ranks(shape, *n_r), sharing=sharing)
                 new_ranks = ranks.compute_orthogonal_representation_ranks(shape, *new_n_r)
-                coordinates = tops.tv_project_dense_onto_tangent_space(frame, r.standard_normal(C + shape))
-                F_np, moved_np = augmented_frames._align_step(frame, old, coordinates, *new_ranks, update, sharing)
+                values = tops.tv_dense_to_cotangent(frame, r.standard_normal(C + shape))
+                F_np, moved_np = augmented_frames._align_step(frame, values, (None, None), ranks_of(old), new_ranks, update, sharing)
                 self.assertTrue(all(common.is_numpy_ndarray(c) for c in jax.tree_util.tree_leaves(F_np)))
-                F, moved = f(to_jax(frame), to_jax(old), to_jax(coordinates), *new_ranks, update, sharing)         # (no eager jax: jit is the stronger proof)
+                F, moved = f(to_jax(frame), to_jax(values), (None, None), ranks_of(old), new_ranks, update, sharing)         # (no eager jax: jit is the stronger proof)
                 self._leaves_all_jax((F, moved))
                 np.testing.assert_allclose(np.asarray(moved), moved_np, atol=1e-12)
                 Y = r.standard_normal(C + shape)
@@ -3699,14 +3703,14 @@ class TestDispatch(unittest.TestCase):
         old = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((3, 4), (1, 1), (1, 1, 1))).frame.data
         S, target = np.random.randn(3, 4), ranks.compute_orthogonal_representation_ranks((3, 4), (2, 2), (1, 2, 1))
         options = dict(oversampled_passes=2, max_passes=5, tol=0.0)
-        project = tops.tv_project_dense_onto_tangent_space
-        out_np = augmented_frames.fv_aligned_augmented_frame(old, *target, S, project, **options)
+        hint_values = lambda frame, S: (tops.tv_dense_to_cotangent(frame, S), (None, None))
+        out_np = augmented_frames.fv_aligned_augmented_frame(old, *target, S, hint_values, **options)
         self.assertEqual(len(out_np[3]), 5)
         self.assertTrue(all(common.is_numpy_ndarray(c) for c in jax.tree_util.tree_leaves(out_np[:3])))
         on_jax = jax.tree_util.tree_map(jnp.asarray, old)
         for name, old_in, S_in, use_jit in (('jax', on_jax, jnp.asarray(S), False), ('jax, compiled', on_jax, jnp.asarray(S), True), ('numpy, compiled', old, S, True)):
             with self.subTest(name):
-                out = augmented_frames.fv_aligned_augmented_frame(old_in, *target, S_in, project, use_jit=use_jit, **options)
+                out = augmented_frames.fv_aligned_augmented_frame(old_in, *target, S_in, hint_values, use_jit=use_jit, **options)
                 self._leaves_all_jax(out)
                 np.testing.assert_allclose([float(m) for m in out[3]], [float(m) for m in out_np[3]], atol=1e-10)
 
@@ -3836,13 +3840,17 @@ class TestAlignedLoopJit(unittest.TestCase):
             old = bvf.t3_orthogonal_representations(x).frame.data
         return old, np.random.default_rng(seed).standard_normal(shape)
 
+    @staticmethod
+    def hint_values(frame, S):
+        return tops.tv_dense_to_cotangent(frame, S), (None, None)
+
     def test_eager_equals_jit(self):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import _augmented_frame_oracles as oracles
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for name, (shape, old_ranks, target, sharing) in self.CASES.items():
             old, S = self.case(shape, old_ranks, sharing)
-            align = functools.partial(augmented_frames.fv_aligned_augmented_frame, project=tops.tv_project_dense_onto_tangent_space, sharing=sharing, oversampled_passes=4, max_passes=8)
+            align = functools.partial(augmented_frames.fv_aligned_augmented_frame, hint_values=self.hint_values, sharing=sharing, oversampled_passes=4, max_passes=8)
             target = ranks.compute_orthogonal_representation_ranks(shape, *target)
             with self.subTest(case=name):
                 F, _, _, movements = align(old, *target, S)
@@ -3854,7 +3862,7 @@ class TestAlignedLoopJit(unittest.TestCase):
     def test_compile_count(self):
         """A call with all kinds of pass compiles one program for each: the two halves at the large ranks, the cut, the two halves at the target ranks. A second call at the same ranks,
         with other numbers, compiles none. The ranks are of no other test, so that the count is of this one."""
-        step = common.jitted(augmented_frames._align_step, (3, 4, 5, 6, 7, 8))
+        step = common.jitted(augmented_frames._align_step, (3, 4, 5, 6))
         if not hasattr(step, '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         shape, old_ranks = (3, 4, 5), ((1, 2, 2), (1, 1, 2, 1))
@@ -3864,7 +3872,7 @@ class TestAlignedLoopJit(unittest.TestCase):
             old, S = self.case(shape, old_ranks, seed=seed)
             before = step._cache_size()
             movements = augmented_frames.fv_aligned_augmented_frame(
-                jax.tree_util.tree_map(jnp.asarray, old), *target, jnp.asarray(S), tops.tv_project_dense_onto_tangent_space, oversampled_passes=4, max_passes=10, tol=0.0, use_jit=True)[3]
+                jax.tree_util.tree_map(jnp.asarray, old), *target, jnp.asarray(S), self.hint_values, oversampled_passes=4, max_passes=10, tol=0.0, use_jit=True)[3]
             self.assertEqual(len(movements), 10)
             counts.append(step._cache_size() - before)
         self.assertEqual(counts, [5, 0])
@@ -4527,11 +4535,11 @@ class TestAlignedAugmentedFrameFrontend(unittest.TestCase):
         with self.subTest(twin='T3Frame.padded'):
             F = bvf_.T3BasePoint.augmented(jx_old, *target)
             self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves(F.data)))
-        project = t3m.MANIFOLD.project_ambient
+        hint_values = bvf_.ambient_to_cotangent
         with self.subTest(twin='fv_aligned_augmented_frame'):
-            F_np, m_np = bvf_.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, project, **kw)
+            F_np, m_np = bvf_.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, hint_values, **kw)
             for use_jit in (False, True):
-                F, m = bvf_.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(jx_old).frame, *target, jhint, project,
+                F, m = bvf_.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(jx_old).frame, *target, jhint, hint_values,
                                                     use_jit=use_jit, **kw)
                 self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves(F.data)))
                 self.assertEqual(len(m), len(m_np))

@@ -16,11 +16,12 @@ import numpy as np
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.tucker_tensor_train as t3
-from t3toolbox.backend.algebra.augmented_frames import fv_aligned_augmented_frame, fv_augment_frame, fv_augmented_centers, fv_empty_frame
+from t3toolbox.backend.algebra.augmented_frames import (fv_align_frame, fv_aligned_augmented_frame, fv_augment_frame, fv_augmented_centers, fv_empty_frame,
+                                                        fv_oversample_ranks)
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
 from t3toolbox.backend.algebra.fv_operations import fv_orthonormalized
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
-from t3toolbox.backend.algebra.tv_operations import tv_project_dense_onto_tangent_space, tv_to_t3
+from t3toolbox.backend.algebra.tv_operations import tv_dense_to_cotangent, tv_project_dense_onto_tangent_space, tv_to_t3
 
 POINTS = (((5,), (2,), (1, 1)), ((5, 6, 7), (2, 3, 2), (1, 3, 2, 1)), ((5, 6, 5), (2, 2, 2), (2, 3, 3, 1)), ((4, 5, 4, 5), (2, 2, 2, 2), (1, 2, 3, 2, 1)))   # N, n, r
 SHARED = ((6, 5, 6, 6), (2, 2, 2, 2), (1, 2, 3, 2, 1))
@@ -88,6 +89,17 @@ def dense_tangent(frame, coordinates):
     shape = (Q['L', 0].shape[0], *(D.shape[1] for D in down), Q['R', len(down)].shape[0])
     return sum((np.einsum('xa,anb,no,yb->xoy', Q['L', i], H[i], down[i], Q['R', i + 1])
                 + np.einsum('xa,aub,uo,yb->xoy', Q['L', i], up[i], V[i], Q['R', i + 1])).reshape(shape) for i in range(len(down)))
+
+
+def values_of(frame, coordinates):
+    """The covector ``<t, .>`` of a tangent ``t``, by its values on the vectors of the frame."""
+    C = frame[0][0].shape[:-2]
+    t = np.array([dense_tangent(element(frame, c), element(coordinates, c)) for c in np.ndindex(*C)])
+    return tv_dense_to_cotangent(frame, t.reshape(C + t.shape[1:]), 'open', 'open')
+
+
+def step(frame, old, values, new_ranks, ends=(None, None), **options):
+    return augmented_frames._align_step(frame, values, ends, frame_ranks(old), new_ranks, **options)
 
 
 def unfolded(T, edge):
@@ -249,7 +261,7 @@ class TestAlignmentStep(FrameAsserts):
         return old, frame, random_tangent(self.rng, frame)
 
     def check(self, old, frame, v, new_ranks, **options):
-        new, movement = augmented_frames._align_step(frame, old, v, *new_ranks, **options)
+        new, movement = step(frame, old, values_of(frame, v), new_ranks, **options)
         self.assert_contains(new, old, new_ranks)
         C = frame[0][0].shape[:-2]
         self.assertEqual(movement.shape, C)
@@ -285,41 +297,82 @@ class TestAlignmentStep(FrameAsserts):
     def test_from_the_zero_tensor(self):
         old = fv_empty_frame((5, 6, 5))
         frame, _, _ = fv_augment_frame(old, *ranks.compute_orthogonal_representation_ranks((5, 6, 5), (3, 3, 3), (1, 3, 3, 1)))
-        new, _ = augmented_frames._align_step(frame, old, random_tangent(self.rng, frame), *frame_ranks(frame))
+        new, _ = step(frame, old, values_of(frame, random_tangent(self.rng, frame)), frame_ranks(frame))
         self.assert_contains(new, old, frame_ranks(frame))
 
-    def test_it_depends_on_the_tangent_alone(self):
-        """Other coordinates of the same tangent, and a multiple of it, give the same subspaces."""
-        old, frame, (V, H) = self.case(POINTS[1])
-        keep, (down, up, _, _) = frame_ranks(frame), frame
-        expected = bases(augmented_frames._align_step(frame, old, (V, H), *keep)[0])
-        for name, w in (('a multiple', (tuple(1e6 * x for x in V), tuple(1e6 * x for x in H))), ('other coordinates', None)):
-            if w is None:                                                   # H + U M and V - M D: M moves between the leaf and the core
-                M = [self.rng.standard_normal((U.shape[1], D.shape[0])) for U, D in zip(up, down)]
-                w = tuple(v - m @ D for v, m, D in zip(V, M, down)), tuple(h + np.einsum('aub,un->anb', U, m) for h, U, m in zip(H, up, M))
-                np.testing.assert_allclose(dense_tangent(frame, w), dense_tangent(frame, (V, H)), atol=1e-12)
-            with self.subTest(name):
-                self.assert_same_subspaces(augmented_frames._align_step(frame, old, w, *keep)[0], expected)
+    def test_a_multiple_gives_the_same_subspaces(self):
+        old, frame, v = self.case(POINTS[1])
+        V, H = values_of(frame, v)
+        expected = bases(step(frame, old, (V, H), frame_ranks(frame))[0])
+        self.assert_same_subspaces(step(frame, old, (tuple(1e6 * x for x in V), tuple(1e6 * x for x in H)), frame_ranks(frame))[0], expected)
 
-    def test_a_tangent_with_little_to_say(self):
-        """Zero, or of rank one: the frame is orthonormal and contains the old one, and nothing is nan."""
+    def test_a_hint_that_is_zero(self):
+        """It says nothing of any vector, and they all stay."""
         old, frame, v = self.case(POINTS[3])
+        new, movement = step(frame, old, tuple(tuple(0.0 * x for x in cores) for cores in values_of(frame, v)), frame_ranks(frame))
+        self.assert_contains(new, old, frame_ranks(frame))
+        self.assert_same_subspaces(new, bases(frame))
+        self.assertLess(float(movement), 1e-12)
+
+    def test_a_hint_of_rank_one(self):
+        """It has less to say than there are new vectors: the frame is orthonormal and contains the old one, and nothing is nan."""
+        old, frame, _ = self.case(POINTS[3])
         one = functools.reduce(np.multiply.outer, [self.rng.standard_normal(n) for n in POINTS[3][0]])
-        for name, w in (('zero', tuple(tuple(0.0 * x for x in cores) for cores in v)), ('rank one', tv_project_dense_onto_tangent_space(frame, one))):
-            with self.subTest(name):
-                new, movement = augmented_frames._align_step(frame, old, w, *frame_ranks(frame))
-                self.assert_contains(new, old, frame_ranks(frame))
-                self.assertTrue(np.isfinite(movement))
+        new, movement = step(frame, old, tv_dense_to_cotangent(frame, one), frame_ranks(frame))
+        self.assert_contains(new, old, frame_ranks(frame))
+        self.assertTrue(np.isfinite(movement))
+
+    def test_a_hint_that_is_large_along_the_old_frame(self):
+        """What a hint has in the tangents at the old frame changes nothing, and costs no more than its rounding: eps times its size."""
+        old, frame, v = self.case(POINTS[3])
+        t, u = dense_tangent(frame, v), dense_tangent(old, random_tangent(self.rng, old))
+        t, u = t / np.linalg.norm(t), u / np.linalg.norm(u)
+        expected = bases(step(frame, old, tv_dense_to_cotangent(frame, t, 'open', 'open'), frame_ranks(frame))[0])
+        new, _ = step(frame, old, tv_dense_to_cotangent(frame, t + 1e6 * u, 'open', 'open'), frame_ranks(frame))
+        self.assert_contains(new, old, frame_ranks(frame))                  # orthonormal to 1e-12
+        for edge, Q in bases(new).items():
+            np.testing.assert_allclose(Q @ Q.T, expected[edge] @ expected[edge].T, atol=1e-6, err_msg=str(edge))          # 1e4 times eps * 1e6
+
+    def test_a_piece_in_its_environment(self):
+        """Cut the last mode off a chain. Its vectors stay, so to the modes before it is an environment that stands still, and the step on these is that of the whole chain. What the
+        hint has beyond the vectors of the environment is given with the values. In the mirror image the environment is on the left."""
+        N, old_ranks, new_ranks = (5, 6, 4), ((2, 2, 4), (2, 2, 1), (1, 2, 2, 1), (1, 2, 2, 1)), ((3, 4, 4), (3, 4, 1), (1, 3, 4, 1), (1, 4, 2, 1))         # all of D[2], no new R[2]
+        nD, nU, rL, rR = old_ranks
+        draw = lambda *shape: self.rng.standard_normal(shape)
+        old, _, _, _ = fv_orthonormalized((tuple(draw(nD[i], N[i]) for i in range(3)), tuple(draw(rL[i], nU[i], rR[i + 1]) for i in range(3)),
+                                           tuple(draw(rL[i], nD[i], rL[i + 1]) for i in range(3)), tuple(draw(rR[i], nD[i], rR[i + 1]) for i in range(3))))
+        self.assertEqual(frame_ranks(old), old_ranks)
+        frame, _, _ = fv_augment_frame(old, *new_ranks)
+        v = random_tangent(self.rng, frame)
+        V, H = values_of(frame, v)
+        Q = bases(frame)
+        h = Q['L', 2].T @ dense_tangent(frame, v).reshape(N[0] * N[1], N[2])                                  # h(L_k, e_o), o in the last mode
+        beyond = h - (h @ Q['R', 2]) @ Q['R', 2].T
+
+        mirror = lambda cores: tuple(core.swapaxes(0, -1) if core.ndim == 3 else core for core in reversed(cores))
+        first, last = (lambda cores: cores[:2]), (lambda cores: cores[1:])
+        for side, frame_, old_, values, part, bonds, ends in (
+                ('right', frame, old, (V, H), first, slice(0, 3), (None, beyond)),
+                ('left', *(tuple(mirror(F[i]) for i in (0, 1, 3, 2)) for F in (frame, old)), (mirror(V), mirror(H)), last, slice(1, 4), (beyond, None))):
+            with self.subTest(environment=side):
+                ranks_of_part = lambda F: tuple(part(r) if k < 2 else r[bonds] for k, r in enumerate(frame_ranks(F)))
+                on_part = lambda ends: augmented_frames._align_step(tuple(map(part, frame_)), tuple(map(part, values)), ends, ranks_of_part(old_), ranks_of_part(frame_))[0]
+                whole, _ = step(frame_, old_, values, frame_ranks(frame_))
+                expected = bases(tuple(map(part, whole)))
+                self.assert_same_subspaces(on_part(ends), expected)
+                edge = ('L', 2) if side == 'right' else ('R', 0)                                              # out of the piece, towards the environment
+                without = bases(on_part((None, None)))[edge]
+                self.assertGreater(np.linalg.norm(without @ without.T - expected[edge] @ expected[edge].T), 1e-2)      # it matters
 
 
-def project(frame, hint):
-    """Of a dense hint, its legs open."""
-    return tv_project_dense_onto_tangent_space(frame, hint, left_boundary='open', right_boundary='open')
+def hint_values(frame, hint):
+    """Of a dense hint, its legs open. It has nothing beyond the ends."""
+    return tv_dense_to_cotangent(frame, hint, 'open', 'open'), (None, None)
 
 
 def held(frame, hint):
     """The norm of a hint's projection onto the tangent space. The coordinates are gauged, so it is theirs."""
-    V, H = project(frame, hint)
+    V, H = tv_project_dense_onto_tangent_space(frame, hint, left_boundary='open', right_boundary='open')
     return np.sqrt(sum(np.sum(x ** 2, axis=(-2, -1)) for x in V) + sum(np.sum(x ** 2, axis=(-3, -2, -1)) for x in H))
 
 
@@ -327,7 +380,7 @@ class TestOversampledRanks(unittest.TestCase):
     def test_by_hand(self):
         """Two more at each edge, but at bond 2 the mode beyond it has 3 dimensions. The legs of the environment stay."""
         target = ranks.compute_orthogonal_representation_ranks((6, 7, 3), (2, 2, 2), (1, 2, 2, 1))
-        self.assertEqual(augmented_frames._oversampled_frame_ranks((6, 7, 3), target, 2, None), ((4, 4, 3), (4, 4, 3), (1, 4, 3, 1), (1, 4, 3, 1)))
+        self.assertEqual(fv_oversample_ranks((6, 7, 3), target, 2), ((4, 4, 3), (4, 4, 3), (1, 4, 3, 1), (1, 4, 3, 1)))
 
     def test_they_are_ranks_of_an_orthonormal_frame_at_least_the_target(self):
         rng = np.random.default_rng(4)
@@ -335,7 +388,7 @@ class TestOversampledRanks(unittest.TestCase):
             d = int(rng.integers(1, 5))
             N = tuple(int(k) for k in rng.integers(1, 8, d))
             target = ranks.compute_orthonormal_frame_ranks(N, *(tuple(int(k) for k in rng.integers(1, 8, m)) for m in (d, d, d + 1, d + 1)))
-            larger = augmented_frames._oversampled_frame_ranks(N, target, int(rng.integers(0, 6)), None)
+            larger = fv_oversample_ranks(N, target, int(rng.integers(0, 6)))
             self.assertEqual(larger, ranks.compute_orthonormal_frame_ranks(N, *larger))
             self.assertTrue(all(a >= b for store, wanted in zip(larger, target) for a, b in zip(store, wanted)))
             self.assertEqual((larger[2][0], larger[3][-1]), (target[2][0], target[3][-1]))
@@ -368,7 +421,7 @@ class TestAlignedAugmentedFrame(FrameAsserts):
                 target = larger(start, 1, legs=True)
                 sizes = (target[2][0], *SHARED[0], target[3][-1])
                 hint = sum(np.einsum('...a,...b,...c,...d,...e,...f->...abcdef', *(self.rng.standard_normal(C + (k,)) for k in sizes)) for _ in range(3))      # of rank 3
-                new, left, right, _ = fv_aligned_augmented_frame(old, *target, hint, project, sharing)
+                new, left, right, _ = fv_aligned_augmented_frame(old, *target, hint, hint_values, sharing)
                 self.assert_contains(new, start, target)
                 self.assert_tangents_kept(self.rng, old, new, (left, right), (v, w), atol=1e-7)
                 self.assertTrue(np.all(held(new, hint) > 2 * held(fv_augment_frame(start, *target, sharing=sharing)[0], hint)))
@@ -377,16 +430,15 @@ class TestAlignedAugmentedFrame(FrameAsserts):
 
     def passes(self, **options):
         """What each pass is asked for: the ranks, as 'large', 'cut' or 'target', and the cores it updates."""
-        seen, step = [], augmented_frames._align_step
+        seen, one_step = [], augmented_frames._align_step
 
-        @functools.wraps(step)
-        def recorded(frame, old_frame, v, *arguments):
-            *new_ranks, update, _ = arguments
-            seen.append(('cut ' if frame_ranks(frame) != tuple(new_ranks) else 'target ' if tuple(new_ranks) == self.target else 'large ') + ''.join(update))
-            return step(frame, old_frame, v, *arguments)
+        @functools.wraps(one_step)
+        def recorded(frame, values, ends, old_ranks, new_ranks, update, sharing):
+            seen.append(('cut ' if frame_ranks(frame) != new_ranks else 'target ' if new_ranks == self.target else 'large ') + ''.join(update))
+            return one_step(frame, values, ends, old_ranks, new_ranks, update, sharing)
 
         with unittest.mock.patch.object(augmented_frames, '_align_step', recorded):
-            movements = fv_aligned_augmented_frame(self.old, *self.target, self.hint, project, **options)[3]
+            movements = fv_aligned_augmented_frame(self.old, *self.target, self.hint, hint_values, **options)[3]
         self.assertEqual(len(movements), len(seen))
         return seen
 
@@ -402,9 +454,9 @@ class TestAlignedAugmentedFrame(FrameAsserts):
 
     def test_it_settles_at_a_fixed_point(self):
         """Then one more step moves nothing."""
-        new, _, _, movements = fv_aligned_augmented_frame(self.old, *self.target, self.hint, project, oversampling=0, oversampled_passes=0, max_passes=5000, tol=1e-9)
+        new, _, _, movements = fv_aligned_augmented_frame(self.old, *self.target, self.hint, hint_values, oversampling=0, oversampled_passes=0, max_passes=5000, tol=1e-9)
         self.assertLess(len(movements), 5000)
-        self.assertLess(float(augmented_frames._align_step(new, self.old, project(new, self.hint), *self.target)[1]), 1e-7)
+        self.assertLess(float(step(new, self.old, hint_values(new, self.hint)[0], self.target)[1]), 1e-7)
 
     def test_no_passes_give_the_random_frame(self):
         new, _, _, movements = fv_aligned_augmented_frame(self.old, *self.target, None, None, max_passes=0, seed=5)
@@ -420,19 +472,42 @@ class TestAlignedAugmentedFrame(FrameAsserts):
         self.assert_contains(new, self.old, frame_ranks(self.old))
 
     def test_a_hint_that_is_nan_does_not_settle(self):
-        nan = lambda frame, hint: tuple(tuple(np.nan * x for x in cores) for cores in project(frame, hint))
+        nan = lambda frame, hint: (tuple(tuple(np.nan * x for x in cores) for cores in hint_values(frame, hint)[0]), (None, None))
         try:
             movements = fv_aligned_augmented_frame(self.old, *self.target, self.hint, nan, oversampled_passes=2, max_passes=6, tol=np.inf)[3]
         except np.linalg.LinAlgError:                                       # numpy's SVD may refuse a nan
             return
         self.assertEqual(len(movements), 6)
 
+    def test_the_messages_where_the_cut_shortens_the_ends(self):
+        """Where the environment is wide, the end cores are oversampled at their outer legs too, and then cut. The messages are of the final sizes."""
+        draw = lambda *shape: self.rng.standard_normal(shape)
+        any_ = ([draw(2, 6), draw(2, 7), draw(2, 6)], [draw(5, 2, 3), draw(3, 2, 3), draw(3, 2, 5)], [draw(5, 2, 3), draw(3, 2, 3), draw(3, 2, 2)],
+                [draw(2, 2, 3), draw(3, 2, 3), draw(3, 2, 5)])
+        old, _, _, _ = fv_orthonormalized(any_)
+        target = larger(old, 1)
+        more = fv_oversample_ranks((6, 7, 6), target)
+        self.assertTrue(more[3][0] > target[3][0] and more[2][-1] > target[2][-1])
+        new, left, right, _ = fv_aligned_augmented_frame(old, *target, draw(5, 6, 7, 6, 5), hint_values)
+        self.assert_contains(new, old, target)
+        self.assert_tangents_kept(self.rng, old, new, (left, right))
+
+    def test_what_align_frame_refuses(self):
+        """Ranks that no orthonormal frame has are lowered. Those below the old ones, or above the frame's, raise, and so do others on the legs of the environment."""
+        start, _, _ = fv_augment_frame(self.old, *fv_oversample_ranks(self.N, self.target, 1))
+        align = lambda target: fv_align_frame(start, frame_ranks(self.old), target, self.hint, hint_values, oversampled_passes=1, max_passes=2)[0]
+        down, up, left, right = self.target
+        self.assertEqual(frame_ranks(align((down, up, (1, 9) + left[2:], right))), self.target)
+        for bad in (((1, 4, 4), up, left, right), ((5, 6, 5), (6, 9, 6), (1, 5, 30, 1), (1, 30, 5, 1)), (down, up, (2,) + left[1:], right)):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                align(bad)
+
     def test_refusals(self):
         align = functools.partial(fv_aligned_augmented_frame, self.old)
         with self.assertRaisesRegex(ValueError, 'max_passes'):
-            align(*self.target, self.hint, project, oversampled_passes=2, max_passes=2)
+            align(*self.target, self.hint, hint_values, oversampled_passes=2, max_passes=2)
         with self.assertRaisesRegex(ValueError, 'down_ranks'):
-            align((1, 4, 4), *self.target[1:], self.hint, project)
+            align((1, 4, 4), *self.target[1:], self.hint, hint_values)
 
 
 if __name__ == '__main__':

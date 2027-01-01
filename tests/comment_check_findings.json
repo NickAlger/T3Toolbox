@@ -6,6 +6,9 @@
   "t3toolbox/tucker_tensor_train.py (doctest of probe_ambient_transpose):<top>: pair(g=wrong)": "intended: the example defines a pair of its own, on dense arrays"
  },
  "seam": {
+  "t3toolbox.backend.algebra.augmented_frames:_far_sides": "intended: p is the number of new vectors, nD - old_nD and so on, and z what the far side has room for; the language has no difference, so the note says it",
+  "t3toolbox.backend.algebra.augmented_frames:fv_align_frame": "intended: the target ranks, lowered by compute_orthonormal_frame_ranks; the return comment says so",
+  "t3toolbox.backend.algebra.augmented_frames:fv_oversample_ranks": "intended: larger ranks that an orthonormal frame can have, from the oversampling; the docstring says how",
   "t3toolbox.backend.algebra.augmented_frames:fv_aligned_augmented_frame": "intended: the ranks asked for, lowered by compute_orthonormal_frame_ranks; the return comment says so",
   "t3toolbox.backend.algebra.augmented_frames:fv_augment_frame": "intended: the ranks asked for, lowered by compute_orthonormal_frame_ranks; the return comment says so",
   "t3toolbox.backend.algebra.fv_conversions:fv_to_t3": "intended: the term's ranks are the frame's at each site, nU[i] or nD[i], rL or rR, by the slot index names; the language indexes no family by an argument",

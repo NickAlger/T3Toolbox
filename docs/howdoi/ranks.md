@@ -34,7 +34,7 @@ A frame at the grown point, for tangent vectors there (`x_old` is the point befo
 | To do | [Frontend](#frames-for-a-grown-point) | [Ragged backend](#ragged-frame-data) | [Uniform backend](#uniform-frame-data) |
 |---|---|---|---|
 | A frame that keeps the old one | [`T3BasePoint.augmented(x_old, n, r)`](#t3toolbox.tangent_vectors.T3BasePoint.augmented); `t3toolbox.uniform`: [`ut3.augmented_base_point(x, masks, n, r, widths)`](#t3toolbox.uniform.augmented_frames.augmented_base_point) | [`fv_augment_frame(old_frame, *target)`](#t3toolbox.backend.algebra.augmented_frames.fv_augment_frame), `target` the ranks of a frame: [`compute_orthogonal_representation_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks) | [`ufv_augment_frame(old_frame, shape, old_masks, new_masks)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augment_frame), `new_masks` from [`ufv_augment_masks`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augment_masks) |
-| Its new directions aligned with a tensor | [`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame); `t3toolbox.uniform`: [`ut3.aligned_augmented_frame`](#t3toolbox.uniform.augmented_frames.aligned_augmented_frame), with a covector for a hint | [`fv_aligned_augmented_frame(old_frame, *target, hint, project)`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame) | [`ufv_aligned_augmented_frame(old_frame, shape, old_masks, *target, *widths, hint, hint_values)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) |
+| Its new directions aligned with a tensor | [`fv_aligned_augmented_frame(old_frame, n, r, hint, hint_values)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame); `t3toolbox.uniform`: [`ut3.aligned_augmented_frame`](#t3toolbox.uniform.augmented_frames.aligned_augmented_frame) | [`fv_aligned_augmented_frame(old_frame, *target, hint, hint_values)`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame) | [`ufv_aligned_augmented_frame(old_frame, shape, old_masks, *target, *widths, hint, hint_values)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame) |
 | Start from the zero tensor | `x_old = TuckerTensorTrain.zeros(shape, (0, 0, 0), (1, 0, 0, 1))`; its frame `MANIFOLD.base_point(x_old).frame` | [`fv_empty_frame(shape)`](#t3toolbox.backend.algebra.augmented_frames.fv_empty_frame) | [`ufv_empty_frame(shape, N)`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_empty_frame) |
 
 ## Tucker tensor trains
@@ -290,7 +290,7 @@ the state of `np.random`). It returns `x_old` zero-padded, at that frame:
 import numpy as np
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
-from t3toolbox.tangent_vectors import fv_aligned_augmented_frame
+from t3toolbox.tangent_vectors import ambient_to_cotangent, fv_aligned_augmented_frame
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))  # a target
@@ -322,16 +322,16 @@ slots produces.
 
 ### Align the new directions with a tensor
 
-[`fv_aligned_augmented_frame(old_frame, n, r, hint, project)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame)
+[`fv_aligned_augmented_frame(old_frame, n, r, hint, hint_values)`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame)
 starts from the frame `T3BasePoint.augmented` builds and turns the new directions toward a **hint**: a
-tensor whose projection onto the tangent space should be large. It takes the frame of `x_old`,
-and `project(frame, hint)`, the hint's tangent at a frame: for a T3 or a dense hint,
-`MANIFOLD.project_ambient`. A natural hint is the residual of the approximation. The returned frame's
-tangent space holds much more of it:
+covector that should be large on the tangent space. It takes the frame of `x_old`, and
+`hint_values(frame, hint)`, the covector at a frame. A tensor `z`, a T3 or a dense array, stands for the covector
+`v -> <v, z>`, and [`ambient_to_cotangent`](#t3toolbox.tangent_vectors.ambient_to_cotangent) is its `hint_values`. A natural hint is the residual of the approximation. The returned
+frame's tangent space holds much more of it:
 
 ```python
 hint = y - x  # a T3, or a dense array of the same shape
-Fa, movements = fv_aligned_augmented_frame(old, n, r, hint, t3m.MANIFOLD.project_ambient)
+Fa, movements = fv_aligned_augmented_frame(old, n, r, hint, ambient_to_cotangent)
 print(Fa.down_ranks, Fa.is_orthogonal())
 
 captured = lambda frame, h: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(frame, h)))  # norm of the projection
@@ -359,7 +359,7 @@ any ranks from scratch, here aligned with the target `y`:
 
 ```python
 zero = t3t.TuckerTensorTrain.zeros((10, 11, 12), (0, 0, 0), (1, 0, 0, 1))
-Fz, _ = fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(zero).frame, n, r, y, t3m.MANIFOLD.project_ambient)
+Fz, _ = fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(zero).frame, n, r, y, ambient_to_cotangent)
 print(Fz.down_ranks, Fz.is_orthogonal())
 print(captured(Fz, y) > 1.5 * captured(t3t.T3BasePoint.augmented(zero, n, r).frame, y))
 ```
@@ -369,7 +369,7 @@ print(captured(Fz, y) > 1.5 * captured(t3t.T3BasePoint.augmented(zero, n, r).fra
 True
 ```
 
-In a fit the hint is the gradient of the misfit: `fitting.augmented_start` builds the start, the old
+In a fit the hint is the gradient of the misfit, which the transpose of the sampling map gives as a covector: `fitting.augmented_start` builds the start, the old
 point at an aligned frame, and `newton_cg(start_base_point=...)` starts from it; see
 [Rank continuation](../rank_continuation.md#the-start-frame-after-a-rank-increase).
 
@@ -383,8 +383,8 @@ sizes, let it stand in for that frame without new shapes.
 [`augmented_base_point`](#t3toolbox.uniform.augmented_frames.augmented_base_point) returns the old point at a frame with random new directions, and its masks.
 
 The hint of [`aligned_augmented_frame`](#t3toolbox.uniform.augmented_frames.aligned_augmented_frame)
-is a covector, such as the gradient of a misfit, and `hint_values(frame, masks, hint)` is what the transpose of the sampling map
-gives of it at a frame. Here the misfit is that of `x` to samples of `y`:
+is given by `hint_values(frame, masks, hint)`. Of the gradient of a misfit that is what the transpose of the sampling map
+returns at a frame. Here the misfit is that of `x` to samples of `y`:
 
 ```python
 import numpy as np
@@ -503,8 +503,8 @@ The backend functions take the old frame, not the old point. Build it with
 [`t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations)
 from a point at minimal ranks, which a lossless [`t3svd`](rounding.md#round-losslessly) gives
 (the frontend reduces `x_old` to minimal ranks for you; the backend
-does not, and raises if the target ranks do not contain the old frame). The aligned frame also needs `project(frame, hint)`, which returns
-the coordinates of the hint's projection:
+does not, and raises if the target ranks do not contain the old frame). The aligned frame also needs `hint_values(frame, hint)`, which returns
+the coordinates of the hint, a covector, and what it has beyond the two ends, here nothing:
 
 ```python
 import numpy as np
@@ -526,8 +526,10 @@ print([D.shape for D in F[0]], fv_operations.fv_frame_orthogonality_residual(F) 
 centers = augmented_frames.fv_augmented_centers(old_centers, F)
 print(np.allclose(t3_to_dense(fv_operations.fv_point_cores(F, centers)), t3_to_dense(x)))  # the base point is x
 
-project = tv_operations.tv_project_t3_onto_tangent_space
-Fa, _, _, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, *target, hint, project)
+def hint_values(frame, hint):
+    return tv_operations.tv_t3_to_cotangent(frame, hint), (None, None)
+
+Fa, _, _, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, *target, hint, hint_values)
 print([D.shape for D in Fa[0]], fv_operations.fv_frame_orthogonality_residual(Fa) < 1e-12)
 
 empty = augmented_frames.fv_empty_frame((10, 11, 12))  # the frame of the zero tensor
@@ -694,6 +696,7 @@ Everything used on this page.
 Frames and tangent vectors.
 [`T3BasePoint.augmented`](#t3toolbox.tangent_vectors.T3BasePoint.augmented),
 [`T3Frame.to_t3`](#t3toolbox.tangent_vectors.T3BasePoint.to_t3),
+[`ambient_to_cotangent`](#t3toolbox.tangent_vectors.ambient_to_cotangent),
 [`fv_aligned_augmented_frame`](#t3toolbox.tangent_vectors.fv_aligned_augmented_frame),
 [`manifold_dim`](#t3toolbox.manifold.manifold_dim).
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
@@ -728,7 +731,7 @@ Backend, ragged. [`ranks`](#t3toolbox.backend.algebra.ranks):
 [`fv_operations`](#t3toolbox.backend.algebra.fv_operations):
 [`fv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual).
 [`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
-[`tv_project_t3_onto_tangent_space`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space).
+[`tv_t3_to_cotangent`](#t3toolbox.backend.algebra.tv_operations.tv_t3_to_cotangent).
 [`augmented_frames`](#t3toolbox.backend.algebra.augmented_frames):
 [`fv_augment_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_augment_frame),
 [`fv_aligned_augmented_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame),

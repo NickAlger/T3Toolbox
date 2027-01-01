@@ -105,7 +105,7 @@ class TestIntegers(unittest.TestCase):
             return ut3.UT3CotangentSupercores(frame, ut3.MANIFOLD.project_ambient(frame, z[0], masks, z[1]).coordinates)
 
         def movements(**options):                                                    # of the ragged loop and of the uniform one
-            return (np.array(bvf.fv_aligned_augmented_frame(frame, *target, x, M.project_ambient, tol=0.0, **options)[1]),
+            return (np.array(bvf.fv_aligned_augmented_frame(frame, *target, x, bvf.ambient_to_cotangent, tol=0.0, **options)[1]),
                     np.array(ut3.aligned_augmented_frame(p.frame, p_masks, *target, (y, y_masks), hint_values, widths, tol=0.0, **options)[2]))
 
         for name, k, f in [

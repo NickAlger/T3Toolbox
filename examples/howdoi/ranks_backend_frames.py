@@ -26,8 +26,10 @@ print([D.shape for D in F[0]], fv_operations.fv_frame_orthogonality_residual(F) 
 centers = augmented_frames.fv_augmented_centers(old_centers, F)
 print(np.allclose(t3_to_dense(fv_operations.fv_point_cores(F, centers)), t3_to_dense(x)))  # the base point is x
 
-project = tv_operations.tv_project_t3_onto_tangent_space
-Fa, _, _, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, *target, hint, project)
+def hint_values(frame, hint):
+    return tv_operations.tv_t3_to_cotangent(frame, hint), (None, None)
+
+Fa, _, _, movements = augmented_frames.fv_aligned_augmented_frame(old_frame, *target, hint, hint_values)
 print([D.shape for D in Fa[0]], fv_operations.fv_frame_orthogonality_residual(Fa) < 1e-12)
 
 empty = augmented_frames.fv_empty_frame((10, 11, 12))  # the frame of the zero tensor

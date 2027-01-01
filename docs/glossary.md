@@ -245,10 +245,12 @@ different pages are collected at the end, in [Symbols](#symbols).
 
 - **aligned augmented frame** (`fv_aligned_augmented_frame`, `ufv_aligned_augmented_frame`; `uniform.aligned_augmented_frame`; also:
   alignment, aligned start). The augmented frame refined by a fixed-point iteration so its new directions capture a hint: each pass
-  projects the hint onto the frame's tangent space and gives every store the leading new directions of its content. It is orthonormal,
+  gives every store the leading new directions of the hint on the frame's tangent space. It is orthonormal,
   and its space contains that of the old frame, orthonormal or not.
   [The alignment](aligned_augmented_frame.md#the-alignment)
 - **alignment pass** (also: pass, alignment step). One update of some of the stores of a frame; the others are transported. Each pass has a movement. [The alignment](aligned_augmented_frame.md#the-alignment)
+- **ambient covector** (`ambient_to_cotangent`; backend `tv_t3_to_cotangent`, `tv_dense_to_cotangent`, `utv_ut3_to_cotangent`). The covector `v ↦ ⟨v, z⟩` of a tensor `z` on the tangent vectors at a
+  frame, by its values on the frame's vectors. Its Riesz image is the ambient projection of `z`.
 - **ambient projection** (`project_ambient`). Project an ambient tensor (a T3 or a dense array) onto the tangent
   space at a frame; applied to an ambient gradient it gives the Riemannian gradient.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
@@ -356,8 +358,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The pieces](fitting_and_optimization.md#3-the-pieces-structure)
 - **Grasedyck–Kramer metric** (also: Grasedyck–Kramer preconditioner, inverse-σ weighting). Tangent-coordinate weights
   `1/σ` from the base point's singular values, penalizing poorly determined directions. [Edge weighting](weighting.md)
-- **hint**. A tensor whose projection onto the frame's tangent space the alignment makes large: a T3, a dense array, or
-  anything the `project` callable accepts; in `t3toolbox.uniform` a covector, by its values on a frame (`hint_values`). `augmented_start` uses the misfit gradient. [The alignment](aligned_augmented_frame.md#the-alignment)
+- **hint**. A covector, a linear function of tensors, that the alignment makes large on the frame's tangent space; given by its values on a frame (`hint_values`). `augmented_start` uses the misfit
+  gradient; for a tensor `z` it is `v ↦ ⟨v, z⟩` (`ambient_to_cotangent`). [The alignment](aligned_augmented_frame.md#the-alignment)
 - **hint-free start** (`T3BasePoint.augmented`, `uniform.augmented_base_point`; `max_passes=0`; also: seeded start, hint-free augmented
   frame). The augmented frame with random new vectors, from a fixed seed: Gaussian ones completed against the old by a sign-fixed QR. [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **manifold** (also: fixed-rank T3 manifold, `M`, `T_xM` its tangent space). The set of T3s with fixed minimal ranks,

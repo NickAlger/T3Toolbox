@@ -32,26 +32,34 @@ The end cores `left[d-1]` and `right[0]` face no edge of the tree: their outer l
 completion in the others.
 
 An alignment step replaces every completion by the leading new directions of a tangent vector's normal content
-at that edge, with the old block pinned. It does this without ever forming the doubled-rank tangent, in two
-message-passing stages. The two layers compute the same and are written differently, the ragged one with the coordinates of a vector and the uniform one with the values of a covector. **On the ragged layer** (`augmented_frames._align_step`) the docstrings of the bodies have the tensor
-network diagram of every term, in the letters of their contraction strings:
+at that edge, with the old block pinned. It does this without ever forming the doubled-rank tangent, in two passes over the chain. The docstrings have the tensor network diagrams, in the letters of the
+contraction strings. The two layers are written alike, and share no code:
 
-1. **The far sides** (`_far_side_of_up`, `_far_side_of_left`, `_far_side_of_right`, `_far_side_of_down`): what the tangent has on the other side of each edge, as two small matrices.
-2. **The new vectors** (`_align_down_core`, `_align_left_core`, `_align_right_core`, `_align_up_core`).
+| | Ragged (`augmented_frames._align_step`) | Uniform (`uniform_augmented_frames._align_step`) |
+|---|---|---|
+| 1. the far sides | `_far_sides`, with `_beyond_step` | `_far_sides`, with `_beyond_step` as a scan body |
+| 2. the new vectors | `_align_core`; `_align_factor` for the Tucker factors | `_align_core`, a scan body; `_align_leaves` |
+| the old vectors are | the first of each edge, by their number | the slots of a mask |
 
-`_far_side_of_left` and `_align_left_core` are the bodies; those of the other edges out of a core call them with the legs of the cores exchanged. An edge whose far side is the environment alone,
-with a leg that did not grow, has no content, and its vectors are transported. So nothing is said of end cores apart from the others.
+`_beyond_step` and `_align_core` are written for one edge out of a core, and serve the others with the legs of the cores exchanged. So nothing is said of end cores apart from the others.
 
-**On the uniform layer** (`uniform_augmented_frames._align_step`) the docstrings have the diagrams as well:
+**The hint is a covector `h`,** and its coordinates are its values on the vectors of the frame, `H[a, n, b] = h(L_a, D_n, R_b)`. So what `h` has along the far vectors, `x`, is one contraction at each
+core, without a sweep. Only the size of the rest, `s`, is carried along the chain. The metric enters where a size or an angle is needed: in `s`, in the projection off the old vectors, and in the
+leading directions. The coordinates of a tangent vector are not such values, gauged ones included: they lack what gauging takes away, and nothing notices.
 
-1. **The far sides** (`_far_sides`, with the scan body `_beyond_step`). The hint is a covector `h`, and its coordinates are its values on the vectors of the frame, `H[a, n, b] = h(L_a, D_n, R_b)`.
-   So what `h` has along the far vectors, `x`, is one contraction at each core, without a sweep. Only the size of the rest, `s`, is carried along the chain.
-2. **The new vectors** (`_align_core`, and `_align_leaves` for the Tucker factors). One scan body serves L, R and U, with the legs of the cores exchanged.
+**One `x` for an edge.** `h(k, y)` can be read from the core on either side of it. At a leaf that says `V D^T = H . U`, and at a bond `H[i] . L[i] = (H[i+1] . R[i+1])^T`. Both hold because `V` and `H` are the
+values of one linear function on the tangent space, and need no property of the frame, neither orthonormal cores nor minimal ranks. The ragged layer uses them.
 
-Gauged coordinates are not values: the ragged step has to put back what gauging takes away, which is the recursion for its `x`. The metric enters where a size or an angle is needed: in `s`, in the
-projection off the old vectors, and in the leading directions.
+**The ragged slices.** The step works on the new vectors alone wherever the old ones would only be multiplied by zero. That matters when a few vectors are added to many: with whole cores a step from rank 40 to
+44 took about 6 times as long.
 
-**Where a matrix is zero.** Where `h` says nothing of an edge, its vectors stay. That is so at the two end cores of a whole chain. On the ragged layer such a matrix has no columns.
+**The environment.** For a frame that is a piece of a chain, what the hint has beyond the vectors of its environment is where the sweeps of `s` start (`beyond_a`, `beyond_b`). The environment stands still,
+so the second pass starts from `f = 1`, `z = 0`. Tests on both layers compare a piece with the whole chain.
+
+**The messages** that connect an augmented frame to an old environment do not depend on the alignment, since the old vectors stay. So neither align function returns any. On the ragged layer the cut can
+shorten the outer legs of the end cores, and then those of `fv_augment_frame` at the oversampled ranks are too long: `fv_aligned_augmented_frame` takes the ones at the target ranks.
+
+**Where a matrix is zero.** Where `h` says nothing of an edge, its vectors stay. That is so at the two end cores of a whole chain.
 
 **Sharing.** A sharing group has one Tucker factor. Its down store's edge (`l_i → c_i`) stacks the members' contents
 side by side in one `Y`, so the group gets one completion.
@@ -89,10 +97,7 @@ The old vectors stay in their slots, and the new ones get slots of their own: th
   ones, the leading new ones, and then arbitrary ones on the real rows. The old vectors are projected out twice, before and after the scaling: a rest as small as rounding is not orthogonal to them after one.
 
 `ufv_oversample_masks` adds `oversampling` slots to every width, whatever the ranks are, and puts the extra vectors there, so after the cut they are dropped with a slice. How many extra vectors an edge
-can use is the ragged rule (`_oversampled_frame_ranks`), which counts the chain as ending at its legs.
-
-**The environment.** For a frame that is a piece of a chain, what the hint has beyond the vectors of its environment is where the sweeps of `s` start (`beyond_a`, `beyond_b`). The environment stands still,
-so the second pass starts from `f = 1`, `z = 0`. `tests/uniform/test_backend_alignment.py` compares a piece with the whole chain.
+can use is the rule of `fv_oversample_ranks`, which counts the chain as ending at its legs.
 
 ## The start: the pad-safe pinned completion, and why a QR
 
@@ -120,9 +125,9 @@ Nothing jits unless asked.
 - **The steps are jittable and module-level**, `_align_step` of each module.
 - **The memoized getters.** `common.jitted(fn, static_argnums)` is an `lru_cache` around `jax.jit`, so one wrapper per
   function persists across calls and its programs are reused.
-  - **Ragged** (`fv_aligned_augmented_frame(use_jit=True)`): the host loop calls `jitted(_align_step,
-    (3, …, 8))`, with the new ranks, `update` and `sharing` as statics. A level compiles at most five
-    step programs: `('D', 'L')` and `('U', 'R')` at the larger ranks, the cut, and the two again at the target ranks. The projection runs eagerly between steps, and the start is made in numpy.
+  - **Ragged** (`fv_align_frame(use_jit=True)`): the host loop calls `jitted(_align_step,
+    (3, 4, 5, 6))`, with the old and the new ranks, `update` and `sharing` as statics. A level compiles at most five
+    step programs: `('D', 'L')` and `('U', 'R')` at the larger ranks, the cut, and the two again at the target ranks. `hint_values` is called between the steps, and the start is made in numpy.
   - **Uniform** (`ufv_align_frame(use_jit=True)`): the whole loop is `jitted(_align_loop, (4, 5, 6))`. The statics are the parts of the hint that are not arrays (`partition_static`), and `hint_values`,
     `shape`, `sharing` and the two numbers of passes. The frame, the masks, `tol` and the hint's arrays are data, so one program serves every set of ranks at the same widths.
   - The loop's body is a closure, made anew in each trace; inside the one jit this is harmless ([`scan_body_principles.md`](scan_body_principles.md)).
@@ -143,9 +148,11 @@ when `x_old` is structurally zero, any Tucker or interior TT rank 0; else `t3_or
 uniform twin), calls the layer's loop with the hint `(batch, old centers[, old masks])`, and pads the old centers to the aligned frame. At each pass's frame the hint is one call of `fit_variables` wanting `g`, with
 the old centers padded there:
 
-- **ragged**, `_augmented_misfit_gradient(sharing, plan)`: its Riesz image by the manifold geometry at that frame, a vector;
-- **uniform**, `_augmented_misfit_gradient_values(sharing, plan)`: the engine's `g` as it is, since the transposes of the sampling maps give a covector by its values on the frame. With shared factors a fit moves only in
-  the tied directions, and the gradient is restricted to them: that changes the values of `V` beyond `D`.
+- **ragged**, `_augmented_misfit_gradient(sharing, plan)`;
+- **uniform**, `_augmented_misfit_gradient_uniform(sharing, plan)`.
+
+It is the engine's `g` as it is, since the transposes of the sampling maps give a covector by its values on the frame. With shared factors a fit moves only in the tied directions, and the gradient is
+restricted to them: that changes the values of `V` beyond `D`.
 
 Both are memoized on `sharing` and the plan, so the uniform loop's jit, which takes the function as a static, sees one for a fit. On the uniform
 layer the start has the widths `ufv_frame_widths(N, n, r)` of `x_old`'s frame, which the target ranks must fit, so
@@ -159,7 +166,9 @@ and could decide ranks from content.
 
 ## Where the guarantees live
 
-- `tests/backend/test_augmented_frame.py`: the ragged start, the step against its definition in dense vectors, and the loop's stages.
+- `tests/backend/test_augmented_frame.py`: the ragged start, the step against its definition in dense vectors, a piece against its chain, and the loop's stages.
+- `tests/test_rank_continuation.py`: fits whose ranks grow, on both layers, each level from an aligned start.
+- `tests/test_ragged_ambient_to_cotangent.py`, `tests/uniform/test_ambient_to_cotangent.py`: the covector of a tensor.
 - `tests/_alignment_reference.py`: what a step is, in dense tensors (`assert_step`).
 - `tests/uniform/test_backend_augmented_point.py`, `test_augmented_point.py`: the uniform masks, the random completion, the messages and the centers.
 - `tests/uniform/test_backend_alignment.py`, `test_alignment.py`: the uniform step against its definition, a piece against its chain, the loop's stages, and the loop under jit.

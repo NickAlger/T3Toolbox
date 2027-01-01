@@ -1992,28 +1992,31 @@ def uniform_minimal(
 def _augmented_misfit_gradient(
         sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
         plan:     Plan,
-) -> Callable[[Tuple, Tuple], Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]]]:  # project(frame, (batch, old_centers))
-    """The ``project`` of the ragged alignment: the misfit gradient at a frame, the old point's centers padded there, as a vector: its Riesz image by the manifold geometry."""
-    def project(frame, hint):
-        batch, old_centers = hint
-        centers = augmented_frames.fv_augmented_centers(old_centers, frame)
-        geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
-        (g,), _ = fit_variables(frame, batch, ('g',), plan=_keeping_nothing(plan), centers=centers)
-        return geom.riesz(frame, g, aux=geom.precompute(frame, centers))
-    return project
-
-
-@ft.lru_cache(maxsize=None)     # one entry per sharing and plan: a stable function, a static of the compiled alignment
-def _augmented_misfit_gradient_values(
-        sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
-        plan:     Plan,
 ) -> Callable:
-    """The ``hint_values`` of the uniform alignment: the misfit gradient at a frame, the old point's centers padded there. Its hint is the batch, and the old
-    centers and frame masks. The engine gives a covector by its values on the
-    frame, which is what the alignment asks for. The chain is whole, so there is nothing beyond its ends.
+    """The ``hint_values`` of the ragged alignment: the misfit gradient at a frame, the old point's centers padded there. Its hint is the batch and the old centers. The
+    engine gives a covector by its values on the frame, which is what the alignment asks for. The chain is whole, so there is nothing beyond its ends.
 
     With shared factors a fit moves in the tied directions alone, and the hint is the gradient there. Tying changes the values of ``V`` beyond ``D``, which are then those of
     the Riesz image, and leaves ``H``, and ``V`` along ``D``, where it is ``H`` with ``U`` put into it."""
+    def hint_values(frame, hint):
+        batch, old_centers = hint
+        centers = augmented_frames.fv_augmented_centers(old_centers, frame)
+        ((V, H),), _ = fit_variables(frame, batch, ('g',), plan=_keeping_nothing(plan), centers=centers)
+        if sharing is not None:
+            D, U, _, _ = frame
+            geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D_i.shape[-1]) for D_i in D))
+            beyond_D, _ = geom.riesz(frame, (V, H), aux=geom.precompute(frame, centers))
+            V = tuple(V_i + contractions.contract('Cun,Cno->Cuo', contractions.contract('Canb,Caub->Cun', H_i, U_i), D_i) for V_i, H_i, U_i, D_i in zip(beyond_D, H, U, D))
+        return (V, H), (None, None)
+    return hint_values
+
+
+@ft.lru_cache(maxsize=None)     # one entry per sharing and plan: a stable function, a static of the compiled alignment
+def _augmented_misfit_gradient_uniform(
+        sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
+        plan:     Plan,
+) -> Callable:
+    """:py:func:`_augmented_misfit_gradient` on the uniform layer. The old masks belong to the hint."""
     def hint_values(frame, hint, shape, frame_masks):
         batch, old_centers, old_masks = hint
         nD, nU, rL, rR = (m.shape[-1] for m in frame_masks)
@@ -2135,7 +2138,7 @@ def augmented_start(
         old_masks = frame_masks
         target = ranks.compute_orthogonal_representation_ranks(shape, tucker_ranks, tt_ranks)
         stores, frame_masks, _, _, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
-            old_frame, shape, old_masks, *target, *widths, (batch, old_centers, old_masks), _augmented_misfit_gradient_values(sharing, plan), **options)
+            old_frame, shape, old_masks, *target, *widths, (batch, old_centers, old_masks), _augmented_misfit_gradient_uniform(sharing, plan), **options)
         movements = np.asarray(movements)
         movements = movements[~np.isnan(movements)]                                       # nan: a pass that was not needed
         if tree_contains_jax(stores):                                                     # use_jit, from a point in numpy

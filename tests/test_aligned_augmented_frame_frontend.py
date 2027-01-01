@@ -4,7 +4,7 @@
 """The aligned augmented frame's frontend twins and the frontend augmented start.
 
 - **Each function is its backend call** (bitwise; the alignment first makes the old frame orthonormal, and the space is compared): ``T3BasePoint.augmented``,
-  ``fv_aligned_augmented_frame`` (a frame in, a frame out, ``project`` on frontend objects), the tensors' ``oversampled_ranks``, and ``fitting.augmented_start`` on both
+  ``fv_aligned_augmented_frame`` (a frame in, a frame out, ``hint_values`` on frontend objects), the tensors' ``oversampled_ranks``, and ``fitting.augmented_start`` on both
   layers (the backend's with the old point reduced); stacks and sharing included where the function takes them.
 - **The zero old point**: a rank-0 tensor and a partially-zero-rank one give the empty frame's start.
 - **The messages** and the **safe-mode checks** (tied factors, an orthonormal start frame representing x0), which raise in safe mode and are skipped under
@@ -89,27 +89,39 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         np.testing.assert_allclose(a, b, atol=1e-8 * np.linalg.norm(b))
 
     def test_loop_twins(self):
-        """A frame in, a frame out, the backend's movements; ``project`` receives a frontend frame."""
+        """A frame in, a frame out, the backend's movements; ``hint_values`` receives a frontend frame."""
         x_old, hint, _, _ = points()
         kw = dict(oversampled_passes=2, max_passes=4, tol=0.0)
         old = fvc.t3_orthogonal_representations(x_old.data)[0]
         seen = []
 
-        def project(frame, h):
+        def hint_values(frame, h):
             seen.append(type(frame).__name__)
-            return bvf.T3Tangent(frame, tvo.tv_project_t3_onto_tangent_space(frame.data, h.data))
-        F, m = bvf.fv_aligned_augmented_frame(bvf.T3Frame(*old), *TARGET, hint, project, **kw)
-        Fb, _, _, mb = augmented_frames.fv_aligned_augmented_frame(old, *FRAME_TARGET, hint.data, tvo.tv_project_t3_onto_tangent_space, **kw)
+            return bvf.ambient_to_cotangent(frame, h)
+        F, m = bvf.fv_aligned_augmented_frame(bvf.T3Frame(*old), *TARGET, hint, hint_values, **kw)
+        Fb, _, _, mb = augmented_frames.fv_aligned_augmented_frame(old, *FRAME_TARGET, hint.data, lambda frame, h: (tvo.tv_t3_to_cotangent(frame, h), (None, None)), **kw)
         np.testing.assert_allclose(m, mb, atol=1e-8)
         self.assert_one_space(F, bvf.T3Frame(*Fb), hint)
         self.assertEqual(set(seen), {'T3Frame'})
+
+    def test_the_hint_is_a_covector(self):
+        """What the transpose of a sampling map returns is one. A vector is refused, such as the projection of a tensor."""
+        x_old, hint, _, _ = points()
+        old = t3m.MANIFOLD.base_point(x_old).frame
+        ww, c = [np.random.randn(20, N) for N in SHAPE], np.random.randn(20)
+        samples = np.einsum('s,si,sj,sk->ijk', c, *ww)                                                        # the tensor z of the covector v -> sum over s of c[s] v(ww[s])
+        F, _ = bvf.fv_aligned_augmented_frame(old, *TARGET, (ww, c), lambda frame, h: frame.apply_transpose(*h))
+        G, _ = bvf.fv_aligned_augmented_frame(old, *TARGET, samples, bvf.ambient_to_cotangent)
+        self.assert_one_space(F, G, samples)
+        with self.assertRaisesRegex(TypeError, 'covector'):
+            bvf.fv_aligned_augmented_frame(old, *TARGET, hint, t3m.MANIFOLD.project_ambient)
 
     def test_the_same_tucker_rank_at_every_mode(self):
         """In the start and the loop."""
         x_old, hint, _, _ = points()
         ranks = (3, 3, 3), TARGET[1]
         p = bvf.T3BasePoint.augmented(x_old, *ranks)
-        loop, _ = bvf.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, *ranks, hint, t3m.MANIFOLD.project_ambient)
+        loop, _ = bvf.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, *ranks, hint, bvf.ambient_to_cotangent)
         for frame in (p.frame, loop):
             self.assertEqual((frame.down_ranks, frame.left_ranks), ranks)
         self.assertTrue(p.to_t3().allclose(x_old))
@@ -120,7 +132,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         old_frame = t3m.MANIFOLD.base_point(x_old).frame
         for name, ranks in [('tucker_ranks', (3, TARGET[1])), ('tt_ranks', (TARGET[0], 3))]:
             for call in (lambda: bvf.T3BasePoint.augmented(x_old, *ranks),
-                         lambda: bvf.fv_aligned_augmented_frame(old_frame, *ranks, hint, t3m.MANIFOLD.project_ambient)):
+                         lambda: bvf.fv_aligned_augmented_frame(old_frame, *ranks, hint, bvf.ambient_to_cotangent)):
                 with self.subTest(name), self.assertRaisesRegex(TypeError, name):
                     call()
 
@@ -133,7 +145,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         old = bvf.t3_orthogonal_representations(x_old)
         P = bvf.T3BasePoint.augmented(x_old, *TARGET)
         self.assertTrue(equal_trees(old.at_augmented_frame(P.frame).centers, P.centers))
-        F, _ = bvf.fv_aligned_augmented_frame(old.frame, *TARGET, hint, t3m.MANIFOLD.project_ambient)
+        F, _ = bvf.fv_aligned_augmented_frame(old.frame, *TARGET, hint, bvf.ambient_to_cotangent)
         self.assertTrue(old.at_augmented_frame(F).to_t3().allclose(x_old))
         with self.assertRaisesRegex(ValueError, 'old_centers'):
             old.at_augmented_frame(bvf.t3_orthogonal_representations(narrow).frame)

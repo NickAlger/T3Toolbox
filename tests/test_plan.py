@@ -199,9 +199,7 @@ class TestEveryQueryRunsUnderThePlan(Case):
                     reached.update(queries)
             with self.subTest(layer=layer):
                 self.assertGreater(len(sites()), 15)
-                of_the_other_layer = {'ragged': 'hint_values', 'uniform': 'project'}[layer]       # the gradient that aligns a start
-                missed = {(site, want) for site, want in sites() if site != of_the_other_layer} - reached
-                self.assertEqual(missed, set(), 'a call of fit_variables that no run here reaches')
+                self.assertEqual(set(sites()) - reached, set(), 'a call of fit_variables that no run here reaches')
 
     def test_no_plan_is_the_default_plan(self):
         for name, run in self.runs('ragged', None):

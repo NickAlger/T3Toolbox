@@ -35,6 +35,8 @@ __all__ = [
     'tv_to_t3_boundaries',
     'tv_orthogonal_gauge_projection',
     'tv_oblique_gauge_projection',
+    'tv_t3_to_cotangent',
+    'tv_dense_to_cotangent',
     'tv_project_t3_onto_tangent_space',
     'tv_project_dense_onto_tangent_space',
     'tv_corewise_lift',
@@ -437,6 +439,65 @@ def _require_the_frames_legs(
                              'a tangent have two blocks: use MANIFOLD.transport, or the T3 on the legs of its point, to_t3_fixed_environment().' % (who, side, a, b))
 
 
+def tv_t3_to_cotangent(
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],  # any frame, orthonormal or not
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='K+~C+(nZ[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='K+~C+(rZ[i], nZ[i], rZ[i+1])')],
+        ],  # an axis of size 1 in ~C: one tensor for that axis of the frames
+
+        who: Optional[str] = None,  # the caller named in an error; None: this function
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+]:
+    """The covector ``v -> <v, x>`` on the tangent vectors at a frame, for a Tucker tensor train ``x``: its values on the vectors of the frame.
+
+    Each value is the inner product of ``x`` with the frame, where one core is left out::
+
+        V[i][k, o] = <U_k e_o, x>                     H[i][a, n, b] = <L_a D_n R_b, x>
+
+        +---------- x ----------+                     +---------- x ----------+
+        |           | o         |                     |           |           |
+      left                    right                 left         D[i]       right
+      vectors               vectors                 vectors       |        vectors
+        |                       |                     |           |           |
+        +--------- U[i] --------+                     | a         | n         | b
+                    | k
+
+    For a tangent ``v`` with any coordinates, gauged or not, their dot with ``(V, H)`` is ``<v, x>``, the boundary legs of both contracted with each other. So the sizes of the legs
+    must agree (``ValueError``; :doc:`/boundary_legs`).
+
+    At an orthonormal frame the gauge projection of these values gives the vector that represents the covector, the projection of ``x`` onto the tangent space
+    (:py:func:`tv_project_t3_onto_tangent_space`). :py:func:`tv_dense_to_cotangent` is the same for a dense tensor.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> from t3toolbox.backend.algebra.tv_operations import tv_t3_to_cotangent, tv_to_dense
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((5, 6), (4, 4), (1, 3, 1))
+    >>> frame = tuple(tuple(np.random.randn(*shape) for shape in cores) for cores in (            # down, up, left, right
+    ...     ((2, 5), (3, 6)), ((1, 2, 2), (2, 2, 1)), ((1, 2, 2), (2, 3, 2)), ((2, 2, 2), (2, 3, 1))))
+    >>> V, H = tv_t3_to_cotangent(frame, x.data)
+    >>> v = tuple(np.random.randn(*a.shape) for a in V), tuple(np.random.randn(*a.shape) for a in H)
+    >>> value = sum(np.sum(a * b) for a, b in zip((*V, *H), (*v[0], *v[1])))
+    >>> print(np.allclose(value, np.sum(tv_to_dense(frame, v) * x.to_dense())))
+    True
+    """
+    s = match_types(tv_t3_to_cotangent, locals(), who=who)
+    who = who or 'tv_t3_to_cotangent'
+    _require_the_frames_legs(who, (s['rZ'][0], s['rZ'][s['d']]), (s['rL'][0], s['rR'][s['d']]))
+    x = tuple(tuple(_over_stack(c, s['K'] + s['C'], n) for c in cores) for cores, n in zip(x, (2, 3)))
+    return t3_linalg._inner_product_frame_transpose(frame, x, 'open', 'open')
+
+
 def tv_project_t3_onto_tangent_space(
         frame: Annotated[
             Tuple[
@@ -471,15 +532,11 @@ def tv_project_t3_onto_tangent_space(
     tensors for each frame; an axis of size 1 in place of one of ``C`` is one tensor projected at every frame along it. Uniform twin:
     :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space`.
 
-    The ungauged core -- the inner product of ``x`` with every frame term -- is the frame transpose of
-    the inner product (``t3_linalg``); at the corewise frame the same kernel is the core gradient
-    :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_inner_product_corewise_transpose`.
+    It is the vector that represents the covector ``v -> <v, x>``: the gauge projection of the values of :py:func:`tv_t3_to_cotangent`.
     """
-    s = match_types(tv_project_t3_onto_tangent_space, locals(), who=who)
-    _require_the_frames_legs(who or 'tv_project_t3_onto_tangent_space', (s['rZ'][0], s['rZ'][s['d']]), (s['rL'][0], s['rR'][s['d']]))
-    x = tuple(tuple(_over_stack(c, s['K'] + s['C'], n) for c in cores) for cores, n in zip(x, (2, 3)))
-    return _orthogonal_gauge_projection(
-        frame, t3_linalg._inner_product_frame_transpose(frame, x, 'open', 'open'), shared_data)
+    match_types(tv_project_t3_onto_tangent_space, locals(), who=who)
+    who = who or 'tv_project_t3_onto_tangent_space'
+    return _orthogonal_gauge_projection(frame, tv_t3_to_cotangent(frame, x, who=who), shared_data)
 
 
 def _with_closed_legs(
@@ -501,6 +558,91 @@ def _with_closed_legs(
         modes = Z.ndim - n_stack
         Z = Z[..., None] * placed(right_boundary, sizes[1], (modes, 0))
     return Z
+
+
+def tv_dense_to_cotangent(
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],  # any frame, orthonormal or not
+        Z: Annotated[NDArray, Spec(shape='K+~C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
+
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+        who:             Optional[str] = None,  # the caller named in an error; None: this function
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+]:
+    """The covector ``v -> <v, Z>`` on the tangent vectors at a frame, for a dense tensor ``Z``: its values on the vectors of the frame.
+
+    What the values are, with a diagram, is in :py:func:`tv_t3_to_cotangent`, which is the same for a Tucker tensor train.
+
+    The boundary arguments say how ``Z`` meets the legs of the frame (:doc:`/boundary_legs`). An open leg (``'open'``) is an axis of ``Z``, the left one before the modes and the
+    right one after them, as ``to_dense`` returns them. A leg closed with a vector ``a`` is not an axis of ``Z``, and the covector is then ``v -> <v closed with a, Z>``.
+
+    ``Z`` is contracted with the frame from the left, one mode at a time, and for each mode then from the right. No large Tucker tensor train is made.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.algebra.tv_operations import tv_dense_to_cotangent, tv_to_dense
+    >>> np.random.seed(0)
+    >>> frame = tuple(tuple(np.random.randn(*shape) for shape in cores) for cores in (            # down, up, left, right
+    ...     ((2, 5), (3, 6)), ((1, 2, 2), (2, 2, 1)), ((1, 2, 2), (2, 3, 2)), ((2, 2, 2), (2, 3, 1))))
+    >>> Z = np.random.randn(5, 6)
+    >>> V, H = tv_dense_to_cotangent(frame, Z)
+    >>> v = tuple(np.random.randn(*a.shape) for a in V), tuple(np.random.randn(*a.shape) for a in H)
+    >>> value = sum(np.sum(a * b) for a, b in zip((*V, *H), (*v[0], *v[1])))
+    >>> print(np.allclose(value, np.sum(tv_to_dense(frame, v) * Z)))
+    True
+    """
+    s = match_types(tv_dense_to_cotangent, locals(), who=who)
+    who = who or 'tv_dense_to_cotangent'
+    down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
+    d, Ns, rL, rR = s['d'], s['N'], s['rL'], s['rR']
+
+    use_jax = tree_contains_jax((frame, Z))
+    xnp, _, _ = get_backend(False, use_jax)
+
+    r0, rd = rL[0], rR[d]                                   # the leg axes of Z
+    stack = s['K'] + s['C']
+    ns = len(stack)                                         # number of leading stack axes
+
+    # Left sweep: EL[i] is Z with modes 0..i-1 absorbed into the left bond r_i (modes i..d-1 still
+    # open), shape stack + (r_i, N_i, N_{i+1}, ..., N_{d-1}, rd).
+    Z = _over_stack(Z, stack, Z.ndim - ns)
+    Z = _with_closed_legs(Z, ns, (r0, rd), left_boundary, right_boundary)
+    EL = [Z.reshape(stack + (r0,) + Ns + (rd,))]
+    for ii in range(d - 1):
+        cur = EL[ii]
+        cur = cur.reshape(stack + (rL[ii], Ns[ii], math.prod(Ns[ii + 1:]) * rd))
+        cur = xnp.einsum('...axm,...nx->...anm', cur, down_tucker_cores[ii])  # absorb N_i into the Tucker rank
+        cur = xnp.einsum('...anm,...anb->...bm', cur, left_tt_cores[ii])      # ... then into the left bond
+        EL.append(cur.reshape(stack + (rL[ii + 1],) + Ns[ii + 1:] + (rd,)))
+
+    # Each slot: right-reduce EL[i]'s remaining modes (i+1..d-1) into the right bond r_{i+1}, giving the
+    # shared core_env_i, then read off both values.
+    V, H = [], []
+    for ii in range(d):
+        cur = EL[ii]
+        r_i, N_i = rL[ii], Ns[ii]
+        keep = r_i * N_i
+        cur = cur.reshape(stack + (keep,) + Ns[ii + 1:] + (rd,))  # trailing: the right boundary bond r_d
+        for jj in range(d - 1, ii, -1):
+            lead = math.prod(cur.shape[ns:-2])
+            N_j, b = cur.shape[-2], cur.shape[-1]
+            cur = cur.reshape(stack + (lead, N_j, b))
+            cur = xnp.einsum('...mxb,...nx->...mnb', cur, down_tucker_cores[jj])  # absorb N_j into the Tucker rank
+            cur = xnp.einsum('...mnb,...anb->...ma', cur, right_tt_cores[jj])     # ... then into the right bond
+            cur = cur.reshape(stack + (keep,) + Ns[ii + 1:jj] + (rR[jj],))
+        core_env = cur.reshape(stack + (r_i, N_i, cur.shape[-1]))  # (r_i, N_i, r_{i+1})
+        H.append(xnp.einsum('...axb,...nx->...anb', core_env, down_tucker_cores[ii]))
+        V.append(xnp.einsum('...axb,...anb->...nx', core_env, up_tt_cores[ii]))
+
+    return tuple(V), tuple(H)
 
 
 def tv_project_dense_onto_tangent_space(
@@ -544,59 +686,11 @@ def tv_project_dense_onto_tangent_space(
     ``a`` is not an axis of ``Z``, and ``a`` is put in its place, ``a`` times ``Z``: the result is then the tangent vector that
     represents ``v -> <v closed with a, Z>``. On legs of size 1 closed with ones that is the projection of ``Z``.
 
-    Algorithm. For each mode ``i``, reduce ``Z`` over every *other* mode against the frame chains -- the
-    left interface ``(D, L)`` over modes ``< i`` and the right interface ``(D, R)`` over modes ``> i``
-    -- leaving the single mode ``x_i`` open, giving the shared environment ``core_env_i`` of shape
-    ``(r_i, N_i, r_{i+1})``. Both coordinates at ``i`` read off it: ``H_i = <D_i, core_env_i>`` (the TT
-    coordinate) and ``V_i = <U_i, core_env_i>`` (the Tucker coordinate; ``U`` = the up cores). A
-    single left sweep builds the left-reduced environments; each slot finishes with a right reduction.
-    Finally :py:func:`tv_orthogonal_gauge_projection` orthogonalizes the ``2d`` directions so the sum of
-    their per-direction projections equals the projection onto the tangent space.
+    It is the vector that represents the covector ``v -> <v, Z>``: the gauge projection of the values of :py:func:`tv_dense_to_cotangent`.
     """
-    s = match_types(tv_project_dense_onto_tangent_space, locals(), who=who)
-    down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
-    d, Ns, rL, rR = s['d'], s['N'], s['rL'], s['rR']
-
-    use_jax = tree_contains_jax((frame, Z))
-    xnp, _, _ = get_backend(False, use_jax)
-
-    r0, rd = rL[0], rR[d]                                   # the leg axes of Z
-    stack = s['K'] + s['C']
-    ns = len(stack)                                         # number of leading stack axes
-
-    # Left sweep: EL[i] is Z with modes 0..i-1 absorbed into the left bond r_i (modes i..d-1 still
-    # open), shape stack + (r_i, N_i, N_{i+1}, ..., N_{d-1}, rd).
-    Z = _over_stack(Z, stack, Z.ndim - ns)
-    Z = _with_closed_legs(Z, ns, (r0, rd), left_boundary, right_boundary)
-    EL = [Z.reshape(stack + (r0,) + Ns + (rd,))]
-    for ii in range(d - 1):
-        cur = EL[ii]
-        cur = cur.reshape(stack + (rL[ii], Ns[ii], math.prod(Ns[ii + 1:]) * rd))
-        cur = xnp.einsum('...axm,...nx->...anm', cur, down_tucker_cores[ii])  # absorb N_i into the Tucker rank
-        cur = xnp.einsum('...anm,...anb->...bm', cur, left_tt_cores[ii])      # ... then into the left bond
-        EL.append(cur.reshape(stack + (rL[ii + 1],) + Ns[ii + 1:] + (rd,)))
-
-    # Each slot: right-reduce EL[i]'s remaining modes (i+1..d-1) into the right bond r_{i+1}, giving the
-    # shared core_env_i, then read off both coordinates.
-    ungauged_tucker_coordinates, ungauged_tt_coordinates = [], []
-    for ii in range(d):
-        cur = EL[ii]
-        r_i, N_i = rL[ii], Ns[ii]
-        keep = r_i * N_i
-        cur = cur.reshape(stack + (keep,) + Ns[ii + 1:] + (rd,))  # trailing: the right boundary bond r_d
-        for jj in range(d - 1, ii, -1):
-            lead = math.prod(cur.shape[ns:-2])
-            N_j, b = cur.shape[-2], cur.shape[-1]
-            cur = cur.reshape(stack + (lead, N_j, b))
-            cur = xnp.einsum('...mxb,...nx->...mnb', cur, down_tucker_cores[jj])  # absorb N_j into the Tucker rank
-            cur = xnp.einsum('...mnb,...anb->...ma', cur, right_tt_cores[jj])     # ... then into the right bond
-            cur = cur.reshape(stack + (keep,) + Ns[ii + 1:jj] + (rR[jj],))
-        core_env = cur.reshape(stack + (r_i, N_i, cur.shape[-1]))  # (r_i, N_i, r_{i+1})
-        ungauged_tt_coordinates.append(xnp.einsum('...axb,...nx->...anb', core_env, down_tucker_cores[ii]))
-        ungauged_tucker_coordinates.append(xnp.einsum('...axb,...anb->...nx', core_env, up_tt_cores[ii]))
-
-    return _orthogonal_gauge_projection(
-        frame, (tuple(ungauged_tucker_coordinates), tuple(ungauged_tt_coordinates)), shared_data)
+    match_types(tv_project_dense_onto_tangent_space, locals(), who=who)
+    who = who or 'tv_project_dense_onto_tangent_space'
+    return _orthogonal_gauge_projection(frame, tv_dense_to_cotangent(frame, Z, left_boundary, right_boundary, who=who), shared_data)
 
 
 # The factors of a frame's lift that the lift reads (fv_operations.fv_lift_factors), on the frame's stack C: a Tucker

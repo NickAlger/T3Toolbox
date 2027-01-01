@@ -12,7 +12,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   | Before | Now |
   |---|---|
   | `fv_augmented_frame(old_frame, n, r)` | `fv_augment_frame(old_frame, down_ranks, up_ranks, left_ranks, right_ranks)` -> `frame, (X_L, X_R), (Y_L, Y_R)`; the ranks are `compute_orthogonal_representation_ranks(N, n, r)` |
-  | `fv_aligned_augmented_frame(old_frame, n, r, hint, project)` of the backend | the same with these four ranks -> `frame, (X_L, X_R), (Y_L, Y_R), movements` |
+  | `fv_aligned_augmented_frame(old_frame, n, r, hint, project)` of the backend | the same with these four ranks, `hint, hint_values` -> `frame, (X_L, X_R), (Y_L, Y_R), movements`. Its parts: `fv_oversample_ranks`, `fv_align_frame` |
+  | `project(frame, hint)` of the frontend's `fv_aligned_augmented_frame`, a `T3Tangent` | `hint_values(frame, hint)`, a `T3Cotangent`; a vector is a `TypeError`. For `MANIFOLD.project_ambient` write `ambient_to_cotangent` |
   | `fv_empty_frame(shape, stack_shape, use_jax)` | `fv_empty_frame(shape, left_leg_size, right_leg_size, stack_shape, use_jax)` |
   | `T3Tangent.align_augmented`, `tv_align_augmented_frame` | removed: one step alone, with no replacement |
   | `alternate=` | removed, on both layers: an update of every core at once can fall into a cycle |
@@ -23,6 +24,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   - A `max_passes` that leaves no pass for the cut raises `ValueError`, also in `augmented_start`; `max_passes=0` gives the random start as before.
   - **The backend functions take any old frame, with boundary legs of any size, and stacks**, and return the matrices that connect the new frame to the environment of the old one. Two limitations stay in the
     frontend: legs of size 1, and no stack for the alignment.
+  - **A hint may reach beyond the ends of the chain** in the backend functions (`beyond_a`, `beyond_b` of `hint_values`).
   - The random vectors of a start differ from those before in a stack, whose elements have their own now. From a seed the others are the same.
 
 - **The uniform augmented frames are rewritten.** The old vectors stay in their slots, and new ones go after the last real slot of each edge; what a frame is grown to is said by its masks. The schedule
@@ -828,6 +830,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **`ambient_to_cotangent(frame, z)`**, in `tangent_vectors` and in `t3toolbox.uniform`: the covector `v -> <v, z>` of a tensor on the tangent vectors at a frame, orthonormal or not.
+  `MANIFOLD.project_ambient(frame, z)` is its Riesz image. In the backend: `tv_t3_to_cotangent`, `tv_dense_to_cotangent`, `utv_ut3_to_cotangent`.
 - **`v * s`, `s * v` and `v / s` take one number for each vector of a stack**, for tangent vectors, cotangents, and the vectors and covectors of the core space, ragged and in
   `t3toolbox.uniform`: `s` has shape `()` or that of the whole stack, `K + C`, and vector `c` is scaled by `s[c]`. They took one number only. In the backend, `utv_scale` takes a number for a whole
   stack too, and `corewise_stack_scale` keeps the precision of its arrays when it is given a Python number.

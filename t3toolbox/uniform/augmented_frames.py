@@ -258,8 +258,8 @@ def aligned_augmented_frame(
 
     The hint is a covector, such as the gradient of a misfit, and ``hint_values(frame, masks, hint)`` is that covector at a frame: what the transpose of a sampling map
     returns there, like :py:func:`tangent_apply_transpose`. It is called once in each pass, at the frame of that pass, and has to stand for one linear function of tensors at all
-    of them. The coordinates are read as its values on the vectors of the frame. Other coordinates can represent the same covector (:py:class:`UT3CotangentSupercores`), such as
-    gauged ones; with them the iteration is another one, and nothing says so.
+    of them. If the hint is a tensor ``z``, the covector is ``v -> <v, z>``: :py:func:`ambient_to_cotangent` at that frame. A tangent vector is not a covector, and its coordinates do not become
+    one by being put into a :py:class:`UT3CotangentSupercores`.
 
     The new vectors start at random, as in :py:func:`augmented_base_point`, and ``max_passes=0`` leaves them so. Any other ``max_passes`` has to be above ``oversampled_passes``. The
     method, the options and what can be said of the result are explained in the guide, :doc:`/aligned_augmented_frame`.

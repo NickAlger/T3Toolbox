@@ -213,6 +213,7 @@ CALLS = {
     'utv_retract, shared': ('frame centers v fm data', lambda frame, centers, v, fm, data: utv_operations.utv_retract(frame, centers, v, SHAPE, fm, data)),
     **at(utv_operations, 'v v km', 'utv_corewise_inner', 2),
     'utv_scale': ('v', lambda v: utv_operations.utv_scale(v, 2.0)),
+    **at(utv_operations, 'frame y fm my', 'utv_ut3_to_cotangent'),
     **at(utv_operations, 'frame y fm my', 'utv_project_ut3_onto_tangent_space'),
     'utv_project_ut3_onto_tangent_space, shared, matrices at the legs': ('frame y fm my data M MC', lambda frame, y, fm, my, *more: (
         utv_operations.utv_project_ut3_onto_tangent_space(frame, y, SHAPE, fm, my, *more))),

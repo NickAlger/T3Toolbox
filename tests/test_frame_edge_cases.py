@@ -173,7 +173,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
     def test_the_whole_alignment_takes_a_frame_of_any_ranks(self):
         for x, target in self.points(uniform=False):
             f, _ = bvf.fv_aligned_augmented_frame(M.base_point(x).frame, *target, T3.randn(self.SHAPE, (3,) * 4, (1, 3, 3, 3, 1)),
-                                               M.project_ambient)
+                                               bvf.ambient_to_cotangent)
             with self.subTest(target=target):
                 self.assertTrue(f.is_orthogonal() and f.has_minimal_ranks())
                 np.testing.assert_allclose(M.project_ambient(f, x).to_dense(), x.to_dense(), atol=1e-9)
@@ -186,7 +186,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
         with self.assertWarnsRegex(RuntimeWarning, 'T3BasePoint.augmented: ' + says):
             self.assertEqual(bvf.T3BasePoint.augmented(x, *asked).to_t3().ranks, used)
         with self.assertWarnsRegex(RuntimeWarning, 'fv_aligned_augmented_frame: ' + says):
-            f, _ = bvf.fv_aligned_augmented_frame(frame, *asked, hint, M.project_ambient)
+            f, _ = bvf.fv_aligned_augmented_frame(frame, *asked, hint, bvf.ambient_to_cotangent)
         self.assertEqual((f.down_ranks, f.left_ranks), used)
         with warnings.catch_warnings():
             warnings.simplefilter('error')
@@ -200,7 +200,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
             p = bvf.T3BasePoint.augmented(x, *asked)
         np.testing.assert_allclose(p.to_t3().to_dense(), x.to_dense(), atol=1e-10)
         with self.assertWarnsRegex(RuntimeWarning, 'fv_aligned_augmented_frame'):
-            g, _ = bvf.fv_aligned_augmented_frame(M.base_point(x).frame, *asked, hint, M.project_ambient)
+            g, _ = bvf.fv_aligned_augmented_frame(M.base_point(x).frame, *asked, hint, bvf.ambient_to_cotangent)
         for frame in (p.frame, g):
             self.assertTrue(frame.is_orthogonal())
             self.assertEqual((frame.down_ranks, frame.left_ranks), ((4, 4, 4), (1, 4, 5, 1)))
@@ -212,7 +212,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
         hint = np.random.default_rng(1).standard_normal((6, 7, 8))
         scaled = lambda p: bvf.T3BasePoint(bvf.T3Frame(*(tuple(c * np.random.uniform(0.5, 2.0, c.shape) for c in cores) for cores in p.frame.data)), p.centers)
         p = scaled(M.base_point(x))                                     # each number times another
-        f, _ = bvf.fv_aligned_augmented_frame(p.frame, *target, hint, M.project_ambient)
+        f, _ = bvf.fv_aligned_augmented_frame(p.frame, *target, hint, bvf.ambient_to_cotangent)
         self.assertTrue(f.is_orthogonal())
         self.assertFalse(p.frame.is_orthogonal())
         u = bvf.T3Tangent(p.frame, tuple(tuple(np.random.randn(*c.shape) for c in cores) for cores in p.centers)).to_dense()
@@ -234,7 +234,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
                     vectors[{'the first zero': slice(1), 'both zero': slice(2)}[change]] = 0.0
                 old = bvf.T3Frame(*map(tuple, cores))
                 u = bvf.T3Tangent(old, tuple(tuple(np.random.randn(*c.shape) for c in family) for family in own.centers)).to_dense()
-                new, _ = bvf.fv_aligned_augmented_frame(old, *target, hint, M.project_ambient)
+                new, _ = bvf.fv_aligned_augmented_frame(old, *target, hint, bvf.ambient_to_cotangent)
                 with self.subTest(store='DULR'[store], change=change):
                     self.assertTrue(new.is_orthogonal())
                     np.testing.assert_allclose(M.project_ambient(new, u).to_dense(), u, atol=1e-9)
@@ -246,7 +246,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
         old = bvf.T3Frame(tuple(randn(D[i], shape[i]) for i in range(3)), tuple(randn(L[i], U[i], R[i + 1]) for i in range(3)),
                           tuple(randn(L[i], D[i], L[i + 1]) for i in range(3)), tuple(randn(R[i], D[i], R[i + 1]) for i in range(3)))
         u = bvf.T3Tangent(old, tuple(tuple(randn(*s) for s in family) for family in old.coordinate_shapes)).to_dense()
-        new, _ = bvf.fv_aligned_augmented_frame(old, (3, 4, 4), (1, 3, 4, 1), randn(*shape), M.project_ambient)
+        new, _ = bvf.fv_aligned_augmented_frame(old, (3, 4, 4), (1, 3, 4, 1), randn(*shape), bvf.ambient_to_cotangent)
         self.assertTrue(new.is_orthogonal())
         self.assertEqual(new.structure[1:5], ((3, 4, 4), (3, 4, 4), (1, 3, 4, 1), (1, 3, 4, 1)))
         np.testing.assert_allclose(M.project_ambient(new, u).to_dense(), u, atol=1e-10 * np.abs(u).max())
@@ -255,7 +255,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
         """In safe mode a frame with other factors at the modes of one label is refused."""
         x, target, sharing = T3.randn((6, 7, 6), (2, 2, 2), (1, 2, 2, 1)), ((3, 3, 3), (1, 3, 3, 1)), (0, 1, 0)
         frame, hint = M.base_point(x).frame, np.zeros((6, 7, 6))
-        call = lambda: bvf.fv_aligned_augmented_frame(frame, *target, hint, M.project_ambient, sharing=sharing)
+        call = lambda: bvf.fv_aligned_augmented_frame(frame, *target, hint, bvf.ambient_to_cotangent, sharing=sharing)
         with self.assertRaisesRegex(ValueError, 'fv_aligned_augmented_frame.* tied'):
             call()
         with safety.unsafe():

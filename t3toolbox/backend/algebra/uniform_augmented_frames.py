@@ -900,7 +900,7 @@ def _align_loop(
 
 
 def ufv_align_frame(
-        frame: Annotated[
+        oversampled_frame: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mmore_nD[i], N[i])')],
                 Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mmore_rL[i], mmore_nU[i], mmore_rR[i+1])')],
@@ -930,7 +930,7 @@ def ufv_align_frame(
             Annotated[NDArray, Spec(name='up_mask',          tags='bool', shape='(d,)+C+(nU,)',   value='mmore_nU')],
             Annotated[NDArray, Spec(name='frame_left_mask',  tags='bool', shape='(d+1,)+C+(rL,)', value='mmore_rL')],
             Annotated[NDArray, Spec(name='frame_right_mask', tags='bool', shape='(d+1,)+C+(rR,)', value='mmore_rR')],
-        ],  # of frame: target_masks and some more, which help the iteration and are cut in the end. Equal to target_masks on the legs left[0] and right[d]
+        ],  # of oversampled_frame: target_masks and some more, which help the iteration and are cut in the end. Equal to target_masks on the legs left[0] and right[d]
 
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
 
@@ -959,8 +959,8 @@ def ufv_align_frame(
 
         target_masks                     = ufv_augment_masks(shape, old_masks, ranks, widths)
         old, target, oversampled         = ufv_oversample_masks(shape, old_masks, target_masks)
-        frame, left, right               = ufv_augment_frame(old_frame, shape, old_masks, oversampled)
-        frame, movements                 = ufv_align_frame(frame, shape, old, target, hint, hint_values, oversampled)
+        oversampled_frame, left, right   = ufv_augment_frame(old_frame, shape, old_masks, oversampled)
+        frame, movements                 = ufv_align_frame(oversampled_frame, shape, old, target, hint, hint_values, oversampled)
 
     **The hint** enters through ``hint_values`` alone, which returns the values of ``h`` on the vectors of the frame it is given. ``hint`` itself is passed on unread, so it can
     be anything that ``hint_values`` understands, but it has to stand for the same ``h`` at every frame. The values are ``h`` with the frame put into it::
@@ -991,7 +991,7 @@ def ufv_align_frame(
     What to know of the result:
 
     - The kept vectors are where they were, so coordinates at the old frame only need padding (:py:func:`ufv_augmented_centers`), and the messages of :py:func:`ufv_augment_frame` stay right.
-    - The widths are those of ``frame``. With masks of :py:func:`ufv_oversample_masks`, the first slots are the ones to keep.
+    - The widths are those of ``oversampled_frame``. With masks of :py:func:`ufv_oversample_masks`, the first slots are the ones to keep.
     - The frame holds much of ``h``, but not the most that one of its ranks can, and it depends on the frame given.
 
     **The environment.** The boundary legs of a frame may be joined to something that stays as it is, such as the rest of a longer chain. Then ``h`` has a leg there too, in
@@ -1013,7 +1013,7 @@ def ufv_align_frame(
     ``hint_values`` is part of the program. It has to be traceable, and the same function object from call to call: a new one is compiled anew.
 
     What raises ``ValueError``: masks of which one does not contain the one before, or with ranks that no orthonormal frame has; tied modes whose down masks differ; a
-    ``max_passes`` that leaves no pass for the cut. That the frame is orthonormal is not checked; :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_orthonormalized`
+    ``max_passes`` that leaves no pass for the cut. That ``oversampled_frame`` is orthonormal is not checked; :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_orthonormalized`
     makes it so.
 
     Examples
@@ -1063,9 +1063,9 @@ def ufv_align_frame(
     hint_arrays, hint_rest = partition_static(hint)
     if use_jit and jax_or_warn('use_jit=True'):
         import jax
-        frame, masks, hint_arrays = jax.tree_util.tree_map(jax.numpy.asarray, (tuple(frame), masks, hint_arrays))       # the hint may hold objects, such as a batch
+        frame, masks, hint_arrays = jax.tree_util.tree_map(jax.numpy.asarray, (tuple(oversampled_frame), masks, hint_arrays))       # the hint may hold objects, such as a batch
         return jitted(_align_loop, (4, 5, 6))(frame, masks, hint_arrays, tol, hint_rest, statics, True)
-    return _align_loop(tuple(frame), masks, hint_arrays, tol, hint_rest, statics, False)
+    return _align_loop(tuple(oversampled_frame), masks, hint_arrays, tol, hint_rest, statics, False)
 
 
 def ufv_aligned_augmented_frame(

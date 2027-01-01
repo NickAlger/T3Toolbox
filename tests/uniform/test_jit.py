@@ -118,6 +118,7 @@ CALLS = {
     **named('', 'v v fm', 'tangent_add tangent_coordinate_dot tangent_allclose'),
     **named('', 'g v fm', 'tangent_pair cotangent_coordinate_dot'),
     **named('', 'g g fm', 'cotangent_add cotangent_allclose'),
+    **named('', 'frame y fm my', 'ambient_to_cotangent'),
     'frame_is_orthogonal, every slot real': ('frame', lambda frame: ut3.frame_is_orthogonal(frame, None)),
     'frame_minimal_ranks, shared': ('frame fm', lambda frame, fm: ut3.frame_minimal_ranks(frame, fm, SHARING)),
     'frame_has_minimal_ranks, shared': ('frame fm', lambda frame, fm: ut3.frame_has_minimal_ranks(frame, fm, SHARING)),

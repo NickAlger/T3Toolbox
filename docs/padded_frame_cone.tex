@@ -314,17 +314,15 @@ completion did not turn.
 \Require augmented frame $F$; variations $(V,H)$ of $Z$ at $F$; old ranks; output ranks; \code{update}
 \State Stage 1 (old frames): the up store's messages ($c_i\to\ell_i$); left messages from the far end; right messages
 from the near end; the down store's messages ($\ell_i\to c_i$); each $(\Phi,\Xi)$.
-\Impl{\code{_up_message}, \code{_left_message_step}, \code{_right_message_step} (scan bodies), \code{_down_message};
-$\Xi$ by \code{_root}, a factor from the thin SVD, never a Gram matrix.}
+\Impl{\code{_far_sides}, \code{_beyond_step}; $\Xi$ by \code{_root}, a triangular factor, never a Gram matrix. The code has the hint by its values on $F$, a covector: $\Phi$ is
+then one contraction at each core.}
 \State Stage 2 (message order): the down store's edges ($\ell_i\to c_i$; one per sharing group, the members' contents
 side by side); the left sweep $i=0..d-2$; the right sweep $i=d-1..1$; the up store's edges ($c_i\to\ell_i$). At each:
 new coordinates, $Y$ by \eqref{eq:edge}, $P^+$, $o$, $\Psi$, movement.
-\Impl{\code{_new_coordinates}, \code{_edge_content}, \code{_edge} $\to$ \code{linalg.pinned_leading_columns};
-\code{_down_edge}, \code{_left_edge_step}, \code{_right_edge_step}, \code{_up_edge}.}
+\Impl{\code{_align_core}, and \code{_align_factor} for the factors $\to$ \code{linalg.pinned_leading_columns}.}
 \State A store not in \code{update} is transported: $Y=g_{\mathrm{old}}$.
 \State Carriers: the old content, embedded. Return the frame and the largest movement.
-\Impl{uniform: \code{uniform_augmented_frames.utv_align_augmented_frame}, and the ragged helpers named here are in that module; ragged:
-\code{augmented_frames._align_step}, the same computation in other functions.}
+\Impl{\code{augmented_frames._align_step}; uniform: \code{uniform_augmented_frames._align_step}.}
 \end{algorithmic}
 \end{algorithm}
 
@@ -379,7 +377,7 @@ The aligned output does not have this dependence, up to its tolerance (\S\ref{se
 \begin{algorithm}[t]
 \caption{The aligned augmented frame}\label{alg:loop}
 \begin{algorithmic}[1]
-\Require old frame; target ranks; hint $S$ and \code{project}; $p$, $n_{\mathrm{over}}$, $\mathrm{cap}$, tol
+\Require old frame; target ranks; hint $S$; $p$, $n_{\mathrm{over}}$, $\mathrm{cap}$, tol
 \State working $\gets$ the target ranks and up to $p$ more
 \State $F\gets$ the start (Algorithm~\ref{alg:start}) at the working ranks; \textbf{if} $\mathrm{cap}=0$ \textbf{return} it at the target
 \State at most $n_{\mathrm{over}}$ times, until two movements in a row are $<$ tol: $F\gets\operatorname{step}(F,\Pi_{T(F)}S)$ at the working ranks, updating down and left

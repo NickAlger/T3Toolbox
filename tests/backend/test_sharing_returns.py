@@ -89,7 +89,7 @@ class TestAugmentedFramesOfAnyRanks(unittest.TestCase):
             target = ranks.compute_orthogonal_representation_ranks(SHAPE, *target)
             for name, new in (('start', augmented_frames.fv_augment_frame(old, *target, sharing=SHARING)[0]),
                               ('aligned', augmented_frames.fv_aligned_augmented_frame(
-                                  old, *target, hint, tvo.tv_project_dense_onto_tangent_space, sharing=SHARING, oversampled_passes=2, max_passes=4)[0])):
+                                  old, *target, hint, lambda frame, S: (tvo.tv_dense_to_cotangent(frame, S), (None, None)), sharing=SHARING, oversampled_passes=2, max_passes=4)[0])):
                 with self.subTest(n=n, target=target, frame=name):
                     for word in ('orthonormal frame', 'squashed'):
                         self.assertTrue(_properties.holds(word, new))

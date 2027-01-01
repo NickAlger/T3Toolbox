@@ -539,13 +539,10 @@ class TestCallsOnAnnotations(unittest.TestCase):
         't3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations uniform_masks: may be an array, and '
         'has no pattern':
             "a uniform object's shape and masks, a tuple whose parts have no names yet: to settle with the uniform layer",
-        't3toolbox.backend.algebra.augmented_frames:fv_aligned_augmented_frame hint: may be an array, and has no pattern':
-            "opaque: handed to project unread, so its type is project's",
         **{'t3toolbox.%s hint: may be an array, and has no pattern' % function: "opaque: handed to hint_values unread, so its type is that of hint_values"
-           for function in ('backend.algebra.uniform_augmented_frames:ufv_align_frame', 'backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame',
+           for function in ('backend.algebra.augmented_frames:fv_align_frame', 'backend.algebra.augmented_frames:fv_aligned_augmented_frame', 'tangent_vectors:fv_aligned_augmented_frame',
+                            'backend.algebra.uniform_augmented_frames:ufv_align_frame', 'backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame',
                             'uniform.augmented_frames:aligned_augmented_frame')},
-        't3toolbox.tangent_vectors:fv_aligned_augmented_frame hint: may be an array, and has no pattern':
-            "opaque: anything project takes, so its type is project's",
         't3toolbox.tangent_vectors:t3svd_orthogonal_representations t3svd_kwargs: may be an array, and has no pattern':
             'passed on to TuckerTensorTrain.t3svd, which parses them',
         **{'t3toolbox.tangent_vectors:_CoordinatesAtFrame.%s: the call is not the first statement' % function:

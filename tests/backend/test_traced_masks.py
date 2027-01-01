@@ -149,6 +149,7 @@ CALLS = {
     'utv_orthogonal_gauge_projection, shared': lambda q: utv_operations.utv_orthogonal_gauge_projection(q['frame'], q['v'], SHAPE, q['fm'], SFD(q)),
     'utv_oblique_gauge_projection': lambda q: utv_operations.utv_oblique_gauge_projection(q['frame'], q['v'], SHAPE, q['fm']),
     'utv_gauge_residual': lambda q: utv_operations.utv_gauge_residual(q['frame'], q['v'], SHAPE, q['fm'], None),
+    'utv_ut3_to_cotangent': lambda q: utv_operations.utv_ut3_to_cotangent(q['frame'], q['cores'], SHAPE, q['fm'], q['masks']),
     'utv_project_ut3_onto_tangent_space': lambda q: utv_operations.utv_project_ut3_onto_tangent_space(q['frame'], q['cores'], SHAPE, q['fm'], q['masks']),
     'utv_transport': lambda q: utv_operations.utv_transport(q['v'], q['frame'], q['frame'], SHAPE, q['fm'], q['fm']),
     'utv_corewise_lift': lambda q: utv_operations.utv_corewise_lift(

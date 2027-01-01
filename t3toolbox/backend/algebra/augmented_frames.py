@@ -6,13 +6,15 @@
 
 - :py:func:`fv_empty_frame`: the frame with no vectors, at the zero tensor.
 - :py:func:`fv_augment_frame`: a frame with random new vectors beside the old ones.
-- :py:func:`fv_aligned_augmented_frame`: the same with the new vectors turned towards a hint, such as the gradient of a misfit.
 - :py:func:`fv_augmented_centers`: the centers of the old point at such a frame.
+- :py:func:`fv_align_frame`: a frame with its new vectors turned towards a hint, such as the gradient of a misfit. :py:func:`fv_oversample_ranks` gives the ranks to start from.
+- :py:func:`fv_aligned_augmented_frame`: all of it in one call.
 
 The guide is :doc:`/aligned_augmented_frame`.
 
-The alignment is a fixed-point iteration whose step is ``_align_step``. It has two passes over the chain, and each has one body for an edge out of a core
-(``_far_side_of_left``, ``_align_left_core``), which serves the other edges with the legs of the cores exchanged.
+The hint is a covector, given by its values on the vectors of a frame. The alignment is a fixed-point iteration whose step is ``_align_step``. It has two passes over the chain:
+``_far_sides`` finds what the hint says on the far side of every edge, and ``_align_core`` the new vectors of a core. Each has one body for an edge out of a core, which serves the
+other edges with the legs of the cores exchanged.
 """
 from typing import Annotated, Any, Callable, Collection, Optional, Sequence, Tuple, Union
 
@@ -35,6 +37,8 @@ __all__ = [
     'fv_empty_frame',
     'fv_augment_frame',
     'fv_augmented_centers',
+    'fv_oversample_ranks',
+    'fv_align_frame',
     'fv_aligned_augmented_frame',
 ]
 
@@ -315,408 +319,269 @@ def fv_augment_frame(
     return (down, up, left, right), left_messages, right_messages
 
 
-def _far_side_of_up(
-        inputs: Tuple[
-            Annotated[NDArray, Spec(name='V', shape='C+(k, o)')],         # the coordinates at the leaf
-            Annotated[NDArray, Spec(name='D', shape='C+(y, o)')],
-        ],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='x', shape='C+(k, y)')],
-    Annotated[NDArray, Spec(name='s', shape='C+(k, z)')],
-]:
-    """The far side of a tangent at the edge between core ``i`` and its leaf, seen from the core (map body): what :py:func:`_far_side_of_left` is for a bond. It is the
-    leaf alone, varied::
+def _beyond_step(
+        s_L: Annotated[NDArray, Spec(shape='C+(c, z_L)')],                 # at the bond right of the core
+        H:   Annotated[NDArray, Spec(shape='C+(k, n, b)')],                # the values of h at the core
+        R:   Annotated[NDArray, Spec(shape='C+(y, n, b)')],                # the far vectors, old and new
+        U:   Annotated[NDArray, Spec(shape='C+(k, u, b)')],
+        L:   Annotated[NDArray, Spec(shape='C+(k, n, c)')],
+        s_U: Annotated[NDArray, Spec(shape='C+(u, z_U)')],                 # at the leaf
+) -> Annotated[NDArray, Spec(name='s', shape='C+(k, z)')]:                 # at the bond left of the core
+    """The size of a covector ``h`` beyond the frame, at the bond left of a core, from that at the bond right of it.
 
-        k                   k    the present new up vectors             o    the index of the mode
-        -- V --             y    the present down vectors
-               o
+    Fix a left vector ``k``. What ``h(k, .)`` has beyond the far vectors is in one of three places. They are orthogonal to each other, so ``s`` is the root of the three side by side::
 
-    So ``x = V D^T``, and ``s s^T`` is the inner products of the rows of ``V - x D``."""
-    V, D = inputs
-    xnp, _, _ = get_backend(False, tree_contains_jax(inputs))
+        k       b           k       b           k       c
+        -- H_rest --        --- U ---           --- L --- s_L -- z
+            |                   |                   |
+            | n                s_U                  | n
+                                | z
 
-    x = contract('Cko,Cyo->Cky', V, D)
-    rest = V - contract('Cky,Cyo->Cko', x, D)
-    return x, xnp.linalg.qr(rest.swapaxes(-2, -1))[1].swapaxes(-2, -1)
-
-
-def _far_side_of_left(
-        carry: Tuple[
-            Annotated[NDArray, Spec(name='x_L', shape='C+(c, b)')],
-            Annotated[NDArray, Spec(name='s_L', shape='C+(c, z_L)')],
-        ],
-        inputs: Tuple[
-            Annotated[NDArray, Spec(name='H',   shape='C+(k, n, b)')],    # the coordinates and the cores of site i
-            Annotated[NDArray, Spec(name='U',   shape='C+(k, u, b)')],
-            Annotated[NDArray, Spec(name='L',   shape='C+(k, n, c)')],
-            Annotated[NDArray, Spec(name='R',   shape='C+(y, n, b)')],
-            Annotated[NDArray, Spec(name='x_U', shape='C+(u, n)')],
-            Annotated[NDArray, Spec(name='s_U', shape='C+(u, z_U)')],
-        ],
-) -> Tuple[
-    Tuple[
-        Annotated[NDArray, Spec(name='x', shape='C+(k, y)')],
-        Annotated[NDArray, Spec(name='s', shape='C+(k, z)')],
-    ],  # the next carry
-    Tuple[
-        Annotated[NDArray, Spec(name='x', shape='C+(k, y)')],
-        Annotated[NDArray, Spec(name='s', shape='C+(k, z)')],
-    ],  # the same, collected
-]:
-    """The far side of a tangent at the bond left of core ``i``, from that at the next bond (scan body, from right to left).
-
-    Cut the chain at the bond. The left side stands still and the varied core is at ``i`` or further right, so the tangent has for each new left vector ``k`` a tensor on
-    the right side, ``X[k]``. Two small matrices say of ``X`` what the alignment of ``left[i-1]`` needs: ``x``, its inner products with the present right vectors, and ``s``,
-    with ``s s^T`` the inner products of what is left of ``X`` without them. The legs are::
-
-        k    the present new left vectors at this bond              u    the present new up vectors at the leaf
-        y    the present right vectors at this bond                 c    the present new left vectors at the next bond
-        n    the present down vectors                               z    directions that are not in the bases n, b, y
-        b    the present right vectors at the next bond
-
-    The part of ``X`` in the bases ``n, b`` is the sum ``W`` of three terms. The leaf and the next bond have an ``x`` and an ``s`` of their own, and ``s`` gives two more
-    terms, outside these bases::
-
-        k       b        k       b        k       c       b                 k       b        k       c       z
-        --- H ---        --- U ---        --- L --- x_L ---                 --- U ---        --- L --- s_L ---
-            |                |                |                                 |                |
-            | n              | u              | n                               | u              | n
-                            x_U                                                s_U
-                             | n                                                | z
-
-        varied here      at the leaf      further right                     at the leaf      further right
-
-    The right vectors here are the slices of ``R``, so ``x = W R^T``. The rest, ``[W - x R | U s_U | L s_L]``, has three parts that are orthogonal to each other, and a QR
-    factorization makes it small."""
-    x_L, s_L = carry
-    H, U, L, R, x_U, s_U = inputs
-    xnp, _, _ = get_backend(False, tree_contains_jax((carry, inputs)))
-
-    W = (H
-         + contract('Ckub,Cun->Cknb', U, x_U)
-         + contract('Cknc,Ccb->Cknb', L, x_L))
-    x = contract('Cknb,Cynb->Cky', W, R)
-
-    rest = (W - contract('Cky,Cynb->Cknb', x, R),
-            contract('Ckub,Cuz->Ckzb', U, s_U),
-            contract('Cknc,Ccz->Cknz', L, s_L))
-    flat = [part.reshape(part.shape[:-2] + (part.shape[-2] * part.shape[-1],)) for part in rest]                     # one row for each k
-    s = xnp.linalg.qr(xnp.concatenate(flat, axis=-1).swapaxes(-2, -1))[1].swapaxes(-2, -1)
-    return (x, s), (x, s)
+        at this core        beyond D, at the leaf   beyond the right vectors of the next bond
+    """
+    H_rest = H - contract('Cky,Cynb->Cknb', contract('Cknb,Cynb->Cky', H, R), R)
+    return _root(H_rest,                                                   # at this core
+                 contract('Ckub,Cuz->Ckzb', U, s_U),                       # beyond D, at the leaf
+                 contract('Cknc,Ccz->Cknz', L, s_L))                       # beyond the right vectors of the next bond
 
 
-def _far_side_of_right(
-        carry: Tuple[
-            Annotated[NDArray, Spec(name='x_R', shape='C+(c, b)')],
-            Annotated[NDArray, Spec(name='s_R', shape='C+(c, z_R)')],
-        ],
-        inputs: Tuple[
-            Annotated[NDArray, Spec(name='H',   shape='C+(b, n, k)')],    # the coordinates and the cores of site i
-            Annotated[NDArray, Spec(name='U',   shape='C+(b, u, k)')],
-            Annotated[NDArray, Spec(name='R',   shape='C+(c, n, k)')],
-            Annotated[NDArray, Spec(name='L',   shape='C+(b, n, y)')],
-            Annotated[NDArray, Spec(name='x_U', shape='C+(u, n)')],
-            Annotated[NDArray, Spec(name='s_U', shape='C+(u, z_U)')],
-        ],
+def _root(
+        *parts: NDArray,                                                   # C+(k, m, n) each: blocks of one matrix, whose rows are k
+) -> Annotated[NDArray, Spec(name='s', shape='C+(k, k)')]:                 # s s^T = the inner products of the rows
+    """A small matrix with the inner products of the rows of a large one."""
+    xnp, _, _ = get_backend(False, tree_contains_jax(parts))
+    k = parts[0].shape[-3]
+    rows = [A.reshape(A.shape[:-2] + (A.shape[-2] * A.shape[-1],)) for A in parts]
+    rows.append(xnp.zeros(rows[0].shape[:-1] + (max(0, k - sum(M.shape[-1] for M in rows)),), dtype=rows[0].dtype))      # at least k columns, so that s is square
+    return xnp.linalg.qr(xnp.concatenate(rows, axis=-1).swapaxes(-2, -1))[1].swapaxes(-2, -1)
+
+
+def _far_sides(
+        frame: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])',           bounds='nD >= old_nD')],
+                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])', bounds='nU >= old_nU')],
+                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])', bounds='rL >= old_rL')],
+                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])', bounds='rR >= old_rR')],
+            ],
+            Spec(properties='orthonormal frame')
+        ],  # the old vectors first in every core, padded with zeros, as fv_augment_frame gives it
+        values: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X*', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X*', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],  # of the covector h on the frame: V[i][u, o] = h(U_u, e_o) and H[i][a, n, b] = h(L_a, D_n, R_b)
+        ends: Tuple[
+            Optional[Annotated[NDArray, Spec(name='beyond_a', shape='C+(rR[0], e_a)')]],
+            Optional[Annotated[NDArray, Spec(name='beyond_b', shape='C+(rL[d], e_b)')]],
+        ],  # the values h(., R_k) on an orthonormal basis of what the environment has beyond its vectors a, and h(L_k, .) beyond b. None: h has nothing there
+        old_ranks: Tuple[
+            Annotated[Sequence[int], Spec(name='old_down_ranks',  value='(old_nD[0],...,old_nD[d-1])')],
+            Annotated[Sequence[int], Spec(name='old_up_ranks',    value='(old_nU[0],...,old_nU[d-1])')],
+            Annotated[Sequence[int], Spec(name='old_left_ranks',  value='(old_rL[0],...,old_rL[d])')],
+            Annotated[Sequence[int], Spec(name='old_right_ranks', value='(old_rR[0],...,old_rR[d])')],
+        ],  # how many vectors of each edge are old
 ) -> Tuple[
     Tuple[
-        Annotated[NDArray, Spec(name='x', shape='C+(k, y)')],
-        Annotated[NDArray, Spec(name='s', shape='C+(k, z)')],
-    ],  # the next carry
+        Annotated[Tuple[NDArray, ...], Spec(name='x_D', len='d', elm_shape='C+(pD[i], pU[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='x_U', len='d', elm_shape='C+(pU[i], pD[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='x_L', len='d', elm_shape='C+(pL[i+1], pR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='x_R', len='d', elm_shape='C+(pR[i], pL[i])')],
+    ],  # x[k, y] = h(k, y), for the new vectors k on this side of the edge and the new vectors y on the far side
     Tuple[
-        Annotated[NDArray, Spec(name='x', shape='C+(k, y)')],
-        Annotated[NDArray, Spec(name='s', shape='C+(k, z)')],
-    ],  # the same, collected
-]:
-    """The far side of a tangent at the bond right of core ``i``, from that at the bond left of it (scan body, from left to right).
+        Annotated[Tuple[NDArray, ...], Spec(name='s_D', len='d', elm_shape='C+(pD[i], zD[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='s_U', len='d', elm_shape='C+(pU[i], zU[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='s_L', len='d', elm_shape='C+(pL[i+1], zL[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='s_R', len='d', elm_shape='C+(pR[i], zR[i])')],
+    ],  # s s^T = the inner products of the h(k, .) beyond the span of all far vectors, old and new
+]:  # one of each for the edge out of every core. p = the number of new vectors: pD = nD - old_nD, and so on; z <= what the far side has room for
+    """What a covector ``h`` on the tangent space says at every edge of a frame. It is the first pass of an alignment step.
 
-    It is :py:func:`_far_side_of_left` with every core reversed, its left and right legs exchanged, so that ``R`` and ``L`` change places::
+    Cut the network at the edge out of a core. For ``L[i]`` that is the bond to its right::
 
-        b       k        b       k             b       c       k
-        --- H ---        --- U ---             -- x_R --- R ---
-            |                |                            |
-            | n              | u                          | n
-                            x_U
-                             | n
+              this side         :         far side
+                                :
+        ... --- L[i-1] --- L[i] --- k : y --- R[i+1] --- R[i+2] --- ...
+                 |          |   :              |          |
+                D[i-1]     D[i] :             D[i+1]     D[i+2]
 
-        varied here      at the leaf           further left
+    With a new vector ``k`` of the core put in on this side, ``h(k, .)`` is a linear function of the far side. It is given by two matrices:
 
-    The letters have the same roles: ``k`` the present new right vectors at this bond, ``y`` the present left vectors there, ``b`` and ``c`` the present left and new right
-    vectors at the bond before."""
-    H, U, R, L, x_U, s_U = inputs
+    - ``x[k, y] = h(k, y)`` is its values on the new vectors ``y`` of the far side.
+    - ``s`` is its size beyond all vectors of the far side, old and new. Only ``s s^T`` has a meaning: the inner products of these parts of the ``h(k, .)``.
+
+    ``x`` is read off at the core::
+
+        x_L:  a       y        x_R:  y       b        x_D:  a       b
+              --- H ---              --- H ---              --- H ---
+              |   | n                    | n |              |   | k |
+              --- L ---              --- R ---              --- U ---
+                      k              k                          | y
+
+    An edge has one ``x``: ``x_U[i]`` is ``x_D[i]`` transposed, and ``x_R[i+1]`` is ``x_L[i]`` transposed.
+
+    What must hold, and is not checked: ``V`` and ``H`` are the values of one covector, as the transposes of the sampling maps return them. Then ``h(k, y)`` at a bond is the same
+    number from the core on its left and from the core on its right. The coordinates of a tangent vector are not such values."""
+    s = match_types(_far_sides, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax((frame, values, ends)))
+    d, C, rL, rR = s['d'], s['C'], s['rL'], s['rR']
+    down, up, left, right = frame
+    V, H = values
+    beyond_a, beyond_b = ends
+    old_nD, old_nU, old_rL, old_rR = old_ranks                             # core[..., old_rL:, :, :] is its new vectors
+    transpose = lambda M: M.swapaxes(-2, -1)
+
+    # ---- x, one for each edge. Bond i is between left[i-1] and right[i].
+    x_D = [contract('Cakb,Cayb->Cky', H[i][..., old_nD[i]:, :],  up[i][..., old_nU[i]:, :])    for i in range(d)]
+    x_L = [contract('Cany,Cank->Cky', H[i][..., old_rR[i+1]:],   left[i][..., old_rL[i+1]:])   for i in range(d)]
+    first = contract('Cynb,Cknb->Cky', H[0][..., old_rL[0]:, :, :], right[0][..., old_rR[0]:, :, :])
+    x_U = [transpose(x) for x in x_D]
+    x_R = [first, *(transpose(x) for x in x_L[:-1])]
+
+    # ---- s. What h has beyond the frame comes in at the leaves and at the two ends, and is carried along the chain.
+    s_U = []
+    for i in range(d):
+        V_new = V[i][..., old_nU[i]:, :]
+        V_rest = V_new - contract('Ckn,Cno->Cko', contract('Cko,Cno->Ckn', V_new, down[i]), down[i])
+        s_U.append(_root(V_rest[..., None]))
+
+    nothing = lambda k: xnp.zeros(C + (k, 1), dtype=V[0].dtype)
+    at_left_end  = nothing(rR[0] - old_rR[0]) if beyond_a is None else beyond_a[..., old_rR[0]:, :]
+    at_right_end = nothing(rL[d] - old_rL[d]) if beyond_b is None else beyond_b[..., old_rL[d]:, :]
+
+    # From right to left.
+    s_L = [None] * (d + 1)                                                 # at every bond
+    s_L[d] = _root(at_right_end[..., None])
+    for i in reversed(range(1, d)):
+        s_L[i] = _beyond_step(
+            s_L = s_L[i+1],
+            H   = H[i][..., old_rL[i]:, :, :],
+            R   = right[i],
+            U   = up[i][..., old_rL[i]:, old_nU[i]:, :],
+            L   = left[i][..., old_rL[i]:, :, old_rL[i+1]:],
+            s_U = s_U[i])
+
+    # From left to right: the same, with the left and right legs exchanged.
     reverse = lambda core: core.swapaxes(-3, -1)
-    return _far_side_of_left(carry, (reverse(H), reverse(U), reverse(R), reverse(L), x_U, s_U))
+    s_R = [None] * (d + 1)
+    s_R[0] = _root(at_left_end[..., None])
+    for i in range(d - 1):
+        s_R[i+1] = _beyond_step(
+            s_L = s_R[i],
+            H   = reverse(H[i][..., old_rR[i+1]:]),
+            R   = reverse(left[i]),
+            U   = reverse(up[i][..., old_nU[i]:, old_rR[i+1]:]),
+            L   = reverse(right[i][..., old_rR[i]:, :, old_rR[i+1]:]),
+            s_U = s_U[i])
 
-
-def _far_side_of_down(
-        inputs: Tuple[
-            Annotated[NDArray, Spec(name='H',   shape='C+(a, k, b)')],    # the coordinates and the cores of site i
-            Annotated[NDArray, Spec(name='L',   shape='C+(a, k, c)')],
-            Annotated[NDArray, Spec(name='R',   shape='C+(e, k, b)')],
-            Annotated[NDArray, Spec(name='U',   shape='C+(a, y, b)')],
-            Annotated[NDArray, Spec(name='x_L', shape='C+(c, b)')],       # at the bond right of core i
-            Annotated[NDArray, Spec(name='s_L', shape='C+(c, z_L)')],
-            Annotated[NDArray, Spec(name='x_R', shape='C+(e, a)')],       # at the bond left of it
-            Annotated[NDArray, Spec(name='s_R', shape='C+(e, z_R)')],
-        ],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='x', shape='C+(k, y)')],
-    Annotated[NDArray, Spec(name='s', shape='C+(k, z)')],
-]:
-    """The far side of a tangent at the edge between core ``i`` and its leaf, seen from the leaf (map body): the core and all that is left and right of it. The legs are::
-
-        k       the present new down vectors                     c    the present new left vectors, at the right bond
-        y       the present up vectors                           e    the present new right vectors, at the left bond
-        a, b    the present left and right vectors
-
-    Its part in the bases ``a, b`` is the sum of three terms::
-
-        a       b           a       c       b             a       e       b
-        --- H ---           --- L --- x_L ---             -- x_R --- R ---
-            |                   |                                    |
-            | k                 | k                                  | k
-
-        varied here         further right                 further left
-
-    These are the terms of :py:func:`_far_side_of_left` with the left and the middle legs exchanged: the left bond takes the place of the leaf there, and ``R, x_R, s_R``
-    of ``U, x_U, s_U``."""
-    H, L, R, U, x_L, s_L, x_R, s_R = inputs
+    # Towards the leaves: the same, with the left and middle legs exchanged. The left bond comes in, in place of the leaf.
     turn = lambda core: core.swapaxes(-3, -2)
-    far_side, _ = _far_side_of_left((x_L, s_L), (turn(H), turn(R), turn(L), turn(U), x_R, s_R))
-    return far_side
+    s_D = [None] * d
+    for i in range(d):
+        s_D[i] = _beyond_step(
+            s_L = s_L[i+1],
+            H   = turn(H[i][..., old_nD[i]:, :]),
+            R   = turn(up[i]),
+            U   = turn(right[i][..., old_rR[i]:, old_nD[i]:, :]),
+            L   = turn(left[i][..., old_nD[i]:, old_rL[i+1]:]),
+            s_U = s_R[i])
+
+    return (tuple(x_D), tuple(x_U), tuple(x_L), tuple(x_R)), (tuple(s_D), tuple(s_U), tuple(s_L[1:]), tuple(s_R[:-1]))
 
 
-def _align_left_core(
-        carry: Tuple[
-            Annotated[NDArray, Spec(name='f_L', shape='C+(p, a)')],
-            Annotated[NDArray, Spec(name='z_L', shape='C+(p, c)')],
-        ],
-        inputs: Tuple[
-            Annotated[NDArray, Spec(name='L',     shape='C+(a, n, k)')],  # the present new vectors of left[i]
-            Annotated[NDArray, Spec(name='H',     shape='C+(a, n, y)')],  # the coordinates and the other cores of site i
-            Annotated[NDArray, Spec(name='U',     shape='C+(a, u, y)')],
-            Annotated[NDArray, Spec(name='R',     shape='C+(c, n, y)')],
-            Annotated[NDArray, Spec(name='f_D',   shape='C+(q, n)')],
-            Annotated[NDArray, Spec(name='z_D',   shape='C+(q, u)')],
-            Annotated[NDArray, Spec(name='x',     shape='C+(k, y)')],
-            Annotated[NDArray, Spec(name='s',     shape='C+(k, z)')],
-            Annotated[NDArray, Spec(name='A',     shape='C+(p, q, j)')],  # the old vectors of left[i]
-            Annotated[int, Spec(name='l', shape='()')],                   # the number of vectors of the new core
-            Annotated[bool, Spec(name='is_aligned', tags='bool', shape='()')],  # False: the new vectors stay as near as they can to the present ones
-        ],
+def _align_core(
+        f_L:    Annotated[NDArray, Spec(shape='C+(p, a)')],                # the present left vectors in the new basis
+        z_L:    Annotated[NDArray, Spec(shape='C+(p, c)')],                # the values h(p, c), without what the present left vectors already give
+        f_D:    Annotated[NDArray, Spec(shape='C+(q, n)')],                # the same two for the down vectors
+        z_D:    Annotated[NDArray, Spec(shape='C+(q, u)')],
+        L:      Annotated[NDArray, Spec(shape='C+(a, n, k)')],             # the present new vectors of this core, which are replaced
+        H:      Annotated[NDArray, Spec(shape='C+(a, n, y)')],             # the values of h at the core, on the new far vectors y
+        U:      Annotated[NDArray, Spec(shape='C+(a, u, y)')],             # the other cores of the site
+        R:      Annotated[NDArray, Spec(shape='C+(c, n, y)')],
+        x:      Annotated[NDArray, Spec(shape='C+(k, y)')],                # the far side of the edge out of this core
+        s:      Annotated[NDArray, Spec(shape='C+(k, z)')],
+        A:      Annotated[NDArray, Spec(shape='C+(p, q, j)')],             # the old vectors of this core, in the new basis of p and q
+        l:      int,                                                       # the number of vectors of the new core, old ones included: l >= j
+        align:  bool,                                                      # False: the new vectors stay as near as they can to the present ones
 ) -> Tuple[
-    Tuple[
-        Annotated[NDArray, Spec(name='f_L', shape='C+(l, m)')],  # m = j + k: the old vectors, then the present new ones
-        Annotated[NDArray, Spec(name='z_L', shape='C+(l, y)')],
-    ],  # the next carry
-    Tuple[
-        Annotated[NDArray, Spec(name='f_L',      shape='C+(l, m)')],  # the same, collected
-        Annotated[NDArray, Spec(name='z_L',      shape='C+(l, y)')],
-        Annotated[NDArray, Spec(name='L_new',    shape='C+(p, q, l)')],
-        Annotated[NDArray, Spec(name='movement', shape='C')],
-    ],
+    Annotated[NDArray, Spec(name='L_new',    shape='C+(p, q, l)')],        # A, then the new vectors
+    Annotated[NDArray, Spec(name='f_next',   shape='C+(l, m)')],           # f_L and z_L for the next core. m = j + k: the old vectors, then the present new ones
+    Annotated[NDArray, Spec(name='z_next',   shape='C+(l, y)')],
+    Annotated[NDArray, Spec(name='movement', shape='C')],                  # how far the vectors turned
 ]:
-    """One core of the left sweep of an alignment step (scan body): the new ``left[i]``, given the new bases of what comes into it.
+    xnp, _, _ = get_backend(False, tree_contains_jax((f_L, z_L, f_D, z_D, L, H, U, R, x, s, A)))
 
-    Cut the chain to the right of core ``i``. The legs are bases:
-
-        a, n        the present left and down vectors           k    the present new vectors of left[i], which are replaced
-        c, u, y     the present new right, up and far vectors   z    the other directions on the far side that the tangent has
-        p, q        the new left and down vectors, already found
-
-    ``f_L``, ``f_D`` are the present vectors in the new bases, and ``z_L``, ``z_D`` the tangent there, with its varied core further left or at the leaf.
-
-    The tangent with its varied core on this side of the cut is the sum ``Z`` of three terms, and with it on the far side this side is the present basis ``P``::
-
-        p       a       y        p       a       y        p       c       y            p       a       k
-        -- f_L --- H ----        -- f_L --- U ----        -- z_L --- R ----            -- f_L --- L ----
-                   | n                      | u                      | n                          | n
-                  f_D                      z_D                      f_D                          f_D
-                   | q                      | q                      | q                          | q
-
-        varied here              varied at the leaf       varied further left          P: this side stands still
-
-    The far side is given by ``x`` and ``s``, its part along ``y`` and the rest. So what the tangent has that is new on both sides of the cut is the matrix,
-    of rows ``(p, q)``, ::
-
-        t = [ P x + Z | P s ]
-
-    and ``L_new`` is ``A``, then the leading left singular vectors of ``(1 - A A^T) t``."""
-    f_L, z_L = carry
-    L, H, U, R, f_D, z_D, x, s, A, l, is_aligned = inputs
-    xnp, _, _ = get_backend(False, tree_contains_jax((carry, inputs[:9])))
-
+    # The present new vectors P, and the values W = h(p q, y), in the new basis of p and q.
     P = contract('Cank,Cpa,Cqn->Cpqk', L, f_L, f_D)
-    Z = (contract('Cany,Cpa,Cqn->Cpqy', H, f_L, f_D)
-         + contract('Cauy,Cpa,Cqu->Cpqy', U, f_L, z_D)
-         + contract('Ccny,Cpc,Cqn->Cpqy', R, z_L, f_D))
-    t = P
-    if is_aligned and x.shape[-1] + s.shape[-1] > 0:            # without columns y and z the tangent says nothing here
-        t = xnp.concatenate([contract('Cpqk,Cky->Cpqy', P, x) + Z, contract('Cpqk,Ckz->Cpqz', P, s)], axis=-1)
+    W = (contract('Cany,Cpa,Cqn->Cpqy', H, f_L, f_D)                       # at this core
+         + contract('Cauy,Cpa,Cqu->Cpqy', U, f_L, z_D)                     # beyond the present down vectors, at the leaf
+         + contract('Ccny,Cpc,Cqn->Cpqy', R, z_L, f_D))                    # beyond the present left vectors, further left
+    A, P, W = (M.reshape(M.shape[:-3] + (M.shape[-3] * M.shape[-2], M.shape[-1])) for M in (A, P, W))                # m = (p, q) together
 
-    matrix = lambda core: core.reshape(core.shape[:-3] + (core.shape[-3] * core.shape[-2], core.shape[-1]))          # (p, q) together
-    new = linalg.pinned_leading_columns(matrix(A), matrix(t), l - A.shape[-1])
-    L_new = xnp.concatenate([A, new.reshape(A.shape[:-1] + new.shape[-1:])], axis=-1)
+    # Without the old vectors: W = (1 - A A^T) W.
+    W = W - contract('Cmj,Cjy->Cmy', A, contract('Cmj,Cmy->Cjy', A, W))
 
-    f_L_next = contract('Cpql,Cpqm->Clm', L_new, xnp.concatenate([A, P], axis=-1))
-    z_L_next = contract('Cpql,Cpqy->Cly', L_new, Z)
+    # What h says of new vectors on both sides: t = [W | P s]. Where that is zero, or is not to be used, t = P, and the present vectors stay.
+    if align:
+        is_zero = ~(xnp.any(W != 0, axis=(-2, -1), keepdims=True) | xnp.any(s != 0, axis=(-2, -1), keepdims=True))
+        t = xnp.concatenate([W, contract('Cmk,Ckz->Cmz', P, s + is_zero * xnp.eye(s.shape[-1], dtype=s.dtype))], axis=-1)
+    else:
+        t = P
 
-    lost = P - contract('Cpql,Clk->Cpqk', L_new, contract('Cpql,Cpqk->Clk', L_new, P))                               # what the new basis does not have of P
-    movement = xnp.sqrt(xnp.sum(lost ** 2, axis=(-3, -2, -1)))
-    return (f_L_next, z_L_next), (f_L_next, z_L_next, L_new, movement)
+    # The new basis: A, then the leading left singular vectors of (1 - A A^T) t.
+    Q = xnp.concatenate([A, linalg.pinned_leading_columns(A, t, l - A.shape[-1])], axis=-1)
+
+    # For the next core: the present vectors in the new basis, f = Q^T [A | P], and what h says of the new vectors beyond the present ones, z = Q^T (W - P x).
+    f = contract('Cml,Cmk->Clk', Q, xnp.concatenate([A, P], axis=-1))
+    z = contract('Cml,Cmy->Cly', Q, W - contract('Cmk,Cky->Cmy', P, x))
+
+    # How far the vectors turned: |(1 - Q Q^T) P|.
+    lost = P - contract('Cml,Clk->Cmk', Q, contract('Cml,Cmk->Clk', Q, P))
+    movement = xnp.sqrt(xnp.sum(lost ** 2, axis=(-2, -1)))
+    return Q.reshape(f_L.shape[:-1] + (f_D.shape[-2], l)), f, z, movement
 
 
-def _align_right_core(
-        carry: Tuple[
-            Annotated[NDArray, Spec(name='f_R', shape='C+(p, b)')],
-            Annotated[NDArray, Spec(name='z_R', shape='C+(p, c)')],
-        ],
-        inputs: Tuple[
-            Annotated[NDArray, Spec(name='R',     shape='C+(k, n, b)')],  # the present new vectors of right[i]
-            Annotated[NDArray, Spec(name='H',     shape='C+(y, n, b)')],  # the coordinates and the other cores of site i
-            Annotated[NDArray, Spec(name='U',     shape='C+(y, u, b)')],
-            Annotated[NDArray, Spec(name='L',     shape='C+(y, n, c)')],
-            Annotated[NDArray, Spec(name='f_D',   shape='C+(q, n)')],
-            Annotated[NDArray, Spec(name='z_D',   shape='C+(q, u)')],
-            Annotated[NDArray, Spec(name='x',     shape='C+(k, y)')],
-            Annotated[NDArray, Spec(name='s',     shape='C+(k, z)')],
-            Annotated[NDArray, Spec(name='A',     shape='C+(j, q, p)')],  # the old vectors of right[i]
-            Annotated[int, Spec(name='l', shape='()')],                   # the number of vectors of the new core
-            Annotated[bool, Spec(name='is_aligned', tags='bool', shape='()')],  # False: the new vectors stay as near as they can to the present ones
-        ],
+def _align_factor(
+        D:      Annotated[NDArray, Spec(shape='C+(k, o)')],                # the present new vectors of the factor, which are replaced
+        V:      Annotated[Sequence[NDArray], Spec(name='V', len='g')],     # C+(y, o) each: the values of h at each leaf that has the factor, on the new far vectors y
+        x:      Annotated[Sequence[NDArray], Spec(name='x', len='g')],     # C+(k, y) each: the far side of the edge out of each leaf
+        s:      Annotated[Sequence[NDArray], Spec(name='s', len='g')],     # C+(k, k) each
+        A:      Annotated[NDArray, Spec(shape='C+(j, o)')],                # the old vectors of the factor
+        l:      int,                                                       # the number of vectors of the new factor, old ones included: l >= j
+        align:  bool,                                                      # False: the new vectors stay as near as they can to the present ones
 ) -> Tuple[
-    Tuple[
-        Annotated[NDArray, Spec(name='f_R', shape='C+(l, m)')],  # m = j + k: the old vectors, then the present new ones
-        Annotated[NDArray, Spec(name='z_R', shape='C+(l, y)')],
-    ],  # the next carry
-    Tuple[
-        Annotated[NDArray, Spec(name='f_R',      shape='C+(l, m)')],  # the same, collected
-        Annotated[NDArray, Spec(name='z_R',      shape='C+(l, y)')],
-        Annotated[NDArray, Spec(name='R_new',    shape='C+(l, q, p)')],
-        Annotated[NDArray, Spec(name='movement', shape='C')],
-    ],
-]:
-    """One core of the right sweep of an alignment step (scan body): the new ``right[i]``, given the new bases of what comes into it.
-
-    It is :py:func:`_align_left_core` with every core reversed, its left and right legs exchanged, so that ``R`` stands for ``L`` and ``L`` for ``R``::
-
-         k       b       p             p       b       k
-         ---- R --- f_R --             -- f_R --- R ----
-              | n                =                | n
-             f_D                                 f_D
-              | q                                 | q
-
-    The cut is to the left of core ``i``, and the letters have the same roles: ``p, q`` the new right and down vectors, ``k`` the present new vectors of ``right[i]``,
-    ``c, u, y`` the present new left, up and far vectors, and ``z`` the other directions on the far side."""
-    R, H, U, L, f_D, z_D, x, s, A, l, is_aligned = inputs
-    reverse = lambda core: core.swapaxes(-3, -1)
-    next_carry, (f_R, z_R, R_new, movement) = _align_left_core(
-        carry, (reverse(R), reverse(H), reverse(U), reverse(L), f_D, z_D, x, s, reverse(A), l, is_aligned))
-    return next_carry, (f_R, z_R, reverse(R_new), movement)
-
-
-def _align_up_core(
-        inputs: Tuple[
-            Annotated[NDArray, Spec(name='U',   shape='C+(a, k, b)')],    # the present new vectors of up[i]
-            Annotated[NDArray, Spec(name='H',   shape='C+(a, y, b)')],    # the coordinates and the other cores of site i
-            Annotated[NDArray, Spec(name='L',   shape='C+(a, y, e)')],
-            Annotated[NDArray, Spec(name='R',   shape='C+(c, y, b)')],
-            Annotated[NDArray, Spec(name='f_L', shape='C+(p, a)')],
-            Annotated[NDArray, Spec(name='z_L', shape='C+(p, c)')],
-            Annotated[NDArray, Spec(name='f_R', shape='C+(q, b)')],
-            Annotated[NDArray, Spec(name='z_R', shape='C+(q, e)')],
-            Annotated[NDArray, Spec(name='x',   shape='C+(k, y)')],
-            Annotated[NDArray, Spec(name='s',   shape='C+(k, z)')],
-            Annotated[NDArray, Spec(name='A',   shape='C+(p, j, q)')],    # the old vectors of up[i]
-            Annotated[int, Spec(name='l', shape='()')],                   # the number of vectors of the new core
-            Annotated[bool, Spec(name='is_aligned', tags='bool', shape='()')],  # False: the new vectors stay as near as they can to the present ones
-        ],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='U_new',    shape='C+(p, l, q)')],
+    Annotated[NDArray, Spec(name='D_new',    shape='C+(l, o)')],           # A, then the new vectors
+    Annotated[NDArray, Spec(name='f_next',   shape='C+(l, m)')],           # f_D for the cores of these leaves. m = j + k: the old vectors, then the present new ones
+    Annotated[Tuple[NDArray, ...], Spec(name='z_next', len='g')],          # C+(l, y) each: z_D
     Annotated[NDArray, Spec(name='movement', shape='C')],
 ]:
-    """One up core of an alignment step (map body): the new ``up[i]``, given the new bases of the two bonds.
-
-    Cut the edge between core ``i`` and its leaf. This side is the core with all that is left and right of it, and the far side is the leaf. The legs are bases:
-
-        a, b    the present left and right vectors                      k    the present new vectors of up[i], which are replaced
-        c       the present new right vectors, at the left bond         y    the present new down vectors, at the leaf
-        e       the present new left vectors, at the right bond         z    the other directions at the leaf that the tangent has
-        p, q    the new left and right vectors, already found
-
-    ``f_L``, ``f_R`` are the present vectors in the new bases, and ``z_L``, ``z_R`` the tangent there, with its varied core further left or further right.
-
-    The tangent with its varied core on this side of the cut is the sum of three terms, and with it at the leaf this side is the present basis::
-
-        p       a       b       q      p       a       e       q      p       c       b       q          p       a       b       q
-        -- f_L --- H --- f_R --        -- f_L --- L --- z_R --        -- z_L --- R --- f_R --            -- f_L --- U --- f_R --
-                   |                              |                              |                                  |
-                   | y                            | y                            | y                                | k
-
-        varied here                    varied further right           varied further left                this side stands still
-
-    These are the terms of :py:func:`_align_left_core` with the middle and the right legs exchanged: the right bond takes the place of the leaf there, ``f_R, z_R`` of
-    ``f_D, z_D``, and ``U, L`` of ``L, U``. The rest is the same."""
-    U, H, L, R, f_L, z_L, f_R, z_R, x, s, A, l, is_aligned = inputs
-    turn = lambda core: core.swapaxes(-2, -1)
-    _, (_, _, U_new, movement) = _align_left_core(
-        (f_L, z_L), (turn(U), turn(H), turn(L), turn(R), f_R, z_R, x, s, turn(A), l, is_aligned))
-    return turn(U_new), movement
-
-
-def _align_down_core(
-        inputs: Tuple[
-            Annotated[NDArray, Spec(name='D', shape='C+(k, o)')],          # the present new vectors of the factor
-            Annotated[Sequence[NDArray], Spec(name='V', len='g')],         # C+(y, o) each: the coordinates at each leaf that has the factor
-            Annotated[Sequence[NDArray], Spec(name='x', len='g')],         # C+(k, y) each
-            Annotated[Sequence[NDArray], Spec(name='s', len='g')],         # C+(k, z) each
-            Annotated[NDArray, Spec(name='A', shape='C+(j, o)')],          # the old vectors of the factor
-            Annotated[int, Spec(name='l', shape='()')],                    # the number of vectors of the new factor
-            Annotated[bool, Spec(name='is_aligned', tags='bool', shape='()')],  # False: the new vectors stay as near as they can to the present ones
-        ],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='D_new',    shape='C+(l, o)')],
-    Annotated[NDArray, Spec(name='f_D',      shape='C+(l, m)')],           # m = j + k: the old vectors, then the present new ones
-    Tuple[NDArray, ...],                                                   # z_D, C+(l, y) for each leaf
-    Annotated[NDArray, Spec(name='movement', shape='C')],
-]:
-    """One Tucker factor of an alignment step (map body): the new ``down`` core of the ``g`` leaves that share it, one leaf if it is not shared.
-
-    Cut the edge between a leaf and its core. This side is the leaf alone, so nothing comes in. The legs are::
-
-        o    the index of the mode, 1, ..., N                          k    the present new vectors of the factor, which are replaced
-        y    the present new up vectors, at the core                   z    the other directions on the far side that the tangent has
-
-    With its varied core at the leaf the tangent is ``V``, and with it on the far side the leaf stands still and is ``D``::
-
-        y                   k
-        -- V --             -- D --
-               o                   o
-
-        varied here         this side stands still
-
-    So what the tangent has that is new on both sides of the cut is the matrix, of rows ``o``, ::
-
-        t = [ D^T x + V^T | D^T s ]
-
-    The leaves that share the factor have one ``D`` and a ``V``, ``x`` and ``s`` each. One subspace is to serve them all, so their matrices stand side by side as one ``t``,
-    and ``D_new`` is ``A``, then the leading left singular vectors of ``(1 - A^T A) t``."""
-    D, V, x, s, A, l, is_aligned = inputs
+    """:py:func:`_align_core` for a Tucker factor. Nothing comes into a leaf, so ``P = D^T`` and ``W = V^T``. Tied modes have one factor, and their matrices ``t`` stand side by side."""
+    match_types(_align_factor, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax((D, V, x, s, A)))
+    A, P = A.swapaxes(-2, -1), D.swapaxes(-2, -1)
 
-    t = D.swapaxes(-2, -1)
-    if is_aligned and sum(M.shape[-1] for M in (*x, *s)) > 0:   # without columns y and z the tangent says nothing here
-        t = xnp.concatenate([block for V_i, x_i, s_i in zip(V, x, s)
-                             for block in (contract('Cko,Cky->Coy', D, x_i) + V_i.swapaxes(-2, -1), contract('Cko,Ckz->Coz', D, s_i))], axis=-1)
+    # Without the old vectors: W = (1 - A A^T) V^T.
+    W = [V_i.swapaxes(-2, -1) for V_i in V]
+    W = [W_i - contract('Cmj,Cjy->Cmy', A, contract('Cmj,Cmy->Cjy', A, W_i)) for W_i in W]
 
-    new = linalg.pinned_leading_columns(A.swapaxes(-2, -1), t, l - A.shape[-2])
-    D_new = xnp.concatenate([A, new.swapaxes(-2, -1)], axis=-2)
+    # t = [W | P s], for one leaf after the other. Where that is zero, or is not to be used, t = P.
+    if align:
+        is_zero = ~xnp.any(xnp.stack([xnp.any(M != 0, axis=(-2, -1), keepdims=True) for M in (*W, *s)]), axis=0)
+        stay = is_zero * xnp.eye(P.shape[-1], dtype=P.dtype)
+        t = xnp.concatenate([*W, *(contract('Cmk,Ckz->Cmz', P, s_i + stay) for s_i in s)], axis=-1)
+    else:
+        t = P
 
-    f_D = contract('Clo,Cmo->Clm', D_new, xnp.concatenate([A, D], axis=-2))
-    z_D = tuple(contract('Clo,Cyo->Cly', D_new, V_i) for V_i in V)
+    # The new basis: A, then the leading left singular vectors of (1 - A A^T) t.
+    Q = xnp.concatenate([A, linalg.pinned_leading_columns(A, t, l - A.shape[-1])], axis=-1)
 
-    lost = D - contract('Clo,Clk->Cko', D_new, contract('Clo,Cko->Clk', D_new, D))                                   # what the new factor does not have of D
-    return D_new, f_D, z_D, xnp.sqrt(xnp.sum(lost ** 2, axis=(-2, -1)))
+    # f = Q^T [A | P], and z = Q^T (W - P x) for each leaf.
+    f = contract('Cml,Cmk->Clk', Q, xnp.concatenate([A, P], axis=-1))
+    z = tuple(contract('Cml,Cmy->Cly', Q, W_i - contract('Cmk,Cky->Cmy', P, x_i)) for W_i, x_i in zip(W, x))
+
+    # How far the vectors turned: |(1 - Q Q^T) P|.
+    lost = P - contract('Cml,Clk->Cmk', Q, contract('Cml,Cmk->Clk', Q, P))
+    movement = xnp.sqrt(xnp.sum(lost ** 2, axis=(-2, -1)))
+    return Q.swapaxes(-2, -1), f, z, movement
 
 
 def _align_step(
@@ -728,26 +593,29 @@ def _align_step(
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])', bounds='rR >= qR')],
             ],
             Spec(properties='orthonormal frame')
-        ],  # old_frame in the leading slots of every core, padded with zeros, as fv_augment_frame gives it
-        old_frame: Annotated[
-            Tuple[
-                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(old_nD[i], N[i])', tied_by='g')],
-                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
-            ],
-            Spec(properties='orthonormal frame')
-        ],  # the vectors that are kept; the empty frame: none
-        coordinates: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
-        ],  # a tangent at frame: the hint, projected
-        down_ranks:   Annotated[Sequence[int], Spec(value='(mD[0],...,mD[d-1])', bounds='mD >= old_nD', tied_by='g')],  # of the result: ranks that an
-        up_ranks:     Annotated[Sequence[int], Spec(value='(mU[0],...,mU[d-1])', bounds='mU >= old_nU')],               #   orthonormal frame can have
-        left_ranks:   Annotated[Sequence[int], Spec(value='(qL[0],...,qL[d])',   bounds='qL >= old_rL')],
-        right_ranks:  Annotated[Sequence[int], Spec(value='(qR[0],...,qR[d])',   bounds='qR >= old_rR')],
-        update:       Collection[str] = ('D', 'U', 'L', 'R'),                       # the cores that are aligned, by their letters
-        sharing:      Optional[Annotated[Sequence, Spec(name='g', len='d')]] = None,  # a group label per mode
+        ],  # the old vectors first in every core, padded with zeros, as fv_augment_frame gives it
+        values: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X*', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X*', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],  # of the covector h on the frame: V[i][u, o] = h(U_u, e_o) and H[i][a, n, b] = h(L_a, D_n, R_b)
+        ends: Tuple[
+            Optional[Annotated[NDArray, Spec(name='beyond_a', shape='C+(rR[0], e_a)')]],
+            Optional[Annotated[NDArray, Spec(name='beyond_b', shape='C+(rL[d], e_b)')]],
+        ],  # the values h(., R_k) on an orthonormal basis of what the environment has beyond its vectors a, and h(L_k, .) beyond b. None: h has nothing there
+        old_ranks: Tuple[
+            Annotated[Sequence[int], Spec(name='old_down_ranks',  value='(old_nD[0],...,old_nD[d-1])', tied_by='g')],
+            Annotated[Sequence[int], Spec(name='old_up_ranks',    value='(old_nU[0],...,old_nU[d-1])')],
+            Annotated[Sequence[int], Spec(name='old_left_ranks',  value='(old_rL[0],...,old_rL[d])')],
+            Annotated[Sequence[int], Spec(name='old_right_ranks', value='(old_rR[0],...,old_rR[d])')],
+        ],  # how many vectors of each edge are old
+        new_ranks: Tuple[
+            Annotated[Sequence[int], Spec(name='down_ranks',  value='(mD[0],...,mD[d-1])', bounds='mD >= old_nD', tied_by='g')],
+            Annotated[Sequence[int], Spec(name='up_ranks',    value='(mU[0],...,mU[d-1])', bounds='mU >= old_nU')],
+            Annotated[Sequence[int], Spec(name='left_ranks',  value='(qL[0],...,qL[d])',   bounds='qL >= old_rL')],
+            Annotated[Sequence[int], Spec(name='right_ranks', value='(qR[0],...,qR[d])',   bounds='qR >= old_rR')],
+        ],  # of the result: ranks that an orthonormal frame can have, and those of frame on the legs left[0] and right[d]
+        update:   Collection[str] = ('D', 'U', 'L', 'R'),                       # the cores that are aligned, by their letters
+        sharing:  Optional[Annotated[Sequence, Spec(name='g', len='d')]] = None,  # a group label per mode
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -757,146 +625,350 @@ def _align_step(
             Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(qR[i], mD[i], qR[i+1])')],
         ],
         Spec(properties='orthonormal frame')
-    ],  # old_frame in the leading slots, as in frame
+    ],  # the old vectors are where they were
     Annotated[NDArray, Spec(name='movement', shape='C')],  # how far the new vectors turned: 0 at a fixed point
 ]:
-    """One alignment step: the new vectors of a frame turned towards what a tangent ``t`` has in new directions, the old ones kept.
+    """One alignment step: the new vectors of a frame turned towards those on which a covector ``h`` is large, the old ones kept.
 
-    Cut the tree at an edge. The frame has a subspace on this side and one on the far side, each with the old vectors in it, ``A`` and ``A'``. The subspace becomes::
+    Cut the network at the edge out of a core::
 
-        E  =  A  +  the leading directions of  P_B (1 - P_A) t (1 - P_A')
+              this side         :         far side
+                                :
+        ... --- L[i-1] --- L[i] --- k : y --- R[i+1] --- R[i+2] --- ...
+                 |          |   :              |          |
+                D[i-1]     D[i] :             D[i+1]     D[i+2]
 
-    ``P`` are projections. ``B`` is the product of the new subspaces that come into the edge, where ``E`` has to lie, so the edges that come in are visited first. An
-    edge that is not updated has its present new vectors in place of ``t``.
+    ``h`` is then a matrix, of this side times the far side. The new vectors become its leading left singular vectors, after both sides are restricted:
 
-    There are two passes. The first finds the far side of ``t`` at every edge, as two small matrices ``x, s`` (:py:func:`_far_side_of_left`). The second finds the new
-    vectors (:py:func:`_align_left_core`), and carries the present vectors and the tangent along in the new bases, ``f`` and ``z``."""
+    - to what is orthogonal to the old vectors, here and there;
+    - on this side, to the product of the new vectors of the legs that come into the core;
+    - on the far side, to what the tangent space of the present frame has there.
+
+    So a core needs the new vectors of the cores before it, and what ``h`` says of the far side. The first pass finds the second (:py:func:`_far_sides`), and the second pass
+    goes through the cores: the factors first, then the left cores from left to right, the right cores from right to left, and the up cores (:py:func:`_align_core`).
+
+    The new vectors of a core that is not in ``update``, and of one on which ``h`` is zero, stay as near to the present ones as the new legs allow.
+
+    What must hold, and is not checked: ``V`` and ``H`` are the values of one covector (:py:func:`_far_sides`)."""
     s = match_types(_align_step, locals())
-    xnp, xmap, xscan = get_backend(False, tree_contains_jax((frame, coordinates)))
+    xnp, _, _ = get_backend(False, tree_contains_jax((frame, values, ends)))
     d, C, rL, rR = s['d'], s['C'], s['rL'], s['rR']
-    mD, mU, qL, qR = s['mD'], s['mU'], s['qL'], s['qR']
-    old_nD, old_nU, old_rL, old_rR = s['old_nD'], s['old_nU'], s['old_rL'], s['old_rR']                                # core[..., old_rL:, :, :] is its new slots
     down, up, left, right = frame
-    old_down, old_up, old_left, old_right = old_frame
-    V, H = coordinates
+    V, H = values
+    old_nD, old_nU, old_rL, old_rR = old_ranks                             # core[..., old_rL:, :, :] is its new vectors
+    mD, mU, qL, qR = new_ranks
     eye   = lambda m, n: xnp.broadcast_to(xnp.eye(m, n, dtype=V[0].dtype), C + (m, n))
     zeros = lambda m, n: xnp.zeros(C + (m, n), dtype=V[0].dtype)
 
-    # ---- First pass: the far sides. Beyond the two ends of the chain nothing varies.
-    x_U, s_U = xmap(_far_side_of_up, (
-        [V[i][..., old_nU[i]:, :]                       for i in range(d)],    # V
-        [down[i]                                        for i in range(d)]))   # D
+    # ---- First pass: the far sides.
+    (x_D, x_U, x_L, x_R), (s_D, s_U, s_L, s_R) = _far_sides(frame, values, ends, old_ranks)
 
-    bonds = range(d - 1, 0, -1)                                                # bond i is left of core i
-    end = zeros(rL[d] - old_rL[d], rR[d]), zeros(rL[d] - old_rL[d], 0)
-    _, found = xscan(_far_side_of_left, end, (
-        [H[i][..., old_rL[i]:, :, :]                    for i in bonds],       # H
-        [up[i][..., old_rL[i]:, old_nU[i]:, :]          for i in bonds],       # U
-        [left[i][..., old_rL[i]:, :, old_rL[i+1]:]      for i in bonds],       # L
-        [right[i]                                       for i in bonds],       # R
-        [x_U[i]                                         for i in bonds],
-        [s_U[i]                                         for i in bonds]))
-    x_L, s_L = ([None, *reversed(m), m_end] for m, m_end in zip(found or ((), ()), end))
-
-    sites = range(d - 1)
-    end = zeros(rR[0] - old_rR[0], rL[0]), zeros(rR[0] - old_rR[0], 0)
-    _, found = xscan(_far_side_of_right, end, (
-        [H[i][..., old_rR[i+1]:]                        for i in sites],       # H
-        [up[i][..., old_nU[i]:, old_rR[i+1]:]           for i in sites],       # U
-        [right[i][..., old_rR[i]:, :, old_rR[i+1]:]     for i in sites],       # R
-        [left[i]                                        for i in sites],       # L
-        [x_U[i]                                         for i in sites],
-        [s_U[i]                                         for i in sites]))
-    x_R, s_R = ([m_end, *m, None] for m, m_end in zip(found or ((), ()), end))
-
-    x_D, s_D = xmap(_far_side_of_down, (
-        [H[i][..., old_nD[i]:, :]                       for i in range(d)],    # H
-        [left[i][..., old_nD[i]:, old_rL[i+1]:]         for i in range(d)],    # L
-        [right[i][..., old_rR[i]:, old_nD[i]:, :]       for i in range(d)],    # R
-        [up[i]                                          for i in range(d)],    # U
-        [x_L[i+1]                                       for i in range(d)],
-        [s_L[i+1]                                       for i in range(d)],
-        [x_R[i]                                         for i in range(d)],
-        [s_R[i]                                         for i in range(d)]))
-
-    # ---- Second pass: the new vectors. At the two ends the environment stands still: its vectors stay, and nothing varies.
+    # ---- Second pass: the new vectors. First the factors; tied modes have one.
+    new_down, f_D, z_D, moved_D = [None] * d, [None] * d, [None] * d, [None] * d
     groups = [(i,) for i in range(d)] if sharing is None else sharing_module.validate_sharing(sharing, s['N'])
-    D_new, f, z, moved_D = xmap(_align_down_core, (
-        [down[g[0]][..., old_nD[g[0]]:, :]              for g in groups],      # D
-        [[V[i][..., old_nU[i]:, :]      for i in g]     for g in groups],      # V
-        [[x_D[i][..., old_nU[i]:]       for i in g]     for g in groups],      # x
-        [[s_D[i]                        for i in g]     for g in groups],      # s
-        [old_down[g[0]]                                 for g in groups],      # A
-        [mD[g[0]]                                       for g in groups],
-        ['D' in update                                  for g in groups]))
-    new_down, f_D, z_D = [None] * d, [None] * d, [None] * d
-    for g, D_g, f_g, z_g in zip(groups, D_new, f, z):
-        for i, z_i in zip(g, z_g):
-            new_down[i], f_D[i], z_D[i] = D_g, f_g, z_i
+    for group in groups:
+        g = group[0]
+        factor, f, z, moved = _align_factor(
+            D     = down[g][..., old_nD[g]:, :],
+            V     = [V[i][..., old_nU[i]:, :] for i in group],
+            x     = [x_D[i]                   for i in group],
+            s     = [s_D[i]                   for i in group],
+            A     = down[g][..., :old_nD[g], :],
+            l     = mD[g],
+            align = 'D' in update)
+        for i, z_i in zip(group, z):
+            new_down[i], f_D[i], z_D[i], moved_D[i] = factor, f, z_i, moved
 
-    sites = range(d)
-    end = eye(qL[0], rL[0]), zeros(qL[0], rR[0] - old_rR[0])
-    _, (f_L, z_L, new_left, moved_L) = xscan(_align_left_core, end, (
-        [left[i][..., old_rL[i+1]:]                                 for i in sites],    # L
-        [H[i][..., old_rR[i+1]:]                                    for i in sites],    # H
-        [up[i][..., old_nU[i]:, old_rR[i+1]:]                       for i in sites],    # U
-        [right[i][..., old_rR[i]:, :, old_rR[i+1]:]                 for i in sites],    # R
-        f_D,
-        z_D,
-        [x_L[i+1][..., old_rR[i+1]:]                                for i in sites],    # x
-        [s_L[i+1]                                                   for i in sites],    # s
-        [_padded(old_left[i], (qL[i], mD[i], 0), 'right')           for i in sites],    # A
-        [qL[i+1]                                                    for i in sites],
-        ['L' in update                                              for i in sites]))
-    f_L, z_L = [end[0], *f_L], [end[1], *z_L]                                           # at every bond
+    # The left cores, from left to right. At the left end the environment stands still: its vectors stay, f = 1, and h has nothing beyond them, z = 0.
+    new_left, moved_L = [None] * d, [None] * d
+    f_L, z_L = [None] * (d + 1), [None] * (d + 1)                          # at every bond
+    f_L[0], z_L[0] = eye(qL[0], rL[0]), zeros(qL[0], rR[0] - old_rR[0])
+    for i in range(d):
+        new_left[i], f_L[i+1], z_L[i+1], moved_L[i] = _align_core(
+            f_L   = f_L[i],
+            z_L   = z_L[i],
+            f_D   = f_D[i],
+            z_D   = z_D[i],
+            L     = left[i][..., old_rL[i+1]:],
+            H     = H[i][..., old_rR[i+1]:],
+            U     = up[i][..., old_nU[i]:, old_rR[i+1]:],
+            R     = right[i][..., old_rR[i]:, :, old_rR[i+1]:],
+            x     = x_L[i],
+            s     = s_L[i],
+            A     = left[i][..., :qL[i], :mD[i], :old_rL[i+1]],
+            l     = qL[i+1],
+            align = 'L' in update)
 
-    sites = range(d - 1, -1, -1)
-    end = eye(qR[d], rR[d]), zeros(qR[d], rL[d] - old_rL[d])
-    _, (f_R, z_R, new_right, moved_R) = xscan(_align_right_core, end, (
-        [right[i][..., old_rR[i]:, :, :]                            for i in sites],    # R
-        [H[i][..., old_rL[i]:, :, :]                                for i in sites],    # H
-        [up[i][..., old_rL[i]:, old_nU[i]:, :]                      for i in sites],    # U
-        [left[i][..., old_rL[i]:, :, old_rL[i+1]:]                  for i in sites],    # L
-        [f_D[i]                                                     for i in sites],
-        [z_D[i]                                                     for i in sites],
-        [x_R[i][..., old_rL[i]:]                                    for i in sites],    # x
-        [s_R[i]                                                     for i in sites],    # s
-        [_padded(old_right[i], (0, mD[i], qR[i+1]), 'left')         for i in sites],    # A
-        [qR[i]                                                      for i in sites],
-        ['R' in update                                              for i in sites]))
-    f_R, z_R, new_right = [*reversed(f_R), end[0]], [*reversed(z_R), end[1]], tuple(reversed(new_right))
+    # The right cores, from right to left: the same, with the left and right legs exchanged.
+    reverse = lambda core: core.swapaxes(-3, -1)
+    new_right, moved_R = [None] * d, [None] * d
+    f_R, z_R = [None] * (d + 1), [None] * (d + 1)
+    f_R[d], z_R[d] = eye(qR[d], rR[d]), zeros(qR[d], rL[d] - old_rL[d])
+    for i in reversed(range(d)):
+        core, f_R[i], z_R[i], moved_R[i] = _align_core(
+            f_L   = f_R[i+1],
+            z_L   = z_R[i+1],
+            f_D   = f_D[i],
+            z_D   = z_D[i],
+            L     = reverse(right[i][..., old_rR[i]:, :, :]),
+            H     = reverse(H[i][..., old_rL[i]:, :, :]),
+            U     = reverse(up[i][..., old_rL[i]:, old_nU[i]:, :]),
+            R     = reverse(left[i][..., old_rL[i]:, :, old_rL[i+1]:]),
+            x     = x_R[i],
+            s     = s_R[i],
+            A     = reverse(right[i][..., :old_rR[i], :mD[i], :qR[i+1]]),
+            l     = qR[i],
+            align = 'R' in update)
+        new_right[i] = reverse(core)
 
-    new_up, moved_U = xmap(_align_up_core, (
-        [up[i][..., old_nU[i]:, :]                                  for i in range(d)], # U
-        [H[i][..., old_nD[i]:, :]                                   for i in range(d)], # H
-        [left[i][..., old_nD[i]:, old_rL[i+1]:]                     for i in range(d)], # L
-        [right[i][..., old_rR[i]:, old_nD[i]:, :]                   for i in range(d)], # R
-        [f_L[i]                                                     for i in range(d)],
-        [z_L[i]                                                     for i in range(d)],
-        [f_R[i+1]                                                   for i in range(d)],
-        [z_R[i+1]                                                   for i in range(d)],
-        [x_U[i][..., old_nD[i]:]                                    for i in range(d)], # x
-        [s_U[i]                                                     for i in range(d)], # s
-        [_padded(old_up[i], (qL[i], 0, qR[i+1]), 'middle')          for i in range(d)], # A
-        [mU[i]                                                      for i in range(d)],
-        ['U' in update                                              for i in range(d)]))
+    # The up cores: the same, with the middle and right legs exchanged. The right bond comes in, in place of the leaf.
+    turn = lambda core: core.swapaxes(-2, -1)
+    new_up, moved_U = [None] * d, [None] * d
+    for i in range(d):
+        core, _, _, moved_U[i] = _align_core(
+            f_L   = f_L[i],
+            z_L   = z_L[i],
+            f_D   = f_R[i+1],
+            z_D   = z_R[i+1],
+            L     = turn(up[i][..., old_nU[i]:, :]),
+            H     = turn(H[i][..., old_nD[i]:, :]),
+            U     = turn(left[i][..., old_nD[i]:, old_rL[i+1]:]),
+            R     = turn(right[i][..., old_rR[i]:, old_nD[i]:, :]),
+            x     = x_U[i],
+            s     = s_U[i],
+            A     = turn(up[i][..., :qL[i], :old_nU[i], :qR[i+1]]),
+            l     = mU[i],
+            align = 'U' in update)
+        new_up[i] = turn(core)
 
-    movement = xnp.max(xnp.stack([*moved_D, *moved_L, *moved_R, *moved_U]), axis=0)
-    return (tuple(new_down), tuple(new_up), tuple(new_left), new_right), movement
+    movement = xnp.max(xnp.stack([*moved_D, *moved_U, *moved_L, *moved_R]), axis=0)
+    return (tuple(new_down), tuple(new_up), tuple(new_left), tuple(new_right)), movement
 
 
-def _oversampled_frame_ranks(
-        shape:    Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        target:   Tuple[Tuple[int, ...], Tuple[int, ...], Tuple[int, ...], Tuple[int, ...]],  # down, up, left, right, that an orthonormal frame can have
-        p:        int,
-        sharing:  Optional[Annotated[Sequence, Spec(len='d')]],
-) -> Tuple[Tuple[int, ...], Tuple[int, ...], Tuple[int, ...], Tuple[int, ...]]:
-    """The target ranks and up to ``p`` more, but no more vectors at an edge than the far side of it has dimensions: those of a T3 whose ranks are larger by ``p``, made
-    minimal. More vectors than that would be arbitrary ones. The legs on which the environment comes in, ``left[0]`` and ``right[d]``, keep their sizes."""
-    down, up, left, right = target
-    n, r = tuple(map(max, down, up)), (left[0], *map(max, left[1:-1], right[1:-1]), right[-1])
-    larger = ranks.compute_orthogonal_representation_ranks(shape, *ranks.oversampled_ranks(shape, n, r, p, sharing))
-    return tuple(tuple(map(max, a, b)) for a, b in zip(larger, target))
+def fv_oversample_ranks(
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        target_ranks: Tuple[
+            Annotated[Sequence[int], Spec(name='down_ranks',  value='(nD[0],...,nD[d-1])', tied_by='g')],
+            Annotated[Sequence[int], Spec(name='up_ranks',    value='(nU[0],...,nU[d-1])')],
+            Annotated[Sequence[int], Spec(name='left_ranks',  value='(rL[0],...,rL[d])')],
+            Annotated[Sequence[int], Spec(name='right_ranks', value='(rR[0],...,rR[d])')],
+        ],  # of the frame that is wanted in the end. Lowered where no orthonormal frame has them
+        oversampling:  int = ALIGN_OVERSAMPLING,                                       # the most vectors that are added at an edge
+        sharing:       Optional[Annotated[Sequence, Spec(name='g', len='d')]] = None,  # a group label per mode
+) -> Tuple[
+    Annotated[Tuple[int, ...], Spec(name='down_ranks',  value='(mD[0],...,mD[d-1])', tied_by='g')],
+    Annotated[Tuple[int, ...], Spec(name='up_ranks',    value='(mU[0],...,mU[d-1])')],
+    Annotated[Tuple[int, ...], Spec(name='left_ranks',  value='(qL[0],...,qL[d])')],
+    Annotated[Tuple[int, ...], Spec(name='right_ranks', value='(qR[0],...,qR[d])')],
+]:
+    """The ranks at which an alignment runs before it cuts to the target ranks (:py:func:`fv_align_frame`): up to ``oversampling`` more at every edge.
+
+    There are fewer more where the far side of an edge has fewer dimensions, since vectors beyond that would be arbitrary. The legs ``left[0]`` and ``right[d]``, on which the
+    environment stands, keep their sizes.
+
+    Examples
+    --------
+    >>> from t3toolbox.backend.algebra.augmented_frames import fv_oversample_ranks
+    >>> target = (2, 2, 2), (2, 2, 2), (1, 2, 2, 1), (1, 2, 2, 1)
+    >>> fv_oversample_ranks((3, 10, 9), target, oversampling=2)[0]                 # the first mode has size 3, so one more vector and not two
+    (3, 4, 4)
+    """
+    match_types(fv_oversample_ranks, locals())
+    down, up, left, right = target_ranks = ranks.compute_orthonormal_frame_ranks(shape, *target_ranks)
+
+    # The ranks of a T3 with larger ranks, made minimal.
+    n = tuple(map(max, down, up))
+    r = (left[0], *map(max, left[1:-1], right[1:-1]), right[-1])
+    larger = ranks.compute_orthogonal_representation_ranks(shape, *ranks.oversampled_ranks(shape, n, r, oversampling, sharing))
+
+    more = (tuple(map(max, a, b)) for a, b in zip(larger, target_ranks))
+    return ranks.compute_orthonormal_frame_ranks(shape, *more)
+
+
+def fv_align_frame(
+        oversampled_frame: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])',           tied_by='g')],
+                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            ],
+            Spec(properties='orthonormal frame')
+        ],  # the vectors to keep first in every core, as fv_augment_frame gives it. Its ranks are the target's and some more, which help the iteration and are cut in the end
+        old_ranks: Tuple[
+            Annotated[Sequence[int], Spec(name='old_down_ranks',  value='(old_nD[0],...,old_nD[d-1])', tied_by='g')],
+            Annotated[Sequence[int], Spec(name='old_up_ranks',    value='(old_nU[0],...,old_nU[d-1])')],
+            Annotated[Sequence[int], Spec(name='old_left_ranks',  value='(old_rL[0],...,old_rL[d])')],
+            Annotated[Sequence[int], Spec(name='old_right_ranks', value='(old_rR[0],...,old_rR[d])')],
+        ],  # how many vectors of each edge are kept
+        target_ranks: Tuple[
+            Annotated[Sequence[int], Spec(name='down_ranks',  value='(target_nD[0],...,target_nD[d-1])', bounds='target_nD >= old_nD', tied_by='g')],
+            Annotated[Sequence[int], Spec(name='up_ranks',    value='(target_nU[0],...,target_nU[d-1])', bounds='target_nU >= old_nU')],
+            Annotated[Sequence[int], Spec(name='left_ranks',  value='(target_rL[0],...,target_rL[d])',   bounds='target_rL >= old_rL')],
+            Annotated[Sequence[int], Spec(name='right_ranks', value='(target_rR[0],...,target_rR[d])',   bounds='target_rR >= old_rR')],
+        ],  # of the result, at most those of oversampled_frame, and equal to them on the legs left[0] and right[d]. Lowered where no orthonormal frame has them
+        hint:         Any,       # passed on to hint_values
+        hint_values:  Callable,  # hint_values(frame, hint) -> (V, H), (beyond_a, beyond_b): the values of one fixed covector h (below)
+
+        sharing:  Optional[Annotated[Sequence, Spec(name='g', len='d')]] = None,  # a group label per mode
+
+        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,  # at most, before the cut
+        max_passes:          int   = ALIGN_MAX_PASSES,          # at most, in all: those before the cut, the cut, and those after it
+        tol:                 float = ALIGN_TOL,                 # settled: two passes in a row both move less, in every element of the stack
+        use_jit:             bool  = False,                     # compile the step; the result is then on jax
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(mD[i], N[i])', tied_by='g')],
+            Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(qL[i], mU[i], qR[i+1])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(qL[i], mD[i], qL[i+1])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(qR[i], mD[i], qR[i+1])')],
+        ],
+        Spec(properties='orthonormal frame')
+    ],  # the kept vectors are where they were. (mD, mU, qL, qR) = compute_orthonormal_frame_ranks(N, *target_ranks)
+    Tuple[NDArray, ...],  # the movement of each pass, C
+]:
+    """An orthonormal frame whose tangent space holds much of a hint: the new vectors of a frame turned towards it, the old ones kept.
+
+    The hint is a covector ``h``: a linear function of tensors. When a fit goes on at larger ranks it is the gradient of the misfit, and the new vectors are then
+    directions in which the fit can improve. Of the frames that contain the old vectors, one is looked for on whose tangent space ``h`` is large.
+
+    This is the last of three steps. The frame is given with its new vectors already there, filled at random, and some more than are wanted::
+
+        oversampled_ranks         = fv_oversample_ranks(shape, target_ranks)
+        oversampled_frame, _, _   = fv_augment_frame(old_frame, *oversampled_ranks)
+        frame, movements          = fv_align_frame(oversampled_frame, old_ranks, target_ranks, hint, hint_values)
+
+    :py:func:`fv_aligned_augmented_frame` does all three.
+
+    **The hint** enters through ``hint_values`` alone, which returns the values of ``h`` on the vectors of the frame it is given. ``hint`` itself is passed on unread, so it can
+    be anything that ``hint_values`` understands, but it has to stand for the same ``h`` at every frame. The values are ``h`` with the frame put into it::
+
+        V[i][k, o] = h(U_k, e_o)                      H[i][a, n, b] = h(L_a, D_n, R_b)
+
+        +---------- h ----------+                     +---------- h ----------+
+        |           | o         |                     |           |           |
+      left                    right                 left         D[i]       right
+      vectors               vectors                 vectors       |        vectors
+        |                       |                     |           |           |
+        +--------- U[i] --------+                     | a         | n         | b
+                    | k
+
+    They are what the transposes of the sampling maps return, such as :py:func:`~t3toolbox.backend.sampling.apply.tv_apply_transpose`. The gauged coordinates of a projection are
+    not these values: they lack what ``V`` has along ``D[i]``, and ``H`` along ``L[i]``. That is not noticed. The frame is then a valid one, but not the one described here.
+
+    **The method** is a fixed-point iteration. In a pass, the new vectors of each core become the leading directions of ``h`` beside the old vectors. There are three stages:
+
+    1. ``oversampled_passes`` passes at the ranks of ``oversampled_frame``, where more of ``h`` is seen;
+    2. one pass that cuts to ``target_ranks``;
+    3. passes at ``target_ranks``, until there are ``max_passes`` in all. By default there are none.
+
+    The first and the last stage end early if two passes in a row move less than ``tol``. The iteration is slow to settle, so it is often the number of passes that ends
+    them. Each pass costs one call of ``hint_values``.
+
+    What to know of the result:
+
+    - The kept vectors are where they were, so coordinates at the old frame only need padding (:py:func:`fv_augmented_centers`).
+    - So the messages that connect the frame to an old environment do not depend on the alignment. They are those of :py:func:`fv_augment_frame` at ``target_ranks``: the identity
+      on the kept vectors, and zero on the others. Those at ``oversampled_ranks`` have more zeros, as many as vectors were cut.
+    - The frame holds much of ``h``, but not the most that one of its ranks can, and it depends on the frame given.
+    - In a stack every element gets as many passes as the slowest one needs.
+
+    **The environment.** The boundary legs of a frame may be joined to something that stays as it is, such as the rest of a longer chain. Then ``h`` has a leg there too, in
+    the space of the environment, and the environment has vectors in it: ``a`` on the left, ``b`` on the right. They are the outermost left and right vectors in the
+    diagrams above. What ``h`` has beyond them tells which new vectors are useful on the legs ``rR[0]`` and ``rL[d]``::
+
+        beyond_a[k, e] = h(e, R_k)                    beyond_b[k, e] = h(L_k, e)
+
+        +------- h --------+                          +-------- h -------+
+        |                  |                          |                  |
+        | e              right                       left                | e
+                         vectors                     vectors
+                           | k                        | k
+
+    Here ``e`` runs over an orthonormal basis of what the space has orthogonal to ``a``, or to ``b``. Return ``None`` if there is nothing, as for a whole chain, whose legs
+    have size 1. Then new vectors on these two legs would be arbitrary, so there should be none.
+
+    **On jax** pass ``use_jit=True``. Without it every small operation is compiled by itself, for each new set of ranks. With it a step is one program, at most five of them
+    for a call, kept for later calls with the same ranks. ``hint_values`` is called outside of them.
+
+    What raises ``ValueError``: target ranks below the old ones or above those of ``oversampled_frame``, or others on the legs ``left[0]`` and ``right[d]``; a ``max_passes`` that
+    leaves no pass for the cut. That ``oversampled_frame`` is orthonormal is not checked; :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_orthonormalized` makes it so.
+
+    Examples
+    --------
+    Here ``h`` is a sum of samples, ``h(x) = sum_s c[s] x(w0[s], w1[s], w2[s])``, as the gradient of a least squares misfit is. The aligned frame holds more of it than the
+    frame completed at random:
+
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
+    >>> from t3toolbox.backend.algebra.ranks import compute_orthogonal_representation_ranks
+    >>> from t3toolbox.backend.algebra.tv_operations import tv_orthogonal_gauge_projection
+    >>> from t3toolbox.backend.sampling.apply import tv_apply_transpose
+    >>> from t3toolbox.backend.algebra.augmented_frames import fv_align_frame, fv_augment_frame, fv_oversample_ranks
+    >>> np.random.seed(0)
+    >>> shape = (9, 9, 9)
+    >>> ww, c = np.random.randn(3, 20, 9), 0.7 ** np.arange(20)                    # 20 samples
+    >>> def hint_values(frame, hint):
+    ...     ww, c = hint
+    ...     return tv_apply_transpose(frame, tuple(ww), c), (None, None)
+    >>> x = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
+    >>> old_frame, _ = t3_orthogonal_representations(x.data)
+    >>> old_ranks = compute_orthogonal_representation_ranks(shape, (2, 2, 2), (1, 2, 2, 1))
+    >>> target_ranks = compute_orthogonal_representation_ranks(shape, (4, 4, 4), (1, 4, 4, 1))
+    >>> start, _, _ = fv_augment_frame(old_frame, *fv_oversample_ranks(shape, target_ranks))
+    >>> aligned, movements = fv_align_frame(start, old_ranks, target_ranks, (ww, c), hint_values)
+
+    The size of ``h`` on the tangent space is the norm of its gauged values:
+
+    >>> def size(frame):
+    ...     V, H = tv_orthogonal_gauge_projection(frame, hint_values(frame, (ww, c))[0])
+    ...     return np.sqrt(sum(np.sum(block ** 2) for block in (*V, *H)))
+    >>> at_random, _, _ = fv_augment_frame(old_frame, *target_ranks)
+    >>> print(bool(size(aligned) > 1.5 * size(at_random)))                         # here 0.92 and 0.42 of the norm of h
+    True
+    """
+    s = match_types(fv_align_frame, locals())
+    target_ranks = ranks.compute_orthonormal_frame_ranks(s['N'], *target_ranks)
+    old_ranks, target_ranks, oversampled_ranks = (tuple(tuple(map(int, r)) for r in four) for four in (old_ranks, target_ranks, (s['nD'], s['nU'], s['rL'], s['rR'])))
+    if any(m > n for target, own in zip(target_ranks, oversampled_ranks) for m, n in zip(target, own)):
+        raise ValueError('fv_align_frame: the target ranks %s are above those of oversampled_frame, %s' % (target_ranks, oversampled_ranks))
+    if (target_ranks[2][0], target_ranks[3][-1]) != (oversampled_ranks[2][0], oversampled_ranks[3][-1]):
+        raise ValueError("fv_align_frame: the legs left[0] and right[d] are the environment's, and keep their sizes")
+    if max_passes < oversampled_passes + 1:
+        raise ValueError('fv_align_frame: max_passes = %d leaves no pass for the cut after oversampled_passes = %d' % (max_passes, oversampled_passes))
+
+    sharing = None if sharing is None else tuple(sharing)
+    align_step = _align_step
+    if use_jit and jax_or_warn('use_jit=True'):
+        align_step = jitted(_align_step, (3, 4, 5, 6))                     # the ranks, update and sharing are static
+        oversampled_frame = tree_to_jax(tuple(oversampled_frame))
+
+    def one_pass(frame, new_ranks, update):
+        values, ends = hint_values(frame, hint)
+        return align_step(frame, values, ends, old_ranks, new_ranks, update, sharing)
+
+    by_turns = ('D', 'L'), ('U', 'R')                                      # all four at once can fall into a cycle of period two
+    settled = lambda moved: len(moved) >= 2 and all(np.max(np.asarray(m)) < tol for m in moved[-2:])
+
+    # 1. At the oversampled ranks, where more of h is seen.
+    frame = oversampled_frame
+    before = []
+    while len(before) < oversampled_passes and not settled(before):
+        frame, movement = one_pass(frame, oversampled_ranks, by_turns[len(before) % 2])
+        before.append(movement)
+
+    # 2. The cut to the target ranks.
+    frame, cut = one_pass(frame, target_ranks, ('D', 'U', 'L', 'R'))
+
+    # 3. At the target ranks.
+    after = []
+    while len(before) + 1 + len(after) < max_passes and not settled(after):
+        frame, movement = one_pass(frame, target_ranks, by_turns[len(after) % 2])
+        after.append(movement)
+
+    return frame, (*before, cut, *after)
 
 
 def fv_aligned_augmented_frame(
@@ -910,16 +982,17 @@ def fv_aligned_augmented_frame(
         target_up_ranks:     Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
         target_left_ranks:   Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
         target_right_ranks:  Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
-        hint:                Any,                                                                       # passed on to project
-        project:             Callable,                                                                  # project(frame, hint) -> (V, H): one fixed tensor, projected at frame
+        hint:                Any,                                                                       # passed on to hint_values
+        hint_values:         Callable,                                                                  # hint_values(frame, hint) -> (V, H), (beyond_a, beyond_b): the values of
+                                                                                                        #   one fixed covector h, as of fv_align_frame
         sharing:             Optional[Annotated[Sequence, Spec(name='g', len='d')]] = None,             # a group label per mode
 
-        oversampling:        int   = ALIGN_OVERSAMPLING,  # added to the target ranks before the cut
-        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,                   # at most, before the cut
-        max_passes:          int   = ALIGN_MAX_PASSES,                   # at most, in all: those before the cut, the cut, and those after it. 0: no alignment
-        tol:                 float = ALIGN_TOL,           # settled: two passes in a row both move less
+        oversampling:        int   = ALIGN_OVERSAMPLING,        # the most vectors that are added at an edge, and cut in the end
+        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,  # at most, before the cut
+        max_passes:          int   = ALIGN_MAX_PASSES,          # at most, in all: those before the cut, the cut, and those after it. 0: no alignment
+        tol:                 float = ALIGN_TOL,                 # settled: two passes in a row both move less
         seed:                int   = ZERO_FRAME_SEED,
-        use_jit:             bool  = False,               # compile the step; the result is then on jax
+        use_jit:             bool  = False,                     # compile the step; the result is then on jax
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -942,28 +1015,18 @@ def fv_aligned_augmented_frame(
 ]:
     """An orthonormal frame of larger ranks that contains the old one, its new vectors turned towards a hint, and the messages that connect it to the old environment.
 
-    The hint is a tensor that the tangent space of the new frame should hold as much of as possible. When a fit goes on at larger ranks it is the gradient of the misfit:
-    the new directions are then those in which the fit can improve. :py:func:`fv_augment_frame` chooses them at random.
+    The hint is a covector ``h``, such as the gradient of a misfit when a fit goes on at larger ranks: the new vectors are then directions in which the fit can improve.
+    :py:func:`fv_augment_frame` chooses them at random.
 
-    The hint enters through ``project(frame, hint)`` alone, which gives the coordinates of its orthogonal projection onto the tangent space of ``frame``. ``hint`` itself is
-    passed on unread, so it can be anything that ``project`` understands. It has to stand for the same tensor at every frame.
-
-    The method is a fixed-point iteration. A pass projects the hint onto the present tangent space, and takes as new vectors of each core the leading directions of what
-    the projection has there beside the old vectors. There are three stages:
-
-    1. ``oversampled_passes`` passes at the target ranks plus ``oversampling``, or as many as the mode sizes allow, where more of the hint is seen;
-    2. one pass that cuts to the target ranks;
-    3. passes at the target ranks, until there are ``max_passes`` in all. By default there are none.
-
-    The first and the last stage end early if two passes in a row move less than ``tol``. The iteration is slow to settle, so it is often the number of passes that ends
-    them. Each pass costs one call of ``project``. With ``max_passes=0`` the result is the random completion, that of :py:func:`fv_augment_frame`.
+    The old frame is made orthonormal, grown by random vectors to the target ranks and some more, and aligned. The last step is :py:func:`fv_align_frame`, which says what
+    ``hint_values`` has to return and how the alignment works. With ``max_passes=0`` the result is the random completion, that of :py:func:`fv_augment_frame`. If the target
+    ranks add nothing to the old frame, that is returned, orthonormal. There are no passes then.
 
     What to know of the result:
 
     - Every tangent at the old frame is a tangent at the new one. If the old frame is orthonormal, its vectors are the first ones of each core, padded with zeros. If
       not, those of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_orthonormalized` are.
-    - The frame holds much of the hint, but not the most that one of its ranks can, and it depends on ``seed``.
-    - In a stack every element gets as many passes as the slowest one needs.
+    - The frame holds much of ``h``, but not the most that one of its ranks can, and it depends on ``seed``.
 
     **The environment.** The boundary legs of a frame may be joined to something, such as the rest of a longer chain. The new frame has other vectors on these legs, so
     what was joined to the old one is multiplied by a message first::
@@ -975,46 +1038,25 @@ def fv_aligned_augmented_frame(
         right, rR[d]       the environment                                b       Y_R b
 
     If the environment does not vary, ``a'`` and ``b'`` are zero and only ``X_L`` and ``Y_R`` matter. These are identities if ``rL[0]`` and ``rR[d]`` do not grow, so for a
-    whole chain with legs of size 1 the messages can be ignored. The legs of the hint are ``rL[0]`` and ``rR[d]`` of the *new* frame, whose first slots are the old ones.
+    whole chain with legs of size 1 the messages can be ignored. The legs of ``h`` are ``rL[0]`` and ``rR[d]`` of the *new* frame, whose first slots are the old ones.
 
-    On jax arrays pass ``use_jit=True``. Without it every small operation is compiled by itself, for each new set of ranks. With it a step is one program, at most five of
-    them for a call, and they are kept for later calls with the same ranks. ``project`` is called outside of them.
-
-    If the target ranks add nothing to the old frame, that is returned, orthonormal, and there are no passes.
-
-    A target rank below the old frame's, after that is made orthonormal, raises ``ValueError``, and so does a ``max_passes`` that leaves no pass for the cut. For the ranks of the frame of a T3 with ranks ``n, r``, use
-    :py:func:`~t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks`. To start from the zero tensor, give :py:func:`fv_empty_frame`.
+    A target rank below the old frame's, after that is made orthonormal, raises ``ValueError``, and so does a ``max_passes`` that leaves no pass for the cut. For the ranks of the
+    frame of a T3 with ranks ``n, r``, use :py:func:`~t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks`. To start from the zero tensor, give
+    :py:func:`fv_empty_frame`. On jax arrays pass ``use_jit=True`` (:py:func:`fv_align_frame`).
 
     Examples
     --------
-    The aligned frame holds more of the hint than one completed at random:
+    :py:func:`fv_align_frame` has an example for a whole chain. Here the frame is a piece of a longer one. Cut a tangent ``v`` of four modes in the middle. To the left piece, the
+    right one is the environment ``b`` and its variation ``b1``, as dense tensors with the leg first:
 
     >>> import numpy as np
     >>> import t3toolbox.manifold as t3m
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> from t3toolbox.backend.algebra.ranks import compute_orthogonal_representation_ranks
-    >>> from t3toolbox.tangent_vectors import T3Frame
-    >>> from t3toolbox.backend.algebra.augmented_frames import fv_aligned_augmented_frame, fv_augment_frame
-    >>> np.random.seed(0)
-    >>> old_frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((8, 9, 8), (2, 2, 2), (1, 2, 2, 1))).frame.data
-    >>> hint = t3.TuckerTensorTrain.randn((8, 9, 8), (6, 6, 6), (1, 6, 6, 1))
-    >>> def project(frame, hint):
-    ...     return t3m.MANIFOLD.project_ambient(T3Frame(*frame), hint).coordinates
-    >>> target = compute_orthogonal_representation_ranks((8, 9, 8), (4, 4, 4), (1, 4, 4, 1))
-    >>> aligned, _, _, movements = fv_aligned_augmented_frame(old_frame, *target, hint, project)
-    >>> at_random, _, _ = fv_augment_frame(old_frame, *target)
-    >>> part_held = lambda frame: t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(T3Frame(*frame), hint)) / np.linalg.norm(hint.to_dense())
-    >>> print(part_held(aligned) > 1.5 * part_held(at_random))                    # here 0.91 and 0.50
-    True
-    >>> print(T3Frame(*aligned).down_ranks, len(movements))                       # 8 passes, and the cut
-    (4, 4, 4) 9
-
-    A frame that is a piece of a longer chain. Cut a tangent ``v`` of four modes in the middle. To the left piece, the right one is the environment ``b`` and its variation
-    ``b1``, here as dense tensors with the leg first:
-
-    >>> from t3toolbox.backend.algebra.augmented_frames import fv_augmented_centers
     >>> from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
     >>> from t3toolbox.backend.algebra.tv_operations import tv_to_t3
+    >>> from t3toolbox.backend.sampling.apply import tv_apply_transpose
+    >>> from t3toolbox.backend.algebra.augmented_frames import fv_aligned_augmented_frame, fv_augmented_centers
+    >>> np.random.seed(0)
     >>> v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 5, 6), (2, 2, 2, 2), (1, 2, 2, 2, 1))).frame)
     >>> piece, rest = v.segment(0, 2), v.segment(2, 4)
     >>> a, a1 = np.ones(1), np.zeros(1)                                           # nothing is left of the chain: 1, and it does not vary
@@ -1026,10 +1068,16 @@ def fv_aligned_augmented_frame(
     >>> print(np.allclose(joined(piece.frame.data, piece.coordinates, a, a1, b1, b), v.to_dense()))
     True
 
-    Align the left piece at larger ranks. Its leg ``rL[d]`` grows from 2 to 4, and the messages connect it to the right piece as it was:
+    Align the left piece at larger ranks. ``h`` is a sum of 20 samples with a leg on the right, where ``rR[d] = 2``, and has nothing beyond ``b``:
 
-    >>> hint = t3.TuckerTensorTrain.randn((5, 6), (5, 6), (1, 5, 2))               # its right leg is rR[d] = 2
-    >>> new, (X_L, X_R), (Y_L, Y_R), _ = fv_aligned_augmented_frame(piece.frame.data, (4, 4), (4, 4), (1, 4, 4), (1, 4, 2), hint, project)
+    >>> ww, c = (np.random.randn(20, 5), np.random.randn(20, 6)), np.random.randn(20, 2)
+    >>> def hint_values(frame, hint):
+    ...     ww, c = hint
+    ...     return tv_apply_transpose(frame, ww, c, incoming_right='open'), (None, None)
+    >>> new, (X_L, X_R), (Y_L, Y_R), _ = fv_aligned_augmented_frame(piece.frame.data, (4, 4), (4, 4), (1, 4, 4), (1, 4, 2), (ww, c), hint_values)
+
+    Its leg ``rL[d]`` grew from 2 to 4, and the messages connect it to the right piece as it was:
+
     >>> print(Y_L.shape, Y_R.shape)
     (4, 2) (2, 2)
     >>> w = fv_augmented_centers(piece.coordinates, new)                          # the same tangent at the new frame: its coordinates, padded with zeros
@@ -1038,47 +1086,36 @@ def fv_aligned_augmented_frame(
     True
     """
     s = match_types(fv_aligned_augmented_frame, locals())
-    N = s['N']
-    old_ranks = ranks.compute_orthonormal_frame_ranks(N, s['old_nD'], s['old_nU'], s['old_rL'], s['old_rR'])
-    target = ranks.compute_orthonormal_frame_ranks(N, s['nD'], s['nU'], s['rL'], s['rR'])
-    oversampled = _oversampled_frame_ranks(N, target, oversampling, sharing)
-
     if 0 < max_passes < oversampled_passes + 1:
         raise ValueError('fv_aligned_augmented_frame: max_passes = %d leaves no pass for the cut after oversampled_passes = %d. Give at least %d, or 0 for no alignment.'
                          % (max_passes, oversampled_passes, oversampled_passes + 1))
     use_jit = use_jit and jax_or_warn('use_jit=True')
-    if use_jit:                                                                 # the start is made in numpy: its many small operations would each be compiled
-        old_frame, sharing = tree_to_numpy(tuple(old_frame)), None if sharing is None else tuple(sharing)
-    align_step = jitted(_align_step, (3, 4, 5, 6, 7, 8)) if use_jit else _align_step                        # the ranks, update and sharing are static
+    if use_jit:                                                            # the start is made in numpy: its many small operations would each be compiled
+        old_frame = tree_to_numpy(tuple(old_frame))
 
+    # The old frame, orthonormal, and its ranks.
     old_frame, _, (X_L, X_R), (Y_L, Y_R) = fv_orthonormalized(old_frame)
-    at_target, (P_L, P_R), (Q_L, Q_R) = fv_augment_frame(old_frame, *target, sharing, seed)
-    frame, _, _ = fv_augment_frame(old_frame, *oversampled, sharing, seed)
-    times = lambda A, B: contract('Cij,Cjk->Cik', A, B)
-    messages = (times(X_L, P_L), times(X_R, P_R)), (times(Q_L, Y_L), times(Q_R, Y_R))
+    down, up, left, right = old_frame
+    old_ranks = (tuple(D.shape[-2] for D in down),
+                 tuple(U.shape[-2] for U in up),
+                 (*(L.shape[-3] for L in left), left[-1].shape[-1]),
+                 (*(R.shape[-3] for R in right), right[-1].shape[-1]))
+
+    # Grown to the target ranks. The messages are those of this frame, also after an alignment, since the old vectors stay.
+    target_ranks = ranks.compute_orthonormal_frame_ranks(s['N'], s['nD'], s['nU'], s['rL'], s['rR'])
+    frame, (P_L, P_R), (Q_L, Q_R) = fv_augment_frame(old_frame, *target_ranks, sharing, seed)
+    left_messages  = contract('Cij,Cjk->Cik', X_L, P_L), contract('Cij,Cjk->Cik', X_R, P_R)
+    right_messages = contract('Cij,Cjk->Cik', Q_L, Y_L), contract('Cij,Cjk->Cik', Q_R, Y_R)
+
+    # Grown to more, and aligned.
+    movements = ()
+    if max_passes > 0 and target_ranks != old_ranks:
+        oversampled_ranks = fv_oversample_ranks(s['N'], target_ranks, oversampling, sharing)
+        oversampled_frame, _, _ = fv_augment_frame(old_frame, *oversampled_ranks, sharing, seed)
+        frame, movements = fv_align_frame(
+            oversampled_frame, old_ranks, target_ranks, hint, hint_values, sharing,
+            oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, use_jit=use_jit)
+
     if use_jit:
-        old_frame, at_target, frame, messages = tree_to_jax((old_frame, at_target, frame, messages))
-
-    if max_passes == 0 or target == old_ranks:                                  # no alignment is wanted, or there are no new vectors
-        return at_target, *messages, ()
-
-    movements = []
-    settled = lambda passes: passes >= 2 and all(np.max(np.asarray(m)) < tol for m in movements[-2:])        # passes: how many this stage has had
-    by_turns = lambda passes: ('D', 'L') if passes % 2 == 0 else ('U', 'R')     # all at once they can fall into a cycle of period two
-
-    cut = oversampled_passes                                                    # the number of the pass that cuts
-    for j in range(max_passes):
-        if j < cut:
-            new_ranks, update = oversampled, by_turns(j)
-        elif j == cut:
-            new_ranks, update = target, ('D', 'U', 'L', 'R')
-        else:
-            new_ranks, update = target, by_turns(j - cut - 1)
-        frame, movement = align_step(frame, old_frame, project(frame, hint), *new_ranks, update, sharing)
-        movements.append(movement)
-
-        if j < cut and settled(j + 1):
-            cut = j + 1
-        elif j > cut and settled(j - cut):
-            break
-    return frame, *messages, tuple(movements)
+        frame, left_messages, right_messages = tree_to_jax((frame, left_messages, right_messages))
+    return frame, left_messages, right_messages, movements

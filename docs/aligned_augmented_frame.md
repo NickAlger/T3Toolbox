@@ -27,7 +27,7 @@ The end cores `left[d-1]` and `right[0]` gain no slot on their outer legs if the
 has none there. These functions of the frontend have that as a limitation. The functions of the backend do not: a frame can be a piece of a longer chain, and they
 return the matrices that connect the new frame to the rest of it
 ([`fv_aligned_augmented_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame),
-[`ufv_align_frame`](#t3toolbox.backend.algebra.uniform_augmented_frames.ufv_align_frame), "The environment").
+[`fv_align_frame`](#t3toolbox.backend.algebra.augmented_frames.fv_align_frame), "The environment").
 
 **The hint-free start** (`T3BasePoint.augmented`, `augmented_start(..., max_passes=0)`) fills the new slots at random, from a fixed seed: Gaussian vectors, completed against the
 old ones by a sign-fixed QR. It is cheap and isotropic (a random subspace of the old vectors' complement) and well conditioned. On the ragged layer, new slot `s` is seeded by row `s` of
@@ -35,10 +35,14 @@ a stream, so successive starts never reuse a seed.
 
 ## The alignment
 
-`fv_aligned_augmented_frame(old_frame, tucker_ranks, tt_ranks, hint, project)` refines the start toward a **hint**: a
-tensor whose projection onto the frame's tangent space should be large, given through `project(frame, hint)`, a
-tangent at each frame the loop visits (`MANIFOLD.project_ambient` for a T3 or a dense hint). In `t3toolbox.uniform` the hint is a **covector**, given
-by `hint_values(frame, masks, hint)`: what the transpose of a sampling map returns at a frame, such as `tangent_apply_transpose`. `old_frame` is the frame
+`fv_aligned_augmented_frame(old_frame, tucker_ranks, tt_ranks, hint, hint_values)` turns the new directions toward a **hint**. The hint is a **covector**, a linear function of
+tensors, that should be large on the frame's tangent space. It is given by `hint_values(frame, hint)`, the covector at each frame the loop visits (in `t3toolbox.uniform`,
+`hint_values(frame, masks, hint)`):
+
+- the gradient of a misfit: what the transpose of the sampling map returns, such as `frame.apply_transpose(ww, r)` or `ut3.tangent_apply_transpose`;
+- a tensor `z`, standing for `v -> <v, z>`: `ambient_to_cotangent`.
+
+A tangent vector is not a covector, and is refused. `old_frame` is the frame
 of the old point (`MANIFOLD.base_point(x_old).frame`), whose ranks need not be minimal; the target's must be at least those.
 `old_frame` may also be the frame of no T3, with left and right ranks that differ, or up and down ranks. The target is then at
 least its ranks store by store: each rank of the frame of a T3 of the target ranks is at least the old one there. It is a
@@ -53,8 +57,7 @@ must be equal within each group (checked in safe mode).
 
 The functions of the frontend take no stack: align the elements one at a time. Those of the backend take one, and go on until every element has settled.
 
-**The method is a fixed-point iteration on projections.** Each pass projects the hint onto the current frame's tangent
-space and, at every store, replaces the new slots by the leading new directions of that projection's content there,
+**The method is a fixed-point iteration.** Each pass replaces the new slots of every store by the leading new directions of the hint on the current frame's tangent space there,
 given the other stores' current completions. The old slots stay fixed.
 
 **What the fixed point satisfies.** At a fixed point, every store's completion spans the leading new directions of its
@@ -123,7 +126,7 @@ aligned, and the old point at the new frame.
 
 ```python
 old = MANIFOLD.base_point(x_old)
-frame, movements = fv_aligned_augmented_frame(old.frame, tucker_ranks, tt_ranks, hint, MANIFOLD.project_ambient)
+frame, movements = fv_aligned_augmented_frame(old.frame, tucker_ranks, tt_ranks, hint, ambient_to_cotangent)  # the hint a tensor
 start = old.at_augmented_frame(frame)
 x, stats = optimizers.newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point=start)
 ```
@@ -132,7 +135,7 @@ x, stats = optimizers.newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point
 alignment's result does from the frame of the old point, if that is orthonormal. For a point at another frame, take
 `old = old.orthonormalized()` first: the same point, at an orthonormal frame. `at_augmented_frame` checks what shapes say (a store
 narrower than the old frame's raises `ValueError`), not the slots' numbers. On the uniform layer the two functions are
-`aligned_augmented_frame`, which also takes the level's widths and has a covector for a hint, and `base_point_at_augmented_frame`.
+`aligned_augmented_frame`, which also takes the level's widths, and `base_point_at_augmented_frame`.
 
 **The cone reference.** The relative stop `‖g‖ ≤ gtol_rel·‖g₀‖` needs a scale. The default `'zero'` is the gradient
 norm at the zero tensor on a fixed, data-independent frame, which can miss most of the gradient. The cone reference is
@@ -205,7 +208,7 @@ Nothing jits unless asked. `use_jit=True` on the loops, or on `augmented_start`,
 
 - **ragged**: the host loop calls a memoized jitted step. A level compiles at most five step programs (the two
   colours at the larger ranks, the cut, and the two colours at the target ranks), a few seconds each at
-  d = 4, and nothing recompiles across passes. The projection runs eagerly;
+  d = 4, and nothing recompiles across passes. `hint_values` is called outside of them;
 - **uniform**: the whole loop, every pass with its call of `hint_values`, is one program. The masks, `tol` and the hint's arrays are
   its data, so new values do not recompile, and neither do new ranks at the same widths. The random start is made on the host. `hint_values` must then be traceable and the same function
   object from call to call (module-level). `augmented_start`'s misfit gradient is.

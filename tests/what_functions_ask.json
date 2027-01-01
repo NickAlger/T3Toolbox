@@ -3,8 +3,15 @@
   "backend.algebra.augmented_frames:_align_step": {
    "frame": [
     "orthonormal frame"
-   ],
-   "old_frame": [
+   ]
+  },
+  "backend.algebra.augmented_frames:_far_sides": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.augmented_frames:fv_align_frame": {
+   "oversampled_frame": [
     "orthonormal frame"
    ]
   },
@@ -113,7 +120,7 @@
    ]
   },
   "backend.algebra.uniform_augmented_frames:ufv_align_frame": {
-   "frame": [
+   "oversampled_frame": [
     "orthonormal frame",
     "tied if sharing"
    ]

@@ -75,6 +75,7 @@ CALLS = {
     'stack_tangents': lambda q: ut3.stack_tangents((q['v'], q['v']), q['fm']),
     'tangent_pair': lambda q: ut3.tangent_pair(q['g'], q['v'], q['fm']),
     'cotangent_coordinate_dot': lambda q: ut3.cotangent_coordinate_dot(q['g'], q['v'], q['fm']),
+    'ambient_to_cotangent': lambda q: ut3.ambient_to_cotangent(q['p'].frame, q['x'], q['fm'], q['m']),
     'cotangent_add': lambda q: ut3.cotangent_add(q['g'], q['g'], q['fm']),
     'cotangent_allclose': lambda q: ut3.cotangent_allclose(q['g'], q['g'], q['fm']),
     'tangent_entries': lambda q: ut3.tangent_entries(q['v'], q['index'], q['fm']),

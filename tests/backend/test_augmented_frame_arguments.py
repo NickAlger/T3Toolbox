@@ -26,8 +26,8 @@ def _old(stack=(), seed=0):
 TARGET = ranks.compute_orthogonal_representation_ranks((5, 6, 7), (3, 4, 3), (1, 3, 4, 1))           # down, up, left, right
 
 
-def _project(frame, S):
-    return tvo.tv_project_dense_onto_tangent_space(frame, S)
+def _hint_values(frame, S):
+    return tvo.tv_dense_to_cotangent(frame, S), (None, None)
 
 
 class TestRefusals(unittest.TestCase):
@@ -61,11 +61,11 @@ class TestRefusals(unittest.TestCase):
             ('fv_augmented_centers', 'frame', TypeError, lambda: augmented_frames.fv_augmented_centers(centers, start[:2])),
             ('fv_aligned_augmented_frame', 'old_frame', ValueError,
              lambda: augmented_frames.fv_aligned_augmented_frame((old1[0], old1[1], old1[2][:2], old1[3]), *TARGET, S[0],
-                                                           _project)),
+                                                           _hint_values)),
             ('fv_aligned_augmented_frame', 'target_down_ranks', TypeError,
-             lambda: augmented_frames.fv_aligned_augmented_frame(old1, (3.0, 4, 3), *TARGET[1:], S[0], _project)),
+             lambda: augmented_frames.fv_aligned_augmented_frame(old1, (3.0, 4, 3), *TARGET[1:], S[0], _hint_values)),
             ('fv_aligned_augmented_frame', 'target_left_ranks', ValueError,
-             lambda: augmented_frames.fv_aligned_augmented_frame(old1, *TARGET[:2], (1, 3, 4), TARGET[3], S[0], _project)),
+             lambda: augmented_frames.fv_aligned_augmented_frame(old1, *TARGET[:2], (1, 3, 4), TARGET[3], S[0], _hint_values)),
         ]
         for name, argument, kind, call in rows:
             with self.subTest(function=name, argument=argument):

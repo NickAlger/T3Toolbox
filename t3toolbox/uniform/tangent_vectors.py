@@ -52,7 +52,7 @@ __all__ = [
     'tangent_orthonormalized', 'tangent_to_ut3',
     'tangent_to_ut3_boundaries', 'tangent_to_ut3_fixed_environment', 'tangent_to_dense', 'tangent_add', 'stack_tangents', 'gauged', 'gauge_residual',
     'is_gauged', 'tangent_coordinate_dot', 'tangent_coordinate_norm', 'normalized', 'tangent_allclose', 'tangent_pair',
-    'cotangent_add', 'cotangent_coordinate_dot', 'cotangent_allclose',
+    'ambient_to_cotangent', 'cotangent_add', 'cotangent_coordinate_dot', 'cotangent_allclose',
 ]
 
 
@@ -2388,6 +2388,58 @@ def tangent_pair(
     match_types(tangent_pair, locals())
     safety.check_numerical_properties(tangent_pair, locals())
     return _dot(g, gauged(v, masks), masks)
+
+
+def ambient_to_cotangent(
+        frame: Annotated[UT3FrameSupercores, Spec(frame='F')],  # any frame, orthonormal or not
+        z: Annotated[
+            UT3Supercores,
+            Spec(name='tucker_supercore', shape='(d,)+K+~C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
+            Spec(name='tt_supercore',     shape='(d,)+K+~C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
+            Spec(name='shape',            value='(N[0],...,N[d-1])')
+        ],  # an axis of size 1 in ~C: one z for that axis of the frames
+        masks: Union[UT3FrameMasks, None],  # of the frame; required; None: every slot is real
+        z_masks: Union[
+            Annotated[
+                UT3Masks,
+                Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
+                Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
+            ],
+            None
+        ],  # z's; required; None: every slot is real
+
+        left_boundary:   Union[Literal['open'], Annotated[NDArray, Spec(shape='(rL, rZ) | K+C+(rL, rZ)')]] = 'open',
+        right_boundary:  Union[Literal['open'], Annotated[NDArray, Spec(shape='(rR, rZ) | K+C+(rR, rZ)')]] = 'open',
+) -> Annotated[UT3CotangentSupercores, Spec(frame='F')]:
+    """The covector ``v -> <v, z>`` that a tensor ``z`` gives on the tangent vectors at ``frame``.
+
+    Of the ambient gradient of a function it is the derivative of the function on the tangent space. At an orthonormal frame its Riesz image is the projection of ``z``::
+
+        MANIFOLD.project_ambient(frame, z, masks, z_masks)  =  MANIFOLD.riesz(ambient_to_cotangent(frame, z, masks, z_masks), masks)
+
+    The coordinates of the covector are its values on the vectors of the frame, as those of the transposes of the sampling maps are
+    (:py:func:`~t3toolbox.uniform.tangent_sampling.tangent_apply_transpose`). So their dot with any coordinates of ``v``, gauged or not, is ``<v, z>``.
+
+    ``masks`` are those of the frame and ``z_masks`` those of ``z``, whose ranks and widths are its own. ``left_boundary`` and ``right_boundary`` say how the boundary legs of ``z`` are
+    joined to those of the frame, as in :py:meth:`~t3toolbox.uniform.manifold.UT3ManifoldGeometry.project_ambient`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> p, masks = ut3.MANIFOLD.base_point(*ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+    >>> z, z_masks = ut3.randn((5, 6, 7), (4, 4, 4), (1, 4, 4, 1))
+    >>> g = ut3.ambient_to_cotangent(p.frame, z, masks, z_masks)
+    >>> v = ut3.MANIFOLD.randn(p.frame, masks)
+    >>> print(np.allclose(ut3.tangent_pair(g, v, masks), np.sum(ut3.tangent_to_dense(v, masks) * ut3.to_dense(z, z_masks))))
+    True
+    >>> print(ut3.tangent_allclose(ut3.MANIFOLD.riesz(g, masks), ut3.MANIFOLD.project_ambient(p.frame, z, masks, z_masks), masks))
+    True
+    """
+    match_types(ambient_to_cotangent, locals())
+    return UT3CotangentSupercores(frame, utv_operations.utv_ut3_to_cotangent(
+        frame.supercores, z.supercores, frame.shape, _given(frame, masks).data, _given_of_t3(z, z_masks).data, left_boundary, right_boundary, who='ambient_to_cotangent'))
 
 
 def cotangent_add(

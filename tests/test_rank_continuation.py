@@ -8,6 +8,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as optimizers
 import t3toolbox.tucker_tensor_train as t3
@@ -20,7 +21,7 @@ SHAPE = (7, 6, 7, 5)
 
 
 def tensor(ranks=((3, 1, 3, 2), (1, 3, 3, 2, 1)), seed=0, sharing=None):
-    """A tensor whose singular values fall slowly, so that each level has something to find."""
+    """A tensor of norm 1 and of the ranks given: each level has something to find until they are reached, and then nothing."""
     np.random.seed(seed)
     a = t3.TuckerTensorTrain.randn(SHAPE, *ranks)
     a = a if sharing is None else t3m.shared(t3m.MANIFOLD, sharing).base_point(a).to_t3()
@@ -133,6 +134,34 @@ class TestTheDriver(unittest.TestCase):
         self.assertEqual({r['widths'] for r in records}, {(4, 4)})
         self.assertEqual(counts[2:], [[], []])
         self.assertLess(records[-1]['val'], 0.5 * records[0]['val'])
+
+
+class TestALoopOnTheRaggedLayer(unittest.TestCase):
+    """The loop of ``docs/rank_continuation.md``, written out: fit, let the ranks grow, align the new directions with the gradient, and fit again."""
+
+    def check(self, geometry, a, kind, n, sharing=None, **options):
+        batch = data(a, n, kind).unpack()
+        x = t3.TuckerTensorTrain.zeros(SHAPE, (1,) * 4, (1,) * 5)
+        start, levels = None, []
+        for level in range(8):
+            x, stats = optimizers.newton_cg(geometry, batch, x, start_base_point=start, max_newton=40, gtol_rel=1e-8, hessian='exact')
+            levels.append(stats['losses'][-1])
+            if levels[-1] < 1e-16:
+                break
+            start, movements, _ = fitting.augmented_start(geometry, batch, x, *x.continuation_ranks(sharing=sharing), **options)
+            self.assertGreater(len(movements), 0)                                         # it was aligned
+            x = start.to_t3()
+        self.assertGreater(len(levels), 2)                                                # the ranks grew more than once on the way
+        self.assertLess(np.linalg.norm(x.to_dense() - a.to_dense()), 1e-5)
+
+    def test_it_finds_the_tensor(self):
+        for kind, n in (('apply', 1200), ('entries', 1000), ('probe', 100)):
+            with self.subTest(kind=kind):
+                self.check(t3m.MANIFOLD, tensor(), kind, n)
+
+    def test_shared_factors(self):
+        labels = (0, 1, 0, 2)
+        self.check(t3m.shared(t3m.MANIFOLD, labels), tensor(((3, 2, 3, 2), (1, 3, 3, 2, 1)), sharing=labels), 'apply', 1200, sharing=labels)
 
 
 if __name__ == '__main__':

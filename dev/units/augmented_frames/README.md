@@ -19,10 +19,10 @@ Behind them: the object is the span of a frame; the frame and its ranks are a re
 
 **The uniform layer is done** (2027-01-01): `t3toolbox/backend/algebra/uniform_augmented_frames.py`, with `t3toolbox/uniform/augmented_frames.py` and the start of a fit. What is open:
 
-- **Ragged and uniform differ in how the hint is given.** Uniform takes a covector by its values on the frame, which is the gradient as the sampling engine returns it and makes the first pass simpler
-  (no recursion for what the hint has along the frame). Ragged takes the coordinates of its projection, a vector. The ragged step could be written the same way.
-- **The environment.** The uniform backend takes what a hint has beyond the vectors of an environment that stands still. The ragged one has no such argument; two pieces that are aligned together would
-  have to exchange messages in every pass (U33, `cut_chain.py`).
+- **Two pieces aligned together.** Both layers take what a hint has beyond the vectors of an environment that stands still. Pieces that are aligned at the same time would have to exchange messages in every
+  pass (U33, `cut_chain.py`).
+- **The inverse of the Riesz map.** `MANIFOLD.riesz` has no inverse in the library, and `docs/howdoi/tangent_vectors.md` copies a vector's coordinates into a `T3Cotangent` in its place, which is right only for
+  gauged ones. A `riesz_inverse` on both layers is next.
 - **What was not measured**: the schedule on a real fit. On small random problems, cutting last held more of the hint.
 
 ## To investigate: fits that are stuck at the start of a level
