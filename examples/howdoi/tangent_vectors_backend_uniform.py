@@ -8,7 +8,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/tangent_vectors.html
 # --- Backend: uniform frames and coordinates ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import (ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, ut3_operations,
                                        utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
@@ -68,7 +68,7 @@ s = utv_operations.utv_corewise_inner(us, us, shape, masks, 1) ** 0.5  # one nor
 ns = (us[0] / s[..., None, None], us[1] / s[..., None, None, None])
 print(np.allclose(np.linalg.norm(dense(ns).reshape(3, -1), axis=1), 1.0))
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-g = t3t.COREWISE.randn(ux)
+ux, ux_masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+g = ut3.COREWISE.randn(ux, ux_masks)
 x_step = ut3_operations.ut3_corewise_add(ux.supercores, g.coordinates)
-print(np.allclose(ut3_dense(x_step, ux.masks.data), t3t.COREWISE.retract(ux, g).to_dense()))
+print(np.allclose(ut3_dense(x_step, ux_masks.data), ut3.to_dense(*ut3.COREWISE.retract(ux, g, ux_masks))))

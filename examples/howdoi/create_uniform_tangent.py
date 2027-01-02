@@ -8,17 +8,18 @@ https://nickalger.github.io/T3Toolbox/howdoi/create.html
 # --- Uniform tangent vectors ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.base_point(ux).frame
-u = t3t.MANIFOLD.randn(frame)
-U = u.to_dense()
+p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+u = ut3.MANIFOLD.randn(p.frame, masks)
+U = ut3.tangent_to_dense(u, masks)
 print(u.frame)
-print(np.allclose(u.to_ut3().to_dense(*u.to_ut3_boundaries()), U))  # as a uniform T3, with what closes it
 
-u.save('u.npz')
-u_loaded = t3t.UT3Tangent.load('u.npz')
-print(np.allclose(u_loaded.to_dense(), U))
-print(np.isclose(t3t.MANIFOLD.inner(u, u_loaded), np.sum(U * U)))
+z, z_masks = ut3.tangent_to_ut3(u, masks)  # as a uniform T3
+print(np.allclose(ut3.to_dense(z, z_masks, *ut3.tangent_to_ut3_boundaries(u)), U))  # with what closes it
+
+ut3.save('u.npz', u, masks)
+u_loaded, loaded_masks = ut3.load('u.npz')
+print(np.allclose(ut3.tangent_to_dense(u_loaded, loaded_masks), U))
+print(np.isclose(ut3.MANIFOLD.inner(u, u_loaded, masks), np.sum(U * U)))

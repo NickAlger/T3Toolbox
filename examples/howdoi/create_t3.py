@@ -91,7 +91,7 @@ print(x_loaded.corewise_equal(x), x_loaded.allclose(x))
 x.save('my_t3')  # writes my_t3.npz
 print(t3t.TuckerTensorTrain.load('my_t3').corewise_equal(x))
 try:
-    t3t.UniformTuckerTensorTrain.load('my_t3')
+    t3t.T3Tangent.load('my_t3')
 except ValueError as e:
     print('ValueError:', e)
 

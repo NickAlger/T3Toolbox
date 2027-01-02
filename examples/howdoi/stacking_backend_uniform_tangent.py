@@ -8,15 +8,13 @@ https://nickalger.github.io/T3Toolbox/howdoi/stacking.html
 # --- Uniform coordinates ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import ufv_masking, utv_operations
 
 np.random.seed(0)
-xs = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
-point = t3t.MANIFOLD.base_point(xs).frame
-frame, shape, frame_masks = point.supercores, point.shape, point.masks.data  # stack C = (2,)
-u = t3t.MANIFOLD.randn(point, tangent_stack_shape=(4,)).coordinates          # stack K + C = (4, 2)
+p, p_masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
+frame, shape, frame_masks = p.frame.supercores, p.shape, p_masks.data        # stack C = (2,)
+u = ut3.MANIFOLD.randn(p.frame, p_masks, (4,)).coordinates                   # stack K + C = (4, 2)
 masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, (2,), (4, 2))  # the frame's, over K + C
 
 

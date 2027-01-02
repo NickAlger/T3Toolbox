@@ -8,21 +8,20 @@ https://nickalger.github.io/T3Toolbox/howdoi/arithmetic.html
 # --- Uniform coordinates ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import ufv_masking, utv_operations
 
 np.random.seed(0)
-x = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-p = t3t.ut3_orthogonal_representations(x)
-point, centers = p.frame, p.centers  # the frame, and the point's centers
-frame, shape, frame_masks = point.supercores, point.shape, point.masks.data  # frame: (down, up, left, right)
+x, x_masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+p, p_masks = ut3.orthogonal_representations(x, x_masks)  # the point at its frame, and the masks of the frame
+frame, shape, frame_masks = p.frame.supercores, p.shape, p_masks.data  # frame: (down, up, left, right)
 masks = ufv_masking.ufv_coordinate_masks(frame_masks)  # what the coordinates are read through
 
-u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates)
-v = t3t.MANIFOLD.randn(point).coordinates
-g = t3t.MANIFOLD.randn(point, entrywise=True).coordinates  # not gauged
-X = x.to_dense()
+u = ut3.MANIFOLD.randn(p.frame, p_masks).coordinates  # (tucker_coordinates, tt_coordinates)
+v = ut3.MANIFOLD.randn(p.frame, p_masks).coordinates
+g = ut3.MANIFOLD.randn(p.frame, p_masks, entrywise=True).coordinates  # not gauged
+X = ut3.to_dense(x, x_masks)
+
 def dense(t):  # the tensor of coordinates t at frame
     return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, t, shape, frame_masks), shape)
 
@@ -37,6 +36,6 @@ print(np.isclose(utv_operations.utv_corewise_inner(u, g, shape, masks, 0), np.su
 g_gauged = utv_operations.utv_oblique_gauge_projection(frame, g, shape, frame_masks)
 print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, shape, masks, 0), np.sum(U * G)))
 
-Vc, Hc = centers  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)
+Vc, Hc = p.centers  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)
 s = (u[0], np.concatenate([u[1][:-1], (u[1][-1] + Hc[-1])[None]]))
 print(np.allclose(dense(s), X + U))

@@ -15,36 +15,35 @@ each base point. The coordinate cores carry both, in the order `K + C`.
 The tables give every operation in every layer, and each column is run as a complete program in
 the section its heading links to.
 
-- **Frontend**: `x`, `u` are objects and `xx`, `tree` are nested tuples of objects. The spelling is
-  the same for ragged and uniform objects, except where marked.
+- **Ragged**: `x`, `u` are objects and `xx`, `tree` are nested tuples of objects.
+- **Uniform**: `x`, `u` are padded arrays, `masks` says which of their slots are real (for `u`, those of the frame), and `ut3` is `t3toolbox.uniform`.
+  `xx`, `mm` are nested tuples of the arrays and of the masks: what is done to one is done to the other.
 - **Backend**: `x`, `u`, `frame` are the raw arrays the objects hold (`.data`), and `xx`, `tree`
   are nested tuples of them.
 
 **Tucker tensor trains**
 
-| To do | [Frontend](#stacked-tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
-|---|---|---|---|
-| Make a random stack | [`randn(..., stack_shape=(2, 3))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) | [`t3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
-| Read the stack shape | [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape) | `x[0][0].shape[:-2]` | `x[0].shape[1:-2]` |
-| Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) of the supercores, [`ut3_stack_masks(mm)`](#t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks) of the masks |
-| Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack), [`ut3_unstack_masks(masks)`](#t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks) |
-| Sum the tensors over the stack (ranks grow) | ragged: [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack); uniform: [`x.direct_sum_stack(axis=0)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack) | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_direct_sum_stack`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum_stack) of the supercores, [`ut3_direct_sum_stack_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_direct_sum_stack_masks) of the masks |
-| Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
+| To do | [Ragged](#stacked-tucker-tensor-trains) | [Uniform](#stacked-uniform-tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
+|---|---|---|---|---|
+| Make a random stack | [`randn(..., stack_shape=(2, 3))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) | [`ut3.randn(..., stack_shape=(2, 3))`](#t3toolbox.uniform.tucker_tensor_train.randn) | [`t3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
+| Read the stack shape | [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape) | [`x.stack_shape`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack_shape) | `x[0][0].shape[:-2]` | `x[0].shape[1:-2]` |
+| Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`ut3.UT3Supercores.stack(xx)`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack), [`ut3.UT3Masks.stack(mm)`](#t3toolbox.uniform.masks.UT3Masks.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) of the supercores, [`ut3_stack_masks(mm)`](#t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks) of the masks |
+| Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`x.unstack()`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.unstack), [`masks.unstack()`](#t3toolbox.uniform.masks.UT3Masks.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack), [`ut3_unstack_masks(masks)`](#t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks) |
+| Sum the tensors over the stack (ranks grow) | [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack) | [`x.direct_sum_stack(axis=0)`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum_stack), [`masks.direct_sum_stack(axis=0)`](#t3toolbox.uniform.masks.UT3Masks.direct_sum_stack) | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_direct_sum_stack`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum_stack) of the supercores, [`ut3_direct_sum_stack_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_direct_sum_stack_masks) of the masks |
+| Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`ut3.norm(x, masks)`](#t3toolbox.uniform.tucker_tensor_train.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
 
 **Tangent vectors**
 
-| To do | [Frontend](#stacked-tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
-|---|---|---|---|
-| Frame stack `C` | [`MANIFOLD.base_point(x).frame`](#t3toolbox.manifold.ManifoldGeometry.base_point) of a stacked `x` | `frame[0][0].shape[:-2]` | `frame[0].shape[1:-2]` |
-| Tangent stack `K` at each frame | [`MANIFOLD.randn(frame, tangent_stack_shape=(4,))`](#t3toolbox.manifold.ManifoldGeometry.randn) | `u[0][0].shape[:-2]` is `K + C` | `u[0].shape[1:-2]` is `K + C` |
-| Read the stack shapes | [`u.tangent_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.tangent_stack_shape), [`u.frame_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.frame_stack_shape), [`u.stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.stack_shape) | as above | as above |
-| Split, join `K` | [`u.unstack_tangents()`](#t3toolbox.tangent_vectors.T3Tangent.unstack_tangents), [`T3Tangent.stack_tangents(tree)`](#t3toolbox.tangent_vectors.T3Tangent.stack_tangents) | [`tv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_tangent_stack), [`tv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_tangent_stack) | [`utv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_tangent_stack), [`utv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack) |
-| Split, join `C` | [`u.unstack_frame()`](#t3toolbox.tangent_vectors.T3Tangent.unstack_frame), [`T3Tangent.stack_frame(tree)`](#t3toolbox.tangent_vectors.T3Tangent.stack_frame) | [`tv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_frame_stack), [`tv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_frame_stack) | [`utv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_frame_stack), [`utv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack); the masks: [`ufv_unstack_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_unstack_masks), [`ufv_stack_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks) |
-| Sum over `K` | [`u.sum_tangents()`](#t3toolbox.tangent_vectors.T3Tangent.sum_tangents) | [`corewise_stack_sum(u, None, len(K))`](#t3toolbox.backend.base.corewise.corewise_stack_sum) | [`utv_sum_tangent_stack(u, len(K))`](#t3toolbox.backend.algebra.utv_operations.utv_sum_tangent_stack) |
-| Inner product of each element (gauged) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_stack_dot(u, v, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_dot) | [`utv_corewise_inner(u, v, shape, masks, len(K + C))`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `masks = ufv_coordinate_masks_over_stack(frame_masks, C, K + C)` |
-| Norm of each element (gauged) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_stack_norm(u, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_norm) | `utv_corewise_inner(u, u, shape, masks, len(K + C)) ** 0.5` |
-
-On uniform objects the class is `UT3Tangent` and the geometry is the same `MANIFOLD`.
+| To do | [Ragged](#stacked-tangent-vectors) | [Uniform](#uniform-tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
+|---|---|---|---|---|
+| Frame stack `C` | [`MANIFOLD.base_point(x).frame`](#t3toolbox.manifold.ManifoldGeometry.base_point) of a stacked `x` | [`ut3.MANIFOLD.base_point(x, x_masks)`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point) of a stacked `x` | `frame[0][0].shape[:-2]` | `frame[0].shape[1:-2]` |
+| Tangent stack `K` at each frame | [`MANIFOLD.randn(frame, tangent_stack_shape=(4,))`](#t3toolbox.manifold.ManifoldGeometry.randn) | [`ut3.MANIFOLD.randn(frame, masks, (4,))`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn) | `u[0][0].shape[:-2]` is `K + C` | `u[0].shape[1:-2]` is `K + C` |
+| Read the stack shapes | [`u.tangent_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.tangent_stack_shape), [`u.frame_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.frame_stack_shape), [`u.stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.stack_shape) | [`u.tangent_stack_shape`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.tangent_stack_shape), `u.frame.stack_shape`, [`u.stack_shape`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.stack_shape) | as above | as above |
+| Split, join `K` | [`u.unstack_tangents()`](#t3toolbox.tangent_vectors.T3Tangent.unstack_tangents), [`T3Tangent.stack_tangents(tree)`](#t3toolbox.tangent_vectors.T3Tangent.stack_tangents) | [`u.unstack_tangents()`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.unstack_tangents), [`ut3.stack_tangents(tree, masks)`](#t3toolbox.uniform.tangent_vectors.stack_tangents) | [`tv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_tangent_stack), [`tv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_tangent_stack) | [`utv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_tangent_stack), [`utv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack) |
+| Split, join `C` | [`u.unstack_frame()`](#t3toolbox.tangent_vectors.T3Tangent.unstack_frame), [`T3Tangent.stack_frame(tree)`](#t3toolbox.tangent_vectors.T3Tangent.stack_frame) | [`u.unstack()`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.unstack), [`ut3.UT3TangentSupercores.stack(tree)`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.stack); `masks.unstack()`, `ut3.UT3FrameMasks.stack` | [`tv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_frame_stack), [`tv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_frame_stack) | [`utv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_frame_stack), [`utv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack); the masks: [`ufv_unstack_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_unstack_masks), [`ufv_stack_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_stack_masks) |
+| Sum over `K` | [`u.sum_tangents()`](#t3toolbox.tangent_vectors.T3Tangent.sum_tangents) | [`u.sum_tangents()`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.sum_tangents) | [`corewise_stack_sum(u, None, len(K))`](#t3toolbox.backend.base.corewise.corewise_stack_sum) | [`utv_sum_tangent_stack(u, len(K))`](#t3toolbox.backend.algebra.utv_operations.utv_sum_tangent_stack) |
+| Inner product of each element (gauged) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`ut3.MANIFOLD.inner(u, v, masks)`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.inner) | [`corewise_stack_dot(u, v, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_dot) | [`utv_corewise_inner(u, v, shape, masks, len(K + C))`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `masks = ufv_coordinate_masks_over_stack(frame_masks, C, K + C)` |
+| Norm of each element (gauged) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`ut3.MANIFOLD.norm(u, masks)`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.norm) | [`corewise_stack_norm(u, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_norm) | `utv_corewise_inner(u, u, shape, masks, len(K + C)) ** 0.5` |
 
 The sections build up from the simplest case: [stacked T3s](#stacked-tucker-tensor-trains),
 [uniform](#stacked-uniform-tucker-tensor-trains) ones, then
@@ -235,26 +234,27 @@ False
 
 Complete program: [stacking_uniform.py](../../examples/howdoi/stacking_uniform.py)
 
-A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain)
-holds its cores in two padded supercores. The mode index `d` comes first, then the stack axes:
+A uniform T3 holds its cores in two padded supercores, and its [masks](#t3toolbox.uniform.masks.UT3Masks), which say which slots are real, in another object. In all of them the
+mode index comes first, then the stack axes. The supercores are
 `(d,) + stack_shape + (n, N)` and `(d,) + stack_shape + (r, n, r)`.
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) converts a
+[`ut3.from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3) converts a
 stacked T3 as a whole:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
-uxs = t3t.UniformTuckerTensorTrain.from_t3(xs)
+uxs, s_masks = ut3.from_t3(xs)
 print(uxs)
 print(uxs.tucker_supercore.shape, uxs.tt_supercore.shape)
-print(np.allclose(uxs.to_dense(), xs.to_dense()))
+print(np.allclose(ut3.to_dense(uxs, s_masks), xs.to_dense()))
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
 (3, 2, 5, 12) (3, 2, 3, 5, 3)
 True
 ```
@@ -262,48 +262,47 @@ True
 ### Ranks may vary across a uniform stack
 
 The padding, not the ranks, must agree. So a uniform stack can batch T3s of different ranks: pad
-them to the same widths `n` and `r` with `from_t3`, then
-[`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack). The ranks become
-arrays with one column per element:
+them to the same widths `n` and `r` with `from_t3`, then stack the [arrays](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack) and the
+[masks](#t3toolbox.uniform.masks.UT3Masks.stack). The ranks are arrays with one column per element:
 
 ```python
 a = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 b = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 4, 2), (1, 2, 2, 1))
-ua = t3t.UniformTuckerTensorTrain.from_t3(a)
-ub = t3t.UniformTuckerTensorTrain.from_t3(b, n=ua.n, r=ua.r)  # pad b like a
-uab = t3t.UniformTuckerTensorTrain.stack((ua, ub))
+ua, a_masks = ut3.from_t3(a)
+ub, b_masks = ut3.from_t3(b, n=ua.n, r=ua.r)  # pad b like a
+uab, masks = ut3.UT3Supercores.stack((ua, ub)), ut3.UT3Masks.stack((a_masks, b_masks))
 print(uab)
-print(uab.tucker_ranks.tolist(), uab.tt_ranks.tolist())
-D = uab.to_dense()
+print(masks.tucker_ranks.tolist(), masks.tt_ranks.tolist())
+D = ut3.to_dense(uab, masks)
 print(np.allclose(D[0], a.to_dense()), np.allclose(D[1], b.to_dense()))
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
 [[3, 2], [5, 4], [2, 2]] [[1, 1], [3, 2], [2, 2], [1, 1]]
 True True
 ```
 
 To draw random elements of different ranks directly, give
-[`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn) arrays of ranks,
+[`ut3.randn`](#t3toolbox.uniform.tucker_tensor_train.randn) arrays of ranks,
 one column per element:
 
 ```python
 tucker_ranks = np.array([[3, 2], [5, 4], [2, 2]])
 tt_ranks = np.array([[1, 1], [3, 2], [2, 2], [1, 1]])
-vab = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), tucker_ranks, tt_ranks, stack_shape=(2,))
-print(vab, vab.tucker_ranks.tolist())
+vab, v_masks = ut3.randn((10, 11, 12), tucker_ranks, tt_ranks, stack_shape=(2,))
+print(vab, v_masks.tucker_ranks.tolist())
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,)) [[3, 2], [5, 4], [2, 2]]
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,)) [[3, 2], [5, 4], [2, 2]]
 ```
 
 Without the padding, `stack` raises:
 
 ```python
 try:
-    t3t.UniformTuckerTensorTrain.stack((ua, t3t.UniformTuckerTensorTrain.from_t3(b)))
+    ut3.UT3Supercores.stack((ua, ut3.from_t3(b)[0]))
 except ValueError:
     print('stack raises ValueError')
 ```
@@ -314,20 +313,20 @@ stack raises ValueError
 
 ### Unstack, convert back and sum
 
-[`unstack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.unstack) returns uniform
-T3s. [`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3) of a stack
+[`unstack`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.unstack), of the arrays and of the masks, returns a nested tuple, each element at the same padded
+sizes. [`ut3.to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3) of a stack
 returns a nested tuple of ragged T3s, each at its own ranks, since one ragged stack cannot hold
 different ranks:
 
 ```python
-parts = uab.unstack()
-print(parts[1])
-ragged = uab.to_t3()
+parts, part_masks = uab.unstack(), masks.unstack()
+print(parts[1], part_masks[1].tucker_ranks)
+ragged = ut3.to_t3(uab, masks)
 print(type(ragged).__name__, ragged[1].tucker_ranks, ragged[1].tt_ranks)
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3) [2 4 2]
 tuple (2, 4, 2) (1, 2, 2, 1)
 ```
 
@@ -335,23 +334,23 @@ tuple (2, 4, 2) (1, 2, 2, 1)
 shows how stacks convert.
 
 Norms and inner products are per element, as for ragged stacks. The elements are added with
-[`direct_sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack), which takes
+[`direct_sum_stack`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum_stack), which takes
 `axis=` as the ragged `sum_stack` does, also where the ranks differ over the stack. It adds the boundary TT ranks too;
-[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails) brings them back to 1
+[`ut3.squash_tails`](#t3toolbox.uniform.tucker_tensor_train.squash_tails) brings them back to 1
 ([arithmetic](arithmetic.md#uniform-tucker-tensor-trains)):
 
 ```python
-print(uab.norm().shape)
+print(ut3.norm(uab, masks).shape)
 
-s = uab.direct_sum_stack()
-print(s, np.allclose(s.to_dense(), D.sum(axis=0)))
-print(s.tt_ranks, s.squash_tails().tt_ranks)
+s, sum_masks = uab.direct_sum_stack(), masks.direct_sum_stack()
+print(s, np.allclose(ut3.to_dense(s, sum_masks), D.sum(axis=0)))
+print(sum_masks.tt_ranks, ut3.squash_tails(s, sum_masks)[1].tt_ranks)
 print(uab.direct_sum_stack(axis=0).stack_shape)
 ```
 
 ```text
 (2,)
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=10, r=6) True
+UT3Supercores(shape=(10, 11, 12), N=12, n=10, r=6) True
 [2 5 4 2] [1 5 4 1]
 ()
 ```
@@ -520,36 +519,34 @@ print(tt.tangent_stack_shape, tt.frame_stack_shape)
 
 Complete program: [stacking_uniform_tangent.py](../../examples/howdoi/stacking_uniform_tangent.py)
 
-[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent) spells all of the above the same. The
-coordinate supercores are `(d,) + K + C + (core shape)`, and the frame may stack base points of
-different ranks:
+The coordinate supercores are `(d,) + K + C + (core shape)`, and the frame may stack base points of
+different ranks. The masks are those of the frame, so they have the stack `C` and not `K`: splitting and joining `K` leaves them alone, and what is done to
+`C` is done to them too:
 
 ```python
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-a = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-b = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 4, 2), (1, 2, 2, 1))
-ua = t3t.UniformTuckerTensorTrain.from_t3(a)
-uab = t3t.UniformTuckerTensorTrain.stack((ua, t3t.UniformTuckerTensorTrain.from_t3(b, n=ua.n, r=ua.r)))
-frame = t3t.MANIFOLD.base_point(uab).frame                 # C = (2,)
-u = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))    # K = (4,)
-U = u.to_dense()
+tucker_ranks, tt_ranks = np.array([[3, 2], [5, 4], [2, 2]]), np.array([[1, 1], [3, 2], [2, 2], [1, 1]])  # one column per element
+p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), tucker_ranks, tt_ranks, stack_shape=(2,)))    # C = (2,)
+u = ut3.MANIFOLD.randn(p.frame, masks, (4,))                                                             # K = (4,)
+U = ut3.tangent_to_dense(u, masks)
 
-print(u.tangent_stack_shape, u.frame_stack_shape, u.stack_shape)
+print(u.tangent_stack_shape, u.frame.stack_shape, u.stack_shape, masks.stack_shape)
 print(u.tucker_coordinates.shape, U.shape)
-print(np.allclose(t3t.MANIFOLD.norm(u), np.linalg.norm(U.reshape(4, 2, -1), axis=-1)))
+print(np.allclose(ut3.MANIFOLD.norm(u, masks), np.linalg.norm(U.reshape(4, 2, -1), axis=-1)))
 
-uu, ff = u.unstack_tangents(), u.unstack_frame()
+uu = u.unstack_tangents()  # over K
+ff, mm = u.unstack(), masks.unstack()  # over C
 print(len(uu), len(ff))
-print(np.allclose(t3t.UT3Tangent.stack_tangents(uu).to_dense(), U))
-print(np.allclose(t3t.UT3Tangent.stack_frame(ff).to_dense(), U))
-print(np.allclose(u.sum_tangents().to_dense(), U.sum(axis=0)))
+print(np.allclose(ut3.tangent_to_dense(ut3.stack_tangents(uu, masks), masks), U))
+print(np.allclose(ut3.tangent_to_dense(ut3.UT3TangentSupercores.stack(ff), ut3.UT3FrameMasks.stack(mm)), U))
+print(np.allclose(ut3.tangent_to_dense(u.sum_tangents(), masks), U.sum(axis=0)))
 ```
 
 ```text
-(4,) (2,) (4, 2)
+(4,) (2,) (4, 2) (2,)
 (3, 4, 2, 5, 12) (4, 2, 10, 11, 12)
 True
 4 2
@@ -742,15 +739,13 @@ takes no frame takes those masks over the whole stack `K + C`
 
 ```python
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import ufv_masking, utv_operations
 
 np.random.seed(0)
-xs = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
-point = t3t.MANIFOLD.base_point(xs).frame
-frame, shape, frame_masks = point.supercores, point.shape, point.masks.data  # stack C = (2,)
-u = t3t.MANIFOLD.randn(point, tangent_stack_shape=(4,)).coordinates          # stack K + C = (4, 2)
+p, p_masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
+frame, shape, frame_masks = p.frame.supercores, p.shape, p_masks.data        # stack C = (2,)
+u = ut3.MANIFOLD.randn(p.frame, p_masks, (4,)).coordinates                   # stack K + C = (4, 2)
 masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_masks, (2,), (4, 2))  # the frame's, over K + C
 
 
@@ -820,18 +815,24 @@ Everything used on this page.
 [`sum_stack_corewise`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack_corewise),
 [`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd)
 
-[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
-[`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn),
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
-[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
-[`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack),
-[`unstack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.unstack),
-[`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense),
-[`tucker_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_ranks),
-[`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks),
-[`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm),
-[`direct_sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack),
-[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`randn`](#t3toolbox.uniform.tucker_tensor_train.randn),
+[`from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3),
+[`to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3),
+[`to_dense`](#t3toolbox.uniform.tucker_tensor_train.to_dense),
+[`norm`](#t3toolbox.uniform.tucker_tensor_train.norm),
+[`squash_tails`](#t3toolbox.uniform.tucker_tensor_train.squash_tails).
+[`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores):
+[`stack`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack),
+[`unstack`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.unstack),
+[`direct_sum_stack`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum_stack),
+[`stack_shape`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack_shape).
+[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks):
+[`stack`](#t3toolbox.uniform.masks.UT3Masks.stack),
+[`unstack`](#t3toolbox.uniform.masks.UT3Masks.unstack),
+[`direct_sum_stack`](#t3toolbox.uniform.masks.UT3Masks.direct_sum_stack),
+[`tucker_ranks`](#t3toolbox.uniform.masks.UT3Masks.tucker_ranks),
+[`tt_ranks`](#t3toolbox.uniform.masks.UT3Masks.tt_ranks)
 
 [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`tangent_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.tangent_stack_shape),
@@ -845,16 +846,23 @@ Everything used on this page.
 [`to_dense`](#t3toolbox.tangent_vectors.T3Tangent.to_dense),
 [`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates)
 
-[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent):
-[`tangent_stack_shape`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.tangent_stack_shape),
-[`frame_stack_shape`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.frame_stack_shape),
-[`stack_shape`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.stack_shape),
-[`unstack_tangents`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.unstack_tangents),
-[`stack_tangents`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.stack_tangents),
-[`unstack_frame`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.unstack_frame),
-[`stack_frame`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.stack_frame),
-[`sum_tangents`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.sum_tangents),
-[`to_dense`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_dense)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`stack_tangents`](#t3toolbox.uniform.tangent_vectors.stack_tangents),
+[`tangent_to_dense`](#t3toolbox.uniform.tangent_vectors.tangent_to_dense).
+[`UT3TangentSupercores`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores):
+[`tangent_stack_shape`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.tangent_stack_shape),
+[`stack_shape`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.stack_shape),
+[`unstack_tangents`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.unstack_tangents),
+[`unstack`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.unstack),
+[`stack`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.stack),
+[`sum_tangents`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores.sum_tangents).
+[`UT3FrameMasks`](#t3toolbox.uniform.masks.UT3FrameMasks):
+[`stack`](#t3toolbox.uniform.masks.UT3FrameMasks.stack),
+[`unstack`](#t3toolbox.uniform.masks.UT3FrameMasks.unstack).
+[`ut3.MANIFOLD`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry):
+[`base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point),
+[`randn`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn),
+[`norm`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.norm)
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):

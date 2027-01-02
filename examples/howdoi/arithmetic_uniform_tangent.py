@@ -8,29 +8,28 @@ https://nickalger.github.io/T3Toolbox/howdoi/arithmetic.html
 # --- Uniform tangent vectors ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-p = t3t.MANIFOLD.base_point(ux)
-frame = p.frame
-u = t3t.MANIFOLD.randn(frame)
-v = t3t.MANIFOLD.randn(frame)
-X, U, V = x.to_dense(), u.to_dense(), v.to_dense()
+ux, x_masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+p, masks = ut3.MANIFOLD.base_point(ux, x_masks)
+u, v = ut3.MANIFOLD.randn(p.frame, masks), ut3.MANIFOLD.randn(p.frame, masks)
+X = ut3.to_dense(ux, x_masks)
+U, V = ut3.tangent_to_dense(u, masks), ut3.tangent_to_dense(v, masks)
 
-w = u + 2 * v - 0.25 * u
-print(np.allclose(w.to_dense(), U + 2 * V - 0.25 * U))
-print(np.isclose(t3t.MANIFOLD.inner(u, v), np.sum(U * V)))
-print(np.isclose(t3t.MANIFOLD.norm(u), np.linalg.norm(U)))
+w = ut3.tangent_add(0.75 * u, 2 * v, masks)
+print(np.allclose(ut3.tangent_to_dense(w, masks), 0.75 * U + 2 * V))
+print(np.isclose(ut3.MANIFOLD.inner(u, v, masks), np.sum(U * V)))
+print(np.isclose(ut3.MANIFOLD.norm(u, masks), np.linalg.norm(U)))
 
-g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
-G = g.to_dense()
-g_gauged = g.gauged()
-print(g.is_gauged(), g_gauged.is_gauged())
-print(np.isclose(t3t.MANIFOLD.inner(u, g), np.sum(U * G)))
-print(np.isclose(u.coordinate_dot(g), np.sum(U * G)))  # the bare dot: wrong
+g = ut3.MANIFOLD.randn(p.frame, masks, entrywise=True)  # not gauged
+G = ut3.tangent_to_dense(g, masks)
+print(ut3.is_gauged(g, masks), ut3.is_gauged(ut3.gauged(g, masks), masks))
+print(np.isclose(ut3.MANIFOLD.inner(u, g, masks), np.sum(U * G)))
+g2 = ut3.MANIFOLD.randn(p.frame, masks, entrywise=True)
+print(np.isclose(ut3.tangent_coordinate_dot(g, g2, masks), np.sum(G * ut3.tangent_to_dense(g2, masks))))  # the bare dot: wrong
 
-s = p.as_tangent() + u  # x + u, as a vector
-print(np.allclose(s.to_dense(), X + U))
-print(np.allclose(s.to_ut3().to_dense(*s.to_ut3_boundaries()), X + U))  # and as a uniform T3
+s = ut3.tangent_add(p.as_tangent(), u, masks)  # x + u, as a vector
+print(np.allclose(ut3.tangent_to_dense(s, masks), X + U))
+z, z_masks = ut3.tangent_to_ut3(s, masks)  # and as a uniform T3
+print(np.allclose(ut3.to_dense(z, z_masks, *ut3.tangent_to_ut3_boundaries(s)), X + U))

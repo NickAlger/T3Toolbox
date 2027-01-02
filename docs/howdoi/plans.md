@@ -16,7 +16,7 @@ Most fits need no plan until the samples do not fit in memory. Then let the libr
 | [Use several GPUs](#several-gpus) | `Plan(chunk_ndim=1, mesh=mesh)` |
 | [Run without compiling each call](#run-without-compiling) | `Plan(compiled=False)` |
 
-The same calls serve ragged and uniform fits, and all four optimizers take `plan=`. Raw data: [Backend](#backend). Every setting, with its default:
+The same calls serve ragged and uniform fits (for a uniform one, the geometry and the start are those of `t3toolbox.uniform`), and all four optimizers take `plan=`. Raw data: [Backend](#backend). Every setting, with its default:
 [the settings of a plan](../fitting_and_optimization.md#26-the-settings-of-a-plan).
 
 ## More samples than fit at once
@@ -94,12 +94,13 @@ print(entries.take(np.arange(900)).chunked(300).sample[0].shape)
 
 ### Uniform batches
 
-Pack first, then chunk:
+Pack first, then chunk. The start is a pair, the padded arrays and their masks, and so is the result:
 
 ```python
-ux0 = t3t.UniformTuckerTensorTrain.from_t3(x0)
-ux, stats = newton_cg(t3t.MANIFOLD, batch.pack().chunked(300), ux0, plan=Plan(chunk_ndim=1))
-print(np.allclose(ux.to_dense(), A.to_dense()))
+import t3toolbox.uniform as ut3
+
+(ux, masks), stats = newton_cg(ut3.MANIFOLD, batch.pack().chunked(300), ut3.from_t3(x0), plan=Plan(chunk_ndim=1))
+print(np.allclose(ut3.to_dense(ux, masks), A.to_dense()))
 ```
 
 ```text
@@ -387,6 +388,11 @@ Fitting: [`Plan`](#t3toolbox.backend.optimization.fitting.Plan),
 [`probe`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe),
 [`entries`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries),
 [`to_jax`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_jax)
+
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`MANIFOLD`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry),
+[`from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3),
+[`to_dense`](#t3toolbox.uniform.tucker_tensor_train.to_dense)
 
 Backend: [`plan_within`](#t3toolbox.backend.optimization.fitting.plan_within),
 [`measured_plan`](#t3toolbox.backend.optimization.fitting.measured_plan),

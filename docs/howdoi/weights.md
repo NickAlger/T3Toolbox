@@ -27,9 +27,9 @@ residuals.)
 |---|---|---|---|---|
 | Make weights | [`T3Weights(tucker, tt)`](#t3toolbox.experimental.weights.T3Weights) | [`UT3Weights.from_t3weights(w, n, r)`](#t3toolbox.experimental.weights.UT3Weights.from_t3weights), or [`UT3Weights(tucker, tt, masks)`](#t3toolbox.experimental.weights.UT3Weights) | a pair of tuples of vectors | two supercores and the T3's masks, or [`t3weights_to_ut3weights(w, n, r)`](#t3toolbox.experimental.weights_backend.t3weights_to_ut3weights) |
 | Weights that do not fit | refused: `ValueError` | refused, masks included: `ValueError` | refused: `ValueError` | refused, masks included: `ValueError` |
-| Absorb into the cores | [`t3_absorb_weights(x, w)`](#t3toolbox.experimental.weights.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.experimental.weights.ut3_absorb_weights) | [`t3_absorb_weights(x, w)`](#t3toolbox.experimental.weights_backend.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.experimental.weights_backend.ut3_absorb_weights) |
-| Weighted norm | [`t3_weighted_norm(x, w)`](#t3toolbox.experimental.weights.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.experimental.weights.ut3_weighted_norm) | [`t3_weighted_norm(x, w)`](#t3toolbox.experimental.weights_backend.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.experimental.weights_backend.ut3_weighted_norm) |
-| Weighted inner product | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights.ut3_weighted_inner) | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights_backend.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights_backend.ut3_weighted_inner) |
+| Absorb into the cores | [`t3_absorb_weights(x, w)`](#t3toolbox.experimental.weights.t3_absorb_weights) | [`ut3_absorb_weights(x, w, masks)`](#t3toolbox.experimental.weights.ut3_absorb_weights) | [`t3_absorb_weights(x, w)`](#t3toolbox.experimental.weights_backend.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.experimental.weights_backend.ut3_absorb_weights) |
+| Weighted norm | [`t3_weighted_norm(x, w)`](#t3toolbox.experimental.weights.t3_weighted_norm) | [`ut3_weighted_norm(x, w, masks)`](#t3toolbox.experimental.weights.ut3_weighted_norm) | [`t3_weighted_norm(x, w)`](#t3toolbox.experimental.weights_backend.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.experimental.weights_backend.ut3_weighted_norm) |
+| Weighted inner product | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy, masks, y_masks)`](#t3toolbox.experimental.weights.ut3_weighted_inner) | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights_backend.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights_backend.ut3_weighted_inner) |
 | Reciprocal, square root | [`w.reciprocal()`](#t3toolbox.experimental.weights.T3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.experimental.weights.T3Weights.sqrt) | [`w.reciprocal()`](#t3toolbox.experimental.weights.UT3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.experimental.weights.UT3Weights.sqrt) | `tuple(tuple(1 / a for a in f) for f in w)`, `tuple(tuple(np.sqrt(a) for a in f) for f in w)` | [`ut3_reciprocal_weights(w)`](#t3toolbox.experimental.weights_backend.ut3_reciprocal_weights), [`ut3_sqrt_weights(w)`](#t3toolbox.experimental.weights_backend.ut3_sqrt_weights) |
 | Weights of a direct sum `x.direct_sum(y)` | [`w.concatenate(wy)`](#t3toolbox.experimental.weights.T3Weights.concatenate) | [`w.concatenate(wy)`](#t3toolbox.experimental.weights.UT3Weights.concatenate), [fits `direct_sum`](#uniform-tucker-tensor-trains) | [`t3_concatenate_weights(w, wy)`](#t3toolbox.experimental.weights_backend.t3_concatenate_weights) | [`ut3_concatenate_weights(w, wy)`](#t3toolbox.experimental.weights_backend.ut3_concatenate_weights) |
 | Weights of a product `x * y` | [`w.kronecker(wy)`](#t3toolbox.experimental.weights.T3Weights.kronecker) | [`w.kronecker(wy)`](#t3toolbox.experimental.weights.UT3Weights.kronecker) (no uniform product to absorb into) | [`t3_kronecker_weights(w, wy)`](#t3toolbox.experimental.weights_backend.t3_kronecker_weights) | [`ut3_kronecker_weights(w, wy)`](#t3toolbox.experimental.weights_backend.ut3_kronecker_weights) (no uniform product to absorb into) |
@@ -40,9 +40,9 @@ residuals.)
 |---|---|---|---|---|
 | Metric from T3 weights | [`T3FrameWeights.from_t3weights(w)`](#t3toolbox.experimental.weights.T3FrameWeights.from_t3weights) | [`UT3FrameWeights.from_ut3weights(w)`](#t3toolbox.experimental.weights.UT3FrameWeights.from_ut3weights) | [`t3weights_to_t3frameweights(w)`](#t3toolbox.experimental.weights_backend.t3weights_to_t3frameweights) | [`ufv_weights_from_ut3_weights(w)`](#t3toolbox.experimental.weights_backend.ufv_weights_from_ut3_weights) |
 | A metric that does not fit | refused, against the coordinates and the frame: `ValueError` | refused, against the coordinates, the frame and the masks: `ValueError` | refused, against the coordinates: `ValueError` | refused, against the coordinates and `masks`: `ValueError` |
-| Absorb into the coordinates | [`absorb_weights(u, fw)`](#t3toolbox.experimental.weights.absorb_weights); on bare coordinates, the backend's `fv_absorb_weights(u.coordinates, fw.data)` | [`absorb_weights(u, fw)`](#t3toolbox.experimental.weights.absorb_weights); on bare coordinates, the backend's `ufv_absorb_weights` | [`fv_absorb_weights(u, fw)`](#t3toolbox.experimental.weights_backend.fv_absorb_weights) | [`ufv_absorb_weights(u, masks, fw)`](#t3toolbox.experimental.weights_backend.ufv_absorb_weights) |
-| Weighted norm | [`weighted_norm(u, fw)`](#t3toolbox.experimental.weights.weighted_norm) | [`weighted_norm(u, fw)`](#t3toolbox.experimental.weights.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.experimental.weights_backend.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.experimental.weights_backend.ufv_weighted_norm) |
-| Weighted inner product | [`weighted_inner(u, v, fw)`](#t3toolbox.experimental.weights.weighted_inner) | [`weighted_inner(u, v, fw)`](#t3toolbox.experimental.weights.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.experimental.weights_backend.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.experimental.weights_backend.ufv_weighted_inner) |
+| Absorb into the coordinates | [`absorb_weights(u, fw)`](#t3toolbox.experimental.weights.absorb_weights); on bare coordinates, the backend's `fv_absorb_weights(u.coordinates, fw.data)` | [`absorb_weights(u, fw, masks)`](#t3toolbox.experimental.weights.absorb_weights); on bare coordinates, the backend's `ufv_absorb_weights` | [`fv_absorb_weights(u, fw)`](#t3toolbox.experimental.weights_backend.fv_absorb_weights) | [`ufv_absorb_weights(u, masks, fw)`](#t3toolbox.experimental.weights_backend.ufv_absorb_weights) |
+| Weighted norm | [`weighted_norm(u, fw)`](#t3toolbox.experimental.weights.weighted_norm) | [`weighted_norm(u, fw, masks)`](#t3toolbox.experimental.weights.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.experimental.weights_backend.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.experimental.weights_backend.ufv_weighted_norm) |
+| Weighted inner product | [`weighted_inner(u, v, fw)`](#t3toolbox.experimental.weights.weighted_inner) | [`weighted_inner(u, v, fw, masks)`](#t3toolbox.experimental.weights.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.experimental.weights_backend.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.experimental.weights_backend.ufv_weighted_inner) |
 | Reciprocal, square root | [`fw.reciprocal()`](#t3toolbox.experimental.weights.T3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.experimental.weights.T3FrameWeights.sqrt) | [`fw.reciprocal()`](#t3toolbox.experimental.weights.UT3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.experimental.weights.UT3FrameWeights.sqrt) | `tuple(tuple(1 / a for a in f) for f in fw)`, `tuple(tuple(np.sqrt(a) for a in f) for f in fw)` | [`ufv_reciprocal_weights(fw)`](#t3toolbox.experimental.weights_backend.ufv_reciprocal_weights), [`ufv_sqrt_weights(fw)`](#t3toolbox.experimental.weights_backend.ufv_sqrt_weights) |
 | Concatenate, Kronecker | [`fw.concatenate(f2)`](#t3toolbox.experimental.weights.T3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.experimental.weights.T3FrameWeights.kronecker) | [`fw.concatenate(f2)`](#t3toolbox.experimental.weights.UT3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.experimental.weights.UT3FrameWeights.kronecker) | [`fv_concatenate_weights`](#t3toolbox.experimental.weights_backend.fv_concatenate_weights), [`fv_kronecker_weights`](#t3toolbox.experimental.weights_backend.fv_kronecker_weights) | [`ufv_concatenate_weights`](#t3toolbox.experimental.weights_backend.ufv_concatenate_weights), [`ufv_kronecker_weights`](#t3toolbox.experimental.weights_backend.ufv_kronecker_weights) |
 
@@ -409,14 +409,15 @@ Complete program: [weights_uniform.py](../../examples/howdoi/weights_uniform.py)
 ### Uniform Tucker tensor trains
 
 [`UT3Weights`](#t3toolbox.experimental.weights.UT3Weights) pads the weights like the uniform
-T3 they weight and carries the same masks.
+T3 they weight. It holds its masks itself, and they must be those of the T3.
 [`UT3Weights.from_t3weights`](#t3toolbox.experimental.weights.UT3Weights.from_t3weights)
-converts ragged weights. The functions are the ragged ones with `ut3_` in front, and they agree with
+converts ragged weights. The functions are the ragged ones with `ut3_` in front and the masks of the T3 at the end, and they agree with
 them:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 import t3toolbox.experimental.weights as t3w
 
 np.random.seed(0)
@@ -427,12 +428,12 @@ w = t3w.T3Weights(tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
 wy = t3w.T3Weights(tuple(np.random.rand(n) + 0.5 for n in y.tucker_ranks),
                    tuple(np.random.rand(r) + 0.5 for r in y.tt_ranks))
 
-ux, uy = t3t.UniformTuckerTensorTrain.from_t3(x), t3t.UniformTuckerTensorTrain.from_t3(y)
+(ux, masks), (uy, y_masks) = ut3.from_t3(x), ut3.from_t3(y)
 uw, uwy = t3w.UT3Weights.from_t3weights(w), t3w.UT3Weights.from_t3weights(wy)
 print(uw)
-print(np.allclose(t3w.ut3_absorb_weights(ux, uw).to_dense(), t3w.t3_absorb_weights(x, w).to_dense()))
-print(np.isclose(t3w.ut3_weighted_norm(ux, uw), t3w.t3_weighted_norm(x, w), atol=0))
-print(np.isclose(t3w.ut3_weighted_inner(ux, uw, uy, uwy), t3w.t3_weighted_inner(x, w, y, wy), atol=0))
+print(np.allclose(ut3.to_dense(t3w.ut3_absorb_weights(ux, uw, masks), masks), t3w.t3_absorb_weights(x, w).to_dense()))
+print(np.isclose(t3w.ut3_weighted_norm(ux, uw, masks), t3w.t3_weighted_norm(x, w), atol=0))
+print(np.isclose(t3w.ut3_weighted_inner(ux, uw, uy, uwy, masks, y_masks), t3w.t3_weighted_inner(x, w, y, wy), atol=0))
 ```
 
 ```text
@@ -447,8 +448,9 @@ weights fit it. `kronecker` exists, but there is no uniform elementwise product 
 to fit:
 
 ```python
-print(uw.concatenate(uwy).tt_ranks.tolist(), ux.direct_sum(uy).tt_ranks.tolist())
-print(np.allclose(t3w.ut3_absorb_weights(ux.direct_sum(uy), uw.concatenate(uwy)).to_dense(),
+us, s_masks = ux.direct_sum(uy), masks.direct_sum(y_masks)
+print(uw.concatenate(uwy).tt_ranks.tolist(), s_masks.tt_ranks.tolist())
+print(np.allclose(ut3.to_dense(t3w.ut3_absorb_weights(us, uw.concatenate(uwy), s_masks), s_masks),
                   t3w.t3_absorb_weights(x.direct_sum(y), w.concatenate(wy)).to_dense()))
 ```
 
@@ -463,19 +465,19 @@ The weights must have the same padded sizes and masks as the T3. By default `fro
 tightly, so it does not fit a T3 padded above its ranks. Pass `n` and `r`:
 
 ```python
-upad = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
+upad, pad_masks = ut3.from_t3(x, n=8, r=6)
 print(upad, t3w.UT3Weights.from_t3weights(w))
 try:
-    t3w.ut3_weighted_norm(upad, t3w.UT3Weights.from_t3weights(w))
+    t3w.ut3_weighted_norm(upad, t3w.UT3Weights.from_t3weights(w), pad_masks)
 except ValueError as e:
     print('ValueError:', str(e).splitlines()[0])
 
 uwpad = t3w.UT3Weights.from_t3weights(w, n=upad.n, r=upad.r)
-print(uwpad, np.isclose(t3w.ut3_weighted_norm(upad, uwpad), t3w.t3_weighted_norm(x, w)))
+print(uwpad, np.isclose(t3w.ut3_weighted_norm(upad, uwpad, pad_masks), t3w.t3_weighted_norm(x, w)))
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=6) UT3Weights(d=3, n=5, r=3)
+UT3Supercores(shape=(10, 11, 12), N=12, n=8, r=6) UT3Weights(d=3, n=5, r=3)
 ValueError: ut3_weighted_norm: weights.tucker_weight_supercore and x.tucker_supercore disagree on the padded width n.
 UT3Weights(d=3, n=8, r=6) True
 ```
@@ -488,7 +490,7 @@ inv = uwpad.reciprocal()
 print(np.isfinite(inv.tucker_weight_supercore).all())
 with np.errstate(divide='ignore'):
     print(np.isinf(1.0 / uwpad.tucker_weight_supercore).any())
-print(np.isclose(t3w.ut3_weighted_norm(upad, inv), t3w.t3_weighted_norm(x, w.reciprocal()), atol=0))
+print(np.isclose(t3w.ut3_weighted_norm(upad, inv, pad_masks), t3w.t3_weighted_norm(x, w.reciprocal()), atol=0))
 ```
 
 ```text
@@ -500,17 +502,18 @@ True
 ### Uniform tangent vectors
 
 [`UT3FrameWeights.from_ut3weights`](#t3toolbox.experimental.weights.UT3FrameWeights.from_ut3weights)
-builds the metric, and the [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent) methods are spelled
-as in ragged:
+builds the metric, and the functions are those of the ragged layer, with the masks of the frame at the end:
 
 ```python
 ufw = t3w.UT3FrameWeights.from_ut3weights(uw)
-uu = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)
+p, f_masks = ut3.MANIFOLD.base_point(ux, masks)
+uu = ut3.MANIFOLD.randn(p.frame, f_masks)
 print(ufw)
-print(np.isclose(t3w.weighted_norm(uu, ufw), t3w.absorb_weights(uu, ufw).coordinate_norm(), atol=0))
+print(np.isclose(t3w.weighted_norm(uu, ufw, f_masks),
+                 ut3.tangent_coordinate_norm(t3w.absorb_weights(uu, ufw, f_masks), f_masks), atol=0))
 
-fw = t3w.T3FrameWeights.from_t3weights(w)  # the ragged twin
-print(np.isclose(t3w.weighted_norm(uu, ufw), t3w.weighted_norm(uu.to_t3tangent(), fw), atol=0))
+fw = t3w.T3FrameWeights.from_t3weights(w)  # the same metric, ragged
+print(np.isclose(t3w.weighted_norm(uu, ufw, f_masks), t3w.weighted_norm(ut3.to_t3tangent(uu, f_masks), fw), atol=0))
 ```
 
 ```text
@@ -763,8 +766,18 @@ Functions: [`fv_absorb_weights`](#t3toolbox.experimental.weights_backend.fv_abso
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
 [`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged)
 
-Uniform. [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3).
+Uniform. [`t3toolbox.uniform`](#t3toolbox.uniform):
+[`from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3),
+[`to_dense`](#t3toolbox.uniform.tucker_tensor_train.to_dense),
+[`tangent_coordinate_norm`](#t3toolbox.uniform.tangent_vectors.tangent_coordinate_norm),
+[`to_t3tangent`](#t3toolbox.uniform.tangent_vectors.to_t3tangent).
+[`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores):
+[`direct_sum`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum).
+[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks):
+[`direct_sum`](#t3toolbox.uniform.masks.UT3Masks.direct_sum).
+[`ut3.MANIFOLD`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry):
+[`base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point),
+[`randn`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn).
 [`UT3Weights`](#t3toolbox.experimental.weights.UT3Weights):
 [`from_t3weights`](#t3toolbox.experimental.weights.UT3Weights.from_t3weights),
 [`reciprocal`](#t3toolbox.experimental.weights.UT3Weights.reciprocal),
@@ -782,12 +795,9 @@ Functions: [`ut3_absorb_weights`](#t3toolbox.experimental.weights.ut3_absorb_wei
 [`sqrt`](#t3toolbox.experimental.weights.UT3FrameWeights.sqrt),
 [`concatenate`](#t3toolbox.experimental.weights.UT3FrameWeights.concatenate),
 [`kronecker`](#t3toolbox.experimental.weights.UT3FrameWeights.kronecker).
-[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent):
-[`absorb_weights`](#t3toolbox.experimental.weights.absorb_weights),
+Tangent vectors: [`absorb_weights`](#t3toolbox.experimental.weights.absorb_weights),
 [`weighted_norm`](#t3toolbox.experimental.weights.weighted_norm),
-[`weighted_inner`](#t3toolbox.experimental.weights.weighted_inner),
-[`coordinate_norm`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinate_norm),
-[`to_t3tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_t3tangent)
+[`weighted_inner`](#t3toolbox.experimental.weights.weighted_inner)
 
 Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`t3_absorb_weights`](#t3toolbox.experimental.weights_backend.t3_absorb_weights),

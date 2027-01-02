@@ -8,14 +8,13 @@ https://nickalger.github.io/T3Toolbox/howdoi/create.html
 # --- Uniform frame and coordinates ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import ufv_operations, utv_operations
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.MANIFOLD.base_point(ux).frame
-frame, shape, masks = point.supercores, point.shape, point.masks.data  # frame: (down, up, left, right)
-u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
+p, p_masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+frame, shape, masks = p.frame.supercores, p.shape, p_masks.data  # frame: (down, up, left, right)
+u = ut3.MANIFOLD.randn(p.frame, p_masks).coordinates             # (tucker_coordinates, tt_coordinates)
 
 def dense(frame, u, shape, frame_masks):  # the tensor of the vector u at frame
     return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, u, shape, frame_masks), shape)

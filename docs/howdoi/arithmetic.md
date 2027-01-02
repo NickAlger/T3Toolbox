@@ -11,38 +11,36 @@ is arithmetic on coordinates, and [it does not add the tensors](#corewise-arithm
 The two tables below give every operation in every layer, and each column is run as a complete
 program in the section its heading links to.
 
-- **Frontend**: `x`, `y`, `u`, `v` are objects. The spelling is the same for ragged and uniform
-  objects, except where marked.
+- **Ragged**: `x`, `y`, `u`, `v` are objects.
+- **Uniform**: they are padded arrays, `masks` says which of their slots are real (for `u` and `v`, those of the frame), and `ut3` is `t3toolbox.uniform`.
 - **Backend**: `x`, `y`, `u`, `v`, `frame` are the raw arrays the objects hold (`.data`), and the
   operations are plain functions. On the uniform backend `x` and `frame` are the supercores alone, and `shape`
   and the masks are arguments of their own.
 
 **Tucker tensor trains**
 
-| To compute | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
-|---|---|---|---|
-| Sum (ranks add) | ragged: [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__); uniform: [`x.direct_sum(y)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum) | [`t3_add(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_add) | [`ut3_direct_sum`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum) of the supercores, [`ut3_direct_sum_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_direct_sum_masks) of the masks |
-| Difference (ranks add) | ragged: [`x - y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__sub__); uniform: `x.direct_sum(-y)` | `t3_add(x, t3_scale(y, -1.0))` | the same, with [`ut3_scale(y, -1.0)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) for `y` |
-| Scalar multiple (ranks unchanged) | [`2.5 * x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), [`x / 4`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__truediv__), [`-x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__neg__) | [`t3_scale(x, 2.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_scale) | [`ut3_scale(x, 2.5)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) |
-| Shift by a number (each rank + 1) | [`x + 1.5` or `1.5 + x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__), ragged only | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar) | none |
-| Elementwise product (ranks multiply) | [`x * y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), ragged only | [`t3_mult(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_mult) | none |
-| Elementwise product, truncated | [`x.t3m(y, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3m), ragged only | [`t3m_inplace_fused(x, y, ...)`](#t3toolbox.backend.algebra.t3_linalg.t3m_inplace_fused) | none |
-| Inner product | [`x.inner(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner) | [`t3_inner_product(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | [`ut3_inner(ut3_apply_masks(x, shape, masks), ut3_apply_masks(y, shape, y_masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
-| Norm | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
-| The same tensor at lower ranks | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, shape, masks, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| To compute | [Ragged](#tucker-tensor-trains) | [Uniform](#uniform-tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
+|---|---|---|---|---|
+| Sum (ranks add) | [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | [`x.direct_sum(y)`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum), [`masks.direct_sum(y_masks)`](#t3toolbox.uniform.masks.UT3Masks.direct_sum) | [`t3_add(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_add) | [`ut3_direct_sum`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum) of the supercores, [`ut3_direct_sum_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_direct_sum_masks) of the masks |
+| Difference (ranks add) | [`x - y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__sub__) | `x.direct_sum(-y)`, with the same masks | `t3_add(x, t3_scale(y, -1.0))` | the same, with [`ut3_scale(y, -1.0)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) for `y` |
+| Scalar multiple (ranks unchanged) | [`2.5 * x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), [`x / 4`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__truediv__), [`-x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__neg__) | `2.5 * x`, `x / 4`, `-x`; the masks stay | [`t3_scale(x, 2.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_scale) | [`ut3_scale(x, 2.5)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) |
+| Shift by a number (each rank + 1) | [`x + 1.5` or `1.5 + x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | none | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar) | none |
+| Elementwise product (ranks multiply) | [`x * y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__) | none: [via ragged](#uniform-tucker-tensor-trains) | [`t3_mult(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_mult) | none |
+| Elementwise product, truncated | [`x.t3m(y, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3m) | none | [`t3m_inplace_fused(x, y, ...)`](#t3toolbox.backend.algebra.t3_linalg.t3m_inplace_fused) | none |
+| Inner product | [`x.inner(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner) | [`ut3.inner(x, y, masks, y_masks)`](#t3toolbox.uniform.tucker_tensor_train.inner) | [`t3_inner_product(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | [`ut3_inner(ut3_apply_masks(x, shape, masks), ut3_apply_masks(y, shape, y_masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
+| Norm | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`ut3.norm(x, masks)`](#t3toolbox.uniform.tucker_tensor_train.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
+| The same tensor at lower ranks | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`ut3.t3svd(x, masks, ...)`](#t3toolbox.uniform.tucker_tensor_train.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, shape, masks, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 
 **Tangent vectors**
 
-| To compute | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
-|---|---|---|---|
-| Sum, difference | [`u + v`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`u - v`](#t3toolbox.tangent_vectors.T3Tangent.__sub__) | [`corewise_add(u, v)`](#t3toolbox.backend.base.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.backend.base.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1])` |
-| Scalar multiple | [`2.5 * u`](#t3toolbox.tangent_vectors.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1])` |
-| Inner product (backend: of gauged coordinates) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, shape, masks, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `masks = ufv_coordinate_masks(frame_masks)` |
-| Norm (backend: of gauged coordinates) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, shape, masks, 0) ** 0.5` |
-| Gauge a vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g, shape, frame_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| Convert to a T3 | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
-
-On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.to_ut3()`.
+| To compute | [Ragged](#tangent-vectors) | [Uniform](#uniform-tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
+|---|---|---|---|---|
+| Sum, difference | [`u + v`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`u - v`](#t3toolbox.tangent_vectors.T3Tangent.__sub__) | [`ut3.tangent_add(u, v, masks)`](#t3toolbox.uniform.tangent_vectors.tangent_add), `ut3.tangent_add(u, -v, masks)` | [`corewise_add(u, v)`](#t3toolbox.backend.base.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.backend.base.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1])` |
+| Scalar multiple | [`2.5 * u`](#t3toolbox.tangent_vectors.T3Tangent.__mul__) | `2.5 * u` | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1])` |
+| Inner product (backend: of gauged coordinates) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`ut3.MANIFOLD.inner(u, v, masks)`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, shape, masks, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `masks = ufv_coordinate_masks(frame_masks)` |
+| Norm (backend: of gauged coordinates) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`ut3.MANIFOLD.norm(u, masks)`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, shape, masks, 0) ** 0.5` |
+| Gauge a vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`ut3.gauged(g, masks)`](#t3toolbox.uniform.tangent_vectors.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g, shape, frame_masks)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Convert to a T3 | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) | [`ut3.tangent_to_ut3(u, masks)`](#t3toolbox.uniform.tangent_vectors.tangent_to_ut3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 
 The sections build up from the simplest case: [Tucker tensor trains](#tucker-tensor-trains), then
 [stacked](#stacked-tucker-tensor-trains) and [uniform](#uniform-tucker-tensor-trains) T3s, then
@@ -312,25 +310,25 @@ True
 
 Complete program: [arithmetic_uniform.py](../../examples/howdoi/arithmetic_uniform.py)
 
-A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain)
-pads the cores to one size and stacks them into two arrays, for `jit` and GPUs. Scalar multiples, [`inner`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.inner)
-and [`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm) are spelled the
-same. A sum is a [`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum), and a difference is `x.direct_sum(-y)`:
+A uniform T3 pads the cores to one size and stacks them into two arrays, for `jit` and GPUs. Its [masks](#t3toolbox.uniform.masks.UT3Masks) say which slots are real, and stand beside
+the arrays. What mixes slots takes both: [`ut3.inner`](#t3toolbox.uniform.tucker_tensor_train.inner), [`ut3.norm`](#t3toolbox.uniform.tucker_tensor_train.norm). A scalar multiple leaves the masks as they are.
+A sum is a [`direct_sum`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum) of the arrays and [one of the masks](#t3toolbox.uniform.masks.UT3Masks.direct_sum), and a difference is `x.direct_sum(-y)`:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 X, Y = x.to_dense(), y.to_dense()
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-uy = t3t.UniformTuckerTensorTrain.from_t3(y)
+ux, x_masks = ut3.from_t3(x)
+uy, y_masks = ut3.from_t3(y)
 
-uz = (2 * ux).direct_sum(-uy / 4)
-print(np.allclose(uz.to_dense(), 2 * X - Y / 4))
-print(np.isclose(ux.inner(uy), np.sum(X * Y)), np.isclose(ux.norm(), np.linalg.norm(X)))
+uz, z_masks = (2 * ux).direct_sum(-uy / 4), x_masks.direct_sum(y_masks)
+print(np.allclose(ut3.to_dense(uz, z_masks), 2 * X - Y / 4))
+print(np.isclose(ut3.inner(ux, uy, x_masks, y_masks), np.sum(X * Y)), np.isclose(ut3.norm(ux, x_masks), np.linalg.norm(X)))
 ```
 
 ```text
@@ -339,29 +337,28 @@ True True
 ```
 
 All the ranks add, the two boundary TT ranks included, and so do the padded sizes `n` and `r`. Close the boundary legs with
-[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails) to bring them back to 1, before
+[`ut3.squash_tails`](#t3toolbox.uniform.tucker_tensor_train.squash_tails) to bring them back to 1, before
 truncating the sum or adding to it again:
 
 ```python
-us = ux.direct_sum(uy)
+us, s_masks = ux.direct_sum(uy), x_masks.direct_sum(y_masks)
 print(ux)
 print(uy)
 print(us)
-print(us.tucker_ranks, us.tt_ranks)
-us = us.squash_tails()
-print(us.tt_ranks, np.allclose(us.to_dense(), X + Y))
+print(s_masks.tucker_ranks, s_masks.tt_ranks)
+us, s_masks = ut3.squash_tails(us, s_masks)
+print(s_masks.tt_ranks, np.allclose(ut3.to_dense(us, s_masks), X + Y))
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=5)
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3)
+UT3Supercores(shape=(10, 11, 12), N=12, n=3, r=2)
+UT3Supercores(shape=(10, 11, 12), N=12, n=8, r=5)
 [5 8 4] [2 5 4 2]
 [1 5 4 1] True
 ```
 
-`+` and `-` themselves are refused. They keep the boundary legs, as the ragged ones do, and widen the bonds, while the legs of a uniform T3 are
-stored as wide as its bonds:
+`+` and `-` themselves are refused, since the sum has other masks than its terms:
 
 ```python
 try:
@@ -371,7 +368,7 @@ except TypeError as e:
 ```
 
 ```text
-TypeError: UniformTuckerTensorTrain.__add__: a sum keeps the boundary legs and widens the bonds, and the legs of a uniform T3 are as wide as its bonds. x.direct_sum(y) joins the legs, and closed with ones, the default, it is the result you want. Where x and y stand in an environment, close it with their closing vectors joined end to end: x.direct_sum(y).squash_tails(np.concatenate([a_x, a_y], axis=-1), np.concatenate([b_x, b_y], axis=-1))
+TypeError: The sum of two uniform T3s is x.direct_sum(y), with x_masks.direct_sum(y_masks) for its masks, and the difference x.direct_sum(-y): its boundary legs are those of both, and ut3.squash_tails closes them (docs/boundary_legs.md). For a vector v of the space of cores, the point x + v is ut3.COREWISE.retract(x, v, masks), and the tensor of v ut3.pushforward(x, v, masks).
 ```
 
 By default the legs are closed with ones. For two T3s that stand in a larger network, whose rest closes their legs with vectors `a` and `b`
@@ -381,8 +378,8 @@ By default the legs are closed with ones. For two T3s that stand in a larger net
 ```python
 a, b = np.random.randn(ux.r), np.random.randn(ux.r)  # what closes the legs of ux
 c, d = np.random.randn(uy.r), np.random.randn(uy.r)  # and of uy; in one environment they are the same vectors
-uv = ux.direct_sum(uy).squash_tails(np.concatenate([a, c]), np.concatenate([b, d]))
-print(uv.tt_ranks, np.allclose(uv.to_dense(), ux.to_dense(a, b) + uy.to_dense(c, d)))
+uv, v_masks = ut3.squash_tails(ux.direct_sum(uy), x_masks.direct_sum(y_masks), np.concatenate([a, c]), np.concatenate([b, d]))
+print(v_masks.tt_ranks, np.allclose(ut3.to_dense(uv, v_masks), ut3.to_dense(ux, x_masks, a, b) + ut3.to_dense(uy, y_masks, c, d)))
 ```
 
 ```text
@@ -390,24 +387,24 @@ print(uv.tt_ranks, np.allclose(uv.to_dense(), ux.to_dense(a, b) + uy.to_dense(c,
 ```
 
 Two more things differ. The elementwise product is not available on uniform T3s, so convert with
-[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3), multiply, and
+[`ut3.to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3), multiply, and
 convert back with
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3). And the
-uniform [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd) truncates
+[`ut3.from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3). And
+[`ut3.t3svd`](#t3toolbox.uniform.tucker_tensor_train.t3svd) truncates
 by maximum rank only, with no tolerances, and keeps the padded sizes
-([`narrowed`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed) drops the padding):
+([`narrowed`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.narrowed) drops the padding):
 
 ```python
-up = t3t.UniformTuckerTensorTrain.from_t3(ux.to_t3() * uy.to_t3())
-print(np.allclose(up.to_dense(), X * Y))
+up, p_masks = ut3.from_t3(ut3.to_t3(ux, x_masks) * ut3.to_t3(uy, y_masks))
+print(np.allclose(ut3.to_dense(up, p_masks), X * Y))
 
-us, _, _ = us.t3svd(max_tucker_ranks=4, max_tt_ranks=3)
-print(us, us.tucker_ranks, us.tt_ranks)
+us, s_masks, _, _ = ut3.t3svd(us, s_masks, max_tucker_ranks=4, max_tt_ranks=3)
+print(us, s_masks.tucker_ranks, s_masks.tt_ranks)
 ```
 
 ```text
 True
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=5) [4 4 3] [1 3 3 1]
+UT3Supercores(shape=(10, 11, 12), N=12, n=8, r=5) [4 4 3] [1 3 3 1]
 ```
 
 [How do I convert between ragged and uniform representations?](ragged_uniform.md) covers
@@ -558,39 +555,38 @@ and transport.
 
 Complete program: [arithmetic_uniform_tangent.py](../../examples/howdoi/arithmetic_uniform_tangent.py)
 
-The uniform twin is [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent), and the geometry
-`MANIFOLD` is the same. Everything above is spelled the same, with
-[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) in place of `to_t3`; the T3 it gives has
+[`ut3.MANIFOLD.base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point) gives the point and the masks of its frame, and these go with every vector there.
+Scalar multiples need no masks. A sum does, since safe mode compares the two frames at the real slots. The T3 of a tangent vector,
+[`ut3.tangent_to_ut3`](#t3toolbox.uniform.tangent_vectors.tangent_to_ut3), has
 [closing vectors of its own](closing_tangents.md#uniform-tangent-vectors):
 
 ```python
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-p = t3t.MANIFOLD.base_point(ux)
-frame = p.frame
-u = t3t.MANIFOLD.randn(frame)
-v = t3t.MANIFOLD.randn(frame)
-X, U, V = x.to_dense(), u.to_dense(), v.to_dense()
+ux, x_masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+p, masks = ut3.MANIFOLD.base_point(ux, x_masks)
+u, v = ut3.MANIFOLD.randn(p.frame, masks), ut3.MANIFOLD.randn(p.frame, masks)
+X = ut3.to_dense(ux, x_masks)
+U, V = ut3.tangent_to_dense(u, masks), ut3.tangent_to_dense(v, masks)
 
-w = u + 2 * v - 0.25 * u
-print(np.allclose(w.to_dense(), U + 2 * V - 0.25 * U))
-print(np.isclose(t3t.MANIFOLD.inner(u, v), np.sum(U * V)))
-print(np.isclose(t3t.MANIFOLD.norm(u), np.linalg.norm(U)))
+w = ut3.tangent_add(0.75 * u, 2 * v, masks)
+print(np.allclose(ut3.tangent_to_dense(w, masks), 0.75 * U + 2 * V))
+print(np.isclose(ut3.MANIFOLD.inner(u, v, masks), np.sum(U * V)))
+print(np.isclose(ut3.MANIFOLD.norm(u, masks), np.linalg.norm(U)))
 
-g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
-G = g.to_dense()
-g_gauged = g.gauged()
-print(g.is_gauged(), g_gauged.is_gauged())
-print(np.isclose(t3t.MANIFOLD.inner(u, g), np.sum(U * G)))
-print(np.isclose(u.coordinate_dot(g), np.sum(U * G)))  # the bare dot: wrong
+g = ut3.MANIFOLD.randn(p.frame, masks, entrywise=True)  # not gauged
+G = ut3.tangent_to_dense(g, masks)
+print(ut3.is_gauged(g, masks), ut3.is_gauged(ut3.gauged(g, masks), masks))
+print(np.isclose(ut3.MANIFOLD.inner(u, g, masks), np.sum(U * G)))
+g2 = ut3.MANIFOLD.randn(p.frame, masks, entrywise=True)
+print(np.isclose(ut3.tangent_coordinate_dot(g, g2, masks), np.sum(G * ut3.tangent_to_dense(g2, masks))))  # the bare dot: wrong
 
-s = p.as_tangent() + u  # x + u, as a vector
-print(np.allclose(s.to_dense(), X + U))
-print(np.allclose(s.to_ut3().to_dense(*s.to_ut3_boundaries()), X + U))  # and as a uniform T3
+s = ut3.tangent_add(p.as_tangent(), u, masks)  # x + u, as a vector
+print(np.allclose(ut3.tangent_to_dense(s, masks), X + U))
+z, z_masks = ut3.tangent_to_ut3(s, masks)  # and as a uniform T3
+print(np.allclose(ut3.to_dense(z, z_masks, *ut3.tangent_to_ut3_boundaries(s)), X + U))
 ```
 
 ```text
@@ -691,18 +687,16 @@ here the T3-SVD, do to them what was done to the supercores:
 
 ```python
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import ut3_linalg, ut3_masking, ut3_operations, ut3_svd
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-x = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))).data
-y = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))).data
-shape, masks_x, masks_y = x[2], x[3], y[3]
-x, y = ut3_apply_masks(x[:2], shape, masks_x), ut3_apply_masks(y[:2], shape, masks_y)  # zero outside the real slots
+x, masks_x = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+y, masks_y = ut3.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+shape, masks_x, masks_y = x.shape, masks_x.data, masks_y.data
+x, y = ut3_apply_masks(x.supercores, shape, masks_x), ut3_apply_masks(y.supercores, shape, masks_y)  # zero outside the real slots
 X, Y = ut3_to_dense(x, shape), ut3_to_dense(y, shape)
 
 s = ut3_linalg.ut3_direct_sum(x, y)
@@ -824,21 +818,20 @@ frame take the masks the coordinates are read through,
 
 ```python
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import ufv_masking, utv_operations
 
 np.random.seed(0)
-x = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-p = t3t.ut3_orthogonal_representations(x)
-point, centers = p.frame, p.centers  # the frame, and the point's centers
-frame, shape, frame_masks = point.supercores, point.shape, point.masks.data  # frame: (down, up, left, right)
+x, x_masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+p, p_masks = ut3.orthogonal_representations(x, x_masks)  # the point at its frame, and the masks of the frame
+frame, shape, frame_masks = p.frame.supercores, p.shape, p_masks.data  # frame: (down, up, left, right)
 masks = ufv_masking.ufv_coordinate_masks(frame_masks)  # what the coordinates are read through
 
-u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates)
-v = t3t.MANIFOLD.randn(point).coordinates
-g = t3t.MANIFOLD.randn(point, entrywise=True).coordinates  # not gauged
-X = x.to_dense()
+u = ut3.MANIFOLD.randn(p.frame, p_masks).coordinates  # (tucker_coordinates, tt_coordinates)
+v = ut3.MANIFOLD.randn(p.frame, p_masks).coordinates
+g = ut3.MANIFOLD.randn(p.frame, p_masks, entrywise=True).coordinates  # not gauged
+X = ut3.to_dense(x, x_masks)
+
 def dense(t):  # the tensor of coordinates t at frame
     return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, t, shape, frame_masks), shape)
 
@@ -853,7 +846,7 @@ print(np.isclose(utv_operations.utv_corewise_inner(u, g, shape, masks, 0), np.su
 g_gauged = utv_operations.utv_oblique_gauge_projection(frame, g, shape, frame_masks)
 print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, shape, masks, 0), np.sum(U * G)))
 
-Vc, Hc = centers  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)
+Vc, Hc = p.centers  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)
 s = (u[0], np.concatenate([u[1][:-1], (u[1][-1] + Hc[-1])[None]]))
 print(np.allclose(dense(s), X + U))
 ```
@@ -907,19 +900,22 @@ Everything used on this page.
 [`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd),
 [`sum_stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack)
 
-[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
-[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
-[`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense),
-[`data`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.data),
-[`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum),
-[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails),
-[unary `-`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__neg__),
-[`*`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__mul__),
-[`/`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__truediv__),
-[`inner`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.inner),
-[`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm),
-[`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`randn`](#t3toolbox.uniform.tucker_tensor_train.randn),
+[`from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3),
+[`to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3),
+[`to_dense`](#t3toolbox.uniform.tucker_tensor_train.to_dense),
+[`squash_tails`](#t3toolbox.uniform.tucker_tensor_train.squash_tails),
+[`inner`](#t3toolbox.uniform.tucker_tensor_train.inner),
+[`norm`](#t3toolbox.uniform.tucker_tensor_train.norm),
+[`t3svd`](#t3toolbox.uniform.tucker_tensor_train.t3svd).
+[`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores):
+[`direct_sum`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum),
+[`narrowed`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.narrowed).
+[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks):
+[`direct_sum`](#t3toolbox.uniform.masks.UT3Masks.direct_sum),
+[`tucker_ranks`](#t3toolbox.uniform.masks.UT3Masks.tucker_ranks),
+[`tt_ranks`](#t3toolbox.uniform.masks.UT3Masks.tt_ranks)
 
 [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`+`](#t3toolbox.tangent_vectors.T3Tangent.__add__),
@@ -931,18 +927,21 @@ Everything used on this page.
 [`is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
 [`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates)
 
-[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent):
-[`+`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.__add__),
-[`-`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.__sub__),
-[unary `-`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.__neg__),
-[`*`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.__mul__),
-[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3),
-[`to_dense`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_dense),
-[`is_gauged`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.is_gauged),
-[`gauged`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.gauged),
-[`coordinate_dot`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinate_dot),
-[`coordinates`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinates).
-[`UT3BasePoint.as_tangent`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.as_tangent)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`tangent_add`](#t3toolbox.uniform.tangent_vectors.tangent_add),
+[`gauged`](#t3toolbox.uniform.tangent_vectors.gauged),
+[`is_gauged`](#t3toolbox.uniform.tangent_vectors.is_gauged),
+[`tangent_coordinate_dot`](#t3toolbox.uniform.tangent_vectors.tangent_coordinate_dot),
+[`tangent_to_dense`](#t3toolbox.uniform.tangent_vectors.tangent_to_dense),
+[`tangent_to_ut3`](#t3toolbox.uniform.tangent_vectors.tangent_to_ut3),
+[`tangent_to_ut3_boundaries`](#t3toolbox.uniform.tangent_vectors.tangent_to_ut3_boundaries),
+[`orthogonal_representations`](#t3toolbox.uniform.tangent_vectors.orthogonal_representations),
+[`UT3BasePointSupercores.as_tangent`](#t3toolbox.uniform.tangent_vectors.UT3BasePointSupercores.as_tangent).
+[`ut3.MANIFOLD`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry):
+[`base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point),
+[`randn`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn),
+[`inner`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.inner),
+[`norm`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.norm)
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):

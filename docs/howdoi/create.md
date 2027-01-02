@@ -9,50 +9,45 @@ cores, and the properties `shape`, `tucker_ranks` and `tt_ranks`. `x.save('x.npz
 `.npz` file and `TuckerTensorTrain.load('x.npz')` reads it.
 
 The tables give each operation in each layer, and each column is run as a complete program in the
-section its heading links to. Frontend: the spelling is the same for ragged and uniform objects
-except where marked. Backend: `x` is the raw data (`.data`), and the operations are plain functions; on the uniform
+section its heading links to. Ragged: `x` is a `TuckerTensorTrain`. Uniform: `x` is the padded arrays and
+`masks` says which slots are real, and `ut3` is `t3toolbox.uniform`.
+Backend: `x` is the raw data (`.data`), and the operations are plain functions; on the uniform
 backend `x` is the supercores alone, and `shape` and the masks stand beside it.
 
 **Tucker tensor trains**
 
-| To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
-|---|---|---|---|
-| Random cores | [`TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) | [`t3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
-| Zeros | [`TuckerTensorTrain.zeros(shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.zeros) | [`t3_zeros(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_constructors.t3_zeros) | [`ut3_zeros(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_zeros) |
-| All ones (ranks 1) | [`TuckerTensorTrain.ones(shape)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.ones) | [`t3_ones(shape)`](#t3toolbox.backend.algebra.t3_constructors.t3_ones) | [`ut3_ones(shape)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_ones) |
-| From your own cores | [`TuckerTensorTrain(tucker_cores, tt_cores)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain) | `(tucker_cores, tt_cores)` | [`t3_to_ut3((tucker_cores, tt_cores))`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
-| From a dense array | [`TuckerTensorTrain.t3svd_dense(T)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense), ragged only | [`dense_t3svd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd); stacked: `stack_shape=` | `t3_to_ut3(dense_t3svd(T)[0])` |
-| From a tensor train | [`TuckerTensorTrain.from_tensor_train(cores)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_tensor_train), ragged only | [`t3_from_tensor_train(cores)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_tensor_train) | `t3_to_ut3(t3_from_tensor_train(cores))` |
-| From a canonical (CP) decomposition | [`TuckerTensorTrain.from_canonical(factors)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_canonical), ragged only | [`t3_from_canonical(factors)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_canonical) | `t3_to_ut3(t3_from_canonical(factors))` |
-| From a vector of core entries | [`TuckerTensorTrain.from_vector(v, shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_vector), ragged only | [`t3_from_vector(v, shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_vector) | none |
-| Deep copy | [`x.copy()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.copy) | `tuple(tuple(a.copy() for a in f) for f in x)` | `(x[0].copy(), x[1].copy()) + x[2:]` |
-| Dense tensor | [`x.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | [`t3_to_dense(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense) | [`ut3_to_dense(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense) |
-| Cores | [`x.tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores), [`x.tt_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_cores), [`x.data`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data) | `x[0]`, `x[1]` | `x[0]`, `x[1]` (supercores), `masks` (masks) |
-| Shape and ranks | [`x.shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.shape), [`x.d`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.d), [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape), [`x.tucker_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_ranks), [`x.tt_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_ranks), [`x.structure`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.structure) | read off the core shapes | `x[2]`; ranks `x[3][0].sum(-1)`, `x[3][1].sum(-1)` |
-| Sizes | [`x.size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.size), [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size), [`x.core_shapes`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.core_shapes), ragged only | [`t3_core_shapes(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes) | `math.prod(x[2])`, `x[0].size + x[1].size` (padding included) |
-| To a tensor train | [`x.to_tensor_train()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_tensor_train), ragged only | [`t3_to_tensor_train(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_tensor_train) | none |
-| To a vector of core entries | [`x.to_vector()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_vector), ragged only | [`t3_to_vector(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) | none |
-| Save | [`x.save('x.npz')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save) | [`save_core_families('x.npz', x)`](#t3toolbox.backend.base.common.save_core_families) | [`ut3_save('x.npz', x, shape, masks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_save) |
-| Load | [`TuckerTensorTrain.load('x.npz')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.load) | [`load_core_families('x.npz')`](#t3toolbox.backend.base.common.load_core_families) | [`ut3_load('x.npz')`](#t3toolbox.backend.algebra.ut3_constructors.ut3_load) |
+| To do | [Ragged](#tucker-tensor-trains) | [Uniform](#uniform-tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
+|---|---|---|---|---|
+| Random cores | [`TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) | [`ut3.randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.uniform.tucker_tensor_train.randn) | [`t3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
+| Zeros | [`TuckerTensorTrain.zeros(shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.zeros) | [`ut3.zeros(shape, tucker_ranks, tt_ranks)`](#t3toolbox.uniform.tucker_tensor_train.zeros) | [`t3_zeros(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_constructors.t3_zeros) | [`ut3_zeros(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_zeros) |
+| All ones (ranks 1) | [`TuckerTensorTrain.ones(shape)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.ones) | [`ut3.ones(shape)`](#t3toolbox.uniform.tucker_tensor_train.ones) | [`t3_ones(shape)`](#t3toolbox.backend.algebra.t3_constructors.t3_ones) | [`ut3_ones(shape)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_ones) |
+| From your own cores | [`TuckerTensorTrain(tucker_cores, tt_cores)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain) | [`ut3.from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3) of the ragged T3; your own arrays: [`ut3.UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores), [`ut3.UT3Masks`](#t3toolbox.uniform.masks.UT3Masks) | `(tucker_cores, tt_cores)` | [`t3_to_ut3((tucker_cores, tt_cores))`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
+| From a dense array | [`TuckerTensorTrain.t3svd_dense(T)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense) | `ut3.from_t3` of the ragged T3 | [`dense_t3svd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd); stacked: `stack_shape=` | `t3_to_ut3(dense_t3svd(T)[0])` |
+| From a tensor train | [`TuckerTensorTrain.from_tensor_train(cores)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_tensor_train) | `ut3.from_t3` of the ragged T3 | [`t3_from_tensor_train(cores)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_tensor_train) | `t3_to_ut3(t3_from_tensor_train(cores))` |
+| From a canonical (CP) decomposition | [`TuckerTensorTrain.from_canonical(factors)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_canonical) | `ut3.from_t3` of the ragged T3 | [`t3_from_canonical(factors)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_canonical) | `t3_to_ut3(t3_from_canonical(factors))` |
+| From a vector of core entries | [`TuckerTensorTrain.from_vector(v, shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_vector) | `ut3.from_t3` of the ragged T3 | [`t3_from_vector(v, shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_vector) | none |
+| Deep copy | [`x.copy()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.copy) | [`x.copy()`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.copy) | `tuple(tuple(a.copy() for a in f) for f in x)` | `(x[0].copy(), x[1].copy()) + x[2:]` |
+| Dense tensor | [`x.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | [`ut3.to_dense(x, masks)`](#t3toolbox.uniform.tucker_tensor_train.to_dense) | [`t3_to_dense(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense) | [`ut3_to_dense(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense) |
+| Cores | [`x.tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores), [`x.tt_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_cores), [`x.data`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data) | [`x.tucker_supercore`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.tucker_supercore), [`x.tt_supercore`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.tt_supercore) | `x[0]`, `x[1]` | `x[0]`, `x[1]` (supercores), `masks` (masks) |
+| Shape and ranks | [`x.shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.shape), [`x.d`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.d), [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape), [`x.tucker_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_ranks), [`x.tt_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_ranks), [`x.structure`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.structure) | [`x.shape`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.shape), [`x.stack_shape`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack_shape), [`masks.tucker_ranks`](#t3toolbox.uniform.masks.UT3Masks.tucker_ranks), [`masks.tt_ranks`](#t3toolbox.uniform.masks.UT3Masks.tt_ranks), the padded sizes `x.N`, `x.n`, `x.r` | read off the core shapes | `x[2]`; ranks `x[3][0].sum(-1)`, `x[3][1].sum(-1)` |
+| Sizes | [`x.size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.size), [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size), [`x.core_shapes`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.core_shapes) | [`x.size`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.size), [`ut3.data_size(x, masks)`](#t3toolbox.uniform.tucker_tensor_train.data_size) | [`t3_core_shapes(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes) | `math.prod(x[2])`, `x[0].size + x[1].size` (padding included) |
+| To a tensor train | [`x.to_tensor_train()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_tensor_train) | of [`ut3.to_t3(x, masks)`](#t3toolbox.uniform.tucker_tensor_train.to_t3) | [`t3_to_tensor_train(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_tensor_train) | none |
+| To a vector of core entries | [`x.to_vector()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_vector) | of `ut3.to_t3(x, masks)` | [`t3_to_vector(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) | none |
+| Save | [`x.save('x.npz')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save) | [`ut3.save('x.npz', x, masks)`](#t3toolbox.uniform.saving.save) | [`save_core_families('x.npz', x)`](#t3toolbox.backend.base.common.save_core_families) | [`ut3_save('x.npz', x, shape, masks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_save) |
+| Load | [`TuckerTensorTrain.load('x.npz')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.load) | [`ut3.load('x.npz')`](#t3toolbox.uniform.saving.load), the pair `(x, masks)` | [`load_core_families('x.npz')`](#t3toolbox.backend.base.common.load_core_families) | [`ut3_load('x.npz')`](#t3toolbox.backend.algebra.ut3_constructors.ut3_load) |
 
-A stacked dense array needs `stack_shape=` ([why](#stacked-tucker-tensor-trains)). On a uniform
-T3 the frontend class is
-[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain); what
-it lacks, you get by building a ragged T3 and converting it
-([below](#uniform-tucker-tensor-trains)).
+A stacked dense array needs `stack_shape=` ([why](#stacked-tucker-tensor-trains)).
 
 **Tangent vectors**
 
-| To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-coordinates) | [Uniform backend](#uniform-frame-and-coordinates) |
-|---|---|---|---|
-| Make one | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), and [more ways](tangent_vectors.md#make-tangent-vectors) | [more ways](tangent_vectors.md#backend-ragged-frames-and-coordinates) | [more ways](tangent_vectors.md#backend-uniform-frames-and-coordinates) |
-| Dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_dense(*utv_apply_masks(frame, u, shape, frame_masks), shape)`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense) |
-| Frame and coordinates | `u.frame`, [`u.coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates) | two separate tuples | two separate tuples |
-| Save | [`u.save('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.save) | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame, `np.savez` the coordinates |
-| Load | [`T3Tangent.load('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.load) (uniform: [`UT3Tangent.load`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.load)) | `load_core_families('u.npz')` | [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) each |
-| Save, load a frame alone | [`frame.save`](#t3toolbox.tangent_vectors.T3Frame.save), [`T3Frame.load`](#t3toolbox.tangent_vectors.T3Frame.load); uniform: [`UT3Frame.save`](#t3toolbox.uniform_tangent_vectors.UT3Frame.save), [`UT3Frame.load`](#t3toolbox.uniform_tangent_vectors.UT3Frame.load) | `save_core_families('f.npz', frame)`, `load_core_families('f.npz')` | [`ufv_save('f.npz', frame, shape, frame_masks)`](#t3toolbox.backend.algebra.ufv_operations.ufv_save), [`ufv_load('f.npz')`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) |
-
-On uniform objects the geometry is the same `MANIFOLD` and the class is `UT3Tangent`.
+| To do | [Ragged](#tangent-vectors) | [Uniform](#uniform-tangent-vectors) | [Ragged backend](#ragged-frame-and-coordinates) | [Uniform backend](#uniform-frame-and-coordinates) |
+|---|---|---|---|---|
+| Make one | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), and [more ways](tangent_vectors.md#make-tangent-vectors) | [`ut3.MANIFOLD.randn(frame, masks)`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn), and [more ways](tangent_vectors.md#uniform-tangent-vectors) | [more ways](tangent_vectors.md#backend-ragged-frames-and-coordinates) | [more ways](tangent_vectors.md#backend-uniform-frames-and-coordinates) |
+| Dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`ut3.tangent_to_dense(u, masks)`](#t3toolbox.uniform.tangent_vectors.tangent_to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_dense(*utv_apply_masks(frame, u, shape, frame_masks), shape)`](#t3toolbox.backend.algebra.utv_operations.utv_to_dense) |
+| Frame and coordinates | `u.frame`, [`u.coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates) | `u.frame`, `u.coordinates` | two separate tuples | two separate tuples |
+| Save | [`u.save('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.save) | [`ut3.save('u.npz', u, masks)`](#t3toolbox.uniform.saving.save) | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame, `np.savez` the coordinates |
+| Load | [`T3Tangent.load('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.load) | [`ut3.load('u.npz')`](#t3toolbox.uniform.saving.load), the pair `(u, masks)` | `load_core_families('u.npz')` | [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) each |
+| Save, load a frame alone | [`frame.save`](#t3toolbox.tangent_vectors.T3Frame.save), [`T3Frame.load`](#t3toolbox.tangent_vectors.T3Frame.load) | `ut3.save('f.npz', frame, masks)`, `ut3.load('f.npz')` | `save_core_families('f.npz', frame)`, `load_core_families('f.npz')` | [`ufv_save('f.npz', frame, shape, frame_masks)`](#t3toolbox.backend.algebra.ufv_operations.ufv_save), [`ufv_load('f.npz')`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) |
 
 The sections build up from the simplest case: [Tucker tensor trains](#tucker-tensor-trains), then
 [stacked](#stacked-tucker-tensor-trains) and [uniform](#uniform-tucker-tensor-trains) T3s, then
@@ -303,14 +298,14 @@ the class that wrote it, and another class refuses it:
 x.save('my_t3')  # writes my_t3.npz
 print(t3t.TuckerTensorTrain.load('my_t3').corewise_equal(x))
 try:
-    t3t.UniformTuckerTensorTrain.load('my_t3')
+    t3t.T3Tangent.load('my_t3')
 except ValueError as e:
     print('ValueError:', e)
 ```
 
 ```text
 True
-ValueError: the file holds a saved TuckerTensorTrain, not a uniform T3; load it with TuckerTensorTrain.load, then convert it with from_t3
+ValueError: the file holds a saved TuckerTensorTrain, not a T3Tangent; load it with TuckerTensorTrain.load
 ```
 
 The file is a plain `.npz` with one array per core, named `f<family>_<core>`: family 0 holds the
@@ -384,42 +379,40 @@ have.
 
 Complete program: [create_uniform.py](../../examples/howdoi/create_uniform.py)
 
-A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain)
-holds the cores padded to common sizes and stacked into two supercores, plus boolean rank masks
-that mark the real slots. Its
-[`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn),
-[`zeros`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.zeros) and
-[`ones`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.ones) take the same
-arguments as the ragged ones; `randn` and `zeros` also take a number for all ranks. A number for
-the TT ranks sets the boundary ranks too, so pass a sequence when you want them to be 1. The ranks
-become arrays, and the padded sizes are `N` (mode size), `n` (Tucker rank) and `r` (TT rank):
+A uniform T3 is two objects, and you keep both. [`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores) holds the cores padded to common sizes and stacked into two
+arrays, the supercores. [`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks) holds boolean masks that mark the real slots.
+[`ut3.randn`](#t3toolbox.uniform.tucker_tensor_train.randn),
+[`ut3.zeros`](#t3toolbox.uniform.tucker_tensor_train.zeros) and
+[`ut3.ones`](#t3toolbox.uniform.tucker_tensor_train.ones) take the same
+arguments as the ragged ones and return the pair. The ranks are arrays, read from the masks, and the padded sizes are `N` (mode size), `n` (Tucker rank) and `r` (TT rank):
 
 ```python
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-uz = t3t.UniformTuckerTensorTrain.zeros((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-uo = t3t.UniformTuckerTensorTrain.ones((10, 11, 12))
+ux, masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+uz, z_masks = ut3.zeros((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+uo, o_masks = ut3.ones((10, 11, 12))
 print(ux)
-print(ux.shape, ux.tucker_ranks, ux.tt_ranks)
+print(ux.shape, masks.tucker_ranks, masks.tt_ranks)
 print(ux.N, ux.n, ux.r)
-print(np.allclose(uz.to_dense(), 0.0), np.allclose(uo.to_dense(), 1.0))
+print(np.allclose(ut3.to_dense(uz, z_masks), 0.0), np.allclose(ut3.to_dense(uo, o_masks), 1.0))
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3)
 (10, 11, 12) [3 5 2] [1 3 2 1]
 12 5 3
 True True
 ```
 
-The cores are the two supercores, with the mode index leading, and the masks:
+The mode index leads in the supercores and in the masks:
 
 ```python
 print(ux.tucker_supercore.shape, ux.tt_supercore.shape)  # (d, n, N), (d, r, n, r)
-print(ux.masks.tucker_edge_mask.astype(int))             # the real Tucker slots of each mode
+print(masks.tucker_edge_mask.astype(int))                # the real Tucker slots of each mode
 ```
 
 ```text
@@ -431,27 +424,26 @@ print(ux.masks.tucker_edge_mask.astype(int))             # the real Tucker slots
 
 There is no uniform `from_canonical`, `from_tensor_train`, `t3svd_dense`, `from_vector` or
 `to_vector`. Build a ragged T3 and convert it with
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3); the same goes
+[`ut3.from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3); the same goes
 for your own cores:
 
 ```python
 F = [np.random.randn(4, N) for N in (10, 11, 12)]
-uc = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.from_canonical(F))
-print(uc, np.allclose(uc.to_dense(), np.einsum('ri,rj,rk->ijk', *F)))
+uc, c_masks = ut3.from_t3(t3t.TuckerTensorTrain.from_canonical(F))
+print(uc, np.allclose(ut3.to_dense(uc, c_masks), np.einsum('ri,rj,rk->ijk', *F)))
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=4, r=4) True
+UT3Supercores(shape=(10, 11, 12), N=12, n=4, r=4) True
 ```
 
-[`save`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.save) and
-[`load`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.load) keep the supercores,
-the masks and the shape:
+[`ut3.save`](#t3toolbox.uniform.saving.save) writes a uniform object with its masks, and
+[`ut3.load`](#t3toolbox.uniform.saving.load) returns the pair:
 
 ```python
-ux.save('ux.npz')
-ux_loaded = t3t.UniformTuckerTensorTrain.load('ux.npz')
-print(ux_loaded.corewise_equal(ux), ux_loaded.shape)
+ut3.save('ux.npz', ux, masks)
+ux_loaded, loaded_masks = ut3.load('ux.npz')
+print(ut3.corewise_equal(ux_loaded, ux, loaded_masks, masks), ux_loaded.shape)
 ```
 
 ```text
@@ -542,30 +534,30 @@ True
 
 Complete program: [create_uniform_tangent.py](../../examples/howdoi/create_uniform_tangent.py)
 
-The uniform twin is [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent), and the geometry
-`MANIFOLD` is the same. Its [`save`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.save) and
-[`load`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.load) work as for ragged:
+[`ut3.MANIFOLD.base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point) makes a frame at a uniform T3, and returns the point with the masks of the frame. They go with everything at
+that frame, tangent vectors included. [`ut3.save`](#t3toolbox.uniform.saving.save) and [`ut3.load`](#t3toolbox.uniform.saving.load) are the same as for a T3:
 
 ```python
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.base_point(ux).frame
-u = t3t.MANIFOLD.randn(frame)
-U = u.to_dense()
+p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+u = ut3.MANIFOLD.randn(p.frame, masks)
+U = ut3.tangent_to_dense(u, masks)
 print(u.frame)
-print(np.allclose(u.to_ut3().to_dense(*u.to_ut3_boundaries()), U))  # as a uniform T3, with what closes it
 
-u.save('u.npz')
-u_loaded = t3t.UT3Tangent.load('u.npz')
-print(np.allclose(u_loaded.to_dense(), U))
-print(np.isclose(t3t.MANIFOLD.inner(u, u_loaded), np.sum(U * U)))
+z, z_masks = ut3.tangent_to_ut3(u, masks)  # as a uniform T3
+print(np.allclose(ut3.to_dense(z, z_masks, *ut3.tangent_to_ut3_boundaries(u)), U))  # with what closes it
+
+ut3.save('u.npz', u, masks)
+u_loaded, loaded_masks = ut3.load('u.npz')
+print(np.allclose(ut3.tangent_to_dense(u_loaded, loaded_masks), U))
+print(np.isclose(ut3.MANIFOLD.inner(u, u_loaded, masks), np.sum(U * U)))
 ```
 
 ```text
-UT3Frame(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
+UT3FrameSupercores(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
 True
 True
 True
@@ -786,14 +778,13 @@ plain arrays:
 
 ```python
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import ufv_operations, utv_operations
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.MANIFOLD.base_point(ux).frame
-frame, shape, masks = point.supercores, point.shape, point.masks.data  # frame: (down, up, left, right)
-u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
+p, p_masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+frame, shape, masks = p.frame.supercores, p.shape, p_masks.data  # frame: (down, up, left, right)
+u = ut3.MANIFOLD.randn(p.frame, p_masks).coordinates             # (tucker_coordinates, tt_coordinates)
 
 def dense(frame, u, shape, frame_masks):  # the tensor of the vector u at frame
     return utv_operations.utv_to_dense(*utv_operations.utv_apply_masks(frame, u, shape, frame_masks), shape)
@@ -870,24 +861,37 @@ Everything used on this page.
 [`save`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save),
 [`load`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.load)
 
-[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
-[`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn),
-[`zeros`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.zeros),
-[`ones`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.ones),
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
-[`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense),
-[`tucker_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_supercore),
-[`tt_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_supercore),
-[`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks),
-[`shape`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.shape),
-[`tucker_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_ranks),
-[`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks),
-[`N`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.N),
-[`n`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.n),
-[`r`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.r),
-[`corewise_equal`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.corewise_equal),
-[`save`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.save),
-[`load`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.load)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`randn`](#t3toolbox.uniform.tucker_tensor_train.randn),
+[`zeros`](#t3toolbox.uniform.tucker_tensor_train.zeros),
+[`ones`](#t3toolbox.uniform.tucker_tensor_train.ones),
+[`from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3),
+[`to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3),
+[`to_dense`](#t3toolbox.uniform.tucker_tensor_train.to_dense),
+[`data_size`](#t3toolbox.uniform.tucker_tensor_train.data_size),
+[`corewise_equal`](#t3toolbox.uniform.tucker_tensor_train.corewise_equal),
+[`tangent_to_dense`](#t3toolbox.uniform.tangent_vectors.tangent_to_dense),
+[`tangent_to_ut3`](#t3toolbox.uniform.tangent_vectors.tangent_to_ut3),
+[`tangent_to_ut3_boundaries`](#t3toolbox.uniform.tangent_vectors.tangent_to_ut3_boundaries),
+[`save`](#t3toolbox.uniform.saving.save),
+[`load`](#t3toolbox.uniform.saving.load).
+[`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores):
+[`tucker_supercore`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.tucker_supercore),
+[`tt_supercore`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.tt_supercore),
+[`shape`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.shape),
+[`N`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.N),
+[`n`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.n),
+[`r`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.r),
+[`copy`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.copy).
+[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks):
+[`tucker_edge_mask`](#t3toolbox.uniform.masks.UT3Masks.tucker_edge_mask),
+[`tt_edge_mask`](#t3toolbox.uniform.masks.UT3Masks.tt_edge_mask),
+[`tucker_ranks`](#t3toolbox.uniform.masks.UT3Masks.tucker_ranks),
+[`tt_ranks`](#t3toolbox.uniform.masks.UT3Masks.tt_ranks).
+[`ut3.MANIFOLD`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry):
+[`base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point),
+[`randn`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn),
+[`inner`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.inner)
 
 Tangent vectors. [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`to_dense`](#t3toolbox.tangent_vectors.T3Tangent.to_dense),
@@ -903,17 +907,6 @@ Tangent vectors. [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`inner`](#t3toolbox.manifold.ManifoldGeometry.inner)
-
-Uniform tangent vectors. [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent):
-[`to_dense`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_dense),
-[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3),
-[`frame`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.frame),
-[`coordinates`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinates),
-[`save`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.save),
-[`load`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.load).
-[`UT3Frame`](#t3toolbox.uniform_tangent_vectors.UT3Frame):
-[`save`](#t3toolbox.uniform_tangent_vectors.UT3Frame.save),
-[`load`](#t3toolbox.uniform_tangent_vectors.UT3Frame.load).
 
 Backend, ragged T3s. [`t3_constructors`](#t3toolbox.backend.algebra.t3_constructors):
 [`t3_corewise_randn`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn),

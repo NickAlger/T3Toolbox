@@ -8,18 +8,16 @@ https://nickalger.github.io/T3Toolbox/howdoi/arithmetic.html
 # --- Uniform supercores ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import ut3_linalg, ut3_masking, ut3_operations, ut3_svd
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-x = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))).data
-y = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))).data
-shape, masks_x, masks_y = x[2], x[3], y[3]
-x, y = ut3_apply_masks(x[:2], shape, masks_x), ut3_apply_masks(y[:2], shape, masks_y)  # zero outside the real slots
+x, masks_x = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+y, masks_y = ut3.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+shape, masks_x, masks_y = x.shape, masks_x.data, masks_y.data
+x, y = ut3_apply_masks(x.supercores, shape, masks_x), ut3_apply_masks(y.supercores, shape, masks_y)  # zero outside the real slots
 X, Y = ut3_to_dense(x, shape), ut3_to_dense(y, shape)
 
 s = ut3_linalg.ut3_direct_sum(x, y)

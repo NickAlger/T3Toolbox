@@ -43,6 +43,7 @@ print(entries.take(np.arange(900)).chunked(300).sample[0].shape)
 
 # --- Uniform batches ---
 
-ux0 = t3t.UniformTuckerTensorTrain.from_t3(x0)
-ux, stats = newton_cg(t3t.MANIFOLD, batch.pack().chunked(300), ux0, plan=Plan(chunk_ndim=1))
-print(np.allclose(ux.to_dense(), A.to_dense()))
+import t3toolbox.uniform as ut3
+
+(ux, masks), stats = newton_cg(ut3.MANIFOLD, batch.pack().chunked(300), ut3.from_t3(x0), plan=Plan(chunk_ndim=1))
+print(np.allclose(ut3.to_dense(ux, masks), A.to_dense()))
