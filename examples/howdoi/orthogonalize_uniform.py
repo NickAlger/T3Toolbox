@@ -9,27 +9,31 @@ https://nickalger.github.io/T3Toolbox/howdoi/orthogonalize.html
 
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 X = x.to_dense()
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+ux, masks = ut3.from_t3(x)
 
-ul = ux.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()
-ur = ux.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
-print(ul.is_left_orthogonal(), ur.is_right_orthogonal(), np.allclose(ul.to_dense(), X))
-print(np.isclose(np.linalg.norm(ul.apply_masks().tt_supercore[-1]), np.linalg.norm(X)),
-      np.isclose(np.linalg.norm(ur.apply_masks().tt_supercore[0]), np.linalg.norm(X)))
+down, down_masks = ut3.down_orthogonalize_tucker_cores(ux, masks)
+ul, l_masks = ut3.left_orthogonalize_tt_cores(down, down_masks)
+ur, r_masks = ut3.right_orthogonalize_tt_cores(down, down_masks)
+print(ut3.is_left_orthogonal(ul, l_masks), ut3.is_right_orthogonal(ur, r_masks))
+print(np.allclose(ut3.to_dense(ul, l_masks), X))
+print(np.isclose(np.linalg.norm(ut3.apply_masks(ul, l_masks).tt_supercore[-1]), np.linalg.norm(X)),
+      np.isclose(np.linalg.norm(ut3.apply_masks(ur, r_masks).tt_supercore[0]), np.linalg.norm(X)))
 
-print(ux.t3svd()[0].is_left_orthogonal())
+us, s_masks, _, _ = ut3.t3svd(ux, masks)
+print(ut3.is_left_orthogonal(us, s_masks))
 
 w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 6, 6, 1))
-uw = t3t.UniformTuckerTensorTrain.from_t3(w)
-uwl = uw.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()
+uw, w_masks = ut3.from_t3(w)
+uwl, wl_masks = ut3.left_orthogonalize_tt_cores(*ut3.down_orthogonalize_tucker_cores(uw, w_masks))
 print(uwl)
-print(uw.tt_ranks, uwl.tt_ranks, np.allclose(uwl.to_dense(), w.to_dense()))
+print(w_masks.tt_ranks, wl_masks.tt_ranks, np.allclose(ut3.to_dense(uwl, wl_masks), w.to_dense()))
 
-p = t3t.ut3_orthogonal_representations(ux).to_t3basepoint()
+p = ut3.to_t3basepoint(*ut3.orthogonal_representations(ux, masks))
 print(np.isclose(np.linalg.norm(p.tt_centers[1]), np.linalg.norm(X)),
       np.isclose(np.linalg.norm(p.tucker_centers[1]), np.linalg.norm(X)))
 X_1 = np.moveaxis(X, 1, 0).reshape(11, -1)

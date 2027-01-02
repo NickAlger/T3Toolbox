@@ -23,7 +23,7 @@ uniform backend it is the supercores alone, with `shape` and the masks beside it
 | [Round further](#choose-the-accuracy) | [`x.t3svd(rtol=1e-4)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, rtol=1e-4)`](#t3toolbox.backend.algebra.t3_svd.t3svd) |
 | Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) |
 | Save | [`x.save('x.npz')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save) | [`save_core_families('x.npz', x)`](#t3toolbox.backend.base.common.save_core_families) |
-| Go uniform | [`UniformTuckerTensorTrain.from_t3(x)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) | [`t3_to_ut3(x)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
+| Go uniform | [`ut3.from_t3(x)`](#t3toolbox.uniform.tucker_tensor_train.from_t3), with `ut3` for `t3toolbox.uniform` | [`t3_to_ut3(x)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
 | [A tensor train, or a Tucker decomposition, instead](#other-formats) | none; convert a T3 ([Tensor trains](tensor_trains.md)) | [`dense_ttsvd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_ttsvd), [`dense_tucker_svd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_tucker_svd) |
 | [The array does not fit in memory](#when-the-array-does-not-fit-in-memory) | none; fit a T3 from samples instead | none |
 
@@ -176,7 +176,8 @@ print(c3.ranks, np.allclose(c3.to_dense(), c2.to_dense()))
 
 Save the T3 with [`save`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save)
 ([more](create.md#save-and-load)), and convert it to a uniform T3 for `jit` with
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3)
+[`ut3.from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3), which returns
+the padded arrays and the masks that say which of their slots are real
 ([more](ragged_uniform.md)). The uniform copy pads every core to the largest mode size and ranks,
 so it stores more numbers:
 
@@ -184,14 +185,16 @@ so it stores more numbers:
 x.save('x.npz')
 print(t3t.TuckerTensorTrain.load('x.npz').corewise_equal(x))
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+import t3toolbox.uniform as ut3
+
+ux, masks = ut3.from_t3(x)
 print(ux)
-print(np.allclose(ux.to_dense(), x.to_dense()), ux.data[0].size + ux.data[1].size)
+print(np.allclose(ut3.to_dense(ux, masks), x.to_dense()), ux.tucker_supercore.size + ux.tt_supercore.size)
 ```
 
 ```text
 True
-UniformTuckerTensorTrain(shape=(20, 21, 22, 23), N=23, n=4, r=4)
+UT3Supercores(shape=(20, 21, 22, 23), N=23, n=4, r=4)
 True 624
 ```
 
@@ -206,6 +209,7 @@ one set of ranks, so a stack takes caps, and a tolerance raises:
 ```python
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 axes = [np.linspace(0, 1, N) for N in (20, 21, 22, 23)]
 x0, x1, x2, x3 = np.meshgrid(*axes, indexing='ij', sparse=True)
@@ -242,10 +246,10 @@ print([e.tucker_ranks for e in each])
 
 n = max(max(e.tucker_ranks) for e in each)
 r = max(max(e.tt_ranks) for e in each)
-uxs = t3t.UniformTuckerTensorTrain.stack(
-    [t3t.UniformTuckerTensorTrain.from_t3(e, n=n, r=r) for e in each])
-print(uxs.tucker_ranks.tolist())  # rows: modes; columns: stack elements
-print(np.allclose(uxs.to_dense(), np.stack([e.to_dense() for e in each])))
+arrays, masks = zip(*[ut3.from_t3(e, n=n, r=r) for e in each])
+uxs, xs_masks = ut3.UT3Supercores.stack(arrays), ut3.UT3Masks.stack(masks)
+print(xs_masks.tucker_ranks.tolist())  # rows: modes; columns: stack elements
+print(np.allclose(ut3.to_dense(uxs, xs_masks), np.stack([e.to_dense() for e in each])))
 ```
 
 ```text
@@ -368,12 +372,16 @@ Everything used on this page.
 [`load`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.load),
 [`corewise_equal`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.corewise_equal)
 
-[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
-[`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack),
-[`tucker_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_ranks),
-[`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense),
-[`data`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.data)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3),
+[`to_dense`](#t3toolbox.uniform.tucker_tensor_train.to_dense).
+[`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores):
+[`stack`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack),
+[`tucker_supercore`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.tucker_supercore),
+[`tt_supercore`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.tt_supercore).
+[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks):
+[`stack`](#t3toolbox.uniform.masks.UT3Masks.stack),
+[`tucker_ranks`](#t3toolbox.uniform.masks.UT3Masks.tucker_ranks)
 
 Backend. [`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
 [`dense_t3svd`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd),

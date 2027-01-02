@@ -9,6 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/compress.html
 
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 axes = [np.linspace(0, 1, N) for N in (20, 21, 22, 23)]
 x0, x1, x2, x3 = np.meshgrid(*axes, indexing='ij', sparse=True)
@@ -32,7 +33,7 @@ print([e.tucker_ranks for e in each])
 
 n = max(max(e.tucker_ranks) for e in each)
 r = max(max(e.tt_ranks) for e in each)
-uxs = t3t.UniformTuckerTensorTrain.stack(
-    [t3t.UniformTuckerTensorTrain.from_t3(e, n=n, r=r) for e in each])
-print(uxs.tucker_ranks.tolist())  # rows: modes; columns: stack elements
-print(np.allclose(uxs.to_dense(), np.stack([e.to_dense() for e in each])))
+arrays, masks = zip(*[ut3.from_t3(e, n=n, r=r) for e in each])
+uxs, xs_masks = ut3.UT3Supercores.stack(arrays), ut3.UT3Masks.stack(masks)
+print(xs_masks.tucker_ranks.tolist())  # rows: modes; columns: stack elements
+print(np.allclose(ut3.to_dense(uxs, xs_masks), np.stack([e.to_dense() for e in each])))

@@ -62,6 +62,8 @@ print(c3.ranks, np.allclose(c3.to_dense(), c2.to_dense()))
 x.save('x.npz')
 print(t3t.TuckerTensorTrain.load('x.npz').corewise_equal(x))
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+import t3toolbox.uniform as ut3
+
+ux, masks = ut3.from_t3(x)
 print(ux)
-print(np.allclose(ux.to_dense(), x.to_dense()), ux.data[0].size + ux.data[1].size)
+print(np.allclose(ut3.to_dense(ux, masks), x.to_dense()), ux.tucker_supercore.size + ux.tt_supercore.size)
