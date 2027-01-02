@@ -28,9 +28,10 @@ g = t3t.T3Cotangent(frame, (tuple(rng.standard_normal(s) for s in tucker_shapes)
 u = t3t.MANIFOLD.riesz(g)
 print(u.is_gauged())
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-uframe = t3t.MANIFOLD.base_point(ux).frame
-V_shape, H_shape = uframe.coordinate_shapes
-ug = t3t.UT3Cotangent(uframe, (rng.standard_normal(V_shape), rng.standard_normal(H_shape)))
-uu = t3t.MANIFOLD.riesz(ug)
-print(uu.is_gauged().all())
+import t3toolbox.uniform as ut3
+
+up, masks = ut3.MANIFOLD.base_point(*ut3.from_t3(x))
+V_shape, H_shape = up.frame.coordinate_shapes
+ug = ut3.UT3CotangentSupercores(up.frame, (rng.standard_normal(V_shape), rng.standard_normal(H_shape)))
+uu = ut3.MANIFOLD.riesz(ug, masks)
+print(ut3.is_gauged(uu, masks))

@@ -43,28 +43,30 @@ step = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, u.coordinates, gu.coordi
 u_new = t3t.T3Tangent(frame, step)
 print(np.allclose(u_new.to_dense(), u.to_dense() - 0.1 * gu.to_dense()), u_new.is_gauged())
 
-# --- Uniform objects: the masks are static ---
+# --- Uniform objects: leave the masks out ---
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-ugx = t3t.UniformTuckerTensorTrain.from_t3(gx)
+import t3toolbox.uniform as ut3
+
+ux, masks = ut3.from_t3(x)
+ugx, _ = ut3.from_t3(gx)  # the same ranks, so the same masks
 print([leaf.shape for leaf in jax.tree_util.tree_leaves(ux)])
 
 ux_new = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, ux, ugx)
-print(type(ux_new).__name__, np.allclose(ux_new.to_dense(), x_new.to_dense()))
+print(type(ux_new).__name__, np.allclose(ut3.to_dense(ux_new, masks), x_new.to_dense()))
+
+try:
+    jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, (ux, masks), (ugx, masks))
+except ValueError:
+    print('a step on the masks raises ValueError')
 
 # --- Raw data ---
 
-bad = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, ux.data, ugx.data)
-print(bad[2])  # the shape (10, 11, 12), stepped
-
-good = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, ux.data[:2], ugx.data[:2]) + ux.data[2:]
-print(good[2], np.allclose(t3t.UniformTuckerTensorTrain(*good[:3], ux.masks).to_dense(), x_new.to_dense()))
-
 from t3toolbox.backend.base.common import partition_static, rebuild_static
 
-leaves, skeleton = partition_static(ux.data)
-gleaves, _ = partition_static(ugx.data)
+leaves, skeleton = partition_static((ux.supercores, ux.shape, masks.data))
+gleaves, _ = partition_static((ugx.supercores, ugx.shape, masks.data))
 print([leaf.shape for leaf in leaves])
 
-stepped = rebuild_static(jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, leaves, gleaves), skeleton)
-print(stepped[2], np.allclose(t3t.UniformTuckerTensorTrain(*stepped[:3], ux.masks).to_dense(), x_new.to_dense()))
+stepped = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, leaves, gleaves)
+cores, shape, _ = rebuild_static(stepped, skeleton)
+print(shape, np.allclose(ut3.to_dense(ut3.UT3Supercores(*cores, shape), masks), x_new.to_dense()))

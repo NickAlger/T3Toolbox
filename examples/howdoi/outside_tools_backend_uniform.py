@@ -8,16 +8,15 @@ https://nickalger.github.io/T3Toolbox/howdoi/outside_tools.html
 # --- Backend: uniform supercores ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import fv_operations, ufv_conversions, ufv_masking, utv_operations
 from t3toolbox.backend.algebra.t3_conversions import t3_from_vector, t3_to_vector
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-x, shape, masks = ux.supercores, ux.shape, ux.masks.data
+ux, x_masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+x, shape, masks = ux.supercores, ux.shape, x_masks.data
 
 xr = ut3_to_t3(x, shape, masks)  # ragged cores
 v = t3_to_vector(xr)
@@ -32,10 +31,10 @@ def dense(cores, masks):  # the tensor of a uniform T3 of this shape
 
 print(v.shape, np.allclose(dense(x_again, masks_again), dense(x, masks)))
 
-point = t3t.MANIFOLD.base_point(ux).frame
-frame, frame_masks = point.supercores, point.masks.data  # frame: (down, up, left, right)
+p, p_masks = ut3.MANIFOLD.base_point(ux, x_masks)
+frame, frame_masks = p.frame.supercores, p_masks.data    # frame: (down, up, left, right)
 masks = ufv_masking.ufv_coordinate_masks(frame_masks)  # what the coordinates are read through
-u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
+u = ut3.MANIFOLD.randn(p.frame, p_masks).coordinates   # (tucker_coordinates, tt_coordinates)
 
 c = t3_to_vector(ufv_conversions.ut3coordinates_to_t3coordinates(u, shape, masks))
 shapes = fv_operations.fv_coordinate_shapes(ufv_conversions.ut3frame_to_t3frame(frame, shape, frame_masks))

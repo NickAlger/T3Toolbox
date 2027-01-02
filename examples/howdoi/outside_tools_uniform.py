@@ -9,25 +9,26 @@ https://nickalger.github.io/T3Toolbox/howdoi/outside_tools.html
 
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+ux, masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 
-v = ux.to_t3().to_vector()
-r = ux.to_t3()
-ux_again = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.from_vector(v, r.shape, r.tucker_ranks, r.tt_ranks), N=ux.N, n=ux.n, r=ux.r)
+x = ut3.to_t3(ux, masks)
+v = x.to_vector()
+ux_again, masks_again = ut3.from_t3(
+    t3t.TuckerTensorTrain.from_vector(v, x.shape, x.tucker_ranks, x.tt_ranks), N=ux.N, n=ux.n, r=ux.r)
 print(v.shape, ux_again)
-print(np.allclose(ux_again.to_dense(), ux.to_dense()))
+print(ut3.allclose(ux_again, ux, masks_again, masks))
 
-frame = t3t.MANIFOLD.base_point(ux).frame
-u = t3t.MANIFOLD.randn(frame)
-w = t3t.MANIFOLD.randn(frame)
+p, masks = ut3.MANIFOLD.base_point(ux, masks)  # the masks of the frame
+frame = p.frame
+u, w = ut3.MANIFOLD.randn(frame, masks), ut3.MANIFOLD.randn(frame, masks)
 
-c = u.to_t3tangent().to_vector()
-u_again = t3t.UT3Tangent.from_t3tangent(
-    t3t.T3Tangent.from_vector(c, frame.to_t3frame()),
+c = ut3.to_t3tangent(u, masks).to_vector()
+u_again, _ = ut3.from_t3tangent(
+    t3t.T3Tangent.from_vector(c, ut3.to_t3frame(frame, masks)),
     N=frame.N, nD=frame.nD, nU=frame.nU, rL=frame.rL, rR=frame.rR)
-print(np.allclose((u_again - u).to_dense(), 0.0))
-print(np.isclose(c @ w.to_t3tangent().to_vector(), np.sum(u.to_dense() * w.to_dense())))
+print(ut3.tangent_allclose(u_again, u, masks))
+print(np.isclose(c @ ut3.to_t3tangent(w, masks).to_vector(),
+                 np.sum(ut3.tangent_to_dense(u, masks) * ut3.tangent_to_dense(w, masks))))

@@ -8,17 +8,15 @@ https://nickalger.github.io/T3Toolbox/howdoi/safety.html
 # --- Uniform backend ---
 
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox import safety
 from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operations
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-F = t3t.MANIFOLD.base_point(ux).frame
-frame, shape, frame_masks = F.supercores, F.shape, F.masks.data  # frame: (down, up, left, right)
-u = t3t.MANIFOLD.randn(F).coordinates              # (tucker_coordinates, tt_coordinates)
-g = t3t.MANIFOLD.randn(F, entrywise=True).coordinates  # not gauged
+p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+frame, shape, frame_masks = p.frame.supercores, p.shape, masks.data  # frame: (down, up, left, right)
+u = ut3.MANIFOLD.randn(p.frame, masks).coordinates                   # (tucker_coordinates, tt_coordinates)
+g = ut3.MANIFOLD.randn(p.frame, masks, entrywise=True).coordinates   # not gauged
 
 if safety.checks_active(frame, u, g):
     tol = safety.effective_rtol(frame, u, g)

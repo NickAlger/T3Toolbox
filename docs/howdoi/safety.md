@@ -23,7 +23,7 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 | Ask whether code runs under a jax trace | [`t3t.safety.is_tracing(*arrays)`](#t3toolbox.safety.is_tracing) |
 | Raise `ValueError` in your own check | [`t3t.safety.require(condition, message)`](#t3toolbox.safety.require) |
 
-**What each operation checks in safe mode.** The spelling is the same on uniform objects.
+**What each operation checks in safe mode.** The functions of `t3toolbox.uniform` check [the same things](#uniform-objects).
 
 | Operation | [Checks](#what-each-operation-checks) |
 |---|---|
@@ -430,41 +430,42 @@ explains the yardstick.
 
 Complete program: [safety_uniform.py](../../examples/howdoi/safety_uniform.py)
 
-The same switches govern the uniform classes, and they check the same things:
+The same switches govern the functions of `t3toolbox.uniform`, and they check the same things, at the real slots:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-uy = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)
-v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(uy).frame)
-F = t3t.MANIFOLD.base_point(ux).frame
-scaled_frame = t3t.UT3Frame(*(2.0 * core for core in F.supercores), F.shape, F.masks)  # not an orthogonal frame
+p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+q, _ = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))  # the same ranks, so the same masks
+u, v = ut3.MANIFOLD.randn(p.frame, masks), ut3.MANIFOLD.randn(q.frame, masks)
+scaled_frame = ut3.UT3FrameSupercores(*(2.0 * core for core in p.frame.supercores), p.shape)  # not an orthogonal frame
 
 try:
-    u + v
+    ut3.tangent_add(u, v, masks)
 except ValueError:
-    print('u + v raises ValueError')
+    print('tangent_add at two frames raises ValueError')
 try:
-    t3t.MANIFOLD.randn(scaled_frame)
+    ut3.MANIFOLD.randn(scaled_frame, masks)
 except ValueError:
-    print('MANIFOLD.randn(scaled_frame) raises ValueError')
+    print('MANIFOLD.randn(scaled_frame, masks) raises ValueError')
 with t3t.unsafe():
-    print(np.allclose((u + v).to_dense(), u.to_dense() + v.to_dense()))
-    print(t3t.MANIFOLD.randn(scaled_frame).is_gauged())
+    w = ut3.tangent_add(u, v, masks)
+    print(np.allclose(ut3.tangent_to_dense(w, masks), ut3.tangent_to_dense(u, masks) + ut3.tangent_to_dense(v, masks)))
+    print(ut3.is_gauged(ut3.MANIFOLD.randn(scaled_frame, masks), masks))
 ```
 
 ```text
-u + v raises ValueError
-MANIFOLD.randn(scaled_frame) raises ValueError
+tangent_add at two frames raises ValueError
+MANIFOLD.randn(scaled_frame, masks) raises ValueError
 False
 False
 ```
+
+Masks of other widths than the arrays raise in both modes. Masks of the same widths that belong to another object give wrong numbers, and no mode can
+tell, unless a property fails because of them.
 
 ## Backend: check it yourself
 
@@ -577,17 +578,15 @@ factors use [`ut3_sharing_residual`](#t3toolbox.backend.algebra.sharing.ut3_shar
 
 ```python
 import numpy as np
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox import safety
 from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operations
 
 np.random.seed(0)
-ux = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-F = t3t.MANIFOLD.base_point(ux).frame
-frame, shape, frame_masks = F.supercores, F.shape, F.masks.data  # frame: (down, up, left, right)
-u = t3t.MANIFOLD.randn(F).coordinates              # (tucker_coordinates, tt_coordinates)
-g = t3t.MANIFOLD.randn(F, entrywise=True).coordinates  # not gauged
+p, masks = ut3.MANIFOLD.base_point(*ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+frame, shape, frame_masks = p.frame.supercores, p.shape, masks.data  # frame: (down, up, left, right)
+u = ut3.MANIFOLD.randn(p.frame, masks).coordinates                   # (tucker_coordinates, tt_coordinates)
+g = ut3.MANIFOLD.randn(p.frame, masks, entrywise=True).coordinates   # not gauged
 
 if safety.checks_active(frame, u, g):
     tol = safety.effective_rtol(frame, u, g)
@@ -662,8 +661,15 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD):
 [`transport`](#t3toolbox.manifold.ManifoldGeometry.transport).
 [`COREWISE`](#t3toolbox.manifold.COREWISE):
 [`retract`](#t3toolbox.manifold.CorewiseGeometry.retract).
-[`UT3Frame`](#t3toolbox.uniform_tangent_vectors.UT3Frame).
-[`UniformTuckerTensorTrain.from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3)
+[`ut3.MANIFOLD`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry):
+[`base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point),
+[`randn`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn).
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`randn`](#t3toolbox.uniform.tucker_tensor_train.randn),
+[`tangent_add`](#t3toolbox.uniform.tangent_vectors.tangent_add),
+[`tangent_to_dense`](#t3toolbox.uniform.tangent_vectors.tangent_to_dense),
+[`is_gauged`](#t3toolbox.uniform.tangent_vectors.is_gauged),
+[`UT3FrameSupercores`](#t3toolbox.uniform.tangent_vectors.UT3FrameSupercores)
 
 Backend. [`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot);
 [`fv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual);
