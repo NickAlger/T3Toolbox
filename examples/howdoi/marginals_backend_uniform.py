@@ -9,15 +9,15 @@ https://nickalger.github.io/T3Toolbox/howdoi/marginals.html
 
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, utv_operations
 from t3toolbox.backend.sampling import ut3_sampling
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
-x_object = t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-shape, masks = x_object.shape, x_object.masks.data
+x_object, x_masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+shape, masks = x_object.shape, x_masks.data
 x = ut3_apply_masks(x_object.supercores, shape, masks)  # (tucker_supercore, tt_supercore), zero in the padding
 X = ut3_to_dense(x, shape)
 
@@ -38,9 +38,9 @@ print(np.isclose(ut3_linalg.ut3_inner(x, W, shape), np.einsum('ijk,i,j,k->', X, 
 m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x, shape, masks), axis=1)
 print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
 
-point = t3t.MANIFOLD.base_point(x_object).frame
-frame, frame_masks = point.supercores, point.masks.data  # frame: (down, up, left, right)
-u = t3t.MANIFOLD.randn(point).coordinates                # (tucker_coordinates, tt_coordinates)
+p, p_masks = ut3.MANIFOLD.base_point(x_object, x_masks)
+frame, frame_masks = p.frame.supercores, p_masks.data    # frame: (down, up, left, right)
+u = ut3.MANIFOLD.randn(p.frame, p_masks).coordinates     # (tucker_coordinates, tt_coordinates)
 t = ut3_apply_masks(utv_operations.utv_to_ut3(frame, u), shape, utv_operations.utv_to_ut3_masks(frame_masks))
 t = ut3_operations.ut3_squash_tails(t, *utv_operations.utv_to_ut3_boundaries(frame, u))  # its legs closed
 U = ut3_to_dense(t, shape)

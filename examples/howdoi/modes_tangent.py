@@ -29,8 +29,18 @@ ug = ur.gauged()
 print(ug.is_gauged(), np.allclose(ug.to_dense(), U.transpose(2, 1, 0)))
 print(np.isclose(t3t.MANIFOLD.norm(ug), np.linalg.norm(U)))
 
-uu = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(t3t.UniformTuckerTensorTrain.from_t3(x)).frame)
-uur = uu.reverse()
-print(np.allclose(uur.to_dense(), uu.to_dense().transpose(2, 1, 0)), uur.is_gauged())
-uug = uur.gauged()
-print(uug.is_gauged(), np.allclose(uug.to_dense(), uur.to_dense()))
+import t3toolbox.uniform as ut3
+
+up, masks = ut3.MANIFOLD.base_point(*ut3.from_t3(x))
+uu = ut3.MANIFOLD.randn(up.frame, masks)
+uur, masks_r = uu.reverse(), masks.reverse()
+print(np.allclose(ut3.tangent_to_dense(uur, masks_r), ut3.tangent_to_dense(uu, masks).transpose(2, 1, 0)), ut3.is_gauged(uur, masks_r))
+uug = ut3.gauged(uur, masks_r)
+print(ut3.is_gauged(uug, masks_r), ut3.tangent_allclose(uug, uur, masks_r))
+
+first, second = u.segment(0, 1), u.segment(1, 3)
+print(first.shape, second.shape, t3t.T3Tangent.concatenate([first, second]).allclose(u))
+
+uu_again = ut3.UT3TangentSupercores.concatenate([uu.segment(0, 1), uu.segment(1, 3)])
+masks_again = ut3.UT3FrameMasks.concatenate([masks.segment(0, 1), masks.segment(1, 3)])
+print(np.allclose(ut3.tangent_to_dense(uu_again, masks_again), ut3.tangent_to_dense(uu, masks)))
