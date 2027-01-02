@@ -37,7 +37,7 @@ __all__ = [
     'ut3_scale',
     'ut3_direct_sum',
     'ut3_direct_sum_stack',
-    'ut3_kronecker',
+    'ut3_mult',
     'ut3_inner_product',
     'ut3_norm_orthogonalized',
     'ut3_norm',
@@ -170,7 +170,7 @@ def ut3_direct_sum_stack(
     return tk.reshape(lead + (k * n, N)), blocks.reshape(lead + (k * r, k * n, k * r))
 
 
-def ut3_kronecker(
+def ut3_mult(
         x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx, nx, rx)')],
@@ -183,14 +183,16 @@ def ut3_kronecker(
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx*ny, N)')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx*ry, nx*ny, rx*ry)')],
 ]:  # not squashed
-    """The Kronecker product of two uniform chains on every bond, boundary leg and Tucker edge: slot ``j ny + k`` of an edge is slot ``j`` of ``x`` with slot
-    ``k`` of ``y``. The two may have different Tucker and TT widths, but one mode width ``N``, and are tensors of one ``shape``, which the caller checks. The
-    masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_kronecker_masks`.
+    """The elementwise product of two uniform T3s. Its masks are the Kronecker products of theirs:
+    :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_kronecker_masks`.
 
-    It is how uniform T3s are multiplied entry by entry. Closed by the Kronecker products of the closing vectors, ``np.kron(a_x, a_y)`` and
-    ``np.kron(b_x, b_y)``, it is the elementwise product of the two closed tensors; closed with ones, the default, that of the two closed with ones.
+    On every bond, boundary leg and Tucker edge, slot ``j ny + k`` is slot ``j`` of ``x`` with slot ``k`` of ``y``; the mode indices are shared. The two may
+    have different Tucker and TT widths, but one mode width ``N``, and are tensors of one ``shape``, which the caller checks.
+
+    Closed by the Kronecker products of the closing vectors, ``np.kron(a_x, a_y)`` and ``np.kron(b_x, b_y)``, it is the elementwise product of the two
+    closed tensors; closed with ones, the default, that of the two closed with ones.
     """
-    s = match_types(ut3_kronecker, locals())
+    s = match_types(ut3_mult, locals())
     (tk_x, tt_x), (tk_y, tt_y) = x, y
     lead = (s['d'],) + s['C']
     n, r = tt_x.shape[-2] * tt_y.shape[-2], tt_x.shape[-1] * tt_y.shape[-1]

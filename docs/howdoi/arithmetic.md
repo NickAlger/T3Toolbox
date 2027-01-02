@@ -25,7 +25,7 @@ program in the section its heading links to.
 | Difference (ranks add) | [`x - y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__sub__) | `x.direct_sum(-y)`, with the same masks | `t3_add(x, t3_scale(y, -1.0))` | the same, with [`ut3_scale(y, -1.0)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) for `y` |
 | Scalar multiple (ranks unchanged) | [`2.5 * x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), [`x / 4`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__truediv__), [`-x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__neg__) | `2.5 * x`, `x / 4`, `-x`; the masks stay | [`t3_scale(x, 2.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_scale) | [`ut3_scale(x, 2.5)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) |
 | Shift by a number (each rank + 1) | [`x + 1.5` or `1.5 + x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | none | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar) | none |
-| Elementwise product (ranks multiply) | [`x * y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__) | [`x.kronecker(y)`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.kronecker), [`masks.kronecker(y_masks)`](#t3toolbox.uniform.masks.UT3Masks.kronecker) | [`t3_mult(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_mult) | [`ut3_kronecker`](#t3toolbox.backend.algebra.ut3_linalg.ut3_kronecker) of the supercores, [`ut3_kronecker_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_kronecker_masks) of the masks |
+| Elementwise product (ranks multiply) | [`x * y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__) | [`x.elementwise_product(y)`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.elementwise_product), [`masks.kronecker(y_masks)`](#t3toolbox.uniform.masks.UT3Masks.kronecker) | [`t3_mult(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_mult) | [`ut3_mult`](#t3toolbox.backend.algebra.ut3_linalg.ut3_mult) of the supercores, [`ut3_kronecker_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_kronecker_masks) of the masks |
 | Elementwise product, truncated | [`x.t3m(y, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3m) | none | [`t3m_inplace_fused(x, y, ...)`](#t3toolbox.backend.algebra.t3_linalg.t3m_inplace_fused) | none |
 | Inner product | [`x.inner(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner) | [`ut3.inner(x, y, masks, y_masks)`](#t3toolbox.uniform.tucker_tensor_train.inner) | [`t3_inner_product(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | [`ut3_inner(ut3_apply_masks(x, shape, masks), ut3_apply_masks(y, shape, y_masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
 | Norm | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`ut3.norm(x, masks)`](#t3toolbox.uniform.tucker_tensor_train.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x, shape, masks), shape)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
@@ -386,13 +386,13 @@ print(v_masks.tt_ranks, np.allclose(ut3.to_dense(uv, v_masks), ut3.to_dense(ux, 
 [1 5 4 1] True
 ```
 
-The elementwise product is [`kronecker`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.kronecker), of the arrays and [of the masks](#t3toolbox.uniform.masks.UT3Masks.kronecker). All ranks and padded sizes multiply, so
+The elementwise product is [`elementwise_product`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.elementwise_product) of the arrays, and its masks are the [`kronecker`](#t3toolbox.uniform.masks.UT3Masks.kronecker) of the masks. All ranks and padded sizes multiply, so
 bring them down afterwards. [`ut3.t3svd`](#t3toolbox.uniform.tucker_tensor_train.t3svd) truncates
 by maximum rank only, with no tolerances, and keeps the padded sizes;
 [`narrowed`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.narrowed) drops the padding:
 
 ```python
-up, p_masks = ux.kronecker(uy), x_masks.kronecker(y_masks)
+up, p_masks = ux.elementwise_product(uy), x_masks.kronecker(y_masks)
 print(np.allclose(ut3.to_dense(up, p_masks), X * Y))
 print(up, p_masks.tucker_ranks, p_masks.tt_ranks)
 
@@ -409,7 +409,7 @@ UT3Supercores(shape=(10, 11, 12), N=12, n=4, r=3) [4 4 3] [1 3 3 1]
 
 [How do I convert between ragged and uniform representations?](ragged_uniform.md) covers
 `from_t3`, `to_t3` and the padded sizes. [Uniform masks vs ranks](../uniform_masks_vs_ranks.md)
-explains how the ranks of a uniform T3 behave under `direct_sum` and `kronecker`.
+explains how the ranks of a uniform T3 behave under `direct_sum` and `elementwise_product`.
 
 ## Tangent vectors
 
@@ -910,7 +910,7 @@ Everything used on this page.
 [`t3svd`](#t3toolbox.uniform.tucker_tensor_train.t3svd).
 [`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores):
 [`direct_sum`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum),
-[`kronecker`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.kronecker),
+[`elementwise_product`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.elementwise_product),
 [`narrowed`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.narrowed).
 [`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks):
 [`direct_sum`](#t3toolbox.uniform.masks.UT3Masks.direct_sum),

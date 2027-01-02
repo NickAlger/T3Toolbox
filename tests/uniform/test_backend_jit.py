@@ -123,7 +123,7 @@ CALLS = {
     **of(ut3_linalg, 'x', 'ut3_direct_sum_stack ut3_norm_orthogonalized'),
     **at(ut3_linalg, 'x', 'ut3_even_out ut3_norm'),
     **of(ut3_linalg, 'x s', 'ut3_scale'),
-    **of(ut3_linalg, 'x y', 'ut3_direct_sum ut3_kronecker'),
+    **of(ut3_linalg, 'x y', 'ut3_direct_sum ut3_mult'),
     'ut3_norm, a closing vector and an open leg': ('x a', lambda x, a: ut3_linalg.ut3_norm(x, SHAPE, a, 'open')),
     **option('not orthogonalized', at(ut3_linalg, 'x', 'ut3_norm', use_orthogonalization=False)),
     'ut3_zipper_boundary': ('MC', lambda M: ut3_linalg.ut3_zipper_boundary(M, C, 5, 6, 'left', M)),

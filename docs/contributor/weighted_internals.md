@@ -138,9 +138,9 @@ The risks are in ordering and axes:
 
 1. **`kron` is a last-axis outer product that broadcasts the shared `(d,) + stack` prefix, not
    `np.kron`**, which would also take the Kronecker product of the mode and stack axes.
-2. **The A-major order has to agree with any core operation it pairs with.** The uniform layer has
-   `ut3_direct_sum` but no `ut3_mult`, so `ut3_kronecker_weights` is verified against the ragged oracle but has
-   no uniform partner. A future `ut3_mult` has to pair indices the same way.
+2. **The A-major order has to agree with any core operation it pairs with.** The uniform layer's
+   `ut3_mult` pairs indices in the same order, and a test holds the two together: weights absorbed into `x` and `y`
+   give the same tensor as their product absorbed into the product.
 
 The output masks have gaps. Concatenation leaves a hole wherever an input had rank slack, and the real
 set of `kron`, `{a*nB + b : mask_A[a] and mask_B[b]}`, is strided over the padded width, so even two

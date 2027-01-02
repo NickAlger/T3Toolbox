@@ -195,7 +195,7 @@ class UT3Supercores(common.ExplicitEquality):
         """
         if not (np.isscalar(s) or common.is_ndarray(s)) or np.shape(s) not in ((), self.stack_shape):
             raise TypeError('UT3Supercores times a number, or one number per stack element (shape %s); got %s of shape %s. The elementwise product of two '
-                            'tensors is x.kronecker(y), with x_masks.kronecker(y_masks) for its masks.' % (self.stack_shape, type(s).__name__, getattr(s, 'shape', None)))
+                            'tensors is x.elementwise_product(y), with x_masks.kronecker(y_masks) for its masks.' % (self.stack_shape, type(s).__name__, getattr(s, 'shape', None)))
         return UT3Supercores(*ut3_linalg.ut3_scale(self.supercores, s), self.shape)
 
     __rmul__ = __mul__
@@ -292,7 +292,7 @@ class UT3Supercores(common.ExplicitEquality):
         x, y = ((ut3_operations._widen_modes(z.tucker_supercore, N), z.tt_supercore) for z in (self, other))
         return UT3Supercores(*ut3_linalg.ut3_direct_sum(x, y), self.shape)
 
-    def kronecker(
+    def elementwise_product(
             self,
             other: Annotated[
                 'UT3Supercores',
@@ -306,11 +306,10 @@ class UT3Supercores(common.ExplicitEquality):
         Spec(name='tt_supercore',     shape='(d,)+C+(r*ry, n*ny, r*ry)', real='(mr[i]⊗mry[i], mn[i]⊗mny[i], mr[i+1]⊗mry[i+1])'),
         Spec(name='shape',            value='(N[0],...,N[d-1])')
     ]:  # M = max(N, Ny)
-        """The Kronecker product of two chains, which is how uniform T3s are multiplied entry by entry: on every bond, boundary leg and Tucker edge, slot
-        ``j ny + k`` is slot ``j`` of ``x`` with slot ``k`` of ``y``. With its legs closed with ones, the default everywhere, it is the elementwise product of
-        the two tensors.
+        """The elementwise product of two tensors. Its masks are the Kronecker products of theirs, ``x_masks.kronecker(y_masks)``
+        (:py:meth:`UT3Masks.kronecker <t3toolbox.uniform.masks.UT3Masks.kronecker>`).
 
-        The masks: :py:meth:`UT3Masks.kronecker <t3toolbox.uniform.masks.UT3Masks.kronecker>`. The widths and ranks multiply, those of the boundary legs
+        On every bond, boundary leg and Tucker edge, slot ``j ny + k`` is slot ``j`` of ``x`` with slot ``k`` of ``y``; the mode indices are shared. The widths and ranks multiply, those of the boundary legs
         too, so the cores grow fast. :py:func:`compact` and :py:meth:`narrowed` drop padding, and :py:func:`t3svd` lowers the ranks.
 
         If the legs are closed with other vectors, close the product with their Kronecker products: ``np.kron(a_x, a_y)`` where ``x`` is closed with ``a_x``
@@ -321,14 +320,14 @@ class UT3Supercores(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x, x_masks = ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         >>> y, y_masks = ut3.randn((4, 5, 6), (2, 1, 2), (1, 2, 1, 1))
-        >>> z, z_masks = x.kronecker(y), x_masks.kronecker(y_masks)
+        >>> z, z_masks = x.elementwise_product(y), x_masks.kronecker(y_masks)
         >>> print(z_masks.tucker_ranks, z_masks.tt_ranks, np.allclose(ut3.to_dense(z, z_masks), ut3.to_dense(x, x_masks) * ut3.to_dense(y, y_masks)))
         [4 3 4] [1 4 2 1] True
         """
-        match_types(UT3Supercores.kronecker, locals())
+        match_types(UT3Supercores.elementwise_product, locals())
         N = max(self.N, other.N)
         x, y = ((ut3_operations._widen_modes(z.tucker_supercore, N), z.tt_supercore) for z in (self, other))
-        return UT3Supercores(*ut3_linalg.ut3_kronecker(x, y), self.shape)
+        return UT3Supercores(*ut3_linalg.ut3_mult(x, y), self.shape)
 
     def direct_sum_stack(
             self,

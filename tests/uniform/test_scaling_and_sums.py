@@ -9,7 +9,7 @@ With ``T_ab`` the tensor at slot ``a`` of the left boundary leg and slot ``b`` o
 - ``x.unscale_modes(scales)`` is ``T_ab[j_0, ..., j_(d-1)] * scales[0][j_0] * ... * scales[d-1][j_(d-1)]``;
 - ``x.direct_sum(y)`` has the legs of ``x`` and ``y`` joined end to end, and is block diagonal in them: ``X_ab`` and ``Y_ab``, and zero between.
   ``x.direct_sum_stack(axis)`` is the same for the elements of a stack;
-- ``x.kronecker(y)`` has pairs of slots, one of ``x`` and one of ``y``: ``X_ab Y_cd``, entry by entry, at the pairs ``(a, c)`` and ``(b, d)``.
+- ``x.elementwise_product(y)`` has pairs of slots, one of ``x`` and one of ``y``: ``X_ab Y_cd``, entry by entry, at the pairs ``(a, c)`` and ``(b, d)``.
 
 These hold for every ``a`` and ``b``. The tests close the legs with random vectors: two sides linear in each vector that agree there agree for every
 ``a`` and ``b``, with probability one.
@@ -238,7 +238,7 @@ class TestDirectSum(unittest.TestCase):
                 x.direct_sum(y)
 
 
-class TestKronecker(unittest.TestCase):
+class TestElementwiseProduct(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(6)
 
@@ -252,7 +252,7 @@ class TestKronecker(unittest.TestCase):
                 y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=9, legs=(3, 1))
                 a_x, b_x = closing_vectors(self.rng, x)
                 a_y, b_y = closing_vectors(self.rng, y)
-                z = x.kronecker(y)
+                z = x.elementwise_product(y)
                 z_masks = ut3.UT3Masks(*(kron(mx, my) for mx, my in zip(x_masks.data, y_masks.data)))
                 expected = ref.dense(x, x_masks, a_x, b_x) * ref.dense(y, y_masks, a_y, b_y)
                 assert_close(ref.dense(z, z_masks, kron(a_x, a_y), kron(b_x, b_y)), expected)
@@ -274,8 +274,8 @@ class TestKronecker(unittest.TestCase):
         for name, options in [('shape', dict(shape=(4, 5, 7), stack=(2,))), ('number of modes', dict(shape=(4, 5), stack=(2,))),
                               ('stack', dict(stack=(3,))), ('a stack of one', dict(stack=(1,))), ('no stack', dict())]:
             y, y_masks = ref.random_t3(self.rng, N=8, **options)
-            with self.subTest(name), self.assertRaisesRegex(ValueError, 'kronecker'):
-                x.kronecker(y)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'elementwise_product'):
+                x.elementwise_product(y)
             if name != 'shape':                                                      # masks know no mode sizes
                 with self.subTest(name, of='masks'), self.assertRaisesRegex(ValueError, 'kronecker'):
                     x_masks.kronecker(y_masks)
@@ -285,7 +285,7 @@ class TestKronecker(unittest.TestCase):
         x, x_masks = ref.random_t3(self.rng)
         y, y_masks = ref.random_t3(self.rng, x.shape, n=3, r=6, legs=(3, 1))
         w, w_y = (t3w.UT3Weights(*(np.where(m, self.rng.uniform(0.5, 2.0, m.shape), 0.0) for m in masks.data), masks) for masks in (x_masks, y_masks))
-        z, z_masks = x.kronecker(y), x_masks.kronecker(y_masks)
+        z, z_masks = x.elementwise_product(y), x_masks.kronecker(y_masks)
         product = ref.dense(t3w.ut3_absorb_weights(x, w, x_masks), x_masks) * ref.dense(t3w.ut3_absorb_weights(y, w_y, y_masks), y_masks)
         assert_close(ref.dense(t3w.ut3_absorb_weights(z, w.kronecker(w_y), z_masks), z_masks), product)
 

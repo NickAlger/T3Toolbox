@@ -462,7 +462,7 @@ def ut3_kronecker_masks(
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(nx*ny,)',   value='mnx⊗mny')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(rx*ry,)', value='mrx⊗mry')],
 ]:  # not squashed
-    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_kronecker`: on every edge, the boundary legs included, slot ``j ny + k`` is real
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_mult`: on every edge, the boundary legs included, slot ``j ny + k`` is real
     where slot ``j`` of ``x`` and slot ``k`` of ``y`` both are."""
     match_types(ut3_kronecker_masks, locals())
     pairs = (mx[..., :, None] & my[..., None, :] for mx, my in zip(masks_x, masks_y))

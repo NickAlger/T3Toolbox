@@ -223,7 +223,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n*ny,)',   value='mn⊗mny'),
         Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r*ry,)', value='mr⊗mry')
     ]:
-        """The masks of ``x.kronecker(y)``: slot ``j ny + k`` of an edge is real where slot ``j`` of ``x`` and slot ``k`` of ``y`` both are. If ``y`` is padded,
+        """The masks of ``x.elementwise_product(y)``, the Kronecker products of those of ``x`` and ``y``: slot ``j ny + k`` of an edge is real where slot ``j`` of ``x`` and slot ``k`` of ``y`` both are. If ``y`` is padded,
         the real slots have gaps.
 
         >>> import t3toolbox.uniform as ut3

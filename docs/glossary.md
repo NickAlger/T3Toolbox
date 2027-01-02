@@ -77,8 +77,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **grouped T3-SVD** (`t3svd(sharing=…)`; also: two-phase truncation). Round the TT bonds first, then truncate each
   sharing group with one SVD of its members' concatenated centers.
   [Grouped truncation](sharing.md#grouped-truncation-t3svdsharing)
-- **Hadamard product** (`t3m`, `x * y`; on the uniform layer `x.kronecker(y)`; also: elementwise product, `⊙`). The elementwise product of represented
-  tensors (ragged layer only); ranks multiply. `x * y` is exact; `t3m` can also truncate, by `'form_then_round'`,
+- **Hadamard product** (`t3m`, `x * y`; on the uniform layer `x.elementwise_product(y)`; also: elementwise product, `⊙`). The elementwise product of represented
+  tensors; ranks multiply. `x * y` is exact; `t3m` (ragged layer only) can also truncate, by `'form_then_round'`,
   `'inplace_fused'` (default) or `'swap'`. [`t3m` methods](t3m_methods.md)
 - **heterogeneous stack**. Cores of one T3 that carry different stacks, e.g. frame cores `C` and a coordinate core
   `K + C`. Not a T3: within one object every part carries the object's stack, and the T3 functions refuse it; a term

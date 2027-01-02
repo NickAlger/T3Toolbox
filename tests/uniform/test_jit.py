@@ -229,7 +229,7 @@ for cls, z in CLASSES.items():
 
 CALLS.update({
     'UT3Supercores.direct_sum': ('x y', lambda x, y: x.direct_sum(y)),
-    'UT3Supercores.kronecker': ('x y', lambda x, y: x.kronecker(y)),
+    'UT3Supercores.elementwise_product': ('x y', lambda x, y: x.elementwise_product(y)),
     'UT3Supercores.direct_sum_stack': ('x', lambda x: x.direct_sum_stack()),
     'UT3Supercores.narrowed': ('x', lambda x: x.narrowed(n=3, r=4)),
     'UT3Supercores.unscale_modes': ('x scales', lambda x, scales: x.unscale_modes(scales)),

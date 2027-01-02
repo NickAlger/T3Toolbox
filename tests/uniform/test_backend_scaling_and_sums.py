@@ -21,7 +21,7 @@ import numpy as np
 import t3toolbox.uniform as ut3
 import _uniform_reference as ref
 from _uniform_reference import assert_close
-from t3toolbox.backend.algebra.ut3_linalg import ut3_direct_sum, ut3_direct_sum_stack, ut3_kronecker, ut3_scale
+from t3toolbox.backend.algebra.ut3_linalg import ut3_direct_sum, ut3_direct_sum_stack, ut3_mult, ut3_scale
 from t3toolbox.backend.algebra.ut3_masking import ut3_direct_sum_masks, ut3_direct_sum_stack_masks, ut3_kronecker_masks
 from t3toolbox.backend.sampling.data_preparation import ut3_unscale_modes
 
@@ -181,7 +181,7 @@ class TestUt3DirectSum(unittest.TestCase):
                 ut3_direct_sum(x, random_cores(self.rng, **options))
 
 
-class TestUt3Kronecker(unittest.TestCase):
+class TestUt3Mult(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(6)
 
@@ -193,7 +193,7 @@ class TestUt3Kronecker(unittest.TestCase):
             x, y = random_cores(self.rng, **options), random_cores(self.rng, **options, n=2, r=3)
             a_x, b_x = closing_vectors(self.rng, x)
             a_y, b_y = closing_vectors(self.rng, y)
-            z = ut3_kronecker(x, y)
+            z = ut3_mult(x, y)
             with self.subTest(name):
                 assert_close(dense(z, kron(a_x, a_y), kron(b_x, b_y)), dense(x, a_x, b_x) * dense(y, a_y, b_y))
             with self.subTest(name, masks=True):
@@ -211,8 +211,8 @@ class TestUt3Kronecker(unittest.TestCase):
         x, x_masks = random_cores(self.rng, stack=(2,)), random_edge_masks(self.rng, stack=(2,))
         for name, options in [('N', dict(stack=(2,), N=6)), ('d', dict(stack=(2,), d=2)), ('stack', dict(stack=(3,))),
                               ('a stack of one', dict(stack=(1,))), ('no stack', dict())]:
-            with self.subTest(name), self.assertRaisesRegex(ValueError, 'ut3_kronecker'):
-                ut3_kronecker(x, random_cores(self.rng, **options))
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'ut3_mult'):
+                ut3_mult(x, random_cores(self.rng, **options))
             if name != 'N':
                 with self.subTest(name, of='masks'), self.assertRaisesRegex(ValueError, 'ut3_kronecker_masks'):
                     ut3_kronecker_masks(x_masks, random_edge_masks(self.rng, **options))

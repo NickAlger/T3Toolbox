@@ -444,7 +444,7 @@ True
 ```
 
 The uniform `direct_sum` concatenates the ranks and the masks, the boundary ones included, so concatenated
-weights fit it. In the same way the `kronecker` of the weights fits the elementwise product, `ux.kronecker(uy)`:
+weights fit it. In the same way the `kronecker` of the weights fits the elementwise product, `ux.elementwise_product(uy)`:
 
 ```python
 us, s_masks = ux.direct_sum(uy), masks.direct_sum(y_masks)
