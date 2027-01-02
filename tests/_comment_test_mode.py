@@ -339,13 +339,15 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                 x = _properties.as_object(x, frame if word == 'gauged' else None)
             if word == 'tied' and sharing is None:
                 raise LookupError('tied: no argument says which modes share')
-            if word == 'tied' and hasattr(x, 'frame') and not hasattr(x, 'centers'):         # a tangent: projecting it changes nothing
+            if word == 'tied' and hasattr(x, 'frame') and not hasattr(getattr(x, 'x', x), 'centers'):         # a tangent: projecting it changes nothing
                 name, point = next((name, v) for name, v in values.items() if hasattr(v, 'centers'))
-                bundled = _properties.taken_apart(point, spec.inputs[name].patterns, call)
-                geometry = values['self'] if bundled is point else t3m.shared(t3m.MANIFOLD, sharing)      # masks in another argument: ask the geometry of bundles
-                y = geometry.project_tied(bundled, x)
-                return float(np.max(np.asarray((x - y).coordinate_norm()))) <= tolerance * (
-                    1.0 + float(np.max(np.asarray(x.coordinate_norm()))))
+                geometry, pairs = values['self'], [(point, x)]
+                if isinstance(x, _properties.Uniform):                       # by the ragged geometry, element by element: of K + C, the points over C
+                    points = _properties.elements(_properties.taken_apart(point, spec.inputs[name].patterns, call))
+                    geometry = t3m.shared(t3m.MANIFOLD, sharing)
+                    pairs = [(points[k % len(points)], v) for k, v in enumerate(_properties.elements(x))]
+                largest = lambda v: float(np.max(np.asarray(v.coordinate_norm())))
+                return all(largest(geometry.project_tied(p, v) - v) <= tolerance * (1.0 + largest(v)) for p, v in pairs)
             return _properties.holds(word, x, sharing, tolerance * (size if word == 'gauged' else 1.0), values.get('ii'))
 
         for name, found in signature_statements(function).items():
@@ -360,8 +362,8 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                     continue
                 if statement.frame in at and statement.frame is not None:
                     frame = getattr(y, 'frame', y)
-                    given, bundled = at[statement.frame]
-                    if frame is not given and not np.all(np.asarray(frame_with_masks(y, next((c for c in spec.returns if c.target == '->' + target[6:]), None)).allclose(bundled))):
+                    given, with_masks = at[statement.frame]
+                    if frame is not given and not _properties.same_frame(frame_with_masks(y, next((c for c in spec.returns if c.target == '->' + target[6:]), None)), with_masks):
                         _record(spec, 'returns refused', '%s: %s is not at the frame %s' % (spec.who, target, statement.frame), None)
                 for p in statement.properties:
                     given = flags.get(p.condition)
