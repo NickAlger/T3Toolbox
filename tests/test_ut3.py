@@ -1119,7 +1119,7 @@ class TestRefusals(unittest.TestCase):
             ut3.norm(ut3.to_t3(self.x, self.m), self.m)
         with self.assertRaisesRegex(TypeError, 'direct_sum'):
             self.x + self.x
-        with self.assertRaisesRegex(TypeError, 'ragged operation'):
+        with self.assertRaisesRegex(TypeError, 'elementwise_product'):
             self.x * self.x
 
     def test_slots_that_do_not_fit(self):

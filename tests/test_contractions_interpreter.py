@@ -450,6 +450,8 @@ HISTORICAL = {
     'Cml,Cmy->Cly': '',
     'Cun,Cno->Cuo': '',
     'Cynb,Cknb->Cky': '',
+    'dCjo,dCko->dCjko': '',               # the elementwise product of two uniform T3s
+    'dCajb,dCpkq->dCapjkbq': '',
 }
 
 SUBS_RE = re.compile(r'^(~?[A-Za-z])+(,(~?[A-Za-z])+)*->[A-Za-z]*$')     # '~' marks a group of an input term

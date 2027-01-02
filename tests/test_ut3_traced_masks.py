@@ -45,7 +45,7 @@ PC = lambda q: ut3.PackedVectors.pack([np.ones((4, N)) for N in SHAPE])
 CO = lambda q: ut3.apply_corewise_transpose(q['x'], q['ww'], q['c'], q['m'])
 CALLS = {
     **{name: (lambda q, f=getattr(ut3, name): f(q['x'], q['m'])) for name in (
-        'apply_masks', 'to_dense', 'norm', 'sum', 'squash_tails', 'down_orthogonalize_tucker_cores', 'up_orthogonalize_tt_cores', 'left_orthogonalize_tt_cores',
+        'apply_masks', 'to_dense', 'norm', 'sum', 'squash_tails', 'compact', 'down_orthogonalize_tucker_cores', 'up_orthogonalize_tt_cores', 'left_orthogonalize_tt_cores',
         'right_orthogonalize_tt_cores', 'is_left_orthogonal', 'is_right_orthogonal', 't3svd', 'rank_adjustment_sweep', 'orthogonal_representations',
         't3svd_orthogonal_representations', 'minimal_ranks', 'has_minimal_ranks')},
     't3svd, capped': lambda q: ut3.t3svd(q['x'], q['m'], max_tucker_ranks=2, max_tt_ranks=2),

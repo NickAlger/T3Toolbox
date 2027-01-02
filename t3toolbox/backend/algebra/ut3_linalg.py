@@ -197,7 +197,7 @@ def ut3_mult(
     lead = (s['d'],) + s['C']
     n, r = tt_x.shape[-2] * tt_y.shape[-2], tt_x.shape[-1] * tt_y.shape[-1]
     tk = contractions.contract('dCjo,dCko->dCjko', tk_x, tk_y)
-    tt = contractions.contract('dCajb,dCukv->dCaujkbv', tt_x, tt_y)
+    tt = contractions.contract('dCajb,dCpkq->dCapjkbq', tt_x, tt_y)
     return tk.reshape(lead + (n, tk.shape[-1])), tt.reshape(lead + (r, n, r))
 
 
