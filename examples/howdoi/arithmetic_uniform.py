@@ -40,8 +40,10 @@ c, d = np.random.randn(uy.r), np.random.randn(uy.r)  # and of uy; in one environ
 uv, v_masks = ut3.squash_tails(ux.direct_sum(uy), x_masks.direct_sum(y_masks), np.concatenate([a, c]), np.concatenate([b, d]))
 print(v_masks.tt_ranks, np.allclose(ut3.to_dense(uv, v_masks), ut3.to_dense(ux, x_masks, a, b) + ut3.to_dense(uy, y_masks, c, d)))
 
-up, p_masks = ut3.from_t3(ut3.to_t3(ux, x_masks) * ut3.to_t3(uy, y_masks))
+up, p_masks = ux.kronecker(uy), x_masks.kronecker(y_masks)
 print(np.allclose(ut3.to_dense(up, p_masks), X * Y))
+print(up, p_masks.tucker_ranks, p_masks.tt_ranks)
 
-us, s_masks, _, _ = ut3.t3svd(us, s_masks, max_tucker_ranks=4, max_tt_ranks=3)
-print(us, s_masks.tucker_ranks, s_masks.tt_ranks)
+up, p_masks, _, _ = ut3.t3svd(up, p_masks, max_tucker_ranks=4, max_tt_ranks=3)
+up, p_masks = up.narrowed(n=4, r=3), p_masks.narrowed(n=4, r=3)
+print(up, p_masks.tucker_ranks, p_masks.tt_ranks)

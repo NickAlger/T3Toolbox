@@ -211,6 +211,32 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         match_types(UT3Masks.direct_sum, locals())
         return UT3Masks(*ut3_masking.ut3_direct_sum_masks(self.data, other.data))
 
+    def kronecker(
+            self,
+            other: Annotated[
+                'UT3Masks',
+                Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(ny,)',   value='mny'),
+                Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(ry,)', value='mry')
+            ],
+    ) -> Annotated[
+        'UT3Masks',
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n*ny,)',   value='mn⊗mny'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r*ry,)', value='mr⊗mry')
+    ]:
+        """The masks of ``x.kronecker(y)``: slot ``j ny + k`` of an edge is real where slot ``j`` of ``x`` and slot ``k`` of ``y`` both are. If ``y`` is padded,
+        the real slots have gaps.
+
+        >>> import t3toolbox.uniform as ut3
+        >>> x, x_masks = ut3.zeros((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> y, y_masks = ut3.zeros((4, 5, 6), (1, 2, 2), (1, 2, 2, 1))
+        >>> print(x_masks.kronecker(y_masks).tucker_edge_mask.astype(int))
+        [[1 0 1 0 0 0]
+         [1 1 1 1 1 1]
+         [1 1 1 1 0 0]]
+        """
+        match_types(UT3Masks.kronecker, locals())
+        return UT3Masks(*ut3_masking.ut3_kronecker_masks(self.data, other.data))
+
     def direct_sum_stack(
             self,
             axis: Union[int, Sequence[int], None] = None,  # stack axis or axes to sum over. None: the whole stack

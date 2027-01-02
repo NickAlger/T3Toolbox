@@ -35,6 +35,7 @@ __all__ = [
     'ut3_concatenate_masks',
     'ut3_direct_sum_masks',
     'ut3_direct_sum_stack_masks',
+    'ut3_kronecker_masks',
     'ut3_corewise_add_masks',
     'ut3_pushforward_masks',
     'ut3_fixed_environment_masks',
@@ -445,6 +446,26 @@ def ut3_direct_sum_stack_masks(
     summed = stacking._stack_axes(axis, len(C), 'ut3_direct_sum_stack_masks')
     joined = (stacking._summed_axes_last(m, summed, len(C)) for m in masks)                       # (e,)+S+(k,)+(n,)
     return tuple(m.reshape(m.shape[:-2] + (m.shape[-2] * m.shape[-1],)) for m in joined)
+
+
+def ut3_kronecker_masks(
+        masks_x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(nx,)',   value='mnx')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(rx,)', value='mrx')],
+        ],
+        masks_y: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(ny,)',   value='mny')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(ry,)', value='mry')],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(nx*ny,)',   value='mnx⊗mny')],
+    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(rx*ry,)', value='mrx⊗mry')],
+]:  # not squashed
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_kronecker`: on every edge, the boundary legs included, slot ``j ny + k`` is real
+    where slot ``j`` of ``x`` and slot ``k`` of ``y`` both are."""
+    match_types(ut3_kronecker_masks, locals())
+    pairs = (mx[..., :, None] & my[..., None, :] for mx, my in zip(masks_x, masks_y))
+    return tuple(m.reshape(m.shape[:-2] + (m.shape[-2] * m.shape[-1],)) for m in pairs)
 
 
 def ut3_corewise_add_masks(

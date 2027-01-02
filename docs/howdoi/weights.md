@@ -32,7 +32,7 @@ residuals.)
 | Weighted inner product | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy, masks, y_masks)`](#t3toolbox.experimental.weights.ut3_weighted_inner) | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights_backend.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights_backend.ut3_weighted_inner) |
 | Reciprocal, square root | [`w.reciprocal()`](#t3toolbox.experimental.weights.T3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.experimental.weights.T3Weights.sqrt) | [`w.reciprocal()`](#t3toolbox.experimental.weights.UT3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.experimental.weights.UT3Weights.sqrt) | `tuple(tuple(1 / a for a in f) for f in w)`, `tuple(tuple(np.sqrt(a) for a in f) for f in w)` | [`ut3_reciprocal_weights(w)`](#t3toolbox.experimental.weights_backend.ut3_reciprocal_weights), [`ut3_sqrt_weights(w)`](#t3toolbox.experimental.weights_backend.ut3_sqrt_weights) |
 | Weights of a direct sum `x.direct_sum(y)` | [`w.concatenate(wy)`](#t3toolbox.experimental.weights.T3Weights.concatenate) | [`w.concatenate(wy)`](#t3toolbox.experimental.weights.UT3Weights.concatenate), [fits `direct_sum`](#uniform-tucker-tensor-trains) | [`t3_concatenate_weights(w, wy)`](#t3toolbox.experimental.weights_backend.t3_concatenate_weights) | [`ut3_concatenate_weights(w, wy)`](#t3toolbox.experimental.weights_backend.ut3_concatenate_weights) |
-| Weights of a product `x * y` | [`w.kronecker(wy)`](#t3toolbox.experimental.weights.T3Weights.kronecker) | [`w.kronecker(wy)`](#t3toolbox.experimental.weights.UT3Weights.kronecker) (no uniform product to absorb into) | [`t3_kronecker_weights(w, wy)`](#t3toolbox.experimental.weights_backend.t3_kronecker_weights) | [`ut3_kronecker_weights(w, wy)`](#t3toolbox.experimental.weights_backend.ut3_kronecker_weights) (no uniform product to absorb into) |
+| Weights of a product `x * y` | [`w.kronecker(wy)`](#t3toolbox.experimental.weights.T3Weights.kronecker) | [`w.kronecker(wy)`](#t3toolbox.experimental.weights.UT3Weights.kronecker) | [`t3_kronecker_weights(w, wy)`](#t3toolbox.experimental.weights_backend.t3_kronecker_weights) | [`ut3_kronecker_weights(w, wy)`](#t3toolbox.experimental.weights_backend.ut3_kronecker_weights) |
 
 **Metrics on tangent vectors**
 
@@ -444,8 +444,7 @@ True
 ```
 
 The uniform `direct_sum` concatenates the ranks and the masks, the boundary ones included, so concatenated
-weights fit it. `kronecker` exists, but there is no uniform elementwise product for its weights
-to fit:
+weights fit it. In the same way the `kronecker` of the weights fits the elementwise product, `ux.kronecker(uy)`:
 
 ```python
 us, s_masks = ux.direct_sum(uy), masks.direct_sum(y_masks)
@@ -646,7 +645,7 @@ xy = (*ut3_linalg.ut3_direct_sum(cores_x, cores_y), shape, ut3_masking.ut3_direc
 ws = t3w_backend.ut3_concatenate_weights(w, wy)
 print(np.allclose(dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
 
-wp = t3w_backend.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
+wp = t3w_backend.ut3_kronecker_weights(w, wy)  # ranks multiply: the weights of the elementwise product
 print(wp[2][0].sum(axis=-1).tolist())             # the Tucker ranks, from the mask
 ```
 

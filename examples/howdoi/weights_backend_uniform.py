@@ -51,7 +51,7 @@ xy = (*ut3_linalg.ut3_direct_sum(cores_x, cores_y), shape, ut3_masking.ut3_direc
 ws = t3w_backend.ut3_concatenate_weights(w, wy)
 print(np.allclose(dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
 
-wp = t3w_backend.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
+wp = t3w_backend.ut3_kronecker_weights(w, wy)  # ranks multiply: the weights of the elementwise product
 print(wp[2][0].sum(axis=-1).tolist())             # the Tucker ranks, from the mask
 
 frame, frame_masks, _ = ufv_conversions.ut3_orthogonal_representations(cores_x, shape, masks_x)

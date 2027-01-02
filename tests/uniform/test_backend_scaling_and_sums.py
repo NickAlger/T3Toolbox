@@ -21,8 +21,8 @@ import numpy as np
 import t3toolbox.uniform as ut3
 import _uniform_reference as ref
 from _uniform_reference import assert_close
-from t3toolbox.backend.algebra.ut3_linalg import ut3_direct_sum, ut3_direct_sum_stack, ut3_scale
-from t3toolbox.backend.algebra.ut3_masking import ut3_direct_sum_masks, ut3_direct_sum_stack_masks
+from t3toolbox.backend.algebra.ut3_linalg import ut3_direct_sum, ut3_direct_sum_stack, ut3_kronecker, ut3_scale
+from t3toolbox.backend.algebra.ut3_masking import ut3_direct_sum_masks, ut3_direct_sum_stack_masks, ut3_kronecker_masks
 from t3toolbox.backend.sampling.data_preparation import ut3_unscale_modes
 
 INPUTS = {
@@ -179,6 +179,43 @@ class TestUt3DirectSum(unittest.TestCase):
                               ('a stack of one', dict(stack=(1,))), ('no stack', dict())]:
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'ut3_direct_sum'):
                 ut3_direct_sum(x, random_cores(self.rng, **options))
+
+
+class TestUt3Kronecker(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(6)
+
+    def test_definition(self):
+        """Closed with the Kronecker products of the closing vectors, it is the elementwise product of x and y, each closed with its own. So too with x and y read
+        through masks, and the product through their Kronecker products: that is which slots belong together. The widths n and r of x and y differ."""
+        kron = lambda u, v: (u[..., :, None] * v[..., None, :]).reshape(u.shape[:-1] + (-1,))
+        for name, options in INPUTS.items():
+            x, y = random_cores(self.rng, **options), random_cores(self.rng, **options, n=2, r=3)
+            a_x, b_x = closing_vectors(self.rng, x)
+            a_y, b_y = closing_vectors(self.rng, y)
+            z = ut3_kronecker(x, y)
+            with self.subTest(name):
+                assert_close(dense(z, kron(a_x, a_y), kron(b_x, b_y)), dense(x, a_x, b_x) * dense(y, a_y, b_y))
+            with self.subTest(name, masks=True):
+                d, stack = len(x[0]), x[0].shape[1:-2]
+                x_masks = random_edge_masks(self.rng, d=d, stack=stack, n=x[1].shape[-2], r=x[1].shape[-1])
+                y_masks = random_edge_masks(self.rng, d=d, stack=stack, n=2, r=3)
+                z_masks = [kron(mx, my) for mx, my in zip(x_masks, y_masks)]
+                for m, expected in zip(ut3_kronecker_masks(x_masks, y_masks), z_masks):
+                    np.testing.assert_array_equal(m, expected)
+                product = dense(x, a_x, b_x, x_masks) * dense(y, a_y, b_y, y_masks)
+                assert_close(dense(z, kron(a_x, a_y), kron(b_x, b_y), z_masks), product, scale=np.max(np.abs(dense(x, a_x, b_x) * dense(y, a_y, b_y))))
+
+    def test_refuses_what_does_not_fit(self):
+        """Two mode widths, two numbers of modes, and stacks of two shapes, also where numpy would broadcast; of masks the last two."""
+        x, x_masks = random_cores(self.rng, stack=(2,)), random_edge_masks(self.rng, stack=(2,))
+        for name, options in [('N', dict(stack=(2,), N=6)), ('d', dict(stack=(2,), d=2)), ('stack', dict(stack=(3,))),
+                              ('a stack of one', dict(stack=(1,))), ('no stack', dict())]:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'ut3_kronecker'):
+                ut3_kronecker(x, random_cores(self.rng, **options))
+            if name != 'N':
+                with self.subTest(name, of='masks'), self.assertRaisesRegex(ValueError, 'ut3_kronecker_masks'):
+                    ut3_kronecker_masks(x_masks, random_edge_masks(self.rng, **options))
 
 
 class TestUt3DirectSumStack(unittest.TestCase):

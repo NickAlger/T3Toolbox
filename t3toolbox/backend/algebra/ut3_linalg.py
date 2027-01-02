@@ -37,6 +37,7 @@ __all__ = [
     'ut3_scale',
     'ut3_direct_sum',
     'ut3_direct_sum_stack',
+    'ut3_kronecker',
     'ut3_inner_product',
     'ut3_norm_orthogonalized',
     'ut3_norm',
@@ -167,6 +168,35 @@ def ut3_direct_sum_stack(
     I_kk = xnp.eye(k, dtype=tt.dtype)
     blocks = xnp.einsum('...saib,sx,sy,sz->...xayizb', tt, I_kk, I_kk, I_kk)     # block-diagonal in s
     return tk.reshape(lead + (k * n, N)), blocks.reshape(lead + (k * r, k * n, k * r))
+
+
+def ut3_kronecker(
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx, nx, rx)')],
+        ],
+        y: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(ny, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)')],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx*ny, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx*ry, nx*ny, rx*ry)')],
+]:  # not squashed
+    """The Kronecker product of two uniform chains on every bond, boundary leg and Tucker edge: slot ``j ny + k`` of an edge is slot ``j`` of ``x`` with slot
+    ``k`` of ``y``. The two may have different Tucker and TT widths, but one mode width ``N``, and are tensors of one ``shape``, which the caller checks. The
+    masks: :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_kronecker_masks`.
+
+    It is how uniform T3s are multiplied entry by entry. Closed by the Kronecker products of the closing vectors, ``np.kron(a_x, a_y)`` and
+    ``np.kron(b_x, b_y)``, it is the elementwise product of the two closed tensors; closed with ones, the default, that of the two closed with ones.
+    """
+    s = match_types(ut3_kronecker, locals())
+    (tk_x, tt_x), (tk_y, tt_y) = x, y
+    lead = (s['d'],) + s['C']
+    n, r = tt_x.shape[-2] * tt_y.shape[-2], tt_x.shape[-1] * tt_y.shape[-1]
+    tk = contractions.contract('dCjo,dCko->dCjko', tk_x, tk_y)
+    tt = contractions.contract('dCajb,dCukv->dCaujkbv', tt_x, tt_y)
+    return tk.reshape(lead + (n, tk.shape[-1])), tt.reshape(lead + (r, n, r))
 
 
 def _ut3_inner_product_step(

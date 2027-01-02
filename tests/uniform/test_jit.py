@@ -229,10 +229,12 @@ for cls, z in CLASSES.items():
 
 CALLS.update({
     'UT3Supercores.direct_sum': ('x y', lambda x, y: x.direct_sum(y)),
+    'UT3Supercores.kronecker': ('x y', lambda x, y: x.kronecker(y)),
     'UT3Supercores.direct_sum_stack': ('x', lambda x: x.direct_sum_stack()),
     'UT3Supercores.narrowed': ('x', lambda x: x.narrowed(n=3, r=4)),
     'UT3Supercores.unscale_modes': ('x scales', lambda x, scales: x.unscale_modes(scales)),
     'UT3Masks.direct_sum': ('m my', lambda m, my: m.direct_sum(my)),
+    'UT3Masks.kronecker': ('m my', lambda m, my: m.kronecker(my)),
     'UT3Masks.direct_sum_stack': ('m', lambda m: m.direct_sum_stack()),
     'UT3Masks.narrowed': ('m', lambda m: m.widened(n=6, r=7).narrowed(n=4, r=5)),
     **{'UT3Masks.' + name: ('m', lambda m, name=name: getattr(m, name)) for name in ('tucker_ranks', 'tt_ranks')},
