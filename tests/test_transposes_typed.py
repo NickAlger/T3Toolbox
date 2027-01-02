@@ -26,11 +26,11 @@ import numpy as np
 
 import t3toolbox.safety as safety
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
-import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.entries as bentries
 import t3toolbox.backend.sampling.probing as bprobing
@@ -52,7 +52,7 @@ KINDS = ('probe', 'apply', 'entries')
 BACKEND = {'probe': bprobing, 'apply': bapply, 'entries': bentries}
 JET_ORDERS = {(2,): (0.7,), (1, 1): (0.7, 1.9)}
 
-# the 42, by owner: the backend functions by name, the frontend methods by class
+# the 42, by owner: the functions by name, the ragged frontend methods by class
 FORTY_TWO = (
     [(BACKEND[k], 'tv_%s_transpose' % k) for k in KINDS]
     + [(BACKEND[k], 't3_%s_corewise_transpose' % k) for k in KINDS]
@@ -63,9 +63,9 @@ FORTY_TWO = (
     + [(utvs, 'utv_%s_transpose' % k) for k in KINDS]
     + [(t3.TuckerTensorTrain, '%s_%s' % (k, f)) for k in KINDS
        for f in ('ambient_transpose', 'corewise_transpose', 'corewise_hessian')]
-    + [(ut3.UniformTuckerTensorTrain, '%s_%s' % (k, f)) for k in KINDS for f in ('corewise_transpose', 'corewise_hessian')]
+    + [(ut3, '%s_%s' % (k, f)) for k in KINDS for f in ('corewise_transpose', 'corewise_hessian')]
     + [(bvf.T3Frame, '%s_transpose' % k) for k in KINDS]
-    + [(ubv.UT3Frame, '%s_transpose' % k) for k in KINDS])
+    + [(ut3, 'tangent_%s_transpose' % k) for k in KINDS])
 
 
 def cp_dense(factors):
@@ -120,11 +120,16 @@ class Fixture(unittest.TestCase):
 
 
 def _uframe(frame):
-    return ubv.UT3Frame.from_t3frame(bvf.T3Frame(*frame))
+    return ut3.from_t3frame(bvf.T3Frame(*frame))              # with its masks
 
 
 def _upoint(x):
-    return ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x))
+    return ut3.from_t3(t3.TuckerTensorTrain(*x))             # with its masks
+
+def _udirection(x):
+    """The cores of a T3 as a uniform vector of the core space."""
+    return ut3.UT3CorewiseTangentSupercores(_upoint(x)[0].supercores, SHAPE)
+
 
 
 def _pv(value, order=()):
@@ -148,8 +153,17 @@ def families(kind, order):
     ``(name, base ('frame' | 'point' | None), f, output mover name)``. ``order`` only for the kinds with jets."""
     o = {} if kind == 'entries' else {'order': order}
     m = BACKEND[kind]
-    T, UT = t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
-    real = lambda g: ufv_masking.ufv_apply_coordinates_masks(g.coordinates, g.shape, g._coordinate_masks)     # a uniform covector's real entries
+    T = t3.TuckerTensorTrain
+
+    def at_frame(b, s, c):                               # the real entries of the uniform covector
+        frame, masks = _uframe(b)
+        g = getattr(ut3, 'tangent_%s_transpose' % kind)(frame, _pv(s, order), _pv(c), masks, **o)
+        return ufv_masking.ufv_apply_coordinates_masks(g.coordinates, SHAPE, ufv_masking.ufv_coordinate_masks(masks.data))
+
+    def at_point(b, s, c, *direction, name):
+        x, masks = _upoint(b)
+        g = getattr(ut3, '%s_corewise_%s' % (kind, name))(x, _pv(s, order), _pv(c), *direction, masks, **o)
+        return ut3_masking.ut3_apply_masks(g.coordinates, SHAPE, masks.data)
     out = [
         ('tv', 'frame', lambda b, s, c, dd: getattr(m, 'tv_%s_transpose' % kind)(b, s, c, **o), 'coordinates'),
         ('t3 corewise transpose', 'point',
@@ -157,33 +171,27 @@ def families(kind, order):
         ('t3 corewise hessian', 'point',
          lambda b, s, c, dd: getattr(m, 't3_%s_corewise_hessian' % kind)(b, s, c, dd, **o), 'tucker'),
         ('utv', 'frame',
-         lambda b, s, c, dd: getattr(utvs, 'utv_%s_transpose' % kind)(_uframe(b).data[:4], _packed(s, order), _packed(c),
+         lambda b, s, c, dd: getattr(utvs, 'utv_%s_transpose' % kind)(_uframe(b)[0].supercores, _packed(s, order), _packed(c),
                                                                        **o)[:2],
          'packed'),
         ('ut3 corewise transpose', 'point',
-         lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_transpose' % kind)(_upoint(b).supercores, _packed(s, order),
+         lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_transpose' % kind)(_upoint(b)[0].supercores, _packed(s, order),
                                                                               _packed(c), **o), 'packed'),
         ('ut3 corewise hessian', 'point',
-         lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(_upoint(b).supercores, _packed(s, order),
-                                                                            _packed(c), _upoint(dd).data[:2], **o),
+         lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(_upoint(b)[0].supercores, _packed(s, order),
+                                                                            _packed(c), _upoint(dd)[0].supercores, **o),
          'packed'),
         ('T3Frame', 'frame',
          lambda b, s, c, dd: getattr(bvf.T3Frame(*b), '%s_transpose' % kind)(s, c, **o).coordinates,
          'coordinates'),
-        ('UT3Frame', 'frame',
-         lambda b, s, c, dd: real(getattr(_uframe(b), '%s_transpose' % kind)(_pv(s, order), _pv(c), **o)),
-         'packed'),
+        ('ut3 tangent transpose', 'frame', lambda b, s, c, dd: at_frame(b, s, c), 'packed'),
         ('TT corewise transpose', 'point',
          lambda b, s, c, dd: getattr(T(*b), '%s_corewise_transpose' % kind)(s, c, **o).coordinates, 'tucker'),
         ('TT corewise hessian', 'point',
          lambda b, s, c, dd: getattr(T(*b), '%s_corewise_hessian' % kind)(
              s, c, _cwd.direction(T(*b), dd), **o).coordinates, 'tucker'),
-        ('UTT corewise transpose', 'point',
-         lambda b, s, c, dd: real(getattr(_upoint(b), '%s_corewise_transpose' % kind)(_pv(s, order), _pv(c), **o)), 'packed'),
-        ('UTT corewise hessian', 'point',
-         lambda b, s, c, dd: real(getattr(_upoint(b), '%s_corewise_hessian' % kind)(
-             _pv(s, order), _pv(c), _cwd.direction(_upoint(b), _upoint(dd).data[:2]), **o)),
-         'packed'),
+        ('ut3 frontend corewise transpose', 'point', lambda b, s, c, dd: at_point(b, s, c, name='transpose'), 'packed'),
+        ('ut3 frontend corewise hessian', 'point', lambda b, s, c, dd: at_point(b, s, c, _udirection(dd), name='hessian'), 'packed'),
     ]
     if kind == 'entries':
         out += [('t3 ambient', None,
@@ -208,7 +216,7 @@ class TestTheInputLaw(Fixture):
             for name, base, f, mover in families(kind, order):
                 ambient = mover == 'ambient'
                 s = self.sample(kind, () if ambient else order)
-                if kind == 'entries' and name.startswith(('u', 'U')):
+                if kind == 'entries' and name.startswith('u'):
                     s = np.stack(s)                     # the uniform layer takes the index as one (d,)+W array
                 c = self.c(kind, () if ambient else order)
                 b = {'frame': self.frame, 'point': self.x.data, None: None}[base]

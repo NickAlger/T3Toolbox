@@ -34,12 +34,12 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.optimization.fitting as bfit
-import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.reference.sampling_definitions as sdef
 import t3toolbox.backend.sampling.data_preparation as data_preparation
 from _fits import batch_of
+from _masking_caller import uniform_t3
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
@@ -201,7 +201,7 @@ class TestAgainstDenseSums(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
                 point = t3m.MANIFOLD.base_point(x)
                 frame, centers = point.frame.data, point.centers
-                xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
+                xu = uniform_t3(x.data, N=NPACK, n=4, r=4)
                 sample = sample_of(kind, rng, order, W)
                 full = z_shapes(kind, order, W, C)
                 for y_label, keep in y_forms(kind, order, C).items():
@@ -214,7 +214,7 @@ class TestAgainstDenseSums(unittest.TestCase):
                         pb = pack_batch(batch, NPACK)
                         if kind == 'probe':
                             pb = with_garbage(pb)
-                        calls = [('frame', frame, batch, centers), ('point', x.data, batch, None), ('uniform', xu.data, pb, None)]
+                        calls = [('frame', frame, batch, centers), ('point', x.data, batch, None), ('uniform', xu, pb, None)]
                         with self.subTest(kind=kind, order=order, C=C, y=y_label, weight=w_label):
                             (engine,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_norm_sq',), order=order,
                                                               y=written_out(kind, order, y, C),

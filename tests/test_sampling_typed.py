@@ -5,8 +5,8 @@
 the functions no earlier slice tested, and on the type column of the engine's variable table.
 
 - **The forwards and the tangents** (`TestTheForwardsAndTangents`), 36: ``t3_*``, ``ut3_*``, ``TuckerTensorTrain`` and
-  ``UniformTuckerTensorTrain`` ``.probe/.apply/.entries`` (``z: Y*``); ``tv_*``, ``utv_*``, ``*_corewise_tangent``
-  (backend, both layouts, and the two frontend classes), ``T3Tangent`` and ``UT3Tangent`` ``.probe/.apply/.entries``
+  ``ut3.probe/apply/entries`` (``z: Y*``); ``tv_*``, ``utv_*``, ``*_corewise_tangent``
+  (backend, both layouts, and the two frontend classes), ``T3Tangent`` ``.probe/.apply/.entries`` and ``ut3.tangent_*``
   (``X -> Y*``). The input law on all 36 (the point and the directions as ``X``, the frame's down store by
   ``Delta^-1``, the output as a measurement); the jet law on the 24 with jets.
 - **The dense functions** (`TestTheDenseFunctions`): ``E x inputs -> Y*``, ``T`` moved as ``E``.
@@ -39,10 +39,9 @@ import numpy as np
 import t3toolbox.safety as safety
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
-import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.entries as bentries
 import t3toolbox.backend.sampling.probing as bprobing
@@ -76,15 +75,20 @@ def box(order):
 
 
 def _uframe(frame):
-    return ubv.UT3Frame.from_t3frame(bvf.T3Frame(*frame))
+    return ut3.from_t3frame(bvf.T3Frame(*frame))              # with its masks
 
 
 def _utangent(frame, coordinates):
-    return ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(bvf.T3Frame(*frame), tuple(coordinates)))
+    return ut3.from_t3tangent(bvf.T3Tangent(bvf.T3Frame(*frame), tuple(coordinates)))        # with the masks of its frame
 
 
 def _upoint(x):
-    return ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x))
+    return ut3.from_t3(t3.TuckerTensorTrain(*x))             # with its masks
+
+def _udirection(x):
+    """The cores of a T3 as a uniform vector of the core space."""
+    return ut3.UT3CorewiseTangentSupercores(_upoint(x)[0].supercores, SHAPE)
+
 
 
 def _o(kind, order):
@@ -122,32 +126,37 @@ def forwards_and_tangents(kind, order):
     """The 36 as ``(name, base, direction, f(base, sample, direction))``: ``base`` 'point' | 'frame', ``direction``
     None | 'core' | 'coordinates'; each returns plain arrays (``z`` or ``J x_dot``, ``Y*``)."""
     m, o = BACKEND[kind], _o(kind, order)
-    T, UT = t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
+    T = t3.TuckerTensorTrain
+
+    def at_point(b, s, name, *direction):
+        x, masks = _upoint(b)
+        return _ragged(getattr(ut3, name)(x, _pv(s, order), *direction, masks, **o))
+
+    def at_frame(b, s, p):
+        v, masks = _utangent(b, p)
+        return _ragged(getattr(ut3, 'tangent_%s' % kind)(v, _pv(s, order), masks, **o))
     return [
         ('t3_%s' % kind, 'point', None, lambda b, s, p: getattr(m, 't3_%s' % kind)(b, s, **o)),
         ('ut3_%s' % kind, 'point', None,
-         lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s' % kind)(_upoint(b).supercores, _packed(s, order), **o))),
+         lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s' % kind)(_upoint(b)[0].supercores, _packed(s, order), **o))),
         ('TuckerTensorTrain.%s' % kind, 'point', None, lambda b, s, p: getattr(T(*b), kind)(s, **o)),
-        ('UniformTuckerTensorTrain.%s' % kind, 'point', None,
-         lambda b, s, p: _ragged(getattr(_upoint(b), kind)(_pv(s, order), **o))),
+        ('ut3.%s' % kind, 'point', None, lambda b, s, p: at_point(b, s, kind)),
         ('tv_%s' % kind, 'frame', 'coordinates', lambda b, s, p: getattr(m, 'tv_%s' % kind)(b, p, s, **o)),
         ('utv_%s' % kind, 'frame', 'coordinates',
-         lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b).data[:4], _utangent(b, p).coordinates,
+         lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b)[0].supercores, _utangent(b, p)[0].coordinates,
                                                                          _packed(s, order), **o))),
         ('t3_%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(m, 't3_%s_corewise_tangent' % kind)(b, s, p, **o)),
         ('ut3_%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(
-             _upoint(b).supercores, _packed(s, order), _upoint(p).data[:2], **o))),
+             _upoint(b)[0].supercores, _packed(s, order), _upoint(p)[0].supercores, **o))),
         ('T3Tangent.%s' % kind, 'frame', 'coordinates',
          lambda b, s, p: getattr(bvf.T3Tangent(bvf.T3Frame(*b), tuple(p)), kind)(s, **o)),
-        ('UT3Tangent.%s' % kind, 'frame', 'coordinates',
-         lambda b, s, p: _ragged(getattr(_utangent(b, p), kind)(_pv(s, order), **o))),
+        ('ut3.tangent_%s' % kind, 'frame', 'coordinates', at_frame),
         ('TuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(T(*b), '%s_corewise_tangent' % kind)(s, _cwd.direction(T(*b), p), **o)),
-        ('UniformTuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
-         lambda b, s, p: _ragged(getattr(_upoint(b), '%s_corewise_tangent' % kind)(
-             _pv(s, order), _cwd.direction(_upoint(b), _upoint(p).data[:2]), **o))),
+        ('ut3.%s_corewise_tangent' % kind, 'point', 'core',
+         lambda b, s, p: at_point(b, s, '%s_corewise_tangent' % kind, _udirection(p))),
     ]
 
 
@@ -187,7 +196,7 @@ class TestTheForwardsAndTangents(Fixture):
             order = () if kind == 'entries' else (2,)
             for name, base, direction, f in forwards_and_tangents(kind, order):
                 s = self.sample(kind, order)
-                if kind == 'entries' and name.startswith(('u', 'U')):
+                if kind == 'entries' and name.startswith('u'):
                     s = np.stack(s)                     # the uniform layer takes the index as one (d,)+W array
                 b = self.frame if base == 'frame' else self.x.data
                 moved_b = law.frame(b) if base == 'frame' else law.tucker(b)

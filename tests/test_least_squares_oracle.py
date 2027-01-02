@@ -43,7 +43,6 @@ import numpy as np
 
 from _fits import batch_of
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.sampling.packing as packing
@@ -53,7 +52,7 @@ import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
-from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
+from _masking_caller import orthogonal_representations, uniform_t3
 
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
@@ -144,16 +143,15 @@ class TestTheEngineAdditions(Fixture):
         return frozenset(name for name in ran if not name.startswith('_'))
 
     def test_computed_names_is_what_the_engine_runs(self):
-        xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
-        uf = t3m.MANIFOLD.base_point(xu).frame
-        ucenters = ut3_orthogonal_representations(xu.supercores, xu.shape, xu.masks.data)[2]     # the point at uf
-        uv = t3m.MANIFOLD.randn(uf, entrywise=True).coordinates
-        ud = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*self.dirs), N=6, n=4, r=4).data[:2]
+        xu = uniform_t3(self.x.data, N=6, n=4, r=4)
+        uf, ucenters = orthogonal_representations(xu)
+        uv = tuple(np.random.randn(*a.shape) for a in ucenters)
+        ud = uniform_t3(self.dirs, N=6, n=4, r=4)[:2]
         layouts = {
             ('ragged', 'manifold'): (self.frame.data, dict(coordinates=self.v, core_directions=self.dirs)),
             ('ragged', 'corewise'): (self.x.data, dict(core_directions=self.dirs)),
-            ('uniform', 'manifold'): (uf.supercores, dict(coordinates=uv, core_directions=ud)),
-            ('uniform', 'corewise'): (xu.supercores, dict(core_directions=ud)),
+            ('uniform', 'manifold'): (uf[:4], dict(coordinates=uv, core_directions=ud)),
+            ('uniform', 'corewise'): (xu[:2], dict(core_directions=ud)),
         }
         patterns = [('f',), ('f', 'g'), ('z',), ('JtJp',), ('Jp_norm_sq',), ('Kp',), ('g', 'JtJp', 'Kp'), ('r', 'f')]
         n = 0
@@ -246,9 +244,9 @@ class TestTheEngineAdditions(Fixture):
         np.random.seed(42)
         for C in [(), (2,)]:
             x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
-            xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=4)
+            xu = uniform_t3(x.data, N=7, n=4, r=4)
             forms = {'ragged frame': t3m.MANIFOLD.base_point(x).frame.data, 'ragged point': x.data,
-                     'uniform frame': t3m.MANIFOLD.base_point(xu).frame.supercores, 'uniform point': xu.supercores}
+                     'uniform frame': orthogonal_representations(xu)[0][:4], 'uniform point': xu[:2]}
             for label, frame in forms.items():
                 with self.subTest(C=C, form=label):
                     shape = sv.frame_shape(frame)
@@ -259,16 +257,16 @@ class TestTheEngineAdditions(Fixture):
                 sv.frame_shape(bad)
 
     def test_frame_form(self):
-        xu = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        uf = t3m.MANIFOLD.base_point(xu).frame
+        xu = uniform_t3(self.x.data)
+        uf, _ = orthogonal_representations(xu)
         cases = {'ragged frame': (self.frame.data, ('ragged', 'manifold')),
                  'ragged point': (self.x.data, ('ragged', 'corewise')),
-                 'uniform frame': (uf.supercores, ('uniform', 'manifold')),
-                 'uniform point': (xu.supercores, ('uniform', 'corewise'))}
+                 'uniform frame': (uf[:4], ('uniform', 'manifold')),
+                 'uniform point': (xu[:2], ('uniform', 'corewise'))}
         for label, (frame, form) in cases.items():
             with self.subTest(case=label):
                 self.assertEqual(sv.frame_form(frame), form)
-        for bad in (uf.data, xu.data, (self.x.data[0],), self.x.data + (self.x.data[0],), np.zeros(3), ()):
+        for bad in (uf, xu, (self.x.data[0],), self.x.data + (self.x.data[0],), np.zeros(3), ()):
             with self.assertRaises(ValueError):
                 sv.frame_form(bad)
 
@@ -306,7 +304,7 @@ class TestQuery(Fixture):
                                         1e-12 * float(fres))
 
     def test_the_uniform_layout_after_pack_batch(self):
-        xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
+        xu = uniform_t3(self.x.data, N=6, n=4, r=4)
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:
                 b = self.batch(kind, order)
@@ -326,7 +324,7 @@ class TestQuery(Fixture):
                         self.assertTrue(packing.form_of(pb.sample) == 'uniform')
                     want = ('f', 'r_block_norm_sq', 'y_block_norm_sq', 'f_resolution', 'g')
                     rag, _ = bfit.fit_variables(self.x.data, b, want, bfit.Plan())
-                    uni, held = bfit.fit_variables(xu.data, pb, want, bfit.Plan())
+                    uni, held = bfit.fit_variables(xu, pb, want, bfit.Plan())
                     for name, a, c in zip(want[:4], uni[:4], rag[:4]):
                         self.assertLess(relerr(a, c), 1e-12, name)
                     gB, gG = uni[4]

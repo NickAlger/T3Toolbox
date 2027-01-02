@@ -13,11 +13,10 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import masked_sampling_variables
+from _masking_caller import masked_sampling_variables, orthogonal_representations, uniform_t3
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.manifold as t3m
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage as Message
 
 N, n, r, D, CUT = (4, 5, 3, 4), (3, 2, 3, 2), (2, 3, 4, 3, 2), 4, 2
@@ -41,12 +40,15 @@ class Case:
         self.shape, self.masks = N, None
         self.legs = (5, 5) if uniform else (r[0], r[-1])                    # a uniform leg is as wide as the padding
         if uniform:
-            x = ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=5)
-        point = t3m.MANIFOLD.base_point(x)
-        at = point.frame.data if call == 'manifold' else x.data
+            x = uniform_t3(x.data, N=6, n=4, r=5)
+            frame, centers = orthogonal_representations(x)
+        else:
+            point, x = t3m.MANIFOLD.base_point(x), x.data
+            frame, centers = point.frame.data, point.data[1]
+        at = frame if call == 'manifold' else x
         stores = 4 if call == 'manifold' else 2
         self.stores, self.masks = at[:stores], at[stores + 1] if uniform else ()
-        like = (point.data[1] if call == 'manifold' else x.data[:2])
+        like = (centers if call == 'manifold' else x[:2])
         if uniform:                                                         # padded alike: noise, its padding included
             self.direction = tuple(rng.standard_normal(a.shape[:1] + K + a.shape[1:]) for a in like)
             self.centers = like

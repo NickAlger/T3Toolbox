@@ -17,7 +17,6 @@ import t3toolbox.backend.algebra.ufv_masking as ufvm
 import t3toolbox.backend.algebra.ufv_operations as ufvo
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tangent_vectors as ubv
 from t3toolbox.backend.base.type_patterns import signature_statements
 
 
@@ -64,7 +63,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                      (ufvm.ufv_frame_reverse_masks, ufvm.ufv_frame_reverse_masks(masks)), shape[::-1]),
                     ((ufvo.ufv_segment, ufvo.ufv_segment(supercores, 1, 3)), (ufvm.ufv_segment_masks, ufvm.ufv_segment_masks(masks, 1, 3)), shape[1:3]),
                     ((None, closed), (ufvm.ufv_squash_tails_masks, ufvm.ufv_squash_tails_masks(masks)), shape)):
-                out = ubv._frame_of((*out, sizes, out_masks))
+                out = (*out, sizes, out_masks)
                 if function is not None:
                     self.assertEqual(['orthonormal frame'], _stated(function))
                     self._check(function, out)
@@ -79,7 +78,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
         for frame, _ in self._points(stacks=((),)):
             self._check(fvo.fv_zero_point_frame, bvf.T3Frame(*fvo.fv_zero_point_frame(frame)))
             data = uniform_frame(frame, N=8, nD=6, nU=6, rL=7, rR=8)
-            self._check(ufvo.ufv_zero_point_frame, ubv._frame_of((*ufvo.ufv_zero_point_frame(data[4], data[0].shape[-1], data[5]), *data[4:])))
+            self._check(ufvo.ufv_zero_point_frame, (*ufvo.ufv_zero_point_frame(data[4], data[0].shape[-1], data[5]), *data[4:]))
 
     def test_the_point_as_coordinates_is_gauged(self):
         self.assertEqual([['gauged']] * 2, [_stated(f) for f in (fvo.fv_point_coordinates, ufvo.ufv_point_coordinates)])

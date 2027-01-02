@@ -22,8 +22,9 @@ import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tangent_vectors as ubv
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
+import t3toolbox.uniform_tangent_vectors as ubv               # the older classes, in TestTheGeometriesRefuse
+import t3toolbox.uniform_tucker_tensor_train as old_ut3
 from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 from t3toolbox.backend.base import common
 from t3toolbox.backend.base.type_patterns import (Property, Spec, Statement, match_types, signature_patterns,
@@ -48,7 +49,7 @@ class _Case:
         frame = ubv.UT3Frame.from_t3frame if uniform else lambda f: f
         tangent = ubv.UT3Tangent.from_t3tangent if uniform else lambda v: v
         cotangent = ubv.UT3Cotangent.from_t3cotangent if uniform else lambda g: g
-        self.t3 = ut3.UniformTuckerTensorTrain.from_t3 if uniform else lambda x: x
+        self.t3 = old_ut3.UniformTuckerTensorTrain.from_t3 if uniform else lambda x: x
         M, S = t3m.MANIFOLD, t3m.shared(t3m.MANIFOLD, SHARING)
         x, y = (t3.TuckerTensorTrain.randn(*STRUCTURE) for _ in range(2))
         p, q = S.base_point(x), S.base_point(y)                  # tied points of one structure
@@ -73,7 +74,7 @@ def _corewise(layer):
     np.random.seed(1)
     C = t3m.shared(t3m.COREWISE, SHARING)
     x = t3.TuckerTensorTrain.randn(*STRUCTURE)
-    x = x if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x)
+    x = x if layer == 'ragged' else old_ut3.UniformTuckerTensorTrain.from_t3(x)
     tied = C.base_point(x)
     return C, tied, C.randn(tied), x, t3m.COREWISE.randn(tied)
 
@@ -145,7 +146,7 @@ class TestTheGeometriesRefuse(unittest.TestCase):
     def test_other_masks_are_another_frame_in_every_mode(self):
         c = _Case('uniform')
         x = t3.TuckerTensorTrain.randn(STRUCTURE[0], (3, 2, 2), (1, 3, 2, 1))        # other ranks, the same padded widths
-        p = t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(x, n=c.x.n, r=c.x.r))
+        p = t3m.MANIFOLD.base_point(old_ut3.UniformTuckerTensorTrain.from_t3(x, n=c.x.n, r=c.x.r))
         w = t3m.MANIFOLD.randn(p.frame)
         for mode in (safety.safe, safety.unsafe):
             with self.subTest(mode=mode.__name__), mode(), self.assertRaises(ValueError):
@@ -164,17 +165,17 @@ class TestTheLanguage(unittest.TestCase):
 
     def test_what_is_read(self):
         def f(
-                x: Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+                x: Annotated[Union[t3.TuckerTensorTrain, ut3.UT3Supercores],
                              Spec(point='X', properties='orthogonal(tt[d-1]), tied if not flag')],
                 y: Union[None, Annotated[t3.TuckerTensorTrain, Spec(properties='minimal ranks')],
-                         Annotated[ut3.UniformTuckerTensorTrain, Spec(properties='tied')]],
+                         Annotated[ut3.UT3Supercores, Spec(properties='tied')]],
                 flag: bool = False,
         ) -> Annotated[t3.TuckerTensorTrain, Spec(properties='minimal ranks if x')]: ...
         self.assertEqual(dict(signature_statements(f)), {
-            'x': (((t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain),
+            'x': (((t3.TuckerTensorTrain, ut3.UT3Supercores),
                    Statement(None, 'X', (Property('orthogonal(tt[d-1])'), Property('tied', 'flag', True)))),),
             'y': (((t3.TuckerTensorTrain,), Statement(None, None, (Property('minimal ranks'),))),
-                  ((ut3.UniformTuckerTensorTrain,), Statement(None, None, (Property('tied'),)))),
+                  ((ut3.UT3Supercores,), Statement(None, None, (Property('tied'),)))),
             'return': (((t3.TuckerTensorTrain,), Statement(None, None, (Property('minimal ranks', 'x'),))),)})
 
     def test_the_matcher_reads_what_it_would_without_them(self):
@@ -183,10 +184,10 @@ class TestTheLanguage(unittest.TestCase):
                    Spec(name='tt_cores', len='d', elm_shape='C+(q[i], m[i], q[i+1])'))
         said = Spec(frame='F', properties='tied')
 
-        def plain(a: T, b: Annotated[(T,) + written], c: Union[T, ut3.UniformTuckerTensorTrain], d: Optional[T]): ...
+        def plain(a: T, b: Annotated[(T,) + written], c: Union[T, ut3.UT3Supercores], d: Optional[T]): ...
 
         def stated(a: Annotated[T, said], b: Annotated[(T, said) + written],
-                   c: Annotated[Union[T, ut3.UniformTuckerTensorTrain], said], d: Optional[Annotated[T, said]]): ...
+                   c: Annotated[Union[T, ut3.UT3Supercores], said], d: Optional[Annotated[T, said]]): ...
         self.assertEqual({k: v.text for k, v in signature_patterns(plain).items()},
                          {k: v.text for k, v in signature_patterns(stated).items()})
 
@@ -203,15 +204,20 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
     """``minimal ranks``, ``prefix masks`` and the structure of a frame: ``match_types``, in every mode."""
 
     @staticmethod
-    def minimal(x: Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain], Spec(properties='minimal ranks')]):
+    def minimal(x: Annotated[t3.TuckerTensorTrain, Spec(properties='minimal ranks')]):
         return match_types(TestWhatShapesAndMasksDecide.minimal, locals())
 
     @staticmethod
-    def prefix(x: Annotated[ut3.UniformTuckerTensorTrain, Spec(properties='prefix masks if flag')], flag: bool = True):
+    def minimal_masks(x: Annotated[ut3.UT3Masks, Spec(properties='minimal ranks(N[i])')],
+                      shape: Annotated[typing.Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]):
+        return match_types(TestWhatShapesAndMasksDecide.minimal_masks, locals())
+
+    @staticmethod
+    def prefix(x: Annotated[ut3.UT3Masks, Spec(properties='prefix masks if flag')], flag: bool = True):
         return match_types(TestWhatShapesAndMasksDecide.prefix, locals())
 
     def test_minimal_ranks_are_those_of_the_rank_functions(self):
-        """Ragged, uniform, and a uniform stack of the structures together; the boundary legs count."""
+        """Of a ragged T3, of the masks of a uniform one, and of the masks of a stack of them together; the boundary legs count."""
         rng, seen = np.random.default_rng(0), set()
         N = (4, 3, 5)
         xs = []
@@ -223,21 +229,21 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
             xs.append((x, x.has_minimal_ranks()))
             seen.add(xs[-1][1])
         self.assertEqual(seen, {True, False})
-        uniform = [ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=16) for x, _ in xs]
+        uniform = [ut3.from_t3(x, n=4, r=16)[1] for x, _ in xs]
         with safety.unsafe():
             for (x, good), u in zip(xs, uniform):
-                for y in (x, u):
-                    with self.subTest(ranks=x.ranks, layer=type(y).__name__):
+                for name, check in (('ragged', lambda: self.minimal(x)), ('masks', lambda: self.minimal_masks(u, N))):
+                    with self.subTest(ranks=x.ranks, of=name):
                         if good:
-                            self.minimal(y)
+                            check()
                         else:
                             with self.assertRaisesRegex(ValueError, r'x must have minimal ranks: [nr]\[\d\] = \d+ is more than'):
-                                self.minimal(y)
+                                check()
         all_good = [u for (_, good), u in zip(xs, uniform) if good]
-        self.minimal(ut3.UniformTuckerTensorTrain.stack(all_good))
+        self.minimal_masks(ut3.UT3Masks.stack(all_good), N)
         one_bad = next(u for (_, good), u in zip(xs, uniform) if not good)
         with self.assertRaisesRegex(ValueError, 'must have minimal ranks'):
-            self.minimal(ut3.UniformTuckerTensorTrain.stack(all_good + [one_bad]))
+            self.minimal_masks(ut3.UT3Masks.stack(all_good + [one_bad]), N)
 
     def test_minimal_ranks_with_sharing(self):
         """An argument named ``sharing`` makes them the shared ones: the bounds of a shared Tucker rank add over its group."""
@@ -310,9 +316,8 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
                             f(masks)
 
     def test_squashed(self):
-        """Both boundary legs of size 1: a T3, a frame and a base point, of both layers, an object or its data."""
-        P = Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, bvf.T3Frame, ubv.UT3Frame, bvf.T3BasePoint,
-                            ubv.UT3BasePoint], Spec(limitations='squashed')]
+        """Both boundary legs of size 1: of a T3, a frame and a base point, an object or its data, and of the masks of a uniform T3 and frame."""
+        P = Annotated[Union[t3.TuckerTensorTrain, ut3.UT3Masks, bvf.T3Frame, ut3.UT3FrameMasks, bvf.T3BasePoint], Spec(limitations='squashed')]
 
         def f(x: P):
             return match_types(f, locals())
@@ -329,8 +334,8 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(shape, n, (legs[0],) + (2,) * (d - 1) + (legs[1],), stack_shape=stack)
                 x = t3.TuckerTensorTrain(tuple(100.0 * B for B in x.data[0]), x.data[1])
                 p = t3m.MANIFOLD.base_point(x)
-                ux, up = ut3.UniformTuckerTensorTrain.from_t3(x), ubv.UT3BasePoint.from_t3basepoint(p)
-                for call in (lambda: f(x), lambda: f(p), lambda: f(p.frame), lambda: f(ux), lambda: f(up), lambda: f(up.frame),
+                (_, masks), (_, frame_masks) = ut3.from_t3(x), ut3.from_t3basepoint(p)
+                for call in (lambda: f(x), lambda: f(p), lambda: f(p.frame), lambda: f(masks), lambda: f(frame_masks),
                              lambda: raw(x.data), lambda: raw(tuple(map(list, x.data)))):
                     with self.subTest(legs=legs, d=d, stack=stack), safety.unsafe():
                         if legs == (1, 1):
@@ -341,29 +346,28 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
                                 call()
 
     def test_prefix_masks(self):
-        x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3)
-        self.prefix(x)
-        self.prefix(x.direct_sum(x), flag=False)
+        masks = ut3.zeros((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))[1].widened(n=4, r=3)
+        self.prefix(masks)
+        self.prefix(masks.direct_sum(masks), flag=False)
         with self.assertRaisesRegex(ValueError, 'x must have prefix masks: a mask has a slot of padding before a real one'):
-            self.prefix(x.direct_sum(x))                                          # a direct sum puts the summands side by side
-        self.prefix(x)                                                           # and a refusal is not remembered
+            self.prefix(masks.direct_sum(masks))                                  # a direct sum puts the summands side by side
+        self.prefix(masks)                                                       # and a refusal is not remembered
 
     def test_prefix_masks_leave_the_legs_out(self):
         """A gap in each mask row in turn: refused on a Tucker edge and an interior bond, and in a frame on the outer legs of its end
         cores; allowed on the two legs of the tensor. The definition the returns are tested with agrees."""
-        def frame(x: Annotated[ubv.UT3Frame, Spec(properties='prefix masks')]):
+        def frame(x: Annotated[ut3.UT3FrameMasks, Spec(properties='prefix masks')]):
             return match_types(frame, locals())
-        x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 2)), n=4, r=3)
+        x, x_masks = ut3.zeros((4, 5, 6), (2, 3, 2), (2, 2, 2, 2))
+        x, x_masks = x.widened(n=4, r=3), x_masks.widened(n=4, r=3)
         legs = {'T3': ((1, 0), (1, 3)), 'frame': ((2, 0), (3, 3))}
-        for name, y, check, rewrap in (
-                ('T3', x, self.prefix, lambda y, masks: ut3._from_data((*y.data[:3], masks))),
-                ('frame', t3m.MANIFOLD.base_point(x).frame, frame, lambda y, masks: ubv._frame_of((*y.data[:5], masks)))):
-            for k, i in [(k, i) for k, m in enumerate(y.masks.data) for i in range(len(m))]:
-                masks = tuple(np.array(m) for m in y.masks.data)
+        for name, given, check in (('T3', x_masks, self.prefix), ('frame', ut3.MANIFOLD.base_point(x, x_masks)[1], frame)):
+            for k, i in [(k, i) for k, m in enumerate(given.data) for i in range(len(m))]:
+                masks = tuple(np.array(m) for m in given.data)
                 masks[k][i] = np.arange(masks[k].shape[-1]) == 1                  # slot 1 real, slot 0 padding
-                z = rewrap(y, masks)
+                z = type(given)(*masks)
                 with self.subTest(object=name, mask=k, row=i):
-                    self.assertEqual(_properties.holds('prefix masks', z), (k, i) in legs[name])
+                    self.assertEqual(_properties.holds('prefix masks', z.data), (k, i) in legs[name])
                     if (k, i) in legs[name]:
                         check(z)
                     else:
@@ -373,8 +377,8 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
     def test_a_property_is_about_the_slots_that_real_names(self):
         """The cores of a T3-SVD, with junk put in the slots that are not real, are left-orthogonal on their masks and on no others."""
         rng = np.random.default_rng(0)
-        x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3)
-        cores, masks, _, _ = ut3_svd.ut3svd(x.supercores, x.shape, x.masks.data)
+        x, x_masks = ut3.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3)
+        cores, masks, _, _ = ut3_svd.ut3svd(x.supercores, x.shape, x_masks.data)
         real = ut3_masking.ut3_apply_masks(tuple(map(np.ones_like, cores)), x.shape, masks)
         cores = tuple(np.where(m, a, rng.standard_normal(a.shape)) for a, m in zip(cores, real))
         CORES = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N), real=(mm[i], N[i])',
@@ -393,7 +397,7 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
 
     def test_the_letters_of_another_frame(self):
         """``F`` has its class's letters; ``G`` has its own, but for ``d``, ``N`` and the stacks."""
-        for tangent, frame in ((bvf.T3Tangent, bvf.T3Frame), (ubv.UT3Tangent, ubv.UT3Frame)):
+        for tangent, frame in ((bvf.T3Tangent, bvf.T3Frame), (ut3.UT3TangentSupercores, ut3.UT3FrameSupercores)):
             def one(v: Annotated[tangent, Spec(frame='F')], f: Annotated[frame, Spec(frame='F')]):
                 return match_types(one, locals())
 
@@ -402,13 +406,17 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
 
             def points(ranks, shape=(6, 6, 8), stack=()):
                 x = t3.TuckerTensorTrain.randn(shape, *ranks, stack_shape=stack)
-                x = x if frame is bvf.T3Frame else ut3.UniformTuckerTensorTrain.from_t3(x, N=8)
-                return t3m.MANIFOLD.base_point(x).frame
+                if frame is bvf.T3Frame:
+                    return t3m.MANIFOLD.base_point(x).frame
+                return ut3.MANIFOLD.base_point(*ut3.from_t3(x, N=8))[0].frame
+
+            def randn(f):
+                return t3m.MANIFOLD.randn(f) if frame is bvf.T3Frame else ut3.MANIFOLD.randn(f, None, entrywise=True)
             f, g = points(STRUCTURE[1:]), points(((2, 2, 2), (1, 2, 2, 1)))
             with self.subTest(frame=frame.__name__):
-                v = t3m.MANIFOLD.randn(g)
+                v = randn(g)
                 two(v, f)
-                two(t3m.MANIFOLD.randn(f), f)                                    # G may be F
+                two(randn(f), f)                                    # G may be F
                 with self.assertRaisesRegex(ValueError, 'one: .* disagree on'):
                     one(v, f)
                 for other in (points(STRUCTURE[1:], (6, 6, 7)), points(STRUCTURE[1:], stack=(2,))):
@@ -445,26 +453,25 @@ class TestTheChecker(unittest.TestCase):
 
     def test_masks_in_another_argument(self):
         """Two tangents, each read through the masks that the signature names: the frames are compared at the real slots."""
-        import t3toolbox.uniform as separate
-        c = _Case('uniform')
-        tangent = lambda v, padding=0.0: separate.UT3TangentSupercores(separate.UT3FrameSupercores(
+        np.random.seed(0)
+        (v, masks), (w, _) = (ut3.from_t3tangent(t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn(*STRUCTURE)).frame)) for _ in range(2))
+        tangent = lambda v, padding=0.0: ut3.UT3TangentSupercores(ut3.UT3FrameSupercores(
             *(np.where(real != 0, a, padding) for a, real in zip(v.frame.supercores, ufv_masking.ufv_apply_frame_masks(
-                tuple(map(np.ones_like, v.frame.supercores)), v.frame.shape, v.frame.masks.data))), v.frame.shape), v.coordinates)
+                tuple(map(np.ones_like, v.frame.supercores)), v.frame.shape, masks.data))), v.frame.shape), v.coordinates)
 
-        def f(u: Annotated[separate.UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
-              v: Annotated[separate.UT3TangentSupercores, Spec(frame='F')], masks: Union[separate.UT3FrameMasks, None]):
+        def f(u: Annotated[ut3.UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
+              v: Annotated[ut3.UT3TangentSupercores, Spec(frame='F')], masks: Union[ut3.UT3FrameMasks, None]):
             match_types(f, locals())
             safety.check_numerical_properties(f, locals())
-        masks = c.v.frame.masks
-        f(tangent(c.v), tangent(c.v, 7.0), masks)                                          # the padding is not compared
+        f(tangent(v), tangent(v, 7.0), masks)                                              # the padding is not compared
         with self.assertRaisesRegex(ValueError, 'f, the arguments u and v: .*different frames'):
-            f(tangent(c.v), tangent(c.w), masks)
+            f(tangent(v), tangent(w), masks)
         with self.assertRaisesRegex(ValueError, 'orthonormal frame'):
-            f(tangent(c.v, 7.0), tangent(c.v, 7.0), None)                                  # None: every slot is real
+            f(tangent(v, 7.0), tangent(v, 7.0), None)                                  # None: every slot is real
 
-        def unnamed(u: Annotated[separate.UT3TangentSupercores, Spec(properties='orthonormal frame')]): ...
+        def unnamed(u: Annotated[ut3.UT3TangentSupercores, Spec(properties='orthonormal frame')]): ...
         with self.assertRaisesRegex(SyntaxError, 'names the mask mnD, and no array of the call is it'):
-            safety.check_numerical_properties(unnamed, dict(u=tangent(c.v)))
+            safety.check_numerical_properties(unnamed, dict(u=tangent(v)))
 
     def test_a_refusal_names_the_function_and_the_arguments(self):
         c = _Case('ragged')

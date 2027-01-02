@@ -12,7 +12,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as optimizers
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
 
 SHAPE, SHARING = (5, 5, 7), (0, 0, 1)
 RANKS = ((2, 2, 4), (1, 3, 5, 1))                  # not minimal: the last Tucker core and TT bond allow 4 = min(4, 5)
@@ -39,24 +39,27 @@ class TestOptimizerResults(unittest.TestCase):
         ww = [np.random.randn(60, N) for N in SHAPE]
         self.batch = fitting.ProbeBatch((), ww, target.probe(ww))
         x0 = t3.TuckerTensorTrain.randn(SHAPE, *RANKS)
-        self.starts = {'ragged': (x0, self.batch), 'uniform': (ut3.UniformTuckerTensorTrain.from_t3(x0), self.batch.pack())}
+        self.starts = {'ragged': (x0, self.batch), 'uniform': (ut3.from_t3(x0), self.batch.pack())}
 
     def test_ranks_legs_masks_and_ties(self):
         runs = {'gradient_descent': lambda g, b, x: optimizers.gradient_descent(g, b, x, n_iter=2),
                 'mc_sgd': lambda g, b, x: optimizers.mc_sgd(g, b, x, np.random.default_rng(0), 30, max_iter=2),
                 'newton_cg': lambda g, b, x: optimizers.newton_cg(g, b, x, max_newton=2)}
-        for base, expected in ((t3m.MANIFOLD, MINIMAL), (t3m.COREWISE, RANKS)):
+        for name_of_base, expected in (('MANIFOLD', MINIMAL), ('COREWISE', RANKS)):
             for shared in (False, True):
                 for layer, (x0, batch) in self.starts.items():
+                    module = t3m if layer == 'ragged' else ut3
+                    base = getattr(module, name_of_base)
                     for name, run in runs.items():
                         with self.subTest(base=type(base).__name__, shared=shared, layer=layer, run=name):
-                            x, stats = run(t3m.shared(base, SHARING) if shared else base, batch, x0)
+                            x, stats = run(module.shared(base, SHARING) if shared else base, batch, x0)
                             self.assertIs(type(x), type(x0))
-                            self.assertEqual(ranks_of(x), expected)
+                            x, masks = (x, None) if layer == 'ragged' else x
+                            self.assertEqual(ranks_of(x if layer == 'ragged' else masks), expected)
                             B = x.tucker_cores if layer == 'ragged' else x.tucker_supercore
                             self.assertEqual(bool(np.allclose(B[0], B[1])), shared)      # x0's own two factors differ
                             if layer == 'uniform':
-                                for mask in (x.masks.tucker_edge_mask, x.masks.tt_edge_mask):
+                                for mask in masks.data:
                                     self.assertTrue(np.all(mask[..., :-1] >= mask[..., 1:]))       # a prefix
 
 

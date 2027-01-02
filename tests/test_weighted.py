@@ -443,8 +443,7 @@ class TestT3svdFrameGauge(unittest.TestCase):
                         self.assertGreater(dev, 1e-3)
 
     def test_uniform_twin_matches_ragged(self):
-        import t3toolbox.uniform_tucker_tensor_train as ut3
-        import t3toolbox.uniform_tangent_vectors as ubvf
+        import t3toolbox.uniform as ut3
         for structure in STRUCTURES[:2]:
             for C in STACKS:
                 with self.subTest(structure=structure, stack=C):
@@ -453,16 +452,16 @@ class TestT3svdFrameGauge(unittest.TestCase):
                     p, *svals = bvf.t3svd_orthogonal_representations(x)
                     sigma = t3w.T3Weights(*svals)
                     frame = p.frame
-                    ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-                    up, *usvals = ubvf.ut3svd_orthogonal_representations(ux)
-                    usigma = t3w.UT3Weights(*usvals, ux.t3svd()[0].masks)
-                    uframe = up.frame
-                    t3w.absorb_weights(up.as_tangent(), t3w.UT3FrameWeights.from_ut3weights(usigma))   # fits: not refused
-                    self.assertTrue(np.all(uframe.is_orthogonal()))
-                    self.assertLess(float(np.max(np.abs(np.asarray(up.to_ut3().to_dense()) - np.asarray(p.to_t3().to_dense())))),
+                    ux, x_masks = ut3.from_t3(x)
+                    up, masks, *usvals = ut3.t3svd_orthogonal_representations(ux, x_masks)
+                    usigma = t3w.UT3Weights(*usvals, ut3.t3svd(ux, x_masks)[1])
+                    v = ut3.UT3TangentSupercores(up.frame, up.centers)
+                    t3w.absorb_weights(v, t3w.UT3FrameWeights.from_ut3weights(usigma), masks)          # fits: not refused
+                    self.assertTrue(np.all(ut3.frame_is_orthogonal(up.frame, masks)))
+                    self.assertLess(float(np.max(np.abs(ut3.to_dense(*ut3.base_point_to_ut3(up, masks)) - np.asarray(p.to_t3().to_dense())))),
                                     1e-9 * (1 + float(np.max(np.abs(np.asarray(x.to_dense()))))))
                     if not C:                                     # to_t3frame() is a tree when stacked
-                        rf = uframe.to_t3frame()
+                        rf = ut3.to_t3frame(up.frame, masks)
                         for D, Dr in zip(rf.down_tucker_cores, frame.down_tucker_cores):
                             self.assertLess(float(np.max(np.abs(np.abs(np.asarray(D)) - np.abs(np.asarray(Dr))))), 1e-10)
 

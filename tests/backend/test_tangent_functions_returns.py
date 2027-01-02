@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 
 import _properties
-from _masking_caller import retracted, tangent_chain, uniform_frame
+from _masking_caller import retracted, tangent_chain, uniform_frame, uniform_t3
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_conversions as t3c
@@ -17,7 +17,6 @@ import t3toolbox.backend.algebra.ufv_conversions as ufvc
 import t3toolbox.backend.algebra.ufv_masking as ufvm
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox import safety
 from t3toolbox.backend.base.type_patterns import signature_statements
 
@@ -104,7 +103,7 @@ class TestStatedProperties(unittest.TestCase):
 
             uframe = uniform_frame(frame, **PAD)
             uc, uv = (ufvc.t3coordinates_to_ut3coordinates(c, **PAD) for c in (centers, v))
-            uz = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*z), N=9, n=5, r=6).data
+            uz = uniform_t3(z, N=9, n=5, r=6)
             ucompanion = sharing.ufv_shared_frame_data(uframe[:4], uc, uframe[4], uframe[5], companion.groups)
             for tied in (utvo.utv_orthogonal_gauge_projection(uframe[:4], uv, *uframe[4:], ucompanion),
                          utvo.utv_project_ut3_onto_tangent_space(uframe[:4], uz[:2], *uframe[4:], uz[3], ucompanion)):

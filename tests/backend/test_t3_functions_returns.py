@@ -9,6 +9,7 @@ import unittest
 import numpy as np
 
 import _properties
+from _masking_caller import uniform_t3
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.backend.algebra.t3_linalg as t3la
 import t3toolbox.backend.algebra.t3_operations as t3ops
@@ -17,7 +18,6 @@ import t3toolbox.backend.algebra.ut3_linalg as ut3la
 import t3toolbox.backend.algebra.ut3_masking as ut3m
 import t3toolbox.backend.algebra.ut3_operations as ut3ops
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.base.type_patterns import signature_statements
 
 randn = np.random.randn
@@ -76,7 +76,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
     def test_uniform(self):
         def points():
             for x in _points():
-                ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x), N=7, n=8, r=4).data
+                ux = uniform_t3(x, N=7, n=8, r=4)
                 yield from (ux, _with_gaps(ux))
 
         def weights(x):
@@ -98,7 +98,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
     def test_uniform_masks_alone(self):
         def points():
             for x in _points():
-                ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x), N=7, n=8, r=4).data
+                ux = uniform_t3(x, N=7, n=8, r=4)
                 yield from (masks for *_, masks in (ux, _with_gaps(ux)))
         for function, args in ((ut3m.ut3_widened_masks, (9, 6)), (ut3m.ut3_segment_masks, (0, 2)), (ut3m.ut3_segment_masks, (1,)),
                                (ut3m.ut3_reverse_masks, ()), (ut3m.ut3_squash_tails_masks, ()), (ut3m.ut3_corewise_add_masks, ((3,),))):
@@ -109,7 +109,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
         left, right = 'orthogonal(tt[d-1])', 'orthogonal(tt[0])'
         for legs in ((1, 1), (2, 3)):
             x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (legs[0], 2, 3, legs[1])).data
-            ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*orth.t3_left_orthogonalize(x)), n=5, r=4).data
+            ux = uniform_t3(orth.t3_left_orthogonalize(x), n=5, r=4)
             for a, b in ((0, 2), (1, 3)):
                 self.assertTrue(_properties.holds(left, t3ops.t3_segment(orth.t3_left_orthogonalize(x), a, b)))
                 self.assertTrue(_properties.holds(left, _halves(

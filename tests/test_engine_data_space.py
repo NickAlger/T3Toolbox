@@ -49,7 +49,6 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.sampling.packing as packing
@@ -57,7 +56,7 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.reference.sampling_definitions as sdef
 from t3toolbox.backend.sampling.jets import affine_jet
 
-from _masking_caller import bare, masked_sampling_variables, orthogonal_representations, uniform_frame
+from _masking_caller import bare, masked_sampling_variables, orthogonal_representations, uniform_frame, uniform_t3
 from _typing_laws import JetLaw, InputLaw, assert_law
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -346,8 +345,8 @@ class TestTheCheck(unittest.TestCase):
     def test_a_packed_object_has_the_edge_N(self):
         """On the uniform layout a packed probe ``y`` or full weight has the edge ``N`` (since K1's part 2: an edge of
         1 is refused, as a size-1 structural axis)."""
-        ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        frame, (Vc_sc, Hc_sc) = orthogonal_representations(ux.data)
+        ux = uniform_t3(self.x.data)
+        frame, (Vc_sc, Hc_sc) = orthogonal_representations(ux)
         frame = bare(frame)
         centers = (Vc_sc, Hc_sc)
         N = max(SHAPE)
@@ -743,10 +742,10 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
         import t3toolbox.backend.sampling.entries as entries
         import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
         W, K = (3,), (2,)
-        u = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=7)
+        u = uniform_t3(self.x.data, N=7)
         cd = ([self.rng.standard_normal(B.shape) for B in self.x.data[0]],
               [self.rng.standard_normal(G.shape) for G in self.x.data[1]])
-        ucd = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*cd), N=7).data[:2]
+        ucd = uniform_t3(cd, N=7)[:2]
         for kind, order in self.cases():
             F = tuple(n + 1 for n in order)
             sample = sample_of(self.rng, kind, order, W)
@@ -765,7 +764,7 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
                 'ragged hessian': lambda: getattr(module, 't3_%s_corewise_hessian' % kind)(self.x.data, sample, c, cd,
                                                                                            **o),
                 'uniform hessian': lambda: getattr(ut3_sampling, 'ut3_%s_corewise_hessian' % kind)(
-                    u.supercores, packed_sample, packed_c, ucd, **o),
+                    u[:2], packed_sample, packed_c, ucd, **o),
             }
             words = {'held w_tilde': 'the held w_tilde',          # the engine; a Hessian's parse: c has an axis too many
                      'ragged hessian': r'^t3_%s_corewise_hessian: c(\[0\])? has shape \(.*\): \d+ axes, where its '

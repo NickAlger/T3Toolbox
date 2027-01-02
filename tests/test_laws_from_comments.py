@@ -33,12 +33,11 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox.safety as safety
+import t3toolbox.uniform as ut3
 import t3toolbox.backend.sampling.ut3_sampling as ut3s
 import t3toolbox.backend.sampling.utv_sampling as utvs
 from t3toolbox.tangent_vectors import T3Frame, T3Tangent
 from t3toolbox.tucker_tensor_train import TuckerTensorTrain
-from t3toolbox.uniform_tangent_vectors import UT3Frame, UT3Tangent
-from t3toolbox.uniform_tucker_tensor_train import UniformTuckerTensorTrain
 
 import test_sampling_typed as forwards_by_hand
 import test_transposes_typed as transposes_by_hand
@@ -47,8 +46,7 @@ from _typing_laws import InputLaw, JetLaw, law_error
 
 KINDS = ('probe', 'apply', 'entries')
 BACKEND = transposes_by_hand.BACKEND      # kind -> its backend module
-CLASSES = {c.__name__: c for c in (TuckerTensorTrain, UniformTuckerTensorTrain, T3Frame, UT3Frame, T3Tangent,
-                                   UT3Tangent)}
+CLASSES = {c.__name__: c for c in (TuckerTensorTrain, T3Frame, T3Tangent)}
 
 # The transposes, in the order of test_transposes_typed.families: (owner, name, base, directions). Each callable
 # there takes (base, sample, c, directions): the last two columns say which parameters the base and the directions
@@ -61,16 +59,17 @@ TRANSPOSES = (
     (ut3s,                     'ut3_%s_corewise_transpose', 'cores', None),
     (ut3s,                     'ut3_%s_corewise_hessian',   'cores', 'core_directions'),
     (T3Frame,                  '%s_transpose',              'self',  None),
-    (UT3Frame,                 '%s_transpose',              'self',  None),
+    (ut3,                      'tangent_%s_transpose',      'frame', None),
     (TuckerTensorTrain,        '%s_corewise_transpose',     'self',  None),
     (TuckerTensorTrain,        '%s_corewise_hessian',       'self',  'core_directions'),
-    (UniformTuckerTensorTrain, '%s_corewise_transpose',     'self',  None),
-    (UniformTuckerTensorTrain, '%s_corewise_hessian',       'self',  'core_directions'),
+    (ut3,                      '%s_corewise_transpose',     'x',     None),
+    (ut3,                      '%s_corewise_hessian',       'x',     'v'),
     (None,                     't3_%s_ambient_transpose',   None,    None),
     (TuckerTensorTrain,        '%s_ambient_transpose',      None,    None),
 )
 
 RECEIVER = 'the receiver has no comment'
+POINT = 'the point has no space'
 FRAME = 'the frame has no space'
 UNWRITTEN = 'no space is written'
 
@@ -78,14 +77,15 @@ UNWRITTEN = 'no space is written'
 # (a parameter, or '->' the return) of the functions whose qualified name its pattern matches, where the comment
 # declares what the third column says (None: no space).
 SUPPLIED = (
-    (r'(Uniform)?TuckerTensorTrain\.|U?T3(Frame|Tangent)\.', 'self',        None, 'X',      RECEIVER),
-    (r'u?tv_',                                               'frame',       None, 'X',      FRAME),
-    (r'U?T3Frame\.',                                         '->',          None, 'X*',     UNWRITTEN),
+    (r'TuckerTensorTrain\.|T3(Frame|Tangent)\.',             'self',        None, 'X',      RECEIVER),
+    (r'(probe|apply|entries)(_corewise_\w+)?$',              'x',           None, 'X',      POINT),
+    (r'u?tv_|tangent_',                                      'frame',       None, 'X',      FRAME),
+    (r'T3Frame\.|tangent_',                                  '->',          None, 'X*',     UNWRITTEN),
 )
 
 # How many of the 78 need a row of SUPPLIED for each reason (a function may need several), and how many need none.
 DERIVED = 'every mover is derived from the comments'
-CENSUS = {DERIVED: 30, RECEIVER: 36, FRAME: 12, UNWRITTEN: 6}
+CENSUS = {DERIVED: 33, RECEIVER: 18, POINT: 12, FRAME: 15, UNWRITTEN: 6}
 
 # The hand-written tests whose assert_law calls are recorded: (module, test case, method, 0 the transposes | 1 the
 # forwards and tangents, whether it is the jet law).
@@ -105,7 +105,10 @@ def the_78(kind):                 # the transposes, the forwards and tangents: e
     forwards = []
     for name, base, direction, _ in forwards_by_hand.forwards_and_tangents(kind, ()):
         owner, _, method = name.rpartition('.')
-        if owner:
+        if owner == 'ut3':                              # a tangent is one argument, v, with its frame
+            function, base = getattr(ut3, method), {'point': 'x', 'frame': 'v'}[base]
+            direction = None if direction is None else 'v'
+        elif owner:
             function, base = getattr(CLASSES[owner], method), 'self'
             direction = {None: None, 'core': 'core_directions', 'coordinates': 'self'}[direction]
         else:

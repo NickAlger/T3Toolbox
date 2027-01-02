@@ -9,7 +9,8 @@ import _properties
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
-import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.uniform as ut3
+import t3toolbox.uniform_tangent_vectors as ubv        # the older classes, in TestTheReturns
 
 T3, UT3 = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain
 SHAPE, SHARING = (6, 6, 7), ('a', 'a', 'b')
@@ -20,10 +21,12 @@ class TestTheDefinitions(unittest.TestCase):
     def test_each_is_false_of_something(self):
         np.random.seed(0)
         x = T3.randn(SHAPE, (3, 3, 2), (1, 3, 2, 1))
-        p, u, wide = t3m.MANIFOLD.base_point(x), UT3.from_t3(x), T3.randn(SHAPE, (2, 2, 2), (1, 5, 2, 1))     # r[1] > r[0]*n[0]
+        p, wide = t3m.MANIFOLD.base_point(x), T3.randn(SHAPE, (2, 2, 2), (1, 5, 2, 1))                       # r[1] > r[0]*n[0]
+        u, masks = ut3.from_t3(x)
+        raw = lambda x, masks: (*x.supercores, x.shape, masks.data)
         bad = bvf.T3Frame((2.0 * p.frame.down_tucker_cores[0],) + tuple(p.frame.down_tucker_cores[1:]), *p.frame.data[1:])
-        for word, y in (('orthogonal(tt[d-1])', x), ('orthogonal(tt[0])', x), ('orthogonal(tucker[1])', x), ('tied', x), ('tied', u),
-                        ('minimal ranks', wide), ('minimal ranks', UT3.from_t3(wide)), ('prefix masks', u.direct_sum(u)), ('orthonormal frame', bad),
+        for word, y in (('orthogonal(tt[d-1])', x), ('orthogonal(tt[0])', x), ('orthogonal(tucker[1])', x), ('tied', x), ('tied', raw(u, masks)),
+                        ('minimal ranks', wide), ('minimal ranks', raw(*ut3.from_t3(wide))), ('prefix masks', raw(u.direct_sum(u), masks.direct_sum(masks))), ('orthonormal frame', bad),
                         ('gauged', t3m.MANIFOLD.randn(p.frame, entrywise=True)),
                         ('squashed', T3.randn(SHAPE, (2, 2, 2), (1, 2, 2, 3)))):
             with self.subTest(word=word, layer=type(y).__name__):

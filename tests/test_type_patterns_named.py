@@ -21,9 +21,8 @@ from _masking_caller import uniform_t3
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
 import t3toolbox.tangent_vectors as bvf
-import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.tv_operations as tv_operations
@@ -40,6 +39,11 @@ OPEN = dict(left_boundary='open', right_boundary='open')
 
 def pads(s):
     return {argument: dict(widths) for argument, widths in s.pads.items()}
+
+
+def raw(x, masks):
+    """The data of a uniform T3 or frame in one tuple: its arrays, ``shape`` and its masks."""
+    return (*x.supercores, x.shape, masks.data)
 
 
 def is_open(boundary):
@@ -59,9 +63,10 @@ class _Objects(unittest.TestCase):
         cls.point = bvf.t3_orthogonal_representations(cls.x)
         cls.frame = cls.point.frame
         cls.tangent = t3m.MANIFOLD.randn(cls.frame, tangent_stack_shape=K)
-        cls.ux = ut3.UniformTuckerTensorTrain.from_t3(cls.x)
-        cls.upoint = ubv.ut3_orthogonal_representations(cls.ux)
-        cls.utangent = t3m.MANIFOLD.randn(cls.upoint.frame, tangent_stack_shape=K)
+        cls.ux, cls.masks = ut3.from_t3(cls.x)
+        cls.upoint, cls.frame_masks = ut3.orthogonal_representations(cls.ux, cls.masks)
+        cls.utangent = ut3.MANIFOLD.randn(cls.upoint.frame, cls.frame_masks, K)
+        cls.ux_data, cls.uframe_data = raw(cls.ux, cls.masks), raw(cls.upoint.frame, cls.frame_masks)
         cls.frame_ranks = dict(nD=cls.frame.down_ranks, nU=cls.frame.up_ranks, rL=cls.frame.left_ranks,
                                rR=cls.frame.right_ranks)
 
@@ -103,11 +108,12 @@ class TestRaggedObjects(_Objects):
                      x=(self.x.data, A.T3.renamed(n='nx', r='rx')), y=(z.data, A.T3.renamed(n='ny', r='ry')))
 
     def test_the_classes_state_the_named_patterns_on_their_fields(self):
+        from t3toolbox.uniform_tucker_tensor_train import UniformTuckerTensorTrain          # its pattern is of its data in one tuple
         patterns = signature_patterns(t3.TuckerTensorTrain.inner)
         self.assertIs(patterns['self'], A.T3)
         self.assertIs(patterns['other'].body.members[0], A.T3.renamed(n='n_other', r='r_other'))
         self.assertIs(signature_patterns(t3w.T3Weights.allclose)['self'], t3w_backend.T3_WEIGHTS)
-        for cls, named in ((t3.TuckerTensorTrain, A.T3), (t3w.T3Weights, t3w_backend.T3_WEIGHTS), (ut3.UniformTuckerTensorTrain, A.UNIFORM_T3),
+        for cls, named in ((t3.TuckerTensorTrain, A.T3), (t3w.T3Weights, t3w_backend.T3_WEIGHTS), (UniformTuckerTensorTrain, A.UNIFORM_T3),
                            (t3w.UT3Weights, t3w_backend.UNIFORM_T3_WEIGHTS)):
             with self.subTest(cls.__name__):
                 self.assertIs(class_pattern(cls), named)
@@ -227,13 +233,13 @@ class TestUniformObjects(_Objects):
     sizes from the ``shape`` tuple, and no true ranks."""
 
     def test_uniform_t3(self):
-        s = match_types('f', x=(self.ux.data, A.UNIFORM_T3))
+        s = match_types('f', x=(self.ux_data, A.UNIFORM_T3))
         self.assertEqual(dict(s.sizes), {'d': 3, 'C': C, 'N': N})
         self.assertEqual(pads(s), {'x': {'n': self.ux.n, 'N': self.ux.N, 'r': self.ux.r}})
         self.assertEqual(pads(s), {'x': {'n': max(n), 'N': max(N), 'r': max(r)}})
         wide = uniform_t3(self.x.data, N=14, n=6, r=9)
         self.assertEqual(pads(match_types('f', x=(wide, A.UNIFORM_T3))), {'x': {'n': 6, 'N': 14, 'r': 9}})
-        sc, tsc, shape, masks = self.ux.data
+        sc, tsc, shape, masks = self.ux_data
         self.refused(TypeError, r'x must be a tuple \(tucker_supercore, tt_supercore, shape, masks\)',
                      x=(self.x.data, A.UNIFORM_T3))
         self.refused(ValueError, r'x.tucker_supercore has shape .*an axis of width 12, where N\[1\] = 13',
@@ -249,45 +255,46 @@ class TestUniformObjects(_Objects):
 
     def test_uniform_frame_centers_coordinates(self):
         uframe = self.upoint.frame
-        s = match_types('f', frame=(uframe.data, A.UNIFORM_FRAME), centers=(self.upoint.centers, A.UNIFORM_CENTERS),
+        s = match_types('f', frame=(self.uframe_data, A.UNIFORM_FRAME), centers=(self.upoint.centers, A.UNIFORM_CENTERS),
                         coordinates=(self.utangent.coordinates, A.UNIFORM_COORDINATES))
         self.assertEqual(dict(s.sizes), {'d': 3, 'C': C, 'N': N, 'K': K})
         expected = {'nD': uframe.nD, 'N': uframe.N, 'rL': uframe.rL, 'nU': uframe.nU, 'rR': uframe.rR}
         self.assertEqual(pads(s), {'frame': expected, 'centers': expected, 'coordinates': expected})
-        D, U, L, R, shape, masks = uframe.data
+        D, U, L, R, shape, masks = self.uframe_data
         self.refused(TypeError, r'frame must be a tuple \(down_tucker_supercore, ',
                      frame=(self.frame.data, A.UNIFORM_FRAME))
         self.refused(ValueError, r'frame.masks.frame_left_mask and frame.down_tucker_supercore disagree on d',
                      frame=((D, U, L, R, shape, (masks[0], masks[1], masks[0], masks[3])), A.UNIFORM_FRAME))
-        self.refused(TypeError, r'centers.Vc must be one array', frame=(uframe.data, A.UNIFORM_FRAME),
+        self.refused(TypeError, r'centers.Vc must be one array', frame=(self.uframe_data, A.UNIFORM_FRAME),
                      centers=(self.point.centers, A.UNIFORM_CENTERS))
         self.refused(ValueError, r'coordinates.V and frame.down_tucker_supercore disagree on C',
-                     frame=(uframe.data, A.UNIFORM_FRAME),
+                     frame=(self.uframe_data, A.UNIFORM_FRAME),
                      coordinates=(tuple(V[:, :, :5] for V in self.utangent.coordinates), A.UNIFORM_COORDINATES))
 
     def test_uniform_corewise_coordinates(self):
-        v = t3m.COREWISE.randn(self.ux, K)
-        s = match_types('f', x=(self.ux.data, A.UNIFORM_T3), v=(v.coordinates, A.UNIFORM_COREWISE_COORDINATES))
+        v = ut3.COREWISE.randn(self.ux, self.masks, K)
+        s = match_types('f', x=(self.ux_data, A.UNIFORM_T3), v=(v.coordinates, A.UNIFORM_COREWISE_COORDINATES))
         self.assertEqual((s['K'], s['C'], pads(s)['v']), (K, C, {'n': self.ux.n, 'N': self.ux.N, 'r': self.ux.r}))
-        self.refused(ValueError, r'v.dG has shape \(3, 9, 8, 5, 12\)', x=(self.ux.data, A.UNIFORM_T3),
+        self.refused(ValueError, r'v.dG has shape \(3, 9, 8, 5, 12\)', x=(self.ux_data, A.UNIFORM_T3),
                      v=((v.coordinates[0], v.coordinates[0]), A.UNIFORM_COREWISE_COORDINATES))
 
     def test_uniform_weights(self):
         x = t3.TuckerTensorTrain.randn(N, (2, 5, 3), (1, 2, 3, 1), stack_shape=C)
-        ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        ux, masks = ut3.from_t3(x)
         weights = t3w.UT3Weights.from_t3weights(t3w.T3Weights.from_t3svd(x))
-        s = match_types('f', x=(ux.data, A.UNIFORM_T3), weights=(weights.data, t3w_backend.UNIFORM_T3_WEIGHTS))
+        s = match_types('f', x=(raw(ux, masks), A.UNIFORM_T3), weights=(weights.data, t3w_backend.UNIFORM_T3_WEIGHTS))
         self.assertEqual(pads(s), {'x': {'n': 5, 'N': 12, 'r': 3}, 'weights': {'n': 5, 'r': 3}})
         self.refused(ValueError, r'weights.tt_weight_supercore and x.tucker_supercore disagree on d',
-                     x=(ux.data, A.UNIFORM_T3),
+                     x=(raw(ux, masks), A.UNIFORM_T3),
                      weights=((weights.data[0], weights.data[0], weights.data[2]), t3w_backend.UNIFORM_T3_WEIGHTS))
         frame_weights = t3w.UT3FrameWeights.from_ut3weights(weights)
-        frame = ubv.ut3_orthogonal_representations(ux).frame
-        s = match_types('f', frame=(frame.data, A.UNIFORM_FRAME), weights=(frame_weights.data, t3w_backend.UNIFORM_FRAME_WEIGHTS))
+        p, frame_masks = ut3.orthogonal_representations(ux, masks)
+        frame = raw(p.frame, frame_masks)
+        s = match_types('f', frame=(frame, A.UNIFORM_FRAME), weights=(frame_weights.data, t3w_backend.UNIFORM_FRAME_WEIGHTS))
         self.assertEqual(pads(s)['weights'], {'nD': frame_weights.nD, 'nU': frame_weights.nU, 'rL': frame_weights.rL,
                                               'rR': frame_weights.rR})
         self.refused(TypeError, r'weights must be a tuple \(down_weight_supercore, ',
-                     frame=(frame.data, A.UNIFORM_FRAME),
+                     frame=(frame, A.UNIFORM_FRAME),
                      weights=(weights.data, t3w_backend.UNIFORM_FRAME_WEIGHTS))
 
 
@@ -298,7 +305,7 @@ class TestEitherForm(_Objects):
     def test_t3_in_both_forms(self):
         s = match_types('f', x=(self.x.data, A.T3_RAGGED_OR_UNIFORM))
         self.assertEqual((s['form'], s['C'], s['n'], s['N'], s['r']), ('ragged', C, n, N, r))
-        s = match_types('f', x=(self.ux.data[:2], A.T3_RAGGED_OR_UNIFORM))
+        s = match_types('f', x=(self.ux.supercores, A.T3_RAGGED_OR_UNIFORM))
         self.assertEqual((s['form'], s['C'], pads(s)), ('uniform', C, {'x': {'n': self.ux.n, 'N': self.ux.N,
                                                                               'r': self.ux.r}}))
         self.refused(TypeError, r'x.tucker_cores is ragged and x.tt_cores is uniform',
@@ -311,22 +318,21 @@ class TestEitherForm(_Objects):
         self.assertEqual({name: s[name] for name in self.frame_ranks}, self.frame_ranks)
         self.assertEqual((s['form'], s['C'], s['K']), ('ragged', C, K))
         uframe = self.upoint.frame
-        s = match_types('f', frame=(uframe.data[:4], A.FRAME_RAGGED_OR_UNIFORM),
+        s = match_types('f', frame=(uframe.supercores, A.FRAME_RAGGED_OR_UNIFORM),
                         centers=(self.upoint.centers, A.CENTERS_RAGGED_OR_UNIFORM),
                         coordinates=(self.utangent.coordinates, A.COORDINATES_RAGGED_OR_UNIFORM))
         expected = {'nD': uframe.nD, 'N': uframe.N, 'rL': uframe.rL, 'nU': uframe.nU, 'rR': uframe.rR}
         self.assertEqual((s['form'], s['C'], s['K']), ('uniform', C, K))
         self.assertEqual(pads(s), {'frame': expected, 'centers': expected, 'coordinates': expected})
         self.refused(TypeError, r'frame.down is uniform and centers.Vc is ragged',
-                     frame=(uframe.data[:4], A.FRAME_RAGGED_OR_UNIFORM),
+                     frame=(uframe.supercores, A.FRAME_RAGGED_OR_UNIFORM),
                      centers=(self.point.centers, A.CENTERS_RAGGED_OR_UNIFORM))
         self.refused(TypeError, r'frame.down is ragged and coordinates.V is uniform',
                      frame=(self.frame.data, A.FRAME_RAGGED_OR_UNIFORM),
                      coordinates=(self.utangent.coordinates, A.COORDINATES_RAGGED_OR_UNIFORM))
 
     def test_corewise_coordinates_in_both_forms(self):
-        for x in (self.x, self.ux):
-            v = t3m.COREWISE.randn(x, K)
+        for v in (t3m.COREWISE.randn(self.x, K), ut3.COREWISE.randn(self.ux, self.masks, K)):
             s = match_types('f', v=(v.coordinates, A.COREWISE_COORDINATES_RAGGED_OR_UNIFORM))
             self.assertEqual(s['K+C'], K + C)
         self.refused(ValueError, r'v.dG\[0\] has shape \(9, 8, 3, 10\)',
@@ -397,8 +403,8 @@ class TestSamplingObjects(_Objects):
         self.refused(ValueError, r'e and index\[0\] disagree on W', x=(x.data, A.T3), index=(self.index, S.INDEX),
                      e=(x.entries(self.index)[:4], S.ENTRIES_VALUE), **closed)
         self.refused(SyntaxError, r'.*left_boundary.*mistake in the function', z=(z, S.PROBE_VALUE), given=self.given)
-        uz = self.ux.probe(ut3.PackedVectors.pack(self.ww, order=self.order), order=self.order)
-        s = match_types('f', x=(self.ux.data, A.UNIFORM_T3), z=(uz.array, S.PROBE_VALUE), given=self.given, **closed)
+        uz = ut3.probe(self.ux, ut3.PackedVectors.pack(self.ww, order=self.order), self.masks, self.order)
+        s = match_types('f', x=(self.ux_data, A.UNIFORM_T3), z=(uz.array, S.PROBE_VALUE), given=self.given, **closed)
         self.assertEqual((s['W'], s['form'], pads(s)['z']), (W, 'uniform', {'N': self.ux.N}))
 
     def test_data_and_weights(self):
@@ -486,7 +492,7 @@ class TestWorkedExamples(_Objects):
                          ('ragged', False, {'start': 'None', 'left_boundary': 'shape=C+(r,)'}))
         s = self.parse_zipper(a.tt_cores, self.x.tt_cores, left_boundary='open', start=np.ones(K + C + (2, 2)))
         self.assertEqual((s['left_open'], s.took['start']), (True, 'shape=K+C+(rA[0], rB[0])'))
-        ua = ut3.UniformTuckerTensorTrain.from_t3(a)
+        ua, _ = ut3.from_t3(a)
         s = self.parse_zipper(ua.tt_supercore, self.ux.tt_supercore)
         self.assertEqual((s['form'], s['K'], s['C'], pads(s)),
                          ('uniform', K, C, {'coresA': {'rA': 9, 'n': 5}, 'coresB': {'rB': 7, 'n': 5}}))

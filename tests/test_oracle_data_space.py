@@ -38,14 +38,13 @@ import numpy as np
 from _fits import batch_of, check_batch
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.optimization.fitting as bfit
-import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.jets as jets
 from t3toolbox.backend.optimization.fitting import ProbeBatch, ApplyBatch
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 from t3toolbox.backend.sampling.packing import pack_vectors
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
-from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
+from _masking_caller import uniform_t3
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
 import oracle as dense_oracle                    # noqa: E402  the dense oracle: expand (np.repeat), misfit_full, S_taylor
@@ -336,7 +335,7 @@ class TestPacking(Base):
         against ragged: ``f``, ``f_resolution``, ``r_block_norm_sq`` and every real block of ``g``; with a block weight
         too. (K1 part 4: the old weights' size-1 jet axes and edges written out, the values identical.)"""
         order, W = (1,), (3,)
-        xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=NPACK, n=4, r=4)
+        xu = uniform_t3(self.x.data, N=NPACK, n=4, r=4)
         sample = sample_of('probe', self.rng, order, W)
         y = self.data('probe', self.target, sample, order)
         full = z_shapes('probe', order, (), ())
@@ -358,7 +357,7 @@ class TestPacking(Base):
             pb = dc.replace(pb, **garbage)
             with self.subTest(weight=label):
                 rag, _ = bfit.fit_variables(self.x.data, batch, want, bfit.Plan())
-                uni, _ = bfit.fit_variables(xu.data, pb, want, bfit.Plan())
+                uni, _ = bfit.fit_variables(xu, pb, want, bfit.Plan())
                 for name, a, c in zip(want[:3], uni[:3], rag[:3]):
                     self.assertLess(relerr(a, c), 1e-12, name)
                 gB, gG = uni[3]
@@ -384,7 +383,7 @@ class TestFResolution(Base):
                 for C in [(), (2,)]:
                     m = len(order)
                     x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
-                    xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
+                    xu = uniform_t3(x.data, N=NPACK, n=4, r=4)
                     sample = sample_of(kind, self.rng, order, W)
                     full = z_shapes(kind, order, W, C)
                     stacks_y = range(m + len(W), m + len(W) + len(C))          # y's C axes
@@ -409,7 +408,7 @@ class TestFResolution(Base):
                             expected_yMy[c] = sum(float(np.sum((a * a)[at]))
                                                   for a in (weighted if kind == 'probe' else [weighted]))
                         calls = [('frame', t3_orthogonal_representations(x.data), batch), ('point', (x.data, None), batch),
-                                 ('uniform point', (xu.data, None), pack_batch(batch, NPACK))]
+                                 ('uniform point', (xu, None), pack_batch(batch, NPACK))]
                         for label, (frame, centers), b in calls:
                             with self.subTest(kind=kind, order=order, C=C, trial=trial, call=label):
                                 (f, fres), _ = bfit.fit_variables(frame, b, ('f', 'f_resolution'), bfit.Plan(), centers=centers)
@@ -442,14 +441,14 @@ class TestTheDataSums(Base):
         table at ``order = (2,)`` where ``d = 3 = n + 1`` (otherwise read per mode over every slot). Packed: that block
         weight, a ``y`` with a ``W`` of 1, a ragged ``y``. (The engine's own refusals: ``tests/test_packing.py``.)"""
         order, W, F = (2,), (4,), (3,)
-        xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=NPACK, n=4, r=4)
+        xu = uniform_t3(self.x.data, N=NPACK, n=4, r=4)
         sample = sample_of('probe', self.rng, order, W)
         y = [self.rng.standard_normal(F + W + (N,)) for N in SHAPE]
         good = ProbeBatch(order, sample, y)
         packed = pack_batch(good, NPACK)
         draw = lambda shape: [self.rng.standard_normal(shape(N)) for N in SHAPE]
         self.assertEqual(len(bfit.fit_variables(self.x.data, good, ('y_block_norm_sq',), bfit.Plan())[0][0]), 3)
-        bfit.fit_variables(xu.data, packed, ('y_block_norm_sq',), bfit.Plan())
+        bfit.fit_variables(xu, packed, ('y_block_norm_sq',), bfit.Plan())
         cases = (
             ('y with a W of 1', good, dict(y=draw(lambda N: F + (1,) + (N,))), ValueError),
             ('y with a jet axis of 1', good, dict(y=draw(lambda N: (1,) + W + (N,))), ValueError),
@@ -481,7 +480,7 @@ class TestStackedDataAreSeparateFits(Base):
         target = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
         frame, centers = t3_orthogonal_representations(x.data)
         v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame, entrywise=True).coordinates
-        xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
+        xu = uniform_t3(x.data, N=NPACK, n=4, r=4)
         want = ('f', 'g', 'JtJp', 'f_resolution')
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:
@@ -514,7 +513,7 @@ class TestStackedDataAreSeparateFits(Base):
                             self.assertGreater(abs(float(f_other) - float(single[0])), 1e-3 * float(single[0]))
                     with self.subTest(kind=kind, order=order, layout='uniform', blocks=block is not None):
                         batch = batch_of(bfit, kind, order, sample, y, block_weight=block, full_weight=weight)
-                        (f_u, g_u, fres_u), _ = bfit.fit_variables(xu.data, pack_batch(batch, NPACK),
+                        (f_u, g_u, fres_u), _ = bfit.fit_variables(xu, pack_batch(batch, NPACK),
                                                              ('f', 'g', 'f_resolution'), bfit.Plan())
                         (f_r, g_r, fres_r), _ = bfit.fit_variables(x.data, batch, ('f', 'g', 'f_resolution'), bfit.Plan())
                         self.assertLess(relerr(f_u, f_r), 1e-12)
