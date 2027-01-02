@@ -1,56 +1,33 @@
 """Fit a UNIFORM Tucker tensor train to sampled "apply" probes of a Hilbert tensor.
 
-The **uniform-layer** companion to ``examples/fit_hilbert_tensor_newton_cg.py``. Same problem, same
-method (Riemannian inexact Newton-CG with rank continuation), but the fit runs on a
-``UniformTuckerTensorTrain`` -- padded supercores + boolean rank masks, laid out so the tensor-train
-sweeps compile to ``jax.lax.scan`` over the mode axis (the GPU/jit speed path; see the ``docs/uniform_*``
-notes). This is the minimal on-ramp: read it next to the ragged example and note that **the only change
-is the marked line** -- the start point is uniform (the geometry ``MANIFOLD`` serves both layers).
+The uniform companion to ``examples/fit_hilbert_tensor_newton_cg.py``: the same problem and the same method
+(Riemannian inexact Newton-CG with rank continuation), on a uniform T3. Read the two side by side.
 
-The uniform pipeline (what actually differs from ragged)
---------------------------------------------------------
-Everything is driven by the batteries-included optimizer :py:func:`t3toolbox.optimizers.newton_cg`, which
-accepts **either** representation and infers it from ``x0``:
+A uniform T3 is two things, and the caller holds both: ``x``, the cores padded to common sizes and stacked into
+two arrays, so that jax can run through the modes with one compiled step; and ``masks``, which say which slots of
+the padded rank edges are real.
 
-    x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, batch,        x0_ragged)   # ragged
-    x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, batch.pack(), x0_uniform)  # uniform  <-- here
+What differs from the ragged example
+------------------------------------
+- The point is the pair ``(x, masks)``, the geometry is ``ut3.MANIFOLD``, and the batch is packed once:
 
-(``batch = ApplyBatch((), ww, b)``; a uniform ``x0`` takes the batch
-packed once with ``batch.pack()``.)
+      (x, masks), stats = optimizers.newton_cg(ut3.MANIFOLD, batch.pack(), (x, masks))
 
-The uniform run returns a ``UniformTuckerTensorTrain``, fully packed, and (under ``use_jit=True`` with jax
-inputs) its per-step kernel **compiles once** across Newton steps -- the masks are held loop-invariant and
-only the supercores are traced. The uniform optimizer also requires a **minimal-rank frame**; the frontend
-calls ``uniform_minimal(x0)`` transparently, so we never have to think about it here.
+- To go on at larger ranks, make room in the arrays, set the padding to zero, and let the masks call more of it
+  real. The tensor does not change, as when a ragged T3 is zero-padded with ``resize``:
 
-Rank continuation, uniform-style
---------------------------------
-Continuation is unchanged in spirit -- start at rank 1 from the zero tensor and grow the rank by
-zero-padding the converged cores -- but note **where each representation lives**. The uniform layer pins
-the ranks with fixed masks, so we keep the cheap continuation bookkeeping (``resize`` / zero-pad) in the
-**ragged** layer and drop into the **uniform** layer only for the fit itself (the hot loop):
+      x, masks = x.widened(n=n, r=r), masks.widened(n=n, r=r)
+      x, masks = ut3.apply_masks(x, masks), masks.augmented(tucker_ranks, tt_ranks)
 
-    X = X.resize(SHAPE, tucker_ranks, tt_ranks)          # ragged: zero-pad the previous solution
-    ux0 = UniformTuckerTensorTrain.from_t3(X)            # -> uniform for the fit
-    ux, stats = optimizers.newton_cg(t3m.MANIFOLD, batch.pack(), ux0)
-    X = ux.to_t3()                                       # -> ragged for the next resize
-
-A zero-padded start is numerically rank-deficient but **structurally** minimal (its nominal ranks are
-realizable), so ``uniform_minimal`` leaves it alone and the first gradient step grows the padding into the
-new rank block -- exactly as in the ragged example (the fitted ranks come out minimal at every level). The
-errors match the ragged run to the printed digits at the levels the fit converges (here up to the selected
-level); beyond it both runs stop at the Newton cap from a zero-padded warm start, where the two layers' frames
-legitimately differ (``docs/uniform_equivalence_contract.md``, "Gauge-carrying operations") and the
-unconverged errors agree only to a few percent. We track the held-out **validation** misfit and pick the
-rank level that minimizes it.
+We track the held-out **validation** misfit and pick the rank level that minimizes it.
 
 Run from the repo root:  ``python examples/fit_hilbert_uniform_newton_cg.py``
 """
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.manifold as t3m                     # MANIFOLD (both layers), manifold_dim (the tangent-space DOF)
+import t3toolbox.uniform as ut3                      # uniform T3s (x, masks), and the geometry ut3.MANIFOLD
+import t3toolbox.manifold as t3m                     # manifold_dim (the tangent-space DOF)
 import t3toolbox.optimizers as optimizers
 import t3toolbox.fitting as fitting
 
@@ -143,20 +120,21 @@ def main():
     print(header)
     print("-" * len(header))
 
-    # The continuation iterate X stays RAGGED (cheap zero-pad bookkeeping); the FIT runs on the uniform layer.
-    X = t3.TuckerTensorTrain.zeros(SHAPE, *level_ranks(RANK_LEVELS[0], SHAPE))
+    x, masks = ut3.zeros(SHAPE, *level_ranks(RANK_LEVELS[0], SHAPE))
     records = []
     for r in RANK_LEVELS:
         tucker_ranks, tt_ranks = level_ranks(r, SHAPE)
         dof = t3m.manifold_dim((SHAPE, tucker_ranks, tt_ranks))
 
-        X0 = X.resize(SHAPE, tucker_ranks, tt_ranks)         # ragged: zero-pad the previous solution
-        ux0 = ut3.UniformTuckerTensorTrain.from_t3(X0)       # ------> UNIFORM start point   (the one difference)
+        # larger ranks: make room, zero the padding, and let the masks call more of it real
+        n, r_tt = max(tucker_ranks), max(tt_ranks)
+        x, masks = x.widened(n=n, r=r_tt), masks.widened(n=n, r=r_tt)
+        x, masks = ut3.apply_masks(x, masks), masks.augmented(tucker_ranks, tt_ranks)
         # (no reference bookkeeping: each level's Newton stop is relative to the zero tensor of its ranks)
-        ux, stats = optimizers.newton_cg(
-            t3m.MANIFOLD, ubatch, ux0, max_newton=MAX_NEWTON)
-        X = ux.to_t3()                                       # ragged again, for the next resize
+        (x, masks), stats = optimizers.newton_cg(
+            ut3.MANIFOLD, ubatch, (x, masks), max_newton=MAX_NEWTON)
 
+        X = ut3.to_t3(x, masks)                              # ragged, to measure the errors
         train_e = rms(X.apply(ww_train) - b_train) / b_rms
         val_e = rms(X.apply(ww_val) - b_val) / b_rms
         true_e = float(np.linalg.norm(X.to_dense() - A)) / A_norm
@@ -173,7 +151,7 @@ def main():
     print(f"\nNoise floor (relative): {NOISE_LEVEL:.1e}")
     print(f"Best ranks by validation error: level {best['level']}  "
           f"(val {best['val']:.3e}, true error {best['true']:.3e}, DOF {best['dof']}).")
-    print("The fitted tensor is a UniformTuckerTensorTrain. Where the fit converges, the errors match the ragged "
+    print("Where the fit converges, the errors match the ragged "
           "fit_hilbert_tensor_newton_cg.py run to the printed digits; at the capped levels beyond the selected "
           "one, the two layers start from legitimately different frames (a zero-padded warm start) and agree to a "
           "few percent.")

@@ -6,8 +6,8 @@ examples shows one of --
   * **derivative (jet) sampling** -- we fit from the symmetric directional derivatives of the vector-valued
     ``probe`` operation (the jet analogue of ``examples/fit_hilbert_uniform_newton_cg.py``, which fits
     ordinary applies), driving the full ``probe_derivatives`` Jacobian ``J`` / transpose ``Jᵀ``;
-  * the **uniform layer** -- the fit runs on ``UniformTuckerTensorTrain`` supercores (the ``lax.scan``
-    speed path), via the batteries-included ``optimizers.newton_cg`` with a uniform start;
+  * the **uniform layer** -- the fit runs on padded arrays ``x`` with ``masks`` that say which slots are real (the
+    ``lax.scan`` speed path), via the batteries-included ``optimizers.newton_cg`` with ``ut3.MANIFOLD``;
   * **rank continuation** -- start at rank 1 and grow, picking the rank by held-out validation.
 
 If you are new to the uniform layer, read ``examples/fit_hilbert_uniform_newton_cg.py`` first (the plain
@@ -35,21 +35,18 @@ free and contracts the other ``d-1``, so the restriction to the line ``X + sP`` 
 
 The method + rank continuation
 ------------------------------
-Riemannian inexact Newton-CG on the fixed-rank manifold, via ``optimizers.newton_cg(t3m.MANIFOLD,
-batch, ux0)``, the batch made from the derivative data and ω by
-``prepare_probe_derivative_data``. Continuation keeps the cheap ``resize`` /
-zero-pad bookkeeping in the **ragged** layer and drops into the **uniform** layer only for the fit (see
-``fit_hilbert_uniform_newton_cg.py`` for why the zero-padded start is structurally minimal, so
-``uniform_minimal`` leaves it alone and the gradient grows the new rank block). We track the validation
+Riemannian inexact Newton-CG on the fixed-rank manifold, via ``optimizers.newton_cg(ut3.MANIFOLD,
+batch, (x, masks))``, the batch made from the derivative data and ω by
+``prepare_probe_derivative_data``. To go on at larger ranks, the last fit
+is padded with zeros, and the masks call the new slots real (see ``fit_hilbert_uniform_newton_cg.py``). We track the validation
 misfit and pick the rank that minimizes it.
 
 Run from the repo root:  ``python examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py``
 """
 import numpy as np
 
-import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.manifold as t3m                     # MANIFOLD (both layers), manifold_dim (the tangent-space DOF)
+import t3toolbox.uniform as ut3                      # uniform T3s (x, masks), and the geometry ut3.MANIFOLD
+import t3toolbox.manifold as t3m                     # manifold_dim (the tangent-space DOF)
 import t3toolbox.optimizers as optimizers
 from t3toolbox.backend.sampling.probing import dense_probe  # dense ground-truth jets (data generation only)
 from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data, ProbeBatch)
@@ -158,19 +155,21 @@ def main():
     print(header)
     print("-" * len(header))
 
-    X = t3.TuckerTensorTrain.zeros(SHAPE, *level_ranks(RANK_LEVELS[0], SHAPE))   # ragged continuation iterate
+    x, masks = ut3.zeros(SHAPE, *level_ranks(RANK_LEVELS[0], SHAPE))
     records = []
     for r in RANK_LEVELS:
         tucker_ranks, tt_ranks = level_ranks(r, SHAPE)
         dof = t3m.manifold_dim((SHAPE, tucker_ranks, tt_ranks))
 
-        X0 = X.resize(SHAPE, tucker_ranks, tt_ranks)         # ragged: zero-pad the previous solution
-        ux0 = ut3.UniformTuckerTensorTrain.from_t3(X0)       # -> uniform for the fit
+        # larger ranks: make room, zero the padding, and let the masks call more of it real
+        n, r_tt = max(tucker_ranks), max(tt_ranks)
+        x, masks = x.widened(n=n, r=r_tt), masks.widened(n=n, r=r_tt)
+        x, masks = ut3.apply_masks(x, masks), masks.augmented(tucker_ranks, tt_ranks)
         # (no reference bookkeeping: each level's Newton stop is relative to the zero tensor of its ranks)
-        ux, stats = optimizers.newton_cg(
-            t3m.MANIFOLD, batch, ux0, max_newton=MAX_NEWTON)
-        X = ux.to_t3()                                       # -> ragged for the next resize
+        (x, masks), stats = optimizers.newton_cg(
+            ut3.MANIFOLD, batch, (x, masks), max_newton=MAX_NEWTON)
 
+        X = ut3.to_t3(x, masks)                              # ragged, to measure the errors
         train_e = weighted_misfit([np.asarray(z) for z in probe_taylor_to_derivatives(
                                       (ORDER,), X.probe(affine_jet(ww_tr, pp_tr), (ORDER,)))],
                                   data_tr, omega)
@@ -188,7 +187,7 @@ def main():
     print("-" * len(header))
     print(f"\nBest ranks by validation error: level {best['level']}  "
           f"(val {best['val']:.3e}, true error {best['true']:.3e}, DOF {best['dof']}).")
-    print("The fit ran entirely on the uniform layer (UniformTuckerTensorTrain supercores + lax.scan-ready "
+    print("The fit ran entirely on the uniform layer (padded arrays and masks, lax.scan-ready "
           "sweeps) from probe-DERIVATIVE data, growing the rank under continuation.")
 
 
