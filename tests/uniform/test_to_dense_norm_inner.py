@@ -8,6 +8,8 @@ With ``T_ab`` the tensor at slot ``a`` of the left boundary leg and slot ``b`` o
 - ``to_dense`` is ``sum_ab u_a T_ab v_b``, or keeps ``a`` or ``b`` as an axis over the real slots;
 - ``norm`` is the root of the sum of the squares of that array;
 - ``inner`` is ``sum_abpq L_ap R_bq <X_ab, Y_pq>``.
+
+The derivatives of the last two, where the cores of ``x`` move in a direction ``dx`` and the tensor by ``dX``, are ``<X, dX> / |X|`` and ``<dX, Y>``.
 """
 import unittest
 
@@ -257,6 +259,89 @@ class TestInner(unittest.TestCase):
             ut3.inner(x, y, x_masks, y_masks, np.ones((y.r, x.r)))
         with self.assertRaisesRegex(ValueError, 'ut3.inner: .*right'):
             ut3.inner(x, y, x_masks, y_masks, 'ones', np.ones((y.r, x.r)))
+
+
+def moved(x, dx, masks, c=(), left='ones', right='ones'):
+    """``dX``, the derivative of the tensor of ``x`` along ``dx``. The tensor is linear in each core, so it is a sum of ``2d`` tensors: in each, one core of
+    ``x`` is replaced by that of ``dx``."""
+    total = 0.0
+    for k, i in np.ndindex(2, x.d):
+        cores = [A.copy() for A in x.supercores]
+        cores[k][i] = dx[k][i]
+        total = total + ref.dense_element(ut3.UT3Supercores(*cores, x.shape), masks, c, left, right)
+    return total
+
+
+class TestGradient(unittest.TestCase):
+    """``jax.grad`` of the norm and of the inner product. The library has a rule of its own for each, since an SVD cannot be differentiated where
+    singular values are equal, as the zero ones of a padded core are. (``use_orthogonalization=False`` has no SVD and no rule.)"""
+
+    INPUTS = ('two stack axes', 'one mode', 'Tucker ranks above the modes')
+
+    def setUp(self):
+        try:
+            import jax
+        except ImportError:
+            self.skipTest('jax is not installed')
+        self.jax = jax
+        x64 = jax.config.jax_enable_x64
+        jax.config.update('jax_enable_x64', True)
+        self.addCleanup(jax.config.update, 'jax_enable_x64', x64)
+        self.rng = np.random.default_rng(3)
+
+    def along(self, function, x, dx):
+        """``<gradient, dx>``, for a function of the two supercores of ``x``."""
+        gradient = self.jax.grad(function)(tuple(self.jax.numpy.asarray(A) for A in x.supercores))
+        return sum(np.sum(np.asarray(g) * d) for g, d in zip(gradient, dx))
+
+    def direction(self, x):
+        return tuple(self.rng.standard_normal(A.shape) for A in x.supercores)
+
+    def test_norm(self):
+        """``<X, dX> / |X|``, summed over the stack."""
+        for name in self.INPUTS:
+            x, masks = ref.random_t3(self.rng, **INPUTS[name])
+            dx, a, b = self.direction(x), *self.rng.standard_normal((2, x.r))
+            for legs, left, right in [('closed with ones', 'ones', 'ones'), ('vectors', a, b), ('both open', 'open', 'open'), ('left open', 'open', b)]:
+                with self.subTest(name, legs=legs):
+                    expected = 0.0
+                    for c in np.ndindex(*x.stack_shape):
+                        X = ref.dense_element(x, masks, c, left, right)
+                        expected += np.sum(X * moved(x, dx, masks, c, left, right)) / np.linalg.norm(X)
+                    norm = lambda cores: ut3.norm(ut3.UT3Supercores(*cores, x.shape), masks, left, right).sum()
+                    assert_close(self.along(norm, x, dx), expected)
+
+    def test_norm_at_any_scale(self):
+        """By default also where the square of the norm overflows or underflows: a core times ``s``, and its direction too, gives ``s`` times the
+        derivative."""
+        x, masks = ref.random_t3(self.rng)
+        dx = self.direction(x)
+        X = ref.dense(x, masks)
+        expected = np.sum(X * moved(x, dx, masks)) / np.linalg.norm(X)
+        for s in (1e200, 1e-200):
+            with self.subTest(s=s):
+                G, dG = x.tt_supercore.copy(), dx[1].copy()
+                G[1], dG[1] = s * G[1], s * dG[1]
+                norm = lambda cores: ut3.norm(ut3.UT3Supercores(*cores, x.shape), masks)
+                assert_close(self.along(norm, ut3.UT3Supercores(x.tucker_supercore, G, x.shape), (dx[0], dG)) / s, expected)
+
+    def test_inner(self):
+        """``<dX, Y>`` in the cores of ``x``, and ``<X, dY>`` in those of ``y``, summed over the stack."""
+        for name in self.INPUTS:
+            x, x_masks = ref.random_t3(self.rng, **INPUTS[name])
+            y, y_masks = ref.random_t3(self.rng, x.shape, x.stack_shape, n=3, r=6, N=9)
+            y_masks = ref.with_legs_of(y_masks, x_masks)
+            dx, dy = self.direction(x), self.direction(y)
+            for legs in [('ones', 'ones'), ('open', 'open')]:
+                with self.subTest(name, legs=legs):
+                    in_x = in_y = scale = 0.0                                            # an inner product can be small by cancellation
+                    for c in np.ndindex(*x.stack_shape):
+                        X, Y = ref.dense_element(x, x_masks, c, *legs), ref.dense_element(y, y_masks, c, *legs)
+                        dX, dY = moved(x, dx, x_masks, c, *legs), moved(y, dy, y_masks, c, *legs)
+                        in_x, in_y = in_x + np.sum(dX * Y), in_y + np.sum(X * dY)
+                        scale += np.linalg.norm(dX) * np.linalg.norm(Y) + np.linalg.norm(X) * np.linalg.norm(dY)
+                    assert_close(self.along(lambda cores: ut3.inner(ut3.UT3Supercores(*cores, x.shape), y, x_masks, y_masks, *legs).sum(), x, dx), in_x, scale=scale)
+                    assert_close(self.along(lambda cores: ut3.inner(x, ut3.UT3Supercores(*cores, y.shape), x_masks, y_masks, *legs).sum(), y, dy), in_y, scale=scale)
 
 
 if __name__ == '__main__':

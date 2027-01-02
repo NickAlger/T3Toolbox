@@ -37,11 +37,12 @@ def with_ones(x, masks):
 
 
 def t3s(rng):
-    """``(name, x, masks)``: ordinary T3s, one without masks, and two whose cores have not the rank of their size."""
+    """``(name, x, masks)``: ordinary T3s, one without masks, and three whose cores have not the rank of their size."""
     x, masks = stacked_t3(rng)
     yield 'a stack of different ranks', x, masks
     yield 'cores of rank one', with_ones(x, masks), masks
     yield 'zero', ut3.UT3Supercores(*(np.where(real, 0.0, A) for real, A in zip(real_slots(SHAPE, x.N, masks), x.supercores)), SHAPE), masks
+    yield 'zero in one element', ut3.UT3Supercores(x.tucker_supercore, x.tt_supercore * np.array([0.0, 1.0])[:, None, None, None], SHAPE), masks
     yield ('two stack axes', *random_t3(rng, stack=(2, 3)))
     yield ('one mode', *random_t3(rng, (4,)))
     yield 'every slot real', random_t3(rng, (5, 5, 5), N=5, junk=1.0)[0], None

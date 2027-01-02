@@ -318,19 +318,22 @@ class TestT3svd(unittest.TestCase):
         ``g + b``. With the bonds first the tensor has moved by at most ``b``. Truncating a bond projects each mode's matrix on the side of its other
         modes, so the matrix ``M M^T`` of each mode only loses, and the group's tail is still at most ``g``; then the triangle inequality."""
         x, masks = tied_t3(self.rng)
-        for name, max_tt_ranks, bond_cap in [('the group alone', None, 9), ('the group and the bonds', 2, 2)]:
-            y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=(2, None, 2, 2), max_tt_ranks=max_tt_ranks, sharing=SHARING)
+        n_caps, r_caps = np.array([3, 1]), np.array([1, 2])
+        for name, group_caps, max_tt_ranks, bond_caps in [              # the caps as they are given, and for the bonds what they mean in each element
+                ('the group alone', 2, None, (9, 9)), ('the group and the bonds', 2, 2, (2, 2)), ('other caps in each element', n_caps, (None, r_caps, r_caps, r_caps, None), r_caps)]:
+            y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=(group_caps, None, group_caps, group_caps), max_tt_ranks=max_tt_ranks, sharing=SHARING)
             for c in range(2):
+                group_cap, bond_cap = np.broadcast_to(group_caps, 2)[c], bond_caps[c]
                 with self.subTest(name, element=c):
                     T, S = dense_element(x, masks, (c,), 'open', 'open'), dense_element(y, y_masks, (c,), 'open', 'open')
                     assert_left_orthogonal(y, y_masks, (c,))
                     tucker_cores, _ = real_blocks(y, y_masks, (c,))
                     for i in GROUP:
-                        self.assertLessEqual(len(tucker_cores[i]), 2)
+                        self.assertLessEqual(len(tucker_cores[i]), group_cap)
                         assert_close(tucker_cores[i], tucker_cores[0])
                     self.assertTrue(np.all(y_masks.tt_ranks[1:-1, c] <= bond_cap))
                     s_tucker, s_tt = singular_values(T, GROUP)
-                    group_tail, bond_tails = tail(s_tucker[0], 2), [tail(s, bond_cap) for s in s_tt[1:-1]]
+                    group_tail, bond_tails = tail(s_tucker[0], group_cap), [tail(s, bond_cap) for s in s_tt[1:-1]]
                     error, room = np.linalg.norm(S - T), 1e-9 * np.linalg.norm(T)
                     self.assertGreater(group_tail, 0.01 * np.linalg.norm(T))         # the cap does truncate
                     self.assertGreaterEqual(error, max(group_tail / np.sqrt(3), *bond_tails) - room)
