@@ -26,18 +26,22 @@ for _ in range(3):
     x = step(p, t3t.MANIFOLD.randn(p.frame))
 print(len(traces), x.tucker_ranks, x.tt_ranks)
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+import t3toolbox.uniform as ut3
+
 traces = []
 
 @jax.jit
-def ustep(p, u):
+def ustep(p, u, masks):
     traces.append(1)
-    return t3t.MANIFOLD.retract(p, 0.1 * u)
+    return ut3.MANIFOLD.retract(p, 0.1 * u, masks)
 
-for _ in range(3):
-    p = t3t.MANIFOLD.base_point(ux)
-    ux = ustep(p, t3t.MANIFOLD.randn(p.frame))
-print(len(traces), ux.tucker_ranks, ux.tt_ranks)
+for ranks in (((3, 5, 2), (1, 3, 2, 1)), ((2, 4, 2), (1, 2, 2, 1))):
+    ux, x_masks = ut3.randn((10, 11, 12), *ranks, use_jax=True)
+    ux, x_masks = ux.widened(n=5, r=3), x_masks.widened(n=5, r=3)
+    for _ in range(3):
+        p, masks = ut3.MANIFOLD.base_point(ux, x_masks)
+        ux, x_masks = ustep(p, ut3.MANIFOLD.randn(p.frame, masks), masks)
+    print(len(traces), x_masks.tucker_ranks, x_masks.tt_ranks)
 
 # --- Safe mode is off under jit ---
 

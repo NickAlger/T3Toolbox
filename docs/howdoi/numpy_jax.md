@@ -6,34 +6,34 @@ Every object and every backend function works on numpy arrays or on jax arrays. 
 follows the arrays it is given, and its result is jax if any input is jax; only the constructors
 that take no array (`randn`, `zeros`, `ones`, `load`) have a `use_jax` flag. Convert with
 `to_jax()` and `to_numpy()`. The classes are jax pytrees, so `jax.jit` compiles a function of T3s,
-frames and tangent vectors directly. The structure is compiled in (shape, ranks, stack shape,
-dtype, and for uniform objects the padded sizes): new values reuse the compiled program, a new
-structure compiles a new one.
+frames and tangent vectors directly. The sizes of the arrays are compiled in: new values reuse the compiled program, new
+sizes compile a new one. The ranks of a ragged T3 are sizes of its cores, so new ranks compile again. On the uniform layer the sizes are the padded
+ones, and the ranks are in the masks: [pass the masks as an argument](#uniform-objects-under-jit), and one program serves every set of ranks.
 
 The tables give each operation in each layer, and each column is run as a complete program in the
-section its heading links to. Frontend: `x` is an object, and the spelling is the same on every
-class (`TuckerTensorTrain`, `UniformTuckerTensorTrain`, frames, coordinates, tangent vectors).
+section its heading links to. Ragged: `x` is an object of any class (a T3, a frame, a tangent vector).
+Uniform: `x` is padded arrays, `masks` says which of their slots are real, and `ut3` is `t3toolbox.uniform`.
 Backend: `x` is the raw arrays an object holds (`.data`). Every program on this page needs jax.
 
 **Choose numpy or jax**
 
-| To | [Frontend](#numpy-or-jax-arrays) | [Ragged backend](#backend-ragged-cores) | [Uniform backend](#backend-uniform-supercores) |
-|---|---|---|---|
-| Make jax objects from nothing | [`TuckerTensorTrain.randn(..., use_jax=True)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn), also `zeros`, `ones`, `load` | [`t3_corewise_randn(..., use_jax=True)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., use_jax=True)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
-| Convert to jax | [`x.to_jax()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_jax) | [`tree_to_jax(x)`](#t3toolbox.backend.base.common.tree_to_jax) | [`tuple(to_jax(a) for a in x[:-2]) + x[-2:]`](#t3toolbox.backend.base.common.to_jax) (supercores only) |
-| Convert to numpy | [`x.to_numpy()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_numpy) | `jax.tree_util.tree_map(np.asarray, x)` | `tuple(np.asarray(a) for a in x[:-2]) + x[-2:]` |
-| Ask whether it holds jax arrays | [`x.contains_jax`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.contains_jax) | [`tree_contains_jax(x)`](#t3toolbox.backend.base.common.tree_contains_jax); one array: `is_jax_ndarray(a)` | `tree_contains_jax(x)` |
-| Compute in float64 with jax | `jax.config.update('jax_enable_x64', True)` ([below](#float32-and-float64)) | the same | the same |
+| To | [Ragged](#numpy-or-jax-arrays) | [Uniform](#uniform-objects-under-jit) | [Ragged backend](#backend-ragged-cores) | [Uniform backend](#backend-uniform-supercores) |
+|---|---|---|---|---|
+| Make jax objects from nothing | [`TuckerTensorTrain.randn(..., use_jax=True)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn), also `zeros`, `ones`, `load` | [`ut3.randn(..., use_jax=True)`](#t3toolbox.uniform.tucker_tensor_train.randn), also `zeros`, `ones`, `load`; the masks are numpy | [`t3_corewise_randn(..., use_jax=True)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., use_jax=True)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
+| Convert to jax | [`x.to_jax()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_jax) | [`x.to_jax()`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.to_jax); the masks may stay numpy | [`tree_to_jax(x)`](#t3toolbox.backend.base.common.tree_to_jax) | [`tree_to_jax(x)`](#t3toolbox.backend.base.common.tree_to_jax), `x` the supercores |
+| Convert to numpy | [`x.to_numpy()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_numpy) | [`x.to_numpy()`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.to_numpy), [`masks.to_numpy()`](#t3toolbox.uniform.masks.UT3Masks.to_numpy) | `jax.tree_util.tree_map(np.asarray, x)` | `tuple(np.asarray(a) for a in x)` |
+| Ask whether it holds jax arrays | [`x.contains_jax`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.contains_jax) | [`x.contains_jax`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.contains_jax) | [`tree_contains_jax(x)`](#t3toolbox.backend.base.common.tree_contains_jax); one array: `is_jax_ndarray(a)` | `tree_contains_jax(x)` |
+| Compute in float64 with jax | `jax.config.update('jax_enable_x64', True)` ([below](#float32-and-float64)) | the same | the same | the same |
 
 **Compile with jax.jit**
 
-| To | [Frontend](#jit-compile-a-function) | [Ragged backend](#backend-ragged-cores) | [Uniform backend](#backend-uniform-supercores) |
-|---|---|---|---|
-| Compile a function | `jax.jit(f)`, objects as arguments | `jax.jit(f)`, `.data` tuples as arguments | `jax.jit(f)` on the supercores, closing over `shape` and the masks |
-| Pass a rank cap | `jax.jit(f, static_argnames='r')` | the same | the same |
-| Round under jit | [`x.t3svd(max_tt_ranks=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), caps only, [no tolerance](#rank-caps-and-tolerances) | [`t3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, shape, masks, max_tt_ranks=...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
-| Wait for the result, to time it | [`tree_block_until_ready(z)`](#t3toolbox.backend.base.common.tree_block_until_ready) | the same | the same |
-| Batch | the stack, or [`jax.vmap` over `.data`](#vmap-and-the-stack), ragged only | `jax.vmap`, or the stack | the stack only |
+| To | [Ragged](#jit-compile-a-function) | [Uniform](#uniform-objects-under-jit) | [Ragged backend](#backend-ragged-cores) | [Uniform backend](#backend-uniform-supercores) |
+|---|---|---|---|---|
+| Compile a function | `jax.jit(f)`, objects as arguments | `jax.jit(f)`, the arrays and the masks as arguments | `jax.jit(f)`, `.data` tuples as arguments | `jax.jit(f)` on the supercores and the masks, closing over `shape` |
+| Pass a rank cap | `jax.jit(f, static_argnames='r')` | static, or [as data](#rank-caps-as-data): an array with one cap per edge | the same | the same |
+| Round under jit | [`x.t3svd(max_tt_ranks=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), caps only, [no tolerance](#rank-caps-and-tolerances) | [`ut3.t3svd(x, masks, max_tt_ranks=...)`](#t3toolbox.uniform.tucker_tensor_train.t3svd) | [`t3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, shape, masks, max_tt_ranks=...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Wait for the result, to time it | [`tree_block_until_ready(z)`](#t3toolbox.backend.base.common.tree_block_until_ready) | the same | the same | the same |
+| Batch | the stack, or [`jax.vmap` over `.data`](#vmap-and-the-stack) | the stack, or [`jax.vmap`](#vmap-and-the-stack) over the arrays and the masks | `jax.vmap`, or the stack | the stack only |
 
 The sections: [numpy or jax arrays](#numpy-or-jax-arrays), [float32 and float64](#float32-and-float64),
 [jit-compile a function](#jit-compile-a-function), [uniform objects under jit](#uniform-objects-under-jit),
@@ -110,8 +110,8 @@ True True
 ```
 
 The same holds on every class: `to_jax`, `to_numpy` and `contains_jax` exist on
-`UniformTuckerTensorTrain`, `T3Frame`, `T3BasePoint`, `T3Tangent`, `T3Cotangent` and their uniform twins, and
-their constructors with no array input take `use_jax`. Without jax installed, a request for jax
+`T3Frame`, `T3BasePoint`, `T3Tangent`, `T3Cotangent` and on the classes of `t3toolbox.uniform`, and
+the constructors with no array input take `use_jax`. Without jax installed, a request for jax
 warns and runs on numpy; `t3toolbox.backend.base.common.jax_available` says whether jax is installed.
 
 ## Float32 and float64
@@ -219,7 +219,7 @@ True float32 True
 
 ### Rank caps and tolerances
 
-A rank cap fixes the output shape, so it must be a compile-time constant. Pass it as a static
+A rank cap fixes the sizes of a ragged result, so it must be a compile-time constant. Pass it as a static
 argument; each new cap compiles once:
 
 ```python
@@ -260,8 +260,8 @@ t3svd with a tolerance cannot be jitted
 (1, 5, 3, 1) (1, 5, 3, 1)
 ```
 
-The uniform `t3svd` has no tolerance at all, for this reason. The ranks of a uniform T3 are also
-compiled in, so new ranks recompile there too ([below](#uniform-objects-under-jit)).
+The uniform `t3svd` has no tolerance at all. Its result keeps the padded sizes whatever the cap, so there a cap
+[can be data](#rank-caps-as-data).
 
 ### Timing
 
@@ -285,104 +285,148 @@ Time the second call: the first one includes the compilation.
 
 Complete program: [numpy_jax_uniform.py](../../examples/howdoi/numpy_jax_uniform.py)
 
-A `UniformTuckerTensorTrain` passes its supercores as leaves and its shape and rank masks as
-compile-time structure. The masks are always numpy, even when the supercores are jax:
+### One program for every set of ranks
+
+The ranks of a uniform T3 are in its [masks](#t3toolbox.uniform.masks.UT3Masks), not in the sizes of its arrays. Make the masks an argument of the jitted function, like the
+arrays, and they are data: the program is compiled once, and serves every set of ranks at the same padded sizes:
 
 ```python
 import numpy as np
 import jax
-import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
-x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-ux = t3t.UniformTuckerTensorTrain.from_t3(x).to_jax()
-print(ux.contains_jax, type(ux.masks.data[0]).__name__)
-
-traces = []
-
-@jax.jit
-def double_and_round(ux):
-    traces.append(1)
-    z, _, _ = ux.direct_sum(ux).squash_tails().t3svd(max_tucker_ranks=2, max_tt_ranks=2)
-    return z
-
-z = double_and_round(ux)
-print(z.tucker_ranks, z.tt_ranks)
-```
-
-```text
-True ndarray
-[2 2 2] [1 2 2 1]
-```
-
-The masks are compared by value, so a uniform T3 built again with the same ranks does not
-recompile. Different ranks do, even at the same padded sizes, where the supercores have the same
-shapes:
-
-```python
-ux_again = t3t.UniformTuckerTensorTrain.from_t3(x).to_jax()  # a new object, the same ranks
-double_and_round(ux_again)
-print(len(traces))
-
-x3 = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 4, 2), (1, 2, 2, 1))
-ux3 = t3t.UniformTuckerTensorTrain.from_t3(x3, N=12, n=5, r=3).to_jax()  # the padded sizes of ux
-print(ux3.tt_supercore.shape == ux.tt_supercore.shape)
-double_and_round(ux3)
-print(len(traces))
-```
-
-```text
-1
-True
-2
-```
-
-A stack's masks hold the ranks of every element, so the same two T3s stacked in the other order
-compile again, while new values in the same order do not:
-
-```python
-double_and_round(t3t.UniformTuckerTensorTrain.stack((ux, ux3)))
-n = len(traces)
-double_and_round(t3t.UniformTuckerTensorTrain.stack((2.0 * ux, ux3)))
-print(len(traces) == n)  # new values: no recompile
-double_and_round(t3t.UniformTuckerTensorTrain.stack((ux3, ux)))
-print(len(traces) == n + 1)  # the ranks assigned the other way: compiled again
-```
-
-```text
-True
-True
-```
-
-### One program for every set of ranks
-
-With the masks apart from the arrays, as in `t3toolbox.uniform`, they are an argument like the arrays are, and new
-ranks at the same padded sizes do not recompile:
-
-```python
-import t3toolbox.uniform as ut3
+x, x_masks = ut3.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), use_jax=True)
+y, y_masks = ut3.randn((10, 11, 12), (2, 4, 4), (1, 2, 3, 1), use_jax=True)  # other ranks
+y, y_masks = y.widened(n=5), y_masks.widened(n=5)                            # at the padded sizes of x
+print((x.n, x.r), (y.n, y.r))
 
 traces = []
 
 @jax.jit
 def round_to_2(x, masks):
-    traces.append(1)
-    y, y_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=2, max_tt_ranks=2)
-    return y, y_masks
+    traces.append(1)  # runs only while jax compiles
+    z, z_masks, _, _ = ut3.t3svd(x, masks, max_tucker_ranks=2, max_tt_ranks=2)
+    return z, z_masks
 
-for ranks in (((3, 5, 2), (1, 3, 2, 1)), ((2, 4, 4), (1, 2, 3, 1))):
-    x4, masks4 = ut3.randn((10, 11, 12), *ranks)
-    y4, y4_masks = round_to_2(x4.widened(n=5, r=3), masks4.widened(n=5, r=3))
-    print(y4_masks.tucker_ranks, len(traces))
+for a, masks in ((x, x_masks), (y, y_masks)):
+    z, z_masks = round_to_2(a, masks)
+    print(z_masks.tucker_ranks, z_masks.tt_ranks, len(traces))
 ```
 
 ```text
-[2 2 2] 1
-[2 2 2] 1
+(5, 3) (5, 3)
+[2 2 2] [1 2 2 1] 1
+[2 2 2] [1 2 2 1] 1
+```
+
+The masks that a jitted function returns are on jax. They work wherever numpy ones do.
+
+What compiles again is a change of sizes: the shape, the padded sizes, the stack shape, or the dtype. So pad once, with room for the ranks to grow
+([Ranks](ranks.md#uniform-tucker-tensor-trains)):
+
+```python
+round_to_2(x.widened(n=8, r=6), x_masks.widened(n=8, r=6))
+print(len(traces))
+```
+
+```text
+2
 ```
 
 [`newton_cg`](#t3toolbox.optimizers.newton_cg) with `use_jit=True` and the pair `(x, masks)` for its start works this
 way: the fits of a rank continuation share their programs as long as the ranks fit the padded sizes.
+
+### What needs the values of the masks
+
+Inside a compiled program the values of the masks are not known. What has to read them is done outside, between two calls: choosing new ranks
+([`ut3.continuation_ranks`](#t3toolbox.uniform.tucker_tensor_train.continuation_ranks)), making masks with more real slots ([`masks.augmented`](#t3toolbox.uniform.masks.UT3Masks.augmented)),
+converting to ragged ([`ut3.to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3)), and a dense tensor with an open boundary leg. Under jit they raise:
+
+```python
+try:
+    jax.jit(ut3.to_t3)(x, x_masks)
+except TypeError:
+    print('to_t3 under jit raises TypeError')
+
+z, z_masks = round_to_2(x, x_masks)                            # compiled
+more = z_masks.augmented((3, 3, 2), (1, 2, 2, 1))              # between two calls: larger ranks, the same padded sizes
+z2, z2_masks = round_to_2(ut3.apply_masks(z, z_masks), more)   # compiled, and not again
+print(more.tucker_ranks, len(traces))
+```
+
+```text
+to_t3 under jit raises TypeError
+[3 3 2] 2
+```
+
+Masks that do not belong to the arrays cannot be noticed there either. They give a wrong number and no error.
+
+### Masks as constants
+
+Masks that the function closes over, or takes as a static argument, are constants of the program. Then each set of ranks is a program of its own. They are
+compared by value, so the same ranks built again reuse it:
+
+```python
+traces_static = []
+
+def norm(x, masks):
+    traces_static.append(1)
+    return ut3.norm(x, masks)
+
+norm_jit = jax.jit(norm, static_argnames='masks')
+norm_jit(x, masks=x_masks)
+norm_jit(x, masks=ut3.UT3Masks(*(m.copy() for m in x_masks.data)))  # the same ranks, built again
+print(len(traces_static))
+norm_jit(y, masks=y_masks)                                          # other ranks
+print(len(traces_static))
+```
+
+```text
+1
+2
+```
+
+### Rank caps as data
+
+A cap does not change the sizes of a uniform result, so it can be an argument too: an array of integers, one cap per edge. (A single number has to be
+static.)
+
+```python
+traces_caps = []
+
+@jax.jit
+def round_to(x, masks, max_tt_ranks):
+    traces_caps.append(1)
+    z, z_masks, _, _ = ut3.t3svd(x, masks, max_tt_ranks=max_tt_ranks)
+    return z, z_masks
+
+for caps in ([1, 1, 1, 1], [1, 2, 2, 1], [1, 3, 2, 1]):
+    print(round_to(x, x_masks, np.array(caps))[1].tt_ranks, len(traces_caps))
+```
+
+```text
+[1 1 1 1] 1
+[1 2 2 1] 1
+[1 3 2 1] 1
+```
+
+### Gradients
+
+Differentiate with respect to the arrays. The masks are boolean, and `jax.grad` refuses them as the variable. The gradient comes back in the class of the
+arrays:
+
+```python
+g = jax.grad(lambda x, masks: ut3.norm(x, masks) ** 2)(x, x_masks)
+print(type(g).__name__, g.tt_supercore.shape == x.tt_supercore.shape)
+```
+
+```text
+UT3Supercores True
+```
+
+It holds derivatives with respect to the cores, and is not a T3 to add to `x`
+([the three transposes](../transposes.md)).
 
 ## Tangent vectors under jit
 
@@ -417,26 +461,30 @@ print(len(traces), x.tucker_ranks, x.tt_ranks)
 1 (3, 5, 2) (1, 3, 2, 1)
 ```
 
-Uniform tangent vectors behave the same way. Their frame masks are compiled in, and a frame
-rebuilt at the same ranks has equal masks, so the step still compiles once:
+On the uniform layer, pass the masks of the frame as well. Then the step compiles once for all ranks at the same padded sizes:
 
 ```python
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+import t3toolbox.uniform as ut3
+
 traces = []
 
 @jax.jit
-def ustep(p, u):
+def ustep(p, u, masks):
     traces.append(1)
-    return t3t.MANIFOLD.retract(p, 0.1 * u)
+    return ut3.MANIFOLD.retract(p, 0.1 * u, masks)
 
-for _ in range(3):
-    p = t3t.MANIFOLD.base_point(ux)
-    ux = ustep(p, t3t.MANIFOLD.randn(p.frame))
-print(len(traces), ux.tucker_ranks, ux.tt_ranks)
+for ranks in (((3, 5, 2), (1, 3, 2, 1)), ((2, 4, 2), (1, 2, 2, 1))):
+    ux, x_masks = ut3.randn((10, 11, 12), *ranks, use_jax=True)
+    ux, x_masks = ux.widened(n=5, r=3), x_masks.widened(n=5, r=3)
+    for _ in range(3):
+        p, masks = ut3.MANIFOLD.base_point(ux, x_masks)
+        ux, x_masks = ustep(p, ut3.MANIFOLD.randn(p.frame, masks), masks)
+    print(len(traces), x_masks.tucker_ranks, x_masks.tt_ranks)
 ```
 
 ```text
 1 [3 5 2] [1 3 2 1]
+1 [2 4 2] [1 2 2 1]
 ```
 
 ### Safe mode is off under jit
@@ -482,6 +530,7 @@ such as 0.4.30.)
 import numpy as np
 import jax
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,)).to_jax()
@@ -493,25 +542,24 @@ print(norms.shape, np.allclose(norms, xs.norm()))
 (4,) True
 ```
 
-A stacked uniform T3 cannot be vmapped over its stack, with any `in_axes`: its masks carry the
-stack too, and `vmap` cannot slice them. Use the stack:
+A uniform stack goes the same way, over the supercores and the masks together. Their stack axes come after the mode axis, so map with `in_axes=1`:
 
 ```python
-uxs = t3t.UniformTuckerTensorTrain.from_t3(xs)
-try:
-    jax.vmap(lambda ux: ux.norm(), in_axes=1)(uxs)
-except Exception:
-    print('vmap over a uniform stack fails')
-print(uxs.norm().shape)
+uxs, s_masks = ut3.from_t3(xs)
+
+def norm_of_one(supercores, masks):  # one element of the stack, as raw arrays
+    return ut3.norm(ut3.UT3Supercores(*supercores, uxs.shape), ut3.UT3Masks(*masks))
+
+unorms = jax.vmap(norm_of_one, in_axes=1)(uxs.supercores, s_masks.data)
+print(unorms.shape, np.allclose(unorms, ut3.norm(uxs, s_masks), rtol=1e-5))
 ```
 
 ```text
-vmap over a uniform stack fails
-(4,)
+(4,) True
 ```
 
 [Batching and stacking](../batching_and_stacking.md#7-jax-pytrees-and-vmap--how-batching-meets-autodiff)
-explains why, and how to vmap the bare supercores instead.
+says more.
 
 A `T3Tangent` holds its frame as data, so a `vmap` over it would map over the frame too. To map
 over several ragged tangent vectors at one frame (a tangent stack), close over the frame and map
@@ -525,10 +573,10 @@ us = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))  # four vectors at one 
 norms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.T3Tangent(frame, vd)))(us.coordinates)
 print(norms.shape, np.allclose(norms, t3t.MANIFOLD.norm(us), rtol=1e-5))
 
-uframe = t3t.MANIFOLD.base_point(t3t.UniformTuckerTensorTrain.from_t3(x)).frame
-uus = t3t.MANIFOLD.randn(uframe, tangent_stack_shape=(4,))
-unorms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.UT3Tangent(uframe, vd)), in_axes=1)(uus.coordinates)
-print(unorms.shape, np.allclose(unorms, t3t.MANIFOLD.norm(uus), rtol=1e-5))
+p, masks = ut3.MANIFOLD.base_point(*ut3.from_t3(x))
+uus = ut3.MANIFOLD.randn(p.frame, masks, (4,))
+unorms = jax.vmap(lambda vd: ut3.MANIFOLD.norm(ut3.UT3TangentSupercores(p.frame, vd), masks), in_axes=1)(uus.coordinates)
+print(unorms.shape, np.allclose(unorms, ut3.MANIFOLD.norm(uus, masks), rtol=1e-5))
 ```
 
 ```text
@@ -539,9 +587,8 @@ print(unorms.shape, np.allclose(unorms, t3t.MANIFOLD.norm(uus), rtol=1e-5))
 ## GPUs
 
 The library has no device logic of its own: jax arrays live where jax puts them, on a GPU when jax
-is installed with GPU support. The uniform masks stay on the host as numpy arrays; under jit they
-become constants of the compiled program, so they cost nothing per call. Eager uniform operations
-on a GPU copy the small masks to the device each time, so jit them.
+is installed with GPU support. The masks of a uniform object can stay numpy arrays. Given to a jitted function as an argument, such small arrays are copied to the device at each
+call; `masks.to_jax()` puts them there once.
 [How do I run on a GPU?](gpu.md) covers the settings: some GPUs reduce the precision of float32 unless told not to.
 
 ## Backend: ragged cores
@@ -703,12 +750,29 @@ Everything used on this page.
 [`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd),
 [`norm`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm)
 
-[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
-[`to_jax`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_jax),
-[`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks),
-[`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd),
-[`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`randn`](#t3toolbox.uniform.tucker_tensor_train.randn),
+[`from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3),
+[`to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3),
+[`t3svd`](#t3toolbox.uniform.tucker_tensor_train.t3svd),
+[`norm`](#t3toolbox.uniform.tucker_tensor_train.norm),
+[`continuation_ranks`](#t3toolbox.uniform.tucker_tensor_train.continuation_ranks),
+[`apply_masks`](#t3toolbox.uniform.tucker_tensor_train.apply_masks).
+[`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores):
+[`widened`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.widened),
+[`to_jax`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.to_jax),
+[`to_numpy`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.to_numpy).
+[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks):
+[`widened`](#t3toolbox.uniform.masks.UT3Masks.widened),
+[`augmented`](#t3toolbox.uniform.masks.UT3Masks.augmented),
+[`to_jax`](#t3toolbox.uniform.masks.UT3Masks.to_jax),
+[`to_numpy`](#t3toolbox.uniform.masks.UT3Masks.to_numpy).
+[`ut3.MANIFOLD`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry):
+[`base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point),
+[`randn`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn),
+[`retract`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.retract),
+[`norm`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.norm).
+[`UT3TangentSupercores`](#t3toolbox.uniform.tangent_vectors.UT3TangentSupercores)
 
 Tangent vectors:
 [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
@@ -716,8 +780,7 @@ Tangent vectors:
 [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract),
 [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
 [`T3Tangent.is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
-[`T3Frame.is_orthogonal`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal),
-[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent)
+[`T3Frame.is_orthogonal`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal)
 
 [`backend.base.common`](#t3toolbox.backend.base.common):
 [`to_jax`](#t3toolbox.backend.base.common.to_jax),
