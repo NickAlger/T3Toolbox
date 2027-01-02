@@ -216,15 +216,15 @@ x, stats = newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point=start)
 ## With the masks apart from the arrays
 
 The uniform T3s of `t3toolbox.uniform` hold their masks beside the arrays, so ranks can change while the arrays keep
-their widths. There `continuation_ranks` and `resize` are functions of `(x, masks)`, and `augmented_start` and `newton_cg`
-take the pair:
+their widths. There `continuation_ranks` is a function of `(x, masks)`, and `augmented_start` and `newton_cg` take the pair.
+To pad `x` with zeros to new ranks, set its padding to zero and read it through masks with more real slots:
 
 ```python
 >>> import t3toolbox.uniform as ut3
 >>> x, masks = ut3.from_t3(X, n=6, r=5)                                  # room for larger ranks
 >>> print(ut3.continuation_ranks(x, masks) == X.continuation_ranks())
 True
->>> y, y_masks = ut3.resize(x, masks, *ut3.continuation_ranks(x, masks))
+>>> y, y_masks = ut3.apply_masks(x, masks), masks.augmented(*ut3.continuation_ranks(x, masks))
 >>> print(y_masks.tucker_ranks, y.tt_supercore.shape == x.tt_supercore.shape)
 [3 4 3] True
 

@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""``ut3.resize`` and ``ut3.continuation_ranks``: against dense tensors, and against the ragged functions of the same names."""
+"""``ut3.continuation_ranks``, against the ragged function of the same name."""
 import unittest
 
 import numpy as np
@@ -28,69 +28,6 @@ def with_gaps(x, masks, seed=0):
     for i in range(d + 1):
         mr[i][..., where_r[i]] = masks.tt_edge_mask[i]
     return ut3.UT3Supercores(B, G, x.shape), ut3.UT3Masks(mn, mr)
-
-
-class TestResize(unittest.TestCase):
-
-    def test_larger_ranks_keep_the_tensor(self):
-        np.random.seed(0)
-        for stack in ((), (2,), (2, 3)):
-            for gaps in (False, True):
-                with self.subTest(stack=stack, gaps=gaps):
-                    x, masks = ut3.randn(SHAPE, (2, 3, 1, 2), (2, 2, 3, 2, 1), stack_shape=stack)
-                    x, masks = with_gaps(x, masks) if gaps else (x.widened(n=6, r=6), masks.widened(n=6, r=6))
-                    y, y_masks = ut3.resize(x, masks, (4, 5, 6, 2), (2, 6, 4, 3, 1))
-                    self.assertEqual((y.n, y.r), (x.n, x.r))
-                    np.testing.assert_array_equal(y_masks.tucker_edge_mask.sum(axis=-1), np.broadcast_to(np.array([4, 5, 6, 2]).reshape((4,) + (1,) * len(stack)), (4,) + stack))
-                    np.testing.assert_allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x, masks), atol=1e-12)
-                    self.assertTrue(np.all(y_masks.tucker_edge_mask >= masks.tucker_edge_mask))   # no real slot moves
-
-    def test_smaller_ranks_cut_the_cores(self):
-        """As the ragged one: the first of each edge's slots."""
-        np.random.seed(1)
-        a = t3.TuckerTensorTrain.randn(SHAPE, (4, 5, 3, 4), (1, 4, 5, 4, 1))
-        to = (2, 6, 1, 4), (1, 3, 5, 2, 1)
-        for x, masks in (ut3.from_t3(a, n=6, r=6), with_gaps(*ut3.from_t3(a))):
-            y, y_masks = ut3.resize(x, masks, *to)
-            np.testing.assert_allclose(ut3.to_dense(y, y_masks), a.resize(SHAPE, *to).to_dense(), atol=1e-12)
-
-    def test_ranks_for_each_element(self):
-        np.random.seed(2)
-        x, masks = ut3.randn(SHAPE, (2, 2, 2, 2), (1, 2, 2, 2, 1), stack_shape=(2,))
-        x, masks = x.widened(n=5, r=5), masks.widened(n=5, r=5)
-        tucker, tt = np.array([[3, 4]] * 4), np.array([[1, 1], [3, 5], [4, 2], [2, 2], [1, 1]])
-        y, y_masks = ut3.resize(x, masks, tucker, tt)
-        np.testing.assert_array_equal(y_masks.tucker_ranks, tucker)
-        np.testing.assert_array_equal(y_masks.tt_ranks, tt)
-        np.testing.assert_allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x, masks), atol=1e-12)
-
-    def test_refusals_and_sharing(self):
-        x, masks = ut3.randn((5, 5, 4), (2, 2, 3), (1, 2, 2, 1))
-        with self.assertRaisesRegex(ValueError, 'do not fit the padded width'):
-            ut3.resize(x, masks, (4, 4, 4), (1, 2, 2, 1))
-        with self.assertRaisesRegex(Exception, 'tied'):
-            ut3.resize(x, masks, (3, 3, 3), (1, 2, 2, 1), sharing=(0, 0, 1))
-        x, masks = ut3.shared(ut3.COREWISE, (0, 0, 1)).base_point(x, masks)
-        y, y_masks = ut3.resize(x, masks, (3, 3, 3), (1, 2, 2, 1), sharing=(0, 0, 1))
-        self.assertTrue(ut3.has_shared_tucker_factors(y, y_masks, (0, 0, 1)))
-        with self.assertRaises(ValueError):
-            ut3.resize(x, masks, (3, 2, 3), (1, 2, 2, 1), sharing=(0, 0, 1))
-
-    @unittest.skipUnless(common.jax_available, 'jax not available')
-    def test_traced_ranks(self):
-        import jax
-        x, masks = ut3.randn(SHAPE, (2, 2, 2, 2), (1, 2, 2, 2, 1))
-        x, masks = x.widened(n=5, r=5), masks.widened(n=5, r=5)
-        count = []
-
-        def resized(x, masks, tucker, tt):
-            count.append(1)
-            return ut3.resize(x, masks, tucker, tt)
-        for tucker, tt in (((3, 4, 2, 5), (1, 3, 5, 2, 1)), ((2, 2, 2, 3), (1, 2, 2, 2, 1))):
-            y, y_masks = jax.jit(resized)(x, masks, np.array(tucker), np.array(tt))
-            np.testing.assert_array_equal(y_masks.tucker_ranks, tucker)
-            np.testing.assert_allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x, masks), atol=1e-4)
-        self.assertEqual(len(count), 1)
 
 
 class TestContinuationRanks(unittest.TestCase):

@@ -39,6 +39,7 @@ NOT_TRACED = {
     'ut3_save': 'a file', 'ufv_save': 'a file', 'ufv_frame_save': 'a file', 'ufv_base_point_save': 'a file', 'ufv_coordinates_save': 'a file',
     'ut3_corewise_save': 'a file', 'ufv_coordinates_unit': 'the index is compared with the masks',
     'ufv_zero_point_frame': 'a constructor: sizes and masks, no array',
+    'ut3_augment_masks': 'where the new slots go is decided on the host',
     'ufv_compact_frame': 'the slots are sorted on the host, and the ranks compared with the new widths',
 }
 
@@ -118,7 +119,6 @@ CALLS = {
     'ut3_left_orthogonalize_tt_cores': lambda q: ut3_orthogonalization.ut3_left_orthogonalize_tt_cores(q['cores'], SHAPE, q['masks']),
     'ut3_right_orthogonalize_tt_cores': lambda q: ut3_orthogonalization.ut3_right_orthogonalize_tt_cores(q['cores'], SHAPE, q['masks']),
     'ut3_orthogonality_residual': lambda q: ut3_orthogonalization.ut3_orthogonality_residual(q['cores'], SHAPE, q['masks'], 'left'),
-    'ut3_resized': lambda q: ut3_operations.ut3_resized(q['cores'], SHAPE, q['masks'], (2, 1, 2), (1, 2, 1, 1)),
     'ut3svd': lambda q: ut3_svd.ut3svd(q['cores'], SHAPE, q['masks'], max_tucker_ranks=2, max_tt_ranks=2),
     'ut3svd, ranks of the masks': lambda q: ut3_svd.ut3svd(q['cores'], SHAPE, q['masks']),
     'ut3svd, shared': lambda q: ut3_svd.ut3svd(q['cores'], SHAPE, q['masks'], max_tucker_ranks=2, sharing=LABELS),

@@ -358,7 +358,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   are refused, where they were cut.
 - **Ranks, caps and axes that are out of bounds are refused**, with a `ValueError`: a negative rank in `ut3_make_masks` and `ufv_make_frame_masks`, and a negative cap of the T3-SVD
   and the truncated products, on both layers, which were read as 0; an axis of the stack given twice in `sum_stack` and `direct_sum_stack`, `(0, 0)`, which was summed once.
-  A traced rank or cap is not checked. `resize` and `ut3_resized` refuse a float array of ranks, which they rounded up.
+  A traced rank or cap is not checked. A float array of ranks is refused.
 - **The optimizers and the local model refuse a point with a boundary leg wider than 1**, as do the backend's `base_point` of the manifold, `ragged_minimal`,
   `uniform_minimal`, `augmented_start` and `point_objective`. On a manifold they closed it with ones; on the corewise geometry they compared
   with the data as if it were closed. Call `squash_tails` first.
@@ -854,8 +854,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`map_over_stack(func, x, masks, ...)`**, in `t3toolbox` and in `t3toolbox.uniform`: `func` of each element of a stack, in nested tuples shaped like the stack. It takes the objects of
   either layer that have `unstack()`, and is for what has no result for the stack as a whole: an operation that takes no stack, such as a dense tensor with an open leg on the uniform layer, or
   values whose shapes differ from one element to the next.
-- **`t3toolbox.uniform`: `resize`, `continuation_ranks`**, for growing ranks inside fixed widths, and the augmented frames `augmented_base_point`, `base_point_at_augmented_frame`,
-  `tangent_align_augmented`, `aligned_augmented_frame`. In the backend `ut3_resized` and `ut3_continuation_ranks`; `ufv_aligned_augmented_frame` with masks on jax compiles one loop for every
+- **`t3toolbox.uniform`: `continuation_ranks` and `UT3Masks.augmented`**, for growing ranks inside fixed widths: the masks with more real slots, through which
+  `ut3.apply_masks(x, masks)` is the same tensor; and the augmented frames `augmented_base_point`, `base_point_at_augmented_frame`,
+  `tangent_align_augmented`, `aligned_augmented_frame`. In the backend `ut3_augment_masks` and `ut3_continuation_ranks`; `ufv_aligned_augmented_frame` with masks on jax compiles one loop for every
   set of ranks.
 - **`t3toolbox.experimental.rank_continuation.fit_with_rank_continuation`**: rank continuation on the uniform layer, from the proposal of ranks to the choice of the level.
 - **`t3toolbox.save(file, x)` and `t3toolbox.load(file)`** for every object of the library: a T3, a frame, a base point, a tangent or cotangent vector, a vector or covector of the core space. The file says

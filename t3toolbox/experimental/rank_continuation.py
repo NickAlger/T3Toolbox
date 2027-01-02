@@ -178,7 +178,8 @@ def fit_with_rank_continuation(
         x, masks = x.widened(n=n, r=r), masks.widened(n=n, r=r)
         record = dict(level=level, tucker_ranks=tucker_ranks, tt_ranks=tt_ranks, widths=(n, r), dimension=int(manifold_dim((shape, tucker_ranks, tt_ranks), sharing=sharing)))
         if size != (n, r):                                                 # what every error is relative to
-            size, (z, z_masks) = (n, r), ut3.resize(0.0 * x, masks, (0,) * x.d, (1,) + (0,) * (x.d - 1) + (1,))     # the zero tensor
+            size, z = (n, r), 0.0 * x                                      # the zero tensor, at ranks 0
+            z_masks = ut3.zeros(shape, (0,) * x.d, (1,) + (0,) * (x.d - 1) + (1,))[1].widened(n=n, r=r)
             scales = [None if b is None else evaluate(_objective, b, z, z_masks) for b in (batch, val_batch)]
 
         given, x_start = {}, (x, masks)

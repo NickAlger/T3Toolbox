@@ -593,11 +593,6 @@
     "tied if sharing"
    ]
   },
-  "uniform.tucker_tensor_train:resize": {
-   "x": [
-    "tied if sharing"
-   ]
-  },
   "uniform.tucker_tensor_train:t3svd": {
    "x": [
     "tied if sharing",

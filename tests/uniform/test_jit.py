@@ -105,8 +105,6 @@ CALLS = {
     'has_minimal_ranks, shared': ('x m', lambda x, m: ut3.has_minimal_ranks(x, m, SHARING)),
     'oversampled_ranks': ('x m', lambda x, m: ut3.oversampled_ranks(x, m, 1)),
     'oversampled_ranks, shared': ('x m', lambda x, m: ut3.oversampled_ranks(x, m, 1, SHARING)),
-    'resize': ('x m', lambda x, m: ut3.resize(x, m, (2, 2, 4), (1, 5, 4, 1))),
-    'resize, shared': ('x m', lambda x, m: ut3.resize(x, m, (2, 2, 4), (1, 5, 4, 1), SHARING)),
     'map_over_stack': ('x m', lambda x, m: ut3.map_over_stack(ut3.norm, x, m)),
 
     # frames, points, vectors and covectors
@@ -288,6 +286,8 @@ NEEDS_THE_MASKS = {
     'to_t3corewisecotangent': ('gx m', ut3.to_t3corewisecotangent),
     'from_t3corewisetangent': ('tdx x m', ut3.from_t3corewisetangent),
     'from_t3corewisecotangent': ('tgx x m', ut3.from_t3corewisecotangent),
+    # where the new slots go depends on where the old ones are
+    'UT3Masks.augmented': ('m', lambda m: m.augmented((3, 4, 5), (2, 6, 5, 3), n=9, r=9)),
     # an open leg is an axis of the dense tensor over its real slots
     'to_dense, open legs': ('x1 m1', lambda x, m: ut3.to_dense(x, m, 'open', 'open')),
     'tangent_to_dense, open legs': ('v1 fm1', lambda v, fm: ut3.tangent_to_dense(v, fm, 'open', 'open')),

@@ -46,7 +46,7 @@ __all__ = [
     'down_orthogonalize_tucker_cores', 'up_orthogonalize_tt_cores', 'left_orthogonalize_tt_cores',
     'right_orthogonalize_tt_cores', 'is_left_orthogonal', 'is_right_orthogonal', 't3svd', 'rank_adjustment_sweep',
     'has_shared_tucker_factors', 'minimal_ranks', 'has_minimal_ranks', 'oversampled_ranks', 'continuation_ranks',
-    'resize', 'entries', 'apply', 'probe',
+    'entries', 'apply', 'probe',
 ]
 
 
@@ -622,7 +622,8 @@ def apply_masks(
         masks:  Union[UT3Masks, None],  # required; None: every slot is real
 ) -> Annotated[UT3Supercores, Spec(properties='orthogonal(tt[0]) if x, orthogonal(tt[d-1]) if x')]:
     """The same tensor with zeros in all the padding: at the rank slots that are not real, and past the mode sizes. No function here needs it first; it is
-    for reading the raw arrays, or for giving them to other code.
+    for reading the raw arrays, for giving them to other code, or for reading them through other masks: with zeros in the padding, the tensor is the same through
+    masks with more real slots (:py:meth:`UT3Masks.augmented <t3toolbox.uniform.masks.UT3Masks.augmented>`).
     """
     match_types(apply_masks, locals())
     return UT3Supercores(*_masked(x, masks), x.shape)
@@ -1342,8 +1343,9 @@ def continuation_ranks(
     nothing to go on with: the ranks are maximal, or every edge is worse conditioned than ``kappa_guard``. That is so exactly if no new rank is
     larger than that of the masks: minimal ranks then come back unchanged, and surplus ranks lower. The boundary legs keep their sizes.
 
-    New ranks may be larger than the padded widths, ``x.n`` and ``x.r``. Then make room first, with ``x.widened(n=, r=)`` and ``masks.widened(n=, r=)``. :py:func:`resize`
-    pads ``x`` with zeros to the new ranks, and :py:func:`~t3toolbox.fitting.augmented_start` makes a better start for the next fit.
+    To pad ``x`` with zeros to the new ranks, set its padding to zero with :py:func:`apply_masks`, and read it through ``masks.augmented(tucker_ranks, tt_ranks)``
+    (:py:meth:`UT3Masks.augmented <t3toolbox.uniform.masks.UT3Masks.augmented>`, also for ranks that need larger widths). :py:func:`~t3toolbox.fitting.augmented_start` makes a better
+    start for the next fit.
 
     It is a decision on the host: the masks must not be traced.
 
@@ -1358,7 +1360,7 @@ def continuation_ranks(
     >>> tucker_ranks, tt_ranks = ut3.continuation_ranks(x, masks, tau=1.5)
     >>> print(tucker_ranks, tt_ranks)
     (2, 3, 3) (1, 2, 3, 1)
-    >>> y, y_masks = ut3.resize(x, masks, tucker_ranks, tt_ranks)
+    >>> y, y_masks = ut3.apply_masks(x, masks), masks.augmented(tucker_ranks, tt_ranks)
     >>> print(y_masks.tucker_ranks, np.allclose(ut3.to_dense(y, y_masks), a.to_dense()))
     [2 3 3] True
     """
@@ -1366,60 +1368,6 @@ def continuation_ranks(
                                                           'with ut3.map_over_stack.'})
     safety.check_numerical_properties(continuation_ranks, locals(), sharing=sharing)
     return ut3_svd.ut3_continuation_ranks(x.supercores, x.shape, _given(x, masks).data, tau, n_chunk, kappa_guard, max_grow, sharing)
-
-
-def resize(
-        x:      Annotated[UT3Supercores, Spec(properties='tied if sharing')],
-        masks:  Union[UT3Masks, None],  # required; None: every slot is real
-        tucker_ranks: Union[
-            Annotated[Sequence[int], Spec(len='d')],
-            Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
-        ],  # new; one per mode, S = (), or one per mode and stack element, S = C; at most x.n
-        tt_ranks: Union[
-            Annotated[Sequence[int], Spec(len='d+1')],
-            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
-        ],  # new; one per bond, T = (), or one per bond and stack element, T = C; at most x.r
-        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-) -> Tuple[
-    Annotated[
-        UT3Supercores,
-        Spec(properties='tied if sharing'),
-        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
-        Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
-        Spec(name='shape',            value='(N[0],...,N[d-1])')
-    ],
-    Annotated[
-        UT3Masks,
-        Spec(properties='prefix masks if masks'),
-        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
-        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')
-    ],
-]:  # mm[i] has tucker_ranks[i] real slots, mq[i] tt_ranks[i]
-    """The T3 at other ranks, in arrays of the same widths. An edge that grows gets zero slots, and the tensor stays the same. One that shrinks keeps the first of its
-    real slots, which cuts the cores as they are; :py:func:`t3svd` with ``max_tucker_ranks=``, ``max_tt_ranks=`` gives a good approximation at lower ranks instead.
-
-    With zeros at the new slots it is the plain start of a fit at larger ranks (:doc:`/rank_continuation`). Ranks above the widths raise ``ValueError``; ``x.widened(n=, r=)``
-    and ``masks.widened(n=, r=)`` make room. The shape stays. With ``sharing``, the ranks of a group must be equal, and tied factors stay tied.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.uniform as ut3
-    >>> np.random.seed(0)
-    >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> x, masks = x.widened(n=4, r=3), masks.widened(n=4, r=3)
-    >>> y, y_masks = ut3.resize(x, masks, (3, 4, 3), (1, 3, 3, 1))
-    >>> print(y_masks.tucker_ranks, y_masks.tt_ranks, y.tucker_supercore.shape == x.tucker_supercore.shape)
-    [3 4 3] [1 3 3 1] True
-    >>> print(np.allclose(ut3.to_dense(y, y_masks), ut3.to_dense(x, masks)))
-    True
-    """
-    match_types(resize, locals())
-    safety.check_numerical_properties(resize, locals(), sharing=sharing)
-    cores, new_masks = ut3_operations.ut3_resized(x.supercores, x.shape, _given(x, masks).data, tucker_ranks, tt_ranks)
-    if sharing is not None:
-        sharing_module._validate_group_tucker_rank_masks(new_masks[0], sharing_module.validate_sharing(sharing, x.shape))
-    return UT3Supercores(*cores, x.shape), UT3Masks(*new_masks)
 
 
 # --------------------------------------------------------------------------------------------------

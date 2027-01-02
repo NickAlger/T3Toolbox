@@ -148,7 +148,6 @@ CALLS = {
     **of(ut3_operations, 'x', 'ut3_widened', 6, 7, 8),
     'ut3_concatenate': ('x', lambda x: ut3_operations.ut3_concatenate([ut3_operations.ut3_segment(x, 0, 1), ut3_operations.ut3_segment(x, 1)])),
     'ut3_stack': ('x', lambda x: ut3_operations.ut3_stack((x, x))),
-    **at(ut3_operations, 'x m', 'ut3_resized', (2, 2, 4), (1, 5, 4, 1)),
     'ut3_narrowed': ('x m', lambda x, m: ut3_operations.ut3_narrowed(ut3_operations.ut3_widened(x, 6, 7), ut3_masking.ut3_widened_masks(m, 6, 7), 4, 5)),
     **{name: ('x', lambda x, f=getattr(ut3_orthogonalization, name): f(*x))
        for name in ('down_orthogonalize_tucker_supercores', 'up_orthogonalize_tt_supercores')},
@@ -294,6 +293,7 @@ NEEDS_THE_MASKS = {
     **at(ufv_conversions, 'frame v fm', 'ut3tangent_to_t3tangent'),
     # an index is compared with them, and a completion is drawn on the host by the ranks
     'ufv_coordinates_unit': ('frame fm', lambda frame, fm: ufv_operations.ufv_coordinates_unit(frame, SHAPE, fm, (False, 0, (0, 0)))),
+    'ut3_augment_masks': ('m', lambda m: ut3_masking.ut3_augment_masks(m, (3, 4, 5), (2, 6, 5, 3), n=9, r=9)),
     'ufv_augment_masks': ('old_m', lambda m: uniform_augmented_frames.ufv_augment_masks(SHAPE, m, *LARGER, 7, 7, 8, 8)),
     'ufv_oversample_masks': ('old_m', lambda m: uniform_augmented_frames.ufv_oversample_masks(SHAPE, m, m, 2)),
     'ufv_augment_frame': ('old old_m', lambda old, m: uniform_augmented_frames.ufv_augment_frame(old, SHAPE, m, LARGER_MASKS(m))),

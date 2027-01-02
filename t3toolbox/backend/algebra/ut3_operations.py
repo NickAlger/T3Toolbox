@@ -33,7 +33,6 @@ __all__ = [
     'ut3_segment',
     'ut3_concatenate',
     'ut3_widened',
-    'ut3_resized',
     'ut3_narrowed',
     'ut3_unstack',
     'ut3_stack',
@@ -297,77 +296,6 @@ def ut3_widened(
     zero = ((0, 0),)
     return (xnp.pad(tk, zero * (tk.ndim - 2) + ((0, n - n0), (0, 0))),
             xnp.pad(tt, zero * (tt.ndim - 3) + ((0, r - r0), (0, n - n0), (0, r - r0))))
-
-
-def ut3_resized(
-        cores: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        ],
-        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
-        masks: Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mr')],
-        ],
-        tucker_ranks: Union[
-            Annotated[Sequence[int], Spec(len='d')],
-            Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
-        ],  # new; one per mode, S = (), or one per mode and stack element, S = C; at most n
-        tt_ranks: Union[
-            Annotated[Sequence[int], Spec(len='d+1')],
-            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
-        ],  # new; one per bond, T = (), or one per bond and stack element, T = C; at most r
-) -> Tuple[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
-    ],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')],
-        ],
-        Spec(properties='prefix masks if masks')
-    ],
-]:  # mm[i] has tucker_ranks[i] real slots, mq[i] tt_ranks[i]
-    """The T3 at other ranks in arrays of the same widths. An edge that grows gets zero slots, the first of its padding, and the tensor stays; one that shrinks
-    keeps the first of its real slots, a truncation of the cores as they are. The masks are data, and the ranks may be traced too; those above a width raise
-    ``ValueError`` where they are known (:py:func:`ut3_widened` makes room).
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> from t3toolbox.backend.algebra.ut3_constructors import ut3_corewise_randn
-    >>> from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
-    >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
-    >>> from t3toolbox.backend.algebra.ut3_operations import ut3_resized, ut3_widened
-    >>> from t3toolbox.backend.algebra.ut3_masking import ut3_widened_masks
-    >>> np.random.seed(0)
-    >>> shape = (5, 6, 7)
-    >>> x, masks = ut3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
-    >>> y, y_masks = ut3_resized(ut3_widened(x, n=4, r=3), shape, ut3_widened_masks(masks, n=4, r=3), (3, 4, 3), (1, 3, 3, 1))
-    >>> print(y_masks[0].sum(axis=-1), y_masks[1].sum(axis=-1))
-    [3 4 3] [1 3 3 1]
-    >>> print(np.allclose(ut3_to_dense(ut3_apply_masks(y, shape, y_masks), shape), ut3_to_dense(ut3_apply_masks(x, shape, masks), shape)))
-    True
-    """
-    s = match_types(ut3_resized, locals())
-    C = s['C']
-
-    def resized(mask, ranks_, name):
-        length, width = mask.shape[0], mask.shape[-1]
-        mnp = mask_numpy(mask, ranks_)
-        k = mnp.asarray(ranks_)
-        if k.shape not in ((length,), (length,) + C):
-            raise ValueError('ut3_resized: %s has the shape %s; it is one number for each edge, or one for each edge and element of the stack %s' % (name, k.shape, C))
-        if not is_traced(k) and (np.any(np.asarray(k) < 0) or np.any(np.asarray(k) > width)):
-            raise ValueError('ut3_resized: %s = %s do not fit the padded width %d. Widen first (ut3_widened, or x.widened(n=, r=) and masks.widened(n=, r=)).'
-                             % (name, np.asarray(k).tolist(), width))
-        position = mnp.argsort(real_slots_first_order(mask), axis=-1)               # of each slot, the real ones first
-        return position < k.reshape(k.shape + (1,) * (mask.ndim - k.ndim))
-
-    new_masks = resized(masks[0], tucker_ranks, 'tucker_ranks'), resized(masks[1], tt_ranks, 'tt_ranks')
-    return ut3_masking.ut3_apply_masks(ut3_masking.ut3_apply_masks(cores, shape, masks), shape, new_masks), new_masks
 
 
 def ut3_narrowed(

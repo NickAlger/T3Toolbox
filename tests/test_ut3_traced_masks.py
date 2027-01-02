@@ -53,7 +53,6 @@ CALLS = {
     'allclose': lambda q: ut3.allclose(q['x'], 2.0 * q['x'], q['m'], q['m']),
     'has_shared_tucker_factors': lambda q: ut3.has_shared_tucker_factors(q['x'], q['m'], SHARING),
     'oversampled_ranks': lambda q: ut3.oversampled_ranks(q['x'], q['m'], 1),
-    'resize': lambda q: ut3.resize(q['x'], q['m'], (3, 3, 5), (1, 5, 4, 1)),
     'base_point_at_augmented_frame': lambda q: ut3.base_point_at_augmented_frame(q['p'], q['p'].frame, q['fm'], q['fm']),
     'entries': lambda q: ut3.entries(q['x'], q['index'], q['m']),
     'apply': lambda q: ut3.apply(q['x'], q['ww'], q['m']),

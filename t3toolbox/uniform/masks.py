@@ -270,6 +270,50 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         """The masks of ``x.widened(n, r)``: the new slots come last and are not real. ``None`` keeps a width."""
         return UT3Masks(*ut3_masking.ut3_widened_masks(self.data, n=n, r=r))
 
+    def augmented(
+            self,
+            tucker_ranks: Union[
+                Annotated[Sequence[int], Spec(len='d')],
+                Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
+            ],  # of the result, at least self.tucker_ranks; one per mode, S = (), or one per mode and stack element, S = C
+            tt_ranks: Union[
+                Annotated[Sequence[int], Spec(len='d+1')],
+                Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
+            ],  # of the result, at least self.tt_ranks; one per bond, T = (), or one per bond and stack element, T = C
+            n:  Optional[int] = None,  # the padded Tucker width of the result, at least self.n (None: self.n)
+            r:  Optional[int] = None,  # the padded TT width of the result,     at least self.r (None: self.r)
+    ) -> Annotated[
+        'UT3Masks',
+        Spec(properties='prefix masks if self'),
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)')
+    ]:  # m = n, q = r, the widths asked for; the real slots of self, and on every edge the new ones right after the last of them
+        """Masks of larger ranks: these real slots and more, for a T3 that is padded with zeros to go on at the new ranks.
+
+        On every edge the new slots follow the last real one, and gaps are not filled: ``1 1 . 1 . .`` at rank 4 is ``1 1 . 1 1 .``. If there is no room, ``ValueError`` says
+        what width is needed. For another pattern make the masks yourself, ``UT3Masks(tucker_edge_mask, tt_edge_mask)``. It is a decision on the host: the masks must
+        not be traced.
+
+        **Set the old padding of the arrays to zero first**, with :py:func:`~t3toolbox.uniform.tucker_tensor_train.apply_masks` and the old masks. Then the tensor is the
+        same through the new masks. Without it, what the padding held becomes part of the tensor, and there is no error.
+
+        Lower ranks raise ``ValueError``: :py:func:`~t3toolbox.uniform.tucker_tensor_train.t3svd` rounds. Modes with one mask and one new rank get one mask, so tied Tucker
+        factors stay tied.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.uniform as ut3
+        >>> np.random.seed(0)
+        >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        >>> new_masks = masks.augmented((3, 4, 3), (1, 3, 3, 1), n=4, r=3)
+        >>> y = ut3.apply_masks(x, masks).widened(n=4, r=3)                       # zeros in the padding, and room
+        >>> print(new_masks.tucker_ranks, new_masks.tt_ranks, np.allclose(ut3.to_dense(y, new_masks), ut3.to_dense(x, masks)))
+        [3 4 3] [1 3 3 1] True
+        """
+        match_types(UT3Masks.augmented, locals())
+        return UT3Masks(*ut3_masking.ut3_augment_masks(self.data, tucker_ranks, tt_ranks, n=n, r=r))
+
     def narrowed(
             self,
             n:  Optional[int] = None,  # the padded Tucker width of the result, at most self.n (None: self.n)

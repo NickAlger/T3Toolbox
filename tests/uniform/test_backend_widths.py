@@ -6,7 +6,7 @@
 - ``ut3_widened``, ``ufv_widened`` and ``utv_widened`` append zero slots to every edge. They take no masks: every slot of what they return is real, so the zeros
   are part of the result. ``ut3_widened_masks`` and ``ufv_widened_masks`` are for a caller who has masks.
 - ``ut3_narrowed`` drops slots at the end of every edge, which must be padding. The slots that stay keep their places.
-- ``ut3_resized`` changes the ranks and keeps the widths. An edge keeps its first real slots, as many as the new rank allows, and any further ones are zero.
+- ``ut3_augment_masks`` adds real slots to the masks of a T3, after the last one of every edge.
 """
 import unittest
 
@@ -15,8 +15,8 @@ import numpy as np
 import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra.ufv_masking import ufv_widened_masks
 from t3toolbox.backend.algebra.ufv_operations import ufv_widened
-from t3toolbox.backend.algebra.ut3_masking import ut3_widened_masks
-from t3toolbox.backend.algebra.ut3_operations import ut3_narrowed, ut3_resized, ut3_widened
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks, ut3_augment_masks, ut3_widened_masks
+from t3toolbox.backend.algebra.ut3_operations import ut3_narrowed, ut3_widened
 from t3toolbox.backend.algebra.utv_operations import utv_widened
 from _uniform_reference import assert_close, dense, random_frame, random_t3, random_tangent, real_blocks, real_slots
 
@@ -258,102 +258,60 @@ class TestUt3Narrowed(unittest.TestCase):
                 self.assertEqual((new_masks[0].shape[-1], new_masks[1].shape[-1]), expected)
 
 
-class TestUt3Resized(unittest.TestCase):
+class TestUt3AugmentMasks(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(3)
 
     def test_definition(self):
-        """At each edge the result has the new rank and, among its real slots, the first ones of the input, as many as fit. There the cores are the input's; at
-        the other real slots they are zero. The new ranks are one for each edge, or one for each edge of each stack element, some above the present ones and
-        some below, 0 and the width among them."""
+        """The old slots and the new ones, as many as the rank grows by, from the slot after the last real one."""
         x, masks = random_t3(self.rng, tucker_ranks=[2, 3, 1], tt_ranks=[2, 3, 3, 2])
         z, z_masks = random_t3(self.rng, stack=(2, 3))
-        w, w_masks = random_t3(self.rng, (4,), stack=(2,))
         o, o_masks = random_t3(self.rng, tucker_ranks=[2, 0, 1], tt_ranks=[2, 3, 0, 2])
-        a, a_masks = random_t3(self.rng, (2, 5, 6), tucker_ranks=[3, 2, 3])
-        for name, (x, masks), new_ranks in [
-            ('no stack',              (x, masks),   ((4, 2, 3), (3, 5, 2, 1))),
-            ('from rank 0 and to it', (o, o_masks), ((2, 3, 0), (1, 2, 3, 0))),
-            ('one for all elements',  (z, z_masks), ((4, 2, 1), (3, 2, 5, 1))),
-            ('one for each element',  (z, z_masks), (self.rng.integers(0, 5, (3, 2, 3)), self.rng.integers(0, 6, (4, 2, 3)))),
-            ('one mode',              (w, w_masks), ((2,), (4, 1))),
-            ('Tucker ranks above the modes, old and new', (a, a_masks), ((4, 3, 2), (3, 5, 2, 1))),
+        w, w_masks = random_t3(self.rng, (4,), stack=(2,))
+        for name, x, masks, more in [
+            ('no stack',               x, masks,   ((2, 0, 1), (1, 2, 0, 3))),
+            ('a rank of 0',            o, o_masks, ((1, 2, 0), (0, 0, 3, 1))),
+            ('for each element',       z, z_masks, (self.rng.integers(0, 4, (3, 2, 3)), self.rng.integers(0, 4, (4, 2, 3)))),
+            ('one mode',               w, w_masks, ((2,), (0, 1))),
         ]:
+            more = [np.reshape(k, np.shape(k) + (1,) * (m.ndim - 1 - np.ndim(k))) for k, m in zip(more, masks.data)]
+            new_ranks = masks.tucker_ranks + more[0], masks.tt_ranks + more[1]
             with self.subTest(name):
-                new_cores, new_masks = ut3_resized(x.supercores, x.shape, masks.data, *new_ranks)
-                self.assertEqual(widths_of(new_cores), (x.n, x.r))
-                kept = []
-                for mask, new_mask, k in zip(masks.data, new_masks, new_ranks):
-                    k = np.reshape(k, np.shape(k) + (1,) * (mask.ndim - np.ndim(k)))                             # (edges,) + stack or ones + (1,)
-                    kept.append(mask & (np.cumsum(mask, axis=-1) <= k))                                          # the first k real slots
-                    self.assertTrue(np.all(new_mask.sum(axis=-1, keepdims=True) == k))
-                    self.assertTrue(np.all(new_mask[kept[-1]]))
-                real, real_in_both = (real_slots(x.shape, x.N, ut3.UT3Masks(*m)) for m in (new_masks, kept))
-                for k, (A, B) in enumerate(zip(x.supercores, new_cores)):
-                    assert_close(B * real[k], A * real_in_both[k])
+                new = ut3_augment_masks(masks.data, *new_ranks, n=x.n + 3, r=x.r + 3)
+                for old_mask, new_mask, width, k in zip(masks.data, new, (x.n + 3, x.r + 3), new_ranks):
+                    self.assertEqual(new_mask.shape, old_mask.shape[:-1] + (width,))
+                    for edge in np.ndindex(old_mask.shape[:-1]):
+                        old = np.flatnonzero(old_mask[edge]).tolist()
+                        after = max(old, default=-1) + 1
+                        self.assertEqual(np.flatnonzero(new_mask[edge]).tolist(), old + list(range(after, after + k[edge] - len(old))))
 
-    def test_growing_keeps_the_tensor(self):
-        """Larger ranks, at the boundary legs too: the same tensor, whatever closes the legs."""
+    def test_the_tensor_stays_and_comes_back(self):
+        """With the padding set to zero: the same tensor through the new masks, and again through the old ones, whatever closes the legs."""
         x, masks = random_t3(self.rng, stack=(2,))
-        cores, new_masks = ut3_resized(x.supercores, x.shape, masks.data, masks.tucker_ranks + 1, masks.tt_ranks + 1)
-        y, y_masks = ut3.UT3Supercores(*cores, x.shape), ut3.UT3Masks(*new_masks)
-        left, right = self.rng.standard_normal((2, x.r))
-        assert_close(dense(y, y_masks), dense(x, masks))
-        assert_close(dense(y, y_masks, left, right), dense(x, masks, left, right))
-
-    def test_prefix_masks_stay_prefix_masks(self):
-        """Where the real slots of every edge come first, so do those of the result."""
-        x, _ = random_t3(self.rng, junk=1.0)
-        masks = np.arange(x.n) < np.array([[2], [3], [1]]), np.arange(x.r) < np.array([[2], [3], [3], [2]])
-        _, new_masks = ut3_resized(x.supercores, x.shape, masks, (4, 2, 3), (3, 5, 2, 1))
-        for mask in new_masks:
-            self.assertFalse(np.any(mask[..., 1:] & ~mask[..., :-1]))
+        new = ut3.UT3Masks(*ut3_augment_masks(masks.data, masks.tucker_ranks + 1, masks.tt_ranks + 2, n=x.n + 1, r=x.r + 2))
+        y = ut3.UT3Supercores(*ut3_widened(ut3_apply_masks(x.supercores, x.shape, masks.data), x.n + 1, x.r + 2), x.shape)
+        left, right = self.rng.standard_normal((2, x.r + 2))
+        for through in (new, masks.widened(n=x.n + 1, r=x.r + 2)):
+            assert_close(dense(y, through, left, right), dense(x, masks, left[:x.r], right[:x.r]))
 
     def test_refusals(self):
-        """New ranks that do not fit, and masks of other widths than the arrays."""
-        x, masks = random_t3(self.rng, stack=(2,), n=4, r=5)
-        tucker_ranks, tt_ranks = np.full((3, 2), 2), np.full((4, 2), 2)
-        ut3_resized(x.supercores, x.shape, masks.data, tucker_ranks, tt_ranks)
-
-        def but(ranks, edge, value):                                                 # element 1 alone is wrong
-            out = ranks.copy()
-            out[edge, 1] = value
-            return out
-        for name, args in [
-            ('a Tucker rank above the width',   (masks, but(tucker_ranks, 1, 5), tt_ranks)),
-            ('a TT rank above the width',       (masks, tucker_ranks, but(tt_ranks, 1, 6))),
-            ('a leg above the width',           (masks, tucker_ranks, but(tt_ranks, 3, 6))),
-            ('a negative Tucker rank',          (masks, but(tucker_ranks, 1, -1), tt_ranks)),
-            ('a negative TT rank',              (masks, tucker_ranks, but(tt_ranks, 1, -1))),
-            ('Tucker ranks for another stack',  (masks, np.full((3, 3), 2), tt_ranks)),
-            ('TT ranks for another stack',      (masks, tucker_ranks, np.full((4, 1), 2))),
-            ('a Tucker rank too few',           (masks, tucker_ranks[:2], tt_ranks)),
-            ('a TT rank too few',               (masks, tucker_ranks, tt_ranks[:3])),
-            ('Tucker masks of another width',   (ut3.UT3Masks(*masks_at(masks.data, 6, 5)), tucker_ranks, tt_ranks)),
-            ('TT masks of another width',       (ut3.UT3Masks(*masks_at(masks.data, 4, 9)), tucker_ranks, tt_ranks)),
+        masks = np.array([[1, 0, 0, 1], [1, 1, 1, 0], [0, 1, 0, 0]], dtype=bool), np.array([[1, 1, 0, 0, 0], [1, 1, 0, 1, 0], [1, 1, 1, 0, 0], [0, 1, 1, 0, 0]], dtype=bool)
+        ut3_augment_masks(masks, (2, 4, 3), (2, 4, 5, 4))                            # these fit
+        for name, args, options in [
+            ('a Tucker rank below the old one',   ((1, 3, 1), (2, 3, 3, 2)), {}),
+            ('a TT rank below the old one',       ((2, 3, 1), (2, 2, 3, 2)), {}),
+            ('no room for a Tucker rank',         ((2, 3, 1), (2, 3, 3, 2)), dict(n=3)),
+            ('no room after the last real slot',  ((4, 3, 1), (2, 3, 3, 2)), {}),
+            ('no room at a leg',                  ((2, 3, 1), (2, 3, 3, 9)), {}),
+            ('a width below the present one',     ((2, 3, 1), (2, 3, 3, 2)), dict(r=4)),
+            ('ranks for a stack there is not',    (np.full((3, 2), 3), (2, 3, 3, 2)), dict(n=9)),
+            ('a Tucker rank too few',             ((2, 3), (2, 3, 3, 2)), {}),
+            ('a TT rank too few',                 ((2, 3, 1), (2, 3, 3)), {}),
+            ('Tucker ranks that are not integers', (np.array([2., 3., 1.]), (2, 3, 3, 2)), {}),
+            ('TT ranks that are not integers',    ((2, 3, 1), np.array([2., 3., 3., 2.])), {}),
         ]:
             with self.subTest(name), self.assertRaises(ValueError):
-                ut3_resized(x.supercores, x.shape, args[0].data, *args[1:])
-
-    def test_refuses_an_array_of_ranks_that_are_not_integers(self):
-        """One for each edge, or one for each edge and element: the dtype is refused, whatever the numbers."""
-        x, masks = random_t3(self.rng, stack=(2,), n=4, r=5)
-        for stack in ((), (2,)):
-            tucker_ranks, tt_ranks = np.full((3,) + stack, 2), np.full((4,) + stack, 2)
-            ut3_resized(x.supercores, x.shape, masks.data, tucker_ranks, tt_ranks)
-            with self.subTest('Tucker ranks', stack=stack), self.assertRaisesRegex(ValueError, 'tucker_ranks'):
-                ut3_resized(x.supercores, x.shape, masks.data, 1.0 * tucker_ranks, tt_ranks)
-            with self.subTest('TT ranks', stack=stack), self.assertRaisesRegex(ValueError, 'tt_ranks'):
-                ut3_resized(x.supercores, x.shape, masks.data, tucker_ranks, 1.0 * tt_ranks)
-
-    def test_refuses_a_rank_that_is_not_an_integer(self):
-        """A rank is an integer."""
-        x, masks = random_t3(self.rng, n=4, r=5)
-        ut3_resized(x.supercores, x.shape, masks.data, (3, 2, 2), (2, 3, 2, 2))
-        with self.assertRaises((TypeError, ValueError)):
-            ut3_resized(x.supercores, x.shape, masks.data, (2.5, 2, 2), (2, 3, 2, 2))
-        with self.assertRaises((TypeError, ValueError)):
-            ut3_resized(x.supercores, x.shape, masks.data, (3, 2, 2), (2, 2.5, 2, 2))
+                ut3_augment_masks(masks, *args, **options)
 
 
 if __name__ == '__main__':

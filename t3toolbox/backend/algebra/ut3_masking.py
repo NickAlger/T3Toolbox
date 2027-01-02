@@ -39,6 +39,7 @@ __all__ = [
     'ut3_pushforward_masks',
     'ut3_fixed_environment_masks',
     'ut3_widened_masks',
+    'ut3_augment_masks',
     'ut3_unstack_masks',
     'ut3_stack_masks',
 ]
@@ -268,6 +269,77 @@ def ut3_widened_masks(
     xnp = mask_numpy(masks)
     return (xnp.pad(tkm, ((0, 0),) * (tkm.ndim - 1) + ((0, n - n0),)),
             xnp.pad(ttm, ((0, 0),) * (ttm.ndim - 1) + ((0, r - r0),)))
+
+
+def ut3_augment_masks(
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n_old,)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r_old,)')],
+        ],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+S')]
+        ],  # of the result, at least those of masks; one per mode, S = (), or one per mode and stack element, S = C
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(len='d+1')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+T')]
+        ],  # of the result, at least those of masks; one per bond, T = (), or one per bond and stack element, T = C
+        n:  Optional[int] = None,  # the Tucker width of the result, at least n_old (None: n_old)
+        r:  Optional[int] = None,  # the TT width of the result,     at least r_old (None: r_old)
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(m,)')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(q,)')],
+    ],
+    Spec(properties='prefix masks if masks')
+]:  # m = n, q = r, the widths asked for; masks, and on every edge the new slots right after the last real one
+    """Masks of larger ranks that contain the old ones: where new basis vectors of a T3 go.
+
+    The old slots stay where they are, and on every edge, a boundary leg too, the new ones follow the last real one::
+
+        old mask    1 1 . 1 . .              1 real slot,  . unused
+        new mask    1 1 . 1 * * .            * new slot; here rank 5, at width 7
+
+    So old slots come before new ones, a mask without gaps stays without gaps, and gaps are not filled. If there is no room after the last real slot, ``ValueError`` says
+    what width is needed; the old width and the growth of the rank together are always enough. A rank below the old one raises it too. Masks that are traced are refused.
+
+    To pad a T3 with zeros to the new ranks, set its old padding to zero (:py:func:`ut3_apply_masks` with the old masks), and read it through the new masks. Without that,
+    what the padding held becomes part of the tensor.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.algebra.ut3_masking import ut3_augment_masks
+    >>> show = lambda mask: [''.join('1' if real else '.' for real in row) for row in mask]
+    >>> masks = np.array([[1, 0, 1, 0], [1, 1, 0, 0]], dtype=bool), np.array([[1, 0], [1, 1], [0, 1]], dtype=bool)
+    >>> new_tucker, new_tt = ut3_augment_masks(masks, (3, 3), (1, 3, 1), r=3)
+    >>> print(show(masks[0]), show(new_tucker))
+    ['1.1.', '11..'] ['1.11', '111.']
+    >>> print(show(masks[1]), show(new_tt))
+    ['1.', '11', '.1'] ['1..', '111', '.1.']
+    """
+    s = match_types(ut3_augment_masks, locals())
+    C = s['C']
+    masks = host_masks(tuple(masks), 'ut3_augment_masks', 'masks')
+    widths = _wider('ut3_augment_masks', n=(n, masks[0].shape[-1]), r=(r, masks[1].shape[-1]))
+
+    new_masks = []
+    for name, old, k, width in zip(('tucker_ranks', 'tt_ranks'), masks, (tucker_ranks, tt_ranks), widths):
+        k = np.asarray(k)
+        if k.shape not in (old.shape[:1], old.shape[:-1]):
+            raise ValueError('ut3_augment_masks: %s has the shape %s; it is one number for each edge, or one for each edge and element of the stack %s' % (name, k.shape, C))
+        k = np.broadcast_to(k.reshape(k.shape + (1,) * (old.ndim - 1 - k.ndim)), old.shape[:-1])       # a rank for each stack element
+        k_old = old.sum(axis=-1)
+        if np.any(k < k_old):
+            raise ValueError('ut3_augment_masks: %s = %s are below the ranks of masks, %s. To lower ranks, round with ut3svd' % (name, k.tolist(), k_old.tolist()))
+        start = np.max((np.arange(old.shape[-1]) + 1) * old, axis=-1, initial=0)[..., None]             # after the last real slot
+        end = start + (k - k_old)[..., None]
+        if np.any(end > width):
+            raise ValueError('ut3_augment_masks: %s need a width of %d, and it is %d. New slots go after the last real one: give a larger width'
+                             % (name, end.max(), width))
+        slots = np.arange(width)
+        new_masks.append(np.pad(old, ((0, 0),) * (old.ndim - 1) + ((0, width - old.shape[-1]),)) | ((slots >= start) & (slots < end)))
+    return tuple(new_masks)
 
 
 def ut3_segment_masks(

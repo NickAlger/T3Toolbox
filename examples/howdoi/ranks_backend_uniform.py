@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ranks, t3_operations, tt_operations, ut3_masking, ut3_operations
-from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
+from t3toolbox.backend.algebra import ranks, ut3_masking, ut3_operations
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
@@ -27,10 +27,8 @@ print(wide[0].shape, wide[1].shape, wide_masks[0].sum(axis=-1), np.allclose(dens
 (narrow_tucker, narrow_tt), _ = ut3_operations.ut3_narrowed(wide, wide_masks, 5, 3)
 print(narrow_tucker.shape)
 
-tucker_cores, tt_cores = ut3_to_t3(wide, shape, wide_masks)
-x0 = (t3_operations.tucker_change_core_shapes(tucker_cores, shape, n),
-      tt_operations.tt_change_core_shapes(tt_cores, n, r))
-y, _, y_masks = t3_to_ut3(x0, n=8, r=6)
+y = ut3_apply_masks(wide, shape, wide_masks)  # zeros in the padding
+y_masks = ut3_masking.ut3_augment_masks(wide_masks, n, r)
 tucker_ranks, tt_ranks = (mask.sum(axis=-1) for mask in y_masks)
 print(y[0].shape, tucker_ranks, tt_ranks, np.allclose(dense(y, y_masks), X))
 print(ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks))
