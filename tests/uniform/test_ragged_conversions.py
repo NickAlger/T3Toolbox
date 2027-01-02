@@ -263,5 +263,16 @@ class TestToT3CorewiseCotangent(_ToRagged, unittest.TestCase):
     ragged_class, uniform_class, dual_class = t3t.T3CorewiseCotangent, ut3.UT3CorewiseCotangentSupercores, ut3.UT3CorewiseTangentSupercores
 
 
+class TestRaggedWithUniform(unittest.TestCase):
+    def test_a_ragged_method_refuses_a_uniform_t3(self):
+        """Also where a number or an array would be taken."""
+        a = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        x, _ = ut3.from_t3(a)
+        for name, call in [('+', lambda: a + x), ('-', lambda: a - x), ('*', lambda: a * x), ('/', lambda: a / x), ('inner', lambda: a.inner(x)),
+                           ('direct_sum', lambda: a.direct_sum(x)), ('t3m', lambda: a.t3m(x)), ('allclose', lambda: a.allclose(x))]:
+            with self.subTest(name), self.assertRaisesRegex(TypeError, 'UT3Supercores'):
+                call()
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -89,6 +89,9 @@ def _refuse_other_layer(
                         'uniform. Convert one first: UniformTuckerTensorTrain.from_t3(x) makes a ragged x uniform, '
                         'ux.to_t3() makes a uniform ux ragged.'
                         % (who, type(x).__name__, layer(x), type(other).__name__, layer(other)))
+    if isinstance(x, TuckerTensorTrain) and hasattr(other, 'tucker_supercore'):      # of t3toolbox.uniform, whose masks stand beside it
+        raise TypeError('%s: self is a TuckerTensorTrain (ragged) and other a %s (uniform); ragged works with ragged and uniform with uniform. Convert one '
+                        'first: ut3.to_t3(ux, masks) makes a uniform ux ragged, ut3.from_t3(x) gives a ragged x as the pair (ux, masks).' % (who, type(other).__name__))
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
