@@ -11,6 +11,7 @@ import math
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.manifold as t3m
+import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bv
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.base.common as common
@@ -2870,6 +2871,17 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     self.assertEqual(a.ranks, b.ranks)
                     self.check_relerr(b.to_dense(), a.to_dense())
                     self.assertTrue(a.is_left_orthogonal().all())
+
+    def test_t3svd_assume_orthogonal_is_checked_in_safe_mode(self):
+        """A T3 that is not right-orthogonal is refused, a left-orthogonal one too; in unsafe mode nothing is checked."""
+        for stack in ((), (2,)):
+            x = t3.TuckerTensorTrain.randn((6, 7, 8), (3, 4, 3), (1, 3, 3, 1), stack_shape=stack)
+            for name, bad in (('neither', x), ('left-orthogonal', x.t3svd()[0])):
+                with self.subTest(name, stack=stack):
+                    with self.assertRaisesRegex(ValueError, 'right-orthogonal'):
+                        bad.t3svd(max_tt_ranks=2, assume_orthogonal=True)
+                    with safety.unsafe():
+                        bad.t3svd(max_tt_ranks=2, assume_orthogonal=True)
 
     def test_compute_minimal_ranks_matches_matricization(self):
         # compute_minimal_ranks must equal the GENERIC numerical rank of every tensor-network edge cut:

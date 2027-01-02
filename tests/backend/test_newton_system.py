@@ -27,19 +27,17 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
 import t3toolbox.tangent_vectors as bvf
-import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.uniform_fitting as ufit
 import t3toolbox.backend.algebra.sharing as bsharing
-import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.tv_operations as tv
-from t3toolbox.backend.base.common import _supercore_real_slots
 from t3toolbox.backend.optimization.fitting import ApplyBatch
+import _uniform_reference as ref
 
 SHAPE, TUCKER, TT, SHARING = (4, 4, 5), (2, 2, 3), (1, 2, 3, 1), (0, 0, 1)
 CASES = [(layer, sharing) for layer in ('ragged', 'uniform') for sharing in (None, SHARING)]
@@ -107,10 +105,10 @@ def _problem(layer, sharing, lam=0.0, hessian='gauss_newton', seed=0):
         geom = geom if sharing is None else geom.with_sharing(sharing, SHAPE)
         cores = x.data
     else:
-        ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        geom = bgeo.UniformManifoldGeometryOps.from_point(ux.data, sharing)
+        ux, masks = ut3.from_t3(x)
+        geom = bgeo.UT3ManifoldGeometryOps(SHAPE).with_sharing(sharing)
         batch = ufit.pack_batch(batch, ux.N)
-        cores = (ux.data[0], ux.data[1])
+        cores = (ux.supercores, masks.data)
     kw = dict(curvature_damping=0.0) if hessian == 'exact' else {}
     lm = bfit.local_model(geom, batch, cores, hessian=hessian,
                           regularizer=bopt.IdentityRegularizer(lam) if lam else None, **kw)
@@ -132,10 +130,8 @@ class _Coordinates:
             self.real = [np.ones(a.shape, bool) for a in self.leaves]
             self.frame = bvf.T3Frame(*lm.frame)
         else:
-            masks = bgeo._coordinate_masks_for(lm.geom.coordinate_masks, template)
-            self.real = list(_supercore_real_slots(
-                lambda c: ufv_masking.ufv_apply_coordinates_masks(c, lm.geom.shape, masks), template))
-            self.frame = ubv.UT3Frame(*lm.frame[:5], ubv.UT3FrameMasks(*lm.frame[5]))
+            self.frame, self.masks = ut3.UT3FrameSupercores(*lm.frame[:5]), ut3.UT3FrameMasks(*lm.frame[5])
+            self.real = list(ref.coordinate_real_slots(SHAPE, self.frame.N, self.masks))
         self.n = sum(int(m.sum()) for m in self.real)
 
     def _leaves(self, t):
@@ -157,8 +153,9 @@ class _Coordinates:
         return (out[0], out[1])
 
     def dense(self, t):
-        cls = bvf.T3Tangent if self.layer == 'ragged' else ubv.UT3Tangent
-        return np.asarray(cls(self.frame, t).to_dense()).ravel()
+        if self.layer == 'ragged':
+            return bvf.T3Tangent(self.frame, t).to_dense().ravel()
+        return ut3.tangent_to_dense(ut3.UT3TangentSupercores(self.frame, t), self.masks).ravel()
 
     def vector(self, rng):
         return self.lm.riesz(self.tree(rng.standard_normal(self.n)))

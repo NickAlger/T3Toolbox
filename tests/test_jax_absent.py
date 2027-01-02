@@ -23,7 +23,7 @@ sys.modules['jax.numpy'] = None
 import numpy as np
 import t3toolbox.backend.base.common as common
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
 import t3toolbox.optimizers as topt
 import t3toolbox.manifold as t3m
 import t3toolbox.fitting as fitting
@@ -31,7 +31,7 @@ assert not common.jax_available
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter('always')
     x = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1), use_jax=True)
-    ux = ut3.UniformTuckerTensorTrain.from_t3(x).to_jax()
+    ux = ut3.from_t3(x)[0].to_jax()
     xj = x.to_jax()
     xnp, _, _ = common.get_backend(False, True)
     ww = tuple(np.random.randn(6, n) for n in x.shape)
@@ -161,7 +161,7 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.data_preparation as prep
 import t3toolbox.fitting as fitting
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
 assert not common.jax_available
 
 rng = np.random.default_rng(0)
@@ -221,7 +221,7 @@ with warnings.catch_warnings():
         warnings.simplefilter('ignore')  # the backend divides by zero silently by design
         assert not np.isfinite(jets.apply_dual_jet_to_jet((2,), np.ones((3, 7)), zero[:, 0], None)[1]).any()
     x = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
-    ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+    ux, masks = ut3.from_t3(x)
     on_numpy(prep.t3_unscale_modes(x.data, scales))
     on_numpy(prep.ut3_unscale_modes(ux.supercores, packing.pack_vectors(scales, N=ux.N)))
     assert isinstance(x.unscale_modes(scales).tucker_cores[0], np.ndarray)
@@ -234,7 +234,7 @@ with warnings.catch_warnings():
     assert [x.dtype for x in one_hot] == [np.float64] * 3
     import t3toolbox
     assert t3toolbox.affine_jet is jets.affine_jet and t3toolbox.index_to_one_hot is jets.index_to_one_hot
-    assert np.allclose(ux.unscale_modes(ut3.PackedVectors.pack(scales, N=ux.N)).to_dense(),
+    assert np.allclose(ut3.to_dense(ux.unscale_modes(ut3.PackedVectors.pack(scales, N=ux.N)), masks),
                        x.unscale_modes(scales).to_dense())
     # K2: the packers and the unpackers, on numpy
     packed = on_numpy(packing.pack_vectors(ww, N=8))
@@ -255,9 +255,8 @@ import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.ufv_operations as ufvo
 import t3toolbox.tangent_vectors as bvf
-import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.uniform as ut3
 assert not common.jax_available
 
 np.random.seed(0)
@@ -266,15 +265,14 @@ with warnings.catch_warnings():
     x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
     _p = bvf.t3_orthogonal_representations(x)
     frame, centers = _p.frame, _p.centers
-    _up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
-    uframe, ucenters = _up.frame, _up.centers
+    _up, masks = ut3.orthogonal_representations(*ut3.from_t3(x))
     norm = _p.to_t3().norm()
     residuals = [fvo.fv_centers_consistency_residual(frame.data, centers)[0],
-                 ufvo.ufv_centers_consistency_residual(uframe.supercores, tuple(ucenters), uframe.shape, uframe.masks.data)[0],
-                 _p.consistency_residual, _up.consistency_residual]
+                 ufvo.ufv_centers_consistency_residual(_up.frame.supercores, tuple(_up.centers), _up.frame.shape, masks.data)[0],
+                 _p.consistency_residual, ut3.base_point_consistency_residual(_up, masks)]
     for residual in residuals:
         assert isinstance(residual, np.ndarray) and residual.shape == (2,) and np.all(residual < 1e-12 * norm), residual
-    assert _p.is_consistent().all() and _up.is_consistent().all()
+    assert _p.is_consistent().all() and ut3.base_point_is_consistent(_up, masks).all()
 print('JAX_ABSENT_OK')
 '''
 

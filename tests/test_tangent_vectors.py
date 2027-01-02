@@ -9,6 +9,7 @@ import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
+import t3toolbox.safety as safety
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
@@ -1011,6 +1012,18 @@ class TestReviewC13Frames(unittest.TestCase):
             bvf.T3Tangent(frame3, var2)
         self.assertIn('disagree on d', str(cm.exception))
         self.assertIn('so d = 3', str(cm.exception))
+
+    def test_already_left_orthogonal_is_checked_in_safe_mode(self):
+        """A T3 that is not left-orthogonal is refused, a right-orthogonal one too. In unsafe mode it is taken as it is, and the frame is not orthonormal."""
+        for stack in ((), (2,)):
+            x = t3.TuckerTensorTrain.randn((6, 7, 8), (3, 4, 3), (1, 3, 3, 1), stack_shape=stack)
+            left = x.t3svd()[0]
+            for name, bad in (('neither', x), ('right-orthogonal', left.rank_adjustment_sweep('right_to_left'))):
+                with self.subTest(name, stack=stack), self.assertRaisesRegex(ValueError, 'left-orthogonal'):
+                    bvf.t3_orthogonal_representations(bad, already_left_orthogonal=True)
+            with safety.unsafe():
+                self.assertFalse(np.any(bvf.t3_orthogonal_representations(x, already_left_orthogonal=True).frame.is_orthogonal()))
+            self.assertTrue(np.all(bvf.t3_orthogonal_representations(left, already_left_orthogonal=True).frame.is_orthogonal()))
 
     def test_validate_message_reports_the_ranks_not_the_stack(self):
         np.random.seed(4)
