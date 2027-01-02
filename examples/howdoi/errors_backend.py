@@ -43,11 +43,12 @@ try:
 except ValueError as e:
     print('ValueError:', e)
 
-from t3toolbox.uniform_tucker_tensor_train import UT3Masks
+import t3toolbox.uniform as ut3
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(point).data
-print(t3t.UniformTuckerTensorTrain(*ux[:3], UT3Masks(*ux[3])))
+cores, shape, masks = t3_to_ut3(point.data)
+print(ut3.UT3Supercores(*cores, shape), ut3.UT3Masks(*masks))
 try:
-    t3t.UniformTuckerTensorTrain(ux[0][:, :4], ux[1], ux[2], UT3Masks(*ux[3]))  # Tucker padding cut to 4
+    ut3.UT3Supercores(cores[0][:, :4], cores[1], shape)  # Tucker padding cut to 4
 except ValueError as e:
     print('ValueError:', e)

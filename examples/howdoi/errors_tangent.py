@@ -68,15 +68,16 @@ print(t3t.MANIFOLD.base_point(y).frame.coordinate_shapes)
 
 # --- Ragged and uniform tangent vectors ---
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-uframe = t3t.MANIFOLD.base_point(ux).frame
-uu = t3t.MANIFOLD.randn(uframe)
-for expr in ['uu + u', 'u + uu', 't3t.MANIFOLD.inner(u, uu)', 't3t.MANIFOLD.transport(uu, frame)']:
-    try:
-        eval(expr)
-    except TypeError as e:
-        print(expr, '->', type(e).__name__ + ':', e)
+import t3toolbox.uniform as ut3
 
-ut = t3t.UT3Tangent.from_t3tangent(u)
-w = ut + t3t.MANIFOLD.transport(uu, ut.frame)
-print(np.allclose(w.to_dense(), u.to_dense() + uu.to_dense()))
+p, masks = ut3.MANIFOLD.base_point(*ut3.from_t3(x))
+uu = ut3.MANIFOLD.randn(p.frame, masks)
+for call in (lambda: u + uu, lambda: t3t.MANIFOLD.norm(uu), lambda: ut3.MANIFOLD.norm(u, masks)):
+    try:
+        call()
+    except TypeError as e:
+        print('TypeError:', e)
+
+ut, t_masks = ut3.from_t3tangent(u)
+w = ut3.tangent_add(ut, ut3.MANIFOLD.transport(uu, ut.frame, masks, t_masks), t_masks)
+print(np.allclose(ut3.tangent_to_dense(w, t_masks), u.to_dense() + ut3.tangent_to_dense(uu, masks)))

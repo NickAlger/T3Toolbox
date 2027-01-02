@@ -48,6 +48,7 @@ and backend), and every section is a complete program you can download and run.
 
 - [convert a T3 and convert it back](ragged_uniform.md#tucker-tensor-trains)
 - [choose the padded sizes](ragged_uniform.md#choose-the-padded-sizes)
+- [see which slots are real, and what sums, products and rounding do to them](ragged_uniform.md#the-real-slots)
 - [decide which of the two to use for speed](ragged_uniform.md#which-is-faster)
 - convert [stacked T3s](ragged_uniform.md#stacked-tucker-tensor-trains),
   [tangent vectors](ragged_uniform.md#tangent-vectors) or [weights](ragged_uniform.md#weights)

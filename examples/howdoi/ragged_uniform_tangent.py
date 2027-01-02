@@ -9,39 +9,47 @@ https://nickalger.github.io/T3Toolbox/howdoi/ragged_uniform.html
 
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.base_point(x).frame  # the tangent space at x
-u = t3t.MANIFOLD.randn(frame)  # a tangent vector at x
+p = t3t.MANIFOLD.base_point(x)
+u = t3t.MANIFOLD.randn(p.frame)  # a tangent vector at x
 U = u.to_dense()
 
-uu = t3t.UT3Tangent.from_t3tangent(u)
+uu, masks = ut3.from_t3tangent(u)
 print(uu.frame)
-print(np.allclose(uu.to_dense(), U), uu.is_gauged())
+print(np.allclose(ut3.tangent_to_dense(uu, masks), U), ut3.is_gauged(uu, masks))
 
-back = uu.to_t3tangent()
+back = ut3.to_t3tangent(uu, masks)
 print(np.allclose((back + u).to_dense(), 2 * U))
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-other = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)
+q, q_masks = ut3.MANIFOLD.base_point(*ut3.from_t3(x))
+other = ut3.MANIFOLD.randn(q.frame, q_masks)
 try:
-    uu + other
+    ut3.tangent_add(uu, other, masks)
 except ValueError:
-    print('uu + other raises ValueError')
+    print('a sum of vectors at two frames raises ValueError')
 
-v = t3t.MANIFOLD.randn(uu.frame)
-print(np.allclose((uu + v).to_dense(), U + v.to_dense()))
+v = ut3.MANIFOLD.randn(uu.frame, masks)
+print(np.allclose(ut3.tangent_to_dense(ut3.tangent_add(uu, v, masks), masks), U + ut3.tangent_to_dense(v, masks)))
 
-us = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(3,))  # 3 tangent vectors at x
-tree = t3t.UT3Tangent.from_t3tangent(us).to_t3tangent()
+us = t3t.MANIFOLD.randn(p.frame, tangent_stack_shape=(3,))  # 3 tangent vectors at x
+tree = ut3.to_t3tangent(*ut3.from_t3tangent(us))
 print(len(tree), np.allclose(t3t.T3Tangent.stack_tangents(tree).to_dense(), us.to_dense()))
 
 # --- Frames and base points ---
 
-uf = t3t.UT3Frame.from_t3frame(frame)
-up = t3t.UT3BasePoint.from_t3basepoint(t3t.MANIFOLD.base_point(x))
+uf, f_masks = ut3.from_t3frame(p.frame)
+up, p_masks = ut3.from_t3basepoint(p)
 print(uf)
-print(up)
-print(np.allclose(up.to_ut3().to_dense(), x.to_dense()), up.is_consistent())
-print(type(uf.to_t3frame()).__name__, type(up.to_t3basepoint()).__name__)
+print(np.allclose(ut3.to_dense(*ut3.base_point_to_ut3(up, p_masks)), x.to_dense()), ut3.base_point_is_consistent(up, p_masks))
+print(type(ut3.to_t3frame(uf, f_masks)).__name__, type(ut3.to_t3basepoint(up, p_masks)).__name__)
+
+g = t3t.T3Cotangent(p.frame, u.coordinates)  # some covector at x
+print(np.allclose(ut3.to_t3cotangent(*ut3.from_t3cotangent(g)).to_vector(), g.to_vector()))
+
+ux, x_masks = ut3.from_t3(x)
+v = t3t.COREWISE.randn(x)                    # a change of the cores of x
+uv = ut3.from_t3corewisetangent(v, ux, x_masks)
+print(ut3.to_t3corewisetangent(uv, x_masks).allclose(v))

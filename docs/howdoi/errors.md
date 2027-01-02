@@ -28,14 +28,20 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | `TuckerTensorTrain.__add__: other.tucker_cores[2] and self.tucker_cores[2] disagree on N[2]`, `disagree on the number of axes of C`, `other is an array of shape` (from `x + X`, `x * X`) | [two T3s, or a T3 and a dense array, of different shape or stack shape](#different-shapes-or-stack-shapes) | make the shapes and stack shapes equal |
 | `TuckerTensorTrain.stack: ... disagree on` | [stacking T3s of different ranks](#stack-t3s-of-different-ranks) | [`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) to common ranks, or stack uniform T3s |
 | `does not define ==` | `==` on a library object | [`allclose` or `corewise_equal`](checking.md#compare-two-t3s) |
-| `self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform)`, or the other way round | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `from_t3` or `to_t3`, as the message says |
-| `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
+| `self is a TuckerTensorTrain (ragged) and other a UT3Supercores (uniform)`, `x must be a UT3Supercores; got a TuckerTensorTrain` | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `ut3.from_t3` or `ut3.to_t3` |
+| `missing 1 required positional argument: 'masks'` | [the masks left out](#uniform-arrays-and-their-masks) | give the masks, or `None` if every slot is real |
+| `x must be a UT3Supercores; got a tuple of 2`, or `of 4` | [a pair passed as one argument, or a result not unpacked](#uniform-arrays-and-their-masks) | `y, y_masks, _, _ = ut3.t3svd(x, masks)` |
+| `masks.tucker_edge_mask and x.tucker_supercore disagree on the padded width n` | [masks of another object, or only one of the two widened](#uniform-arrays-and-their-masks) | the masks that belong to the arrays; do to both what is done to one |
+| `masks must be one of: None \| (down_mask, ...)`, `... (tucker_edge_mask, ...)` | [the masks of a T3 where those of a frame are meant, or the reverse](#uniform-arrays-and-their-masks) | `p, masks = ut3.MANIFOLD.base_point(x, x_masks)`: the second are for everything at `p` |
+| `'UT3Supercores' object has no attribute 'norm'` (or `to_dense`, `tucker_ranks`) | [what needs the masks is a function](#uniform-arrays-and-their-masks) | `ut3.norm(x, masks)`; the ranks: `masks.tucker_ranks` |
+| no error, and a wrong number | [masks of another object with the same padded sizes](#wrong-masks-without-an-error) | keep each object's masks beside it, under its name |
+| `the elements must have one shape, one N, n, r`, `the pieces are stored at different widths` | [uniform T3s padded differently](#different-padded-sizes) | `x.widened(n=, r=)` and `masks.widened(n=, r=)`, or `ut3.from_t3(x, N=, n=, r=)` |
 | `padded size ... is too small` (from `from_t3` and the other converters to uniform) | [a padded size below the object's ranks](#different-padded-sizes) | pad up; to lower the ranks, `resize` or `t3svd` first |
 | `the two are at different frames` | [tangent vectors at different frames](#tangent-vectors-at-different-frames) | `transport` one to the other's frame, or add them as T3s |
 | `+: other.frame.down_tucker_cores[0] and self.frame.down_tucker_cores[0] disagree on` | [tangent vectors at frames of different ranks](#tangent-vectors-at-different-frames), or [the frame stack and the tangent stack confused](#the-frame-stack-and-the-tangent-stack) | as above; `C` for base points, `K` for vectors at one point |
 | `+: other.coordinates.V[0] has shape ... where its pattern needs`, or `disagree on K` | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
 | `T3Tangent: coordinates.V[0] has shape`, `T3Tangent: coordinates.V[0] and frame.up_tt_cores[0] disagree on nU[0]` | [coordinates that do not fit the frame](#a-tangent-vector-from-a-frame-and-coordinates) | compare with `frame.coordinate_shapes` |
-| `+ takes a T3Tangent, not a UT3Tangent`, `every argument of one call is of one layer, ragged or uniform` | [ragged and uniform tangent vectors, frames or geometries mixed](#ragged-and-uniform-tangent-vectors) | convert one object, as the message says; convert one vector and transport the other |
+| `+ takes a T3Tangent, not a UT3TangentSupercores`, `v must be a T3Tangent`, `v must be a UT3TangentSupercores; got a T3Tangent` | [ragged and uniform tangent vectors, frames or geometries mixed](#ragged-and-uniform-tangent-vectors) | `t3t.MANIFOLD` for ragged objects, `ut3.MANIFOLD` for uniform ones; convert one vector and transport the other |
 | `t3_add: y.tucker_cores[0] and x.tucker_cores[0] disagree on C` (a backend function's name, then what does not fit), or a numpy error (`could not be broadcast`, `must match exactly`) raised inside a backend function | [raw data with a wrong shape](#backend-raw-data) | read the names in the message, or build the class from the data |
 
 ## Look at an object
@@ -81,24 +87,27 @@ True
 ```
 
 A uniform T3 prints its padded sizes: `N` for the modes, `n` for the Tucker ranks and `r` for the
-TT ranks. Its ranks are integer arrays read from the
-[`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks), and
-[`uniform_structure`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.uniform_structure)
+TT ranks. Its ranks are in its [masks](#t3toolbox.uniform.masks.UT3Masks), which print them, and
+[`uniform_structure`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.uniform_structure)
 is `(d, N, n, r, stack_shape)`:
 
 ```python
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+import t3toolbox.uniform as ut3
+
+ux, masks = ut3.from_t3(x)
 print(ux)
-print(ux.tucker_ranks, ux.tt_ranks)
+print(masks)
 print(ux.uniform_structure)
-print(ux.tucker_supercore.shape, ux.tt_supercore.shape)  # (d, n, N) and (d, r, n, r)
+print(ux.tucker_supercore.shape, ux.tt_supercore.shape)            # (d, n, N) and (d, r, n, r)
+print(masks.tucker_edge_mask.shape, masks.tt_edge_mask.shape)      # (d, n) and (d + 1, r)
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
-[3 5 2] [1 3 2 1]
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3)
+UT3Masks(tucker_ranks=[3 5 2], tt_ranks=[1 3 2 1], n=5, r=3, stack_shape=())
 (3, 12, 5, 3, ())
 (3, 5, 12) (3, 3, 5, 3)
+(3, 5) (4, 3)
 ```
 
 A tangent vector prints its frame's ranks and its two stack shapes, the tangent stack `K` and the
@@ -370,7 +379,7 @@ TypeError: TuckerTensorTrain.randn: stack_shape must be a sequence of integers; 
 ((3, 3, 3), (1, 3, 3, 1)) (4,)
 ```
 
-The uniform [`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn)
+[`ut3.randn`](#t3toolbox.uniform.tucker_tensor_train.randn)
 refuses a number for the ranks too. The rank caps of
 [`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) take one, as the cap on every edge.
 
@@ -471,112 +480,145 @@ A uniform stack may hold T3s of different ranks
 
 Complete program: [errors_uniform.py](../../examples/howdoi/errors_uniform.py)
 
-Ragged and uniform objects do not mix: ragged works with ragged and uniform with uniform. A method of
-a T3 given a T3 of the other layer, on either side, raises a `TypeError` that says how to convert:
+Ragged and uniform objects do not mix: ragged works with ragged and uniform with uniform. A `TypeError` says so:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.uniform as ut3
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+ux, masks = ut3.from_t3(x)
 
-try:
-    x + ux
-except TypeError as e:
-    print('TypeError:', e)
+def attempt(**calls):  # what each call raises, the first line of it
+    for name, call in calls.items():
+        try:
+            call()
+        except (TypeError, ValueError, AttributeError) as e:
+            print(f'{name}: {type(e).__name__}: {str(e).splitlines()[0]}')
 
-for expr in ['x * ux', 'x.inner(ux)', 'ux + x', 'ux.allclose(x)']:
-    try:
-        eval(expr)
-    except TypeError as e:
-        print(expr, '->', str(e).split(';')[0])
+attempt(ragged_with_uniform=lambda: x + ux,
+        a_ragged_T3_in_ut3=lambda: ut3.norm(x, masks),
+        the_ragged_geometry=lambda: t3t.MANIFOLD.base_point(ux))
 ```
 
 ```text
-TypeError: TuckerTensorTrain.__add__: self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform); ragged works with ragged and uniform with uniform. Convert one first: UniformTuckerTensorTrain.from_t3(x) makes a ragged x uniform, ux.to_t3() makes a uniform ux ragged.
-x * ux -> TuckerTensorTrain.__mul__: self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform)
-x.inner(ux) -> TuckerTensorTrain.inner: self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform)
-ux + x -> UniformTuckerTensorTrain.__add__: self is a UniformTuckerTensorTrain (uniform) and other a TuckerTensorTrain (ragged)
-ux.allclose(x) -> UniformTuckerTensorTrain.allclose: self is a UniformTuckerTensorTrain (uniform) and other a TuckerTensorTrain (ragged)
-```
-
-A call of [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) with arguments of both kinds says so too:
-
-```python
-try:
-    t3t.MANIFOLD.project_ambient(t3t.MANIFOLD.base_point(ux).frame, x)  # a uniform frame, a ragged T3
-except TypeError as e:
-    print('TypeError:', e)
-```
-
-```text
-TypeError: ManifoldGeometry.project_ambient: every argument of one call is of one layer, ragged or uniform; got a UT3Frame (uniform), a TuckerTensorTrain (ragged). Convert to one layer first (UT3Frame: frame.to_t3frame(); TuckerTensorTrain: UniformTuckerTensorTrain.from_t3(x)).
+ragged_with_uniform: TypeError: TuckerTensorTrain.__add__: self is a TuckerTensorTrain (ragged) and other a UT3Supercores (uniform); ragged works with ragged and uniform with uniform. Convert one first: ut3.to_t3(ux, masks) makes a uniform ux ragged, ut3.from_t3(x) gives a ragged x as the pair (ux, masks).
+a_ragged_T3_in_ut3: TypeError: norm: x must be a UT3Supercores; got a TuckerTensorTrain
+the_ragged_geometry: TypeError: ManifoldGeometry.base_point: x must be a TuckerTensorTrain or a UniformTuckerTensorTrain; got a UT3Supercores
 ```
 
 Convert one side, with
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) or
-[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3), and use the
-same geometry `MANIFOLD` for either:
+[`ut3.from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3) or
+[`ut3.to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3), and use the geometry of the same layer, `t3t.MANIFOLD` or `ut3.MANIFOLD`:
 
 ```python
-print(np.allclose(ux.direct_sum(t3t.UniformTuckerTensorTrain.from_t3(x)).to_dense(), 2 * x.to_dense()))
-print(np.allclose((x + ux.to_t3()).to_dense(), 2 * x.to_dense()))
-print(t3t.MANIFOLD.base_point(ux).frame)
+us, s_masks = ux.direct_sum(ux), masks.direct_sum(masks)
+print(np.allclose(ut3.to_dense(us, s_masks), 2 * x.to_dense()))
+print(np.allclose((x + ut3.to_t3(ux, masks)).to_dense(), 2 * x.to_dense()))
 ```
 
 ```text
 True
 True
-UT3Frame(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
 ```
 
-### Different padded sizes
+### Uniform arrays and their masks
 
-Two uniform T3s of the same shape can be padded differently. `direct_sum`, `inner` and `allclose` take any two paddings;
-[`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack) needs the same
-`N`, `n` and `r`. The messages say how to re-pad:
+A uniform object is two things, the padded arrays and the masks that say which slots are real, and a function that has to know the real slots asks for both. These are the
+usual slips:
 
 ```python
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-uy = t3t.UniformTuckerTensorTrain.from_t3(y)
-uz = t3t.UniformTuckerTensorTrain.from_t3(y, N=16)
-print(ux, uy, uz, sep='\n')
+uy, y_masks = ut3.from_t3(y)
+p, p_masks = ut3.MANIFOLD.base_point(ux, masks)
+u = ut3.MANIFOLD.randn(p.frame, p_masks)
 
-print(ux.direct_sum(uz))  # any two paddings add
-try:
-    t3t.UniformTuckerTensorTrain.stack((ux, uy))
-except ValueError as e:
-    print('ValueError:', e)
+attempt(masks_left_out=lambda: ut3.norm(ux),
+        the_pair_as_one=lambda: ut3.norm((ux, masks), None),
+        not_unpacked=lambda: ut3.to_dense(ut3.t3svd(ux, masks), masks),
+        masks_of_y=lambda: ut3.norm(ux, y_masks),
+        only_the_masks_widened=lambda: ut3.norm(ux, masks.widened(n=8)),
+        a_method=lambda: ux.norm())
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=3, r=2)
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=8, r=5)
-ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same static layout (shape, d, N, n, r); got [((10, 11, 12), 3, 12, 3, 2), ((10, 11, 12), 3, 12, 5, 3)]. Ranks may vary, padded sizes may not -- widen the narrower ones first: x.widened(n=, r=), or from_t3(x, N=) for N.
+masks_left_out: TypeError: norm() missing 1 required positional argument: 'masks'
+the_pair_as_one: TypeError: norm: x must be a UT3Supercores; got a tuple of 2
+not_unpacked: TypeError: to_dense: x must be a UT3Supercores; got a tuple of 4
+masks_of_y: ValueError: norm: masks.tucker_edge_mask and x.tucker_supercore disagree on the padded width n.
+only_the_masks_widened: ValueError: norm: masks.tucker_edge_mask and x.tucker_supercore disagree on the padded width n.
+a_method: AttributeError: 'UT3Supercores' object has no attribute 'norm'
+```
+
+Here are the right ones. A function that changes the ranks returns new masks, and a frame has masks of its own, which go with everything at it:
+
+```python
+z, z_masks, _, _ = ut3.t3svd(ux, masks, max_tucker_ranks=2)
+print(ut3.to_dense(z, z_masks).shape, ut3.norm(ux.widened(n=8), masks.widened(n=8)) > 0)
+print(ut3.MANIFOLD.norm(u, p_masks) > 0)  # not masks, those of ux
+```
+
+```text
+(10, 11, 12) True
+True
+```
+
+### Wrong masks without an error
+
+Masks are checked against the sizes of the arrays. Those of another object with the same padded sizes pass, and the result is a wrong number:
+
+```python
+uw, w_masks = ut3.from_t3(y, n=ux.n, r=ux.r)  # y, padded like x
+print(np.isclose(ut3.norm(ux, masks), x.norm()))
+print(np.isclose(ut3.norm(ux, w_masks), x.norm()))  # the masks of y: wrong, and nothing raises
+```
+
+```text
+True
+False
+```
+
+To find it, print the masks: `masks.tucker_ranks` and `masks.tt_ranks` are the ranks that the function sees. Or convert, and compare the ragged T3 with what you expect.
+To avoid it, give arrays and masks matching names, and unpack the two in one statement.
+
+### Different padded sizes
+
+Two uniform T3s of the same shape can be padded differently. `direct_sum`, `elementwise_product`, `inner` and `allclose` take any two paddings. To
+[`stack`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack) them or join them end to end, they need the same
+`N`, `n` and `r`. The messages say how to pad:
+
+```python
+uz, uz_masks = ut3.from_t3(y, N=16)
+print(ux, uy, uz, sep='\n')
+print(ux.direct_sum(uz))  # any two paddings add
+
+attempt(stack=lambda: ut3.UT3Supercores.stack((ux, uy)))
+```
+
+```text
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3)
+UT3Supercores(shape=(10, 11, 12), N=12, n=3, r=2)
+UT3Supercores(shape=(10, 11, 12), N=16, n=3, r=2)
+UT3Supercores(shape=(10, 11, 12), N=16, n=8, r=5)
+stack: ValueError: UT3Supercores.stack: the elements must have one shape, one N, n, r and one stack; got [((10, 11, 12), 12, 3, 2, ()), ((10, 11, 12), 12, 5, 3, ())]. Widen the narrower ones first: x.widened(n=, r=), or ut3.from_t3(x, N=) for N.
 ```
 
 Pad up, to the larger of the two sizes: here, pad `y` like `x`. Padding below an object's ranks
 raises, since it would change the tensor. To lower the ranks on purpose, use
-[`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) (by slicing) or
 [`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) first:
 
 ```python
-uy = t3t.UniformTuckerTensorTrain.from_t3(y, N=ux.N, n=ux.n, r=ux.r)
-print(t3t.UniformTuckerTensorTrain.stack((ux, uy)))
+uy, y_masks = uy.widened(n=ux.n, r=ux.r), y_masks.widened(n=ux.n, r=ux.r)
+print(ut3.UT3Supercores.stack((ux, uy)), ut3.UT3Masks.stack((masks, y_masks)).tucker_ranks.tolist())
 
-try:
-    t3t.UniformTuckerTensorTrain.from_t3(x, n=3)  # x has a Tucker rank 5
-except ValueError as e:
-    print('ValueError:', e)
+attempt(too_small=lambda: ut3.from_t3(x, n=3))  # x has a Tucker rank 5
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
-ValueError: padded size n=3 is too small: this object needs n >= 5. To truncate deliberately, use TuckerTensorTrain.resize (by slicing), or for the ranks t3svd.
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,)) [[3, 2], [5, 3], [2, 2]]
+too_small: ValueError: padded size n=3 is too small: this object needs n >= 5. To truncate deliberately, use TuckerTensorTrain.resize (by slicing), or for the ranks t3svd.
 ```
 
 [Choose the padded sizes](ragged_uniform.md#choose-the-padded-sizes) says more.
@@ -725,25 +767,24 @@ ValueError: T3Tangent: coordinates.V[0] and frame.up_tt_cores[0] disagree on nU[
 
 ### Ragged and uniform tangent vectors
 
-A ragged tangent vector does not mix with a uniform one. `MANIFOLD` serves both layers, but one layer
-per call. A mixed call raises `TypeError`, and the message names the conversion:
+A ragged tangent vector does not mix with a uniform one, and each layer has its own geometry, `t3t.MANIFOLD` and `ut3.MANIFOLD`:
 
 ```python
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-uframe = t3t.MANIFOLD.base_point(ux).frame
-uu = t3t.MANIFOLD.randn(uframe)
-for expr in ['uu + u', 'u + uu', 't3t.MANIFOLD.inner(u, uu)', 't3t.MANIFOLD.transport(uu, frame)']:
+import t3toolbox.uniform as ut3
+
+p, masks = ut3.MANIFOLD.base_point(*ut3.from_t3(x))
+uu = ut3.MANIFOLD.randn(p.frame, masks)
+for call in (lambda: u + uu, lambda: t3t.MANIFOLD.norm(uu), lambda: ut3.MANIFOLD.norm(u, masks)):
     try:
-        eval(expr)
+        call()
     except TypeError as e:
-        print(expr, '->', type(e).__name__ + ':', e)
+        print('TypeError:', e)
 ```
 
 ```text
-uu + u -> TypeError: + takes a UT3Tangent, not a T3Tangent
-u + uu -> TypeError: + takes a T3Tangent, not a UT3Tangent
-t3t.MANIFOLD.inner(u, uu) -> TypeError: ManifoldGeometry.inner: every argument of one call is of one layer, ragged or uniform; got a T3Tangent (ragged), a UT3Tangent (uniform). Convert to one layer first (T3Tangent: UT3Tangent.from_t3tangent(v); UT3Tangent: v.to_t3tangent()).
-t3t.MANIFOLD.transport(uu, frame) -> TypeError: ManifoldGeometry.transport: every argument of one call is of one layer, ragged or uniform; got a UT3Tangent (uniform), a T3Frame (ragged). Convert to one layer first (UT3Tangent: v.to_t3tangent(); T3Frame: UT3Frame.from_t3frame(frame)).
+TypeError: + takes a T3Tangent, not a UT3TangentSupercores
+TypeError: ManifoldGeometry.norm: v must be a T3Tangent or a UT3Tangent; got a UT3TangentSupercores
+TypeError: UT3ManifoldGeometry.norm: v must be a UT3TangentSupercores; got a T3Tangent
 ```
 
 Converting one of them is not enough: the converted vector sits at a converted frame, which differs
@@ -752,9 +793,9 @@ transport the other to its frame. Here both frames are frames of the same point 
 does not change the vector:
 
 ```python
-ut = t3t.UT3Tangent.from_t3tangent(u)
-w = ut + t3t.MANIFOLD.transport(uu, ut.frame)
-print(np.allclose(w.to_dense(), u.to_dense() + uu.to_dense()))
+ut, t_masks = ut3.from_t3tangent(u)
+w = ut3.tangent_add(ut, ut3.MANIFOLD.transport(uu, ut.frame, masks, t_masks), t_masks)
+print(np.allclose(ut3.tangent_to_dense(w, t_masks), u.to_dense() + ut3.tangent_to_dense(uu, masks)))
 ```
 
 ```text
@@ -851,24 +892,24 @@ ValueError: T3Tangent: coordinates.V[0] and frame.up_tt_cores[0] disagree on nU[
     frame.up_tt_cores[0]  has shape (1, 3, 3)  so nU[0] = 3   [len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])]
 ```
 
-The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`, with the masks
-as a plain pair of arrays. Wrap them in
-[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks) to build the class:
+The raw data of a uniform T3 is three values: the supercores `(tucker_supercore, tt_supercore)`, the `shape`, and the masks, a plain pair of arrays.
+Build [`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores) and [`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks) from them to check each, and call a function with both to check that they fit each other:
 
 ```python
-from t3toolbox.uniform_tucker_tensor_train import UT3Masks
+import t3toolbox.uniform as ut3
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(point).data
-print(t3t.UniformTuckerTensorTrain(*ux[:3], UT3Masks(*ux[3])))
+cores, shape, masks = t3_to_ut3(point.data)
+print(ut3.UT3Supercores(*cores, shape), ut3.UT3Masks(*masks))
 try:
-    t3t.UniformTuckerTensorTrain(ux[0][:, :4], ux[1], ux[2], UT3Masks(*ux[3]))  # Tucker padding cut to 4
+    ut3.UT3Supercores(cores[0][:, :4], cores[1], shape)  # Tucker padding cut to 4
 except ValueError as e:
     print('ValueError:', e)
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
-ValueError: UniformTuckerTensorTrain: self.tt_supercore and self.tucker_supercore disagree on the padded width n.
+UT3Supercores(shape=(10, 11, 12), N=12, n=5, r=3) UT3Masks(tucker_ranks=[3 5 2], tt_ranks=[1 3 2 1], n=5, r=3, stack_shape=())
+ValueError: UT3Supercores: self.tt_supercore and self.tucker_supercore disagree on the padded width n.
     self.tt_supercore      has shape (3, 3, 5, 3)  so the padded width n = 5   [shape=(d,)+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])]
     self.tucker_supercore  has shape (3, 4, 12)    so the padded width n = 4   [shape=(d,)+C+(n, N), real=(mn[i], N[i])]
 ```
@@ -917,19 +958,35 @@ Everything used on this page.
 [`to_dense`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense),
 [`+`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__)
 
-[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
-[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
-[`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn),
-[`uniform_structure`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.uniform_structure),
-[`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks),
-[`tucker_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_supercore),
-[`tt_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_supercore),
-[`N`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.N),
-[`n`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.n),
-[`r`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.r),
-[`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack);
-the masks: [`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks)
+[`t3toolbox.uniform`](#t3toolbox.uniform):
+[`from_t3`](#t3toolbox.uniform.tucker_tensor_train.from_t3),
+[`to_t3`](#t3toolbox.uniform.tucker_tensor_train.to_t3),
+[`randn`](#t3toolbox.uniform.tucker_tensor_train.randn),
+[`norm`](#t3toolbox.uniform.tucker_tensor_train.norm),
+[`to_dense`](#t3toolbox.uniform.tucker_tensor_train.to_dense),
+[`t3svd`](#t3toolbox.uniform.tucker_tensor_train.t3svd),
+[`from_t3tangent`](#t3toolbox.uniform.tangent_vectors.from_t3tangent),
+[`tangent_add`](#t3toolbox.uniform.tangent_vectors.tangent_add),
+[`tangent_to_dense`](#t3toolbox.uniform.tangent_vectors.tangent_to_dense).
+[`UT3Supercores`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores):
+[`uniform_structure`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.uniform_structure),
+[`tucker_supercore`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.tucker_supercore),
+[`tt_supercore`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.tt_supercore),
+[`direct_sum`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.direct_sum),
+[`stack`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.stack),
+[`widened`](#t3toolbox.uniform.tucker_tensor_train.UT3Supercores.widened).
+[`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks):
+[`tucker_edge_mask`](#t3toolbox.uniform.masks.UT3Masks.tucker_edge_mask),
+[`tt_edge_mask`](#t3toolbox.uniform.masks.UT3Masks.tt_edge_mask),
+[`tucker_ranks`](#t3toolbox.uniform.masks.UT3Masks.tucker_ranks),
+[`tt_ranks`](#t3toolbox.uniform.masks.UT3Masks.tt_ranks),
+[`stack`](#t3toolbox.uniform.masks.UT3Masks.stack),
+[`widened`](#t3toolbox.uniform.masks.UT3Masks.widened).
+[`ut3.MANIFOLD`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry):
+[`base_point`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.base_point),
+[`randn`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.randn),
+[`norm`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.norm),
+[`transport`](#t3toolbox.uniform.manifold.UT3ManifoldGeometry.transport)
 
 [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates),
@@ -939,8 +996,6 @@ the masks: [`UT3Masks`](#t3toolbox.uniform.masks.UT3Masks)
 [`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3).
 [`T3Frame`](#t3toolbox.tangent_vectors.T3Frame):
 [`coordinate_shapes`](#t3toolbox.tangent_vectors.T3Frame.coordinate_shapes).
-[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent):
-[`from_t3tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.from_t3tangent).
 
 Geometries: [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),

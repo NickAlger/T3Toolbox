@@ -21,11 +21,14 @@ print(xs)
 print(xs.core_shapes == x.core_shapes)
 print([B.shape for B in xs.tucker_cores], [G.shape for G in xs.tt_cores])
 
-ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+import t3toolbox.uniform as ut3
+
+ux, masks = ut3.from_t3(x)
 print(ux)
-print(ux.tucker_ranks, ux.tt_ranks)
+print(masks)
 print(ux.uniform_structure)
-print(ux.tucker_supercore.shape, ux.tt_supercore.shape)  # (d, n, N) and (d, r, n, r)
+print(ux.tucker_supercore.shape, ux.tt_supercore.shape)            # (d, n, N) and (d, r, n, r)
+print(masks.tucker_edge_mask.shape, masks.tt_edge_mask.shape)      # (d, n) and (d + 1, r)
 
 u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame, tangent_stack_shape=(4,))  # four tangent vectors at x
 print(u)
