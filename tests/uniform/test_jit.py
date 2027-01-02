@@ -81,7 +81,7 @@ def named(prefix, inputs, names, obj=ut3):
 # ----------------------------------------------------------------------------------------------------------------------------------------------------
 CALLS = {
     # a T3
-    **named('', 'x m', 'apply_masks to_dense norm sum squash_tails down_orthogonalize_tucker_cores up_orthogonalize_tt_cores left_orthogonalize_tt_cores '
+    **named('', 'x m', 'apply_masks to_dense norm sum squash_tails compact down_orthogonalize_tucker_cores up_orthogonalize_tt_cores left_orthogonalize_tt_cores '
                        'right_orthogonalize_tt_cores is_left_orthogonal is_right_orthogonal t3svd rank_adjustment_sweep orthogonal_representations '
                        't3svd_orthogonal_representations minimal_ranks has_minimal_ranks'),
     'to_dense, closing vectors': ('x m a b', ut3.to_dense),

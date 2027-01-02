@@ -43,6 +43,7 @@ __all__ = [
     'ut3_augment_masks',
     'ut3_unstack_masks',
     'ut3_stack_masks',
+    'ut3_compact',
 ]
 
 
@@ -594,7 +595,7 @@ def ut3_stack_masks(
     return masks
 
 
-def _real_slots_first(
+def ut3_compact(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
@@ -616,13 +617,36 @@ def _real_slots_first(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')],
         ],
-        Spec(properties='squashed if masks')
+        Spec(properties='prefix masks, squashed if masks')
     ],
 ]:  # mm, mq: as many real slots as mn, mr, the first ones; but mq[0] = mr[0], mq[d] = mr[d]
-    """The same T3 with the real slots of every Tucker edge and interior bond moved to the front, in their order: a permutation
-    of each such edge's index, so the tensor, the ranks and the orthogonality are the input's. The boundary legs are not
-    touched: slot ``k`` of a leg is component ``k`` of what the caller joins to it. For the sweeps that read the masks of the edges
-    they re-base as prefixes."""
+    """The same T3 with the real slots of every Tucker edge and interior bond moved to the front, in their order.
+
+    The padding comes behind them::
+
+        edge before    1 1 . 1 1 .              1 real slot,  . padding
+        edge after     1 1 1 1 . .
+
+    It permutes the slots of each such edge, so the tensor, the ranks, the widths and the orthogonality are the input's, and nothing is recomputed. The boundary legs are
+    not touched: slot ``k`` of a leg is component ``k`` of what the caller joins to it. Direct sums and Kronecker products leave gaps, which most functions read through the
+    masks as they are. Afterwards :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_narrowed` can drop padding, if the legs allow it.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.algebra.ut3_constructors import ut3_corewise_randn
+    >>> from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+    >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks, ut3_compact
+    >>> np.random.seed(0)
+    >>> x, _ = ut3_corewise_randn((5, 6), (4, 4), (1, 3, 1))
+    >>> masks = np.array([[1, 0, 1, 0], [0, 1, 1, 1]], dtype=bool), np.array([[1, 0, 0], [0, 1, 1], [0, 1, 0]], dtype=bool)
+    >>> y, y_masks = ut3_compact(x, masks)
+    >>> print(y_masks[0].astype(int).tolist(), y_masks[1].astype(int).tolist())                       # the legs keep their slots
+    [[1, 1, 0, 0], [1, 1, 1, 0]] [[1, 0, 0], [1, 1, 0], [0, 1, 0]]
+    >>> print(np.allclose(ut3_to_dense(ut3_apply_masks(y, (5, 6), y_masks), (5, 6)), ut3_to_dense(ut3_apply_masks(x, (5, 6), masks), (5, 6))))
+    True
+    """
+    match_types(ut3_compact, locals())
     (tk, tt), (tkm, ttm) = cores, masks
     if not is_traced(masks) and not any(np.any(m[..., 1:] & ~m[..., :-1]) for m in (tkm, ttm[1:-1])):      # nothing to move
         return cores, masks

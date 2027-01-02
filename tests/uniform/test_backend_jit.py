@@ -116,6 +116,7 @@ CALLS = {
 
     # a T3
     **at(ut3_masking, 'x m', 'ut3_apply_masks'),
+    'ut3_compact': ('x m', lambda x, m: ut3_masking.ut3_compact(x, m)),
     **at(ut3_conversions, 'x', 'ut3_to_dense'),
     'ut3_to_dense, closing vectors': ('x a b', lambda x, a, b: ut3_conversions.ut3_to_dense(x, SHAPE, a, b)),
     **option('open legs', at(ut3_conversions, 'x', 'ut3_to_dense', 'open', 'open')),

@@ -269,7 +269,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **centers** (`T3BasePoint.centers`, `UT3BasePoint.centers`, `tucker_centers` `Vc`, `tt_centers` `Hc`; also: center cores, the point's
   coordinates). The `2d` arrays of a base point, one in each slot of its frame, each of which alone in its slot gives
   the point. `consistency_residual` measures how far they are from that. [Frame-coordinates](frame_variations.md)
-- **compaction** (`ufv_compact_frame`). Rewrite a frame with its real slots first on every edge but the boundary legs, which keep their slots.
+- **compaction** (`uniform.compact`, `ut3_compact`, `ufv_compact_frame`). Rewrite a uniform T3 or a frame with its real slots first on every edge but the boundary legs, which keep their slots.
   [The uniform layer](aligned_augmented_frame.md#the-uniform-layer)
 - **completion** (also: orthonormal completion). The orthonormal vectors in a store's new slots, orthogonal to the
   old ones. Also: the orthonormal vectors an SVD supplies at zero singular values.

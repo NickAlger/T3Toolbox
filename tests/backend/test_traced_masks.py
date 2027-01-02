@@ -83,6 +83,7 @@ BOTH = (n, n, r, r)
 CALLS = {
     # the masks themselves
     'ut3_apply_masks': W,
+    'ut3_compact': lambda q: ut3_masking.ut3_compact(q['cores'], q['masks']),
     'ut3_make_masks': lambda q: ut3_masking.ut3_make_masks(*(m.sum(axis=-1) for m in q['masks']), n, r),
     'ut3_require_same_slots': lambda q: ut3_masking.ut3_require_same_slots(q['masks'][1][0], q['masks2'][1][0], 'a', 'b', 'c') or 0.0,
     'ut3_squash_tails_masks': lambda q: ut3_masking.ut3_squash_tails_masks(q['masks']),

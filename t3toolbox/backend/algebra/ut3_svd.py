@@ -127,7 +127,7 @@ def ut3svd(
     match_types(ut3svd, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
         sharing_module._validate_group_tucker_rank_masks(masks[0], sharing_module.validate_sharing(sharing, shape))
-    cores, masks = ut3_masking._real_slots_first(cores, masks)
+    cores, masks = ut3_masking.ut3_compact(cores, masks)
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(cores, shape, masks) 
     tucker_mask, tt_mask = masks
 
@@ -225,7 +225,7 @@ def ut3_rank_adjustment_sweep(
     match_types(ut3_rank_adjustment_sweep, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
         sharing_module._validate_group_tucker_rank_masks(masks[0], sharing_module.validate_sharing(sharing, shape))
-    cores, masks = ut3_masking._real_slots_first(cores, masks)
+    cores, masks = ut3_masking.ut3_compact(cores, masks)
     # n_i > N_i, which the TT steps cannot see. Traced ranks cannot be compared: the step is then taken wherever the width allows it, and
     # where it is not needed it changes the cores and not the tensor
     if (cores[0].shape[-2] > min(shape)) if is_traced(masks) else np.any(np.moveaxis(masks[0].sum(axis=-1), 0, -1) > np.asarray(shape)):
@@ -515,7 +515,7 @@ def _ut3svd_supercores(
       cores are not orthonormal; but if nothing is truncated the tensor is the same, which is all that
       :py:func:`_reduce_left_to_right` uses.
     - With ``skip_orthogonalization=True`` and ``content``, **content whose real slots come first** at every Tucker edge and
-      interior bond (``ut3_masking._real_slots_first``): the scan reads those edges by their ranks alone. A gap at an
+      interior bond (``ut3_masking.ut3_compact``): the scan reads those edges by their ranks alone. A gap at an
       interior bond gives another tensor; one at a Tucker edge can too, or gives Tucker cores that are not orthonormal. The
       orthogonalization, where it is not skipped, puts the real slots first itself. The masks of the boundary legs may have gaps.
     """

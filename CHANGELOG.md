@@ -854,6 +854,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`map_over_stack(func, x, masks, ...)`**, in `t3toolbox` and in `t3toolbox.uniform`: `func` of each element of a stack, in nested tuples shaped like the stack. It takes the objects of
   either layer that have `unstack()`, and is for what has no result for the stack as a whole: an operation that takes no stack, such as a dense tensor with an open leg on the uniform layer, or
   values whose shapes differ from one element to the next.
+- **`ut3.compact(x, masks)`**: the same T3 with the real slots first on every edge but the boundary legs, where a sum or a product left gaps. In the backend `ut3_compact`.
 - **The elementwise product of two uniform T3s**: `x.kronecker(y)`, with `x_masks.kronecker(y_masks)` for its masks. In the backend `ut3_kronecker` and
   `ut3_kronecker_masks`. All ranks and widths multiply, those of the boundary legs too; nothing is rounded, compacted or closed.
 - **`t3toolbox.uniform`: `continuation_ranks` and `UT3Masks.augmented`**, for growing ranks inside fixed widths: the masks with more real slots, through which

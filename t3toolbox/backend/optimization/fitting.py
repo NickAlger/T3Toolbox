@@ -1975,7 +1975,7 @@ def uniform_minimal(
     """
     s = match_types(uniform_minimal, locals(), notes={'x': bgeo._CLOSE_FIRST})
     shape = s['N']
-    cores, masks = ut3_masking._real_slots_first(x[:2], x[3])
+    cores, masks = ut3_masking.ut3_compact(x[:2], x[3])
     rank_of = lambda masks: tuple(np.asarray(m).sum(axis=-1) for m in masks)
     if _is_minimal(shape, *rank_of(masks), sharing):
         return x if masks is x[3] else (*cores, x[2], masks)

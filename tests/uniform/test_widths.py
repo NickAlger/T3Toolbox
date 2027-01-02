@@ -6,6 +6,7 @@
 - ``widened`` and ``narrowed`` change how much padding is stored behind the slots of every edge. Each slot keeps its place, and the real ones their
   numbers, so the T3 is the same. Each is a method of the arrays and one of the masks. In the tests of the arrays, the masks of the result are written out
   in numpy.
+- ``compact`` moves the real slots to the front of every edge but the boundary legs, and keeps the widths.
 - ``UT3Masks.augmented`` adds real slots to the masks of a T3. Through them, arrays with zeros in the old padding are the same tensor.
 """
 import unittest
@@ -284,6 +285,39 @@ class TestAStoredWidthOfZero(unittest.TestCase):
             x, masks = random_t3(rng, **sizes)
             with self.subTest(step, **sizes), self.assertRaisesRegex(ValueError, step + ' does not take a stored width of 0'):
                 call(x, masks)
+
+
+class TestCompact(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(9)
+
+    def test_definition(self):
+        """The real cores are those of the input, number by number, at the first slots of every Tucker edge and interior bond. The boundary legs keep their slots,
+        so the same vectors close them."""
+        for name, options in [('no stack', dict()), ('two stack axes', dict(stack=(2, 3))), ('one mode', dict(shape=(4,), stack=(2,))),
+                              ('a rank of 0', dict(tucker_ranks=[2, 0, 1], tt_ranks=[2, 3, 0, 2]))]:
+            with self.subTest(name):
+                x, masks = random_t3(self.rng, **options)
+                y, y_masks = ut3.compact(x, masks)
+                for c in np.ndindex(*x.stack_shape):
+                    for cores, y_cores in zip(real_blocks(x, masks, c), real_blocks(y, y_masks, c)):
+                        for A, B in zip(cores, y_cores):
+                            np.testing.assert_array_equal(A, B)
+                first = lambda mask: np.arange(mask.shape[-1]) < mask.sum(axis=-1, keepdims=True)
+                np.testing.assert_array_equal(y_masks.tucker_edge_mask, first(masks.tucker_edge_mask))
+                np.testing.assert_array_equal(y_masks.tt_edge_mask[1:-1], first(masks.tt_edge_mask[1:-1]))
+                for end in (0, -1):
+                    np.testing.assert_array_equal(y_masks.tt_edge_mask[end], masks.tt_edge_mask[end])
+                if name != 'a rank of 0':                                                # its tensor is zero
+                    left, right = self.rng.standard_normal((2, x.r))
+                    assert_close(dense(y, y_masks, left, right), dense(x, masks, left, right))
+
+    def test_masks_none(self):
+        """Every slot is real: nothing moves."""
+        x, _ = random_t3(self.rng, junk=1.0)
+        y, y_masks = ut3.compact(x, None)
+        self.assertTrue(all(mask.all() for mask in y_masks.data))
+        assert_close(y.tt_supercore, x.tt_supercore)
 
 
 class TestMasksAugmented(unittest.TestCase):

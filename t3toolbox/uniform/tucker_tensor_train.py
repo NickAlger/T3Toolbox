@@ -42,7 +42,7 @@ if common.jax_available:
 
 __all__ = [
     'UT3Supercores', 'UT3Masks', 'PackedVectors', 'from_t3', 'to_t3', 'zeros', 'ones', 'randn',
-    'apply_masks', 'to_dense', 'norm', 'inner', 'allclose', 'corewise_equal', 'sum', 'data_size', 'squash_tails',
+    'apply_masks', 'to_dense', 'norm', 'inner', 'allclose', 'corewise_equal', 'sum', 'data_size', 'squash_tails', 'compact',
     'down_orthogonalize_tucker_cores', 'up_orthogonalize_tt_cores', 'left_orthogonalize_tt_cores',
     'right_orthogonalize_tt_cores', 'is_left_orthogonal', 'is_right_orthogonal', 't3svd', 'rank_adjustment_sweep',
     'has_shared_tucker_factors', 'minimal_ranks', 'has_minimal_ranks', 'oversampled_ranks', 'continuation_ranks',
@@ -985,6 +985,51 @@ def squash_tails(
     ut3_masking._require_leg_widths('ut3.squash_tails', x.stack_shape, left=(left_boundary, x.r), right=(right_boundary, x.r))
     return (UT3Supercores(*ut3_operations.ut3_squash_tails(_masked(x, masks), left_boundary, right_boundary), x.shape),
             UT3Masks(*ut3_masking.ut3_squash_tails_masks(_given(x, masks).data, left_boundary, right_boundary)))
+
+
+def compact(
+        x:      UT3Supercores,
+        masks:  Union[UT3Masks, None],  # required; None: every slot is real
+) -> Tuple[
+    Annotated[
+        UT3Supercores,
+        Spec(properties='orthogonal(tt[0]) if x, orthogonal(tt[d-1]) if x'),
+        Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',            value='(N[0],...,N[d-1])')
+    ],
+    Annotated[
+        UT3Masks,
+        Spec(properties='prefix masks, squashed if masks'),
+        Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+C+(r,)', value='mq')
+    ],
+]:  # mm, mq: as many real slots as the masks of x, the first ones; but mq[0] = mr[0], mq[d] = mr[d]
+    """The same tensor with the real slots of every Tucker edge and interior bond moved to the front, in their order.
+
+    The padding comes behind them::
+
+        edge before    * * . * * .              * real slot,  . padding
+        edge after     * * * * . .
+
+    The ranks and the widths stay, and no number is computed: slots change places. The boundary legs are not touched, since slot ``k`` of a leg is component
+    ``k`` of what stands beyond it (:doc:`/boundary_legs`). Use the masks returned.
+
+    Sums and products leave gaps between the real slots. The functions here read those through the masks, so none of them needs this first. It makes room at
+    the end, for :py:meth:`UT3Supercores.narrowed` or :py:meth:`UT3Masks.augmented <t3toolbox.uniform.masks.UT3Masks.augmented>`.
+
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> (x, x_masks), (y, y_masks) = (ut3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+    >>> z, z_masks = ut3.squash_tails(x.direct_sum(y), x_masks.direct_sum(y_masks))
+    >>> w, w_masks = ut3.compact(z, z_masks)
+    >>> print(z_masks.tucker_edge_mask[0].astype(int), w_masks.tucker_edge_mask[0].astype(int), ut3.allclose(z, w, z_masks, w_masks))
+    [1 1 0 1 1 0] [1 1 1 1 0 0] True
+    """
+    match_types(compact, locals())
+    cores, masks = ut3_masking.ut3_compact(x.supercores, _given(x, masks).data)
+    return UT3Supercores(*cores, x.shape), UT3Masks(*masks)
 
 
 def _orthogonalized(step, x, masks):

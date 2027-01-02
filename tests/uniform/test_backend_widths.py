@@ -6,6 +6,7 @@
 - ``ut3_widened``, ``ufv_widened`` and ``utv_widened`` append zero slots to every edge. They take no masks: every slot of what they return is real, so the zeros
   are part of the result. ``ut3_widened_masks`` and ``ufv_widened_masks`` are for a caller who has masks.
 - ``ut3_narrowed`` drops slots at the end of every edge, which must be padding. The slots that stay keep their places.
+- ``ut3_compact`` moves the real slots to the front of every edge but the boundary legs, and keeps the widths.
 - ``ut3_augment_masks`` adds real slots to the masks of a T3, after the last one of every edge.
 """
 import unittest
@@ -15,7 +16,7 @@ import numpy as np
 import t3toolbox.uniform as ut3
 from t3toolbox.backend.algebra.ufv_masking import ufv_widened_masks
 from t3toolbox.backend.algebra.ufv_operations import ufv_widened
-from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks, ut3_augment_masks, ut3_widened_masks
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks, ut3_augment_masks, ut3_compact, ut3_widened_masks
 from t3toolbox.backend.algebra.ut3_operations import ut3_narrowed, ut3_widened
 from t3toolbox.backend.algebra.utv_operations import utv_widened
 from _uniform_reference import assert_close, dense, random_frame, random_t3, random_tangent, real_blocks, real_slots
@@ -256,6 +257,27 @@ class TestUt3Narrowed(unittest.TestCase):
                 new_cores, new_masks = ut3_narrowed(x.supercores, masks.data, **widths)
                 self.assertEqual(widths_of(new_cores), expected)
                 self.assertEqual((new_masks[0].shape[-1], new_masks[1].shape[-1]), expected)
+
+
+class TestUt3Compact(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(9)
+
+    def test_definition(self):
+        """The real cores are those of the input, and stand at the first slots of every Tucker edge and interior bond. The boundary legs keep their slots, so the same
+        vectors close them."""
+        x, masks = random_t3(self.rng, stack=(2,))
+        cores, new = ut3_compact(x.supercores, masks.data)
+        y, y_masks = ut3.UT3Supercores(*cores, x.shape), ut3.UT3Masks(*new)
+        first = lambda mask: np.arange(mask.shape[-1]) < mask.sum(axis=-1, keepdims=True)
+        np.testing.assert_array_equal(new[0], first(masks.tucker_edge_mask))
+        np.testing.assert_array_equal(new[1], np.concatenate([masks.tt_edge_mask[:1], first(masks.tt_edge_mask[1:-1]), masks.tt_edge_mask[-1:]]))
+        for c in range(2):
+            for cores, y_cores in zip(real_blocks(x, masks, (c,)), real_blocks(y, y_masks, (c,))):
+                for A, B in zip(cores, y_cores):
+                    np.testing.assert_array_equal(A, B)
+        left, right = self.rng.standard_normal((2, x.r))
+        assert_close(dense(y, y_masks, left, right), dense(x, masks, left, right))
 
 
 class TestUt3AugmentMasks(unittest.TestCase):
