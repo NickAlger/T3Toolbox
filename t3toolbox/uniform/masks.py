@@ -291,8 +291,8 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         """Masks of larger ranks: these real slots and more, for a T3 that is padded with zeros to go on at the new ranks.
 
         On every edge the new slots follow the last real one, and gaps are not filled: ``1 1 . 1 . .`` at rank 4 is ``1 1 . 1 1 .``. If there is no room, ``ValueError`` says
-        what width is needed. For another pattern make the masks yourself, ``UT3Masks(tucker_edge_mask, tt_edge_mask)``. It is a decision on the host: the masks must
-        not be traced.
+        what width is needed. For another pattern make the masks yourself, ``UT3Masks(tucker_edge_mask, tt_edge_mask)``. Call it outside ``jit``, between
+        compiled programs, since its errors read the masks. The masks it returns can be data of a compiled function like any others: at the same widths it is not compiled again.
 
         **Set the old padding of the arrays to zero first**, with :py:func:`~t3toolbox.uniform.tucker_tensor_train.apply_masks` and the old masks. Then the tensor is the
         same through the new masks. Without it, what the padding held becomes part of the tensor, and there is no error.

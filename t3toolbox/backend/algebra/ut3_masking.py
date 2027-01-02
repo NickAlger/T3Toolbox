@@ -301,7 +301,8 @@ def ut3_augment_masks(
         new mask    1 1 . 1 * * .            * new slot; here rank 5, at width 7
 
     So old slots come before new ones, a mask without gaps stays without gaps, and gaps are not filled. If there is no room after the last real slot, ``ValueError`` says
-    what width is needed; the old width and the growth of the rank together are always enough. A rank below the old one raises it too. Masks that are traced are refused.
+    what width is needed; the old width and the growth of the rank together are always enough. A rank below the old one raises it too. These errors read the
+    masks, so this is called outside ``jit``, between compiled programs, and refuses traced masks. The masks it returns can be data of a compiled function like any others.
 
     To pad a T3 with zeros to the new ranks, set its old padding to zero (:py:func:`ut3_apply_masks` with the old masks), and read it through the new masks. Without that,
     what the padding held becomes part of the tensor.
